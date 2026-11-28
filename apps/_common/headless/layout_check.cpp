@@ -174,6 +174,27 @@ lv_area_t visible_area(lv_obj_t *obj)
     return a;
 }
 
+namespace {
+lv_obj_t *find_label_part_in(lv_obj_t *obj, const std::string &part)
+{
+    if (!obj || hidden(obj)) return nullptr;
+    if (lv_obj_check_type(obj, &lv_label_class)) {
+        const char *t = lv_label_get_text(obj);
+        if (t && std::string(t).find(part) != std::string::npos && !empty(visible_area(obj))) return obj;
+    }
+    for (uint32_t i = 0; i < lv_obj_get_child_count(obj); ++i)
+        if (lv_obj_t *found = find_label_part_in(lv_obj_get_child(obj, static_cast<int32_t>(i)), part)) return found;
+    return nullptr;
+}
+} // namespace
+
+lv_obj_t *find_label_containing(const std::string &part)
+{
+    lv_display_t *d = platform().display;
+    if (lv_obj_t *found = find_label_part_in(lv_display_get_screen_active(d), part)) return found;
+    return find_label_part_in(lv_display_get_layer_top(d), part);
+}
+
 lv_obj_t *find_label(const std::string &text, bool osk)
 {
     lv_display_t *d = platform().display;

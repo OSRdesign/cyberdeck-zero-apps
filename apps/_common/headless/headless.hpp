@@ -114,6 +114,8 @@ CheckResult check_layout(bool notice_expected);
 
 /* Visible label with exactly this text (top layer first when osk is true, else the active screen first). */
 lv_obj_t *find_label(const std::string &text, bool osk);
+/* the first visible label whose text contains `part` (a status line whose other numbers keep changing) */
+lv_obj_t *find_label_containing(const std::string &part);
 /* Its nearest clickable ancestor (or itself). */
 lv_obj_t *clickable_of(lv_obj_t *obj);
 /* "" when the label is whole on the screen: its box not clipped, its text not cut with dots, no other visible text over it;

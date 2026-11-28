@@ -310,6 +310,11 @@ void TerminalView::set_mode(Mode mode)
         spec.type = cp0::ui::TextType::Text;
         spec.placeholder = "Type a line, Enter sends";
         spec.max_bytes = 512;
+        // the line goes to a serial device: Ctrl+A / C / X / V are control codes for it (Ctrl-C interrupts), so the
+        // shared field's clipboard keys stay off; and no touch bubble or selection handles over the terminal
+        // (launcher docs/dev/clipboard.md: "Serial Console's line field must set both to false")
+        spec.clipboard_keys = false;
+        spec.clipboard_touch = false;
         cp0::ui::TextFieldEvents events;
         events.submit = [this](const std::string &text) { submit_line(text); };
         field_ = std::make_unique<cp0::ui::TextField>(input_, field_layout, std::move(spec), std::move(events));

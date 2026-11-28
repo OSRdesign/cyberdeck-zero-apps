@@ -1,0 +1,85 @@
+# The launcher's clipboard (Ctrl+A / C / X / V, the touch selection bubble) is off in the line field: it sends keystrokes
+# to a serial device. Ctrl keys are control codes for the board (Ctrl-C interrupts) and must never be taken by the
+# field; no bubble or selection handle may appear over the terminal after a tap or a double tap.
+#   part 1 (touch only, line field + on-screen keyboard): taps and double taps on the field add nothing to the display's
+#   top layer (topmark / expect topsame); Ctrl+A leaves the line alone (a select-all would make the next letter replace
+#   it) and sends 0x01; Ctrl+C, Ctrl+X, Ctrl+V send 0x03, 0x18, 0x16 (TX counts the bytes, read when the editing ends:
+#   the status line is not shown while the line is edited); nothing the field does is sent before Enter
+#   part 2 (a keyboard connected: no field, every key to the board): the same Ctrl keys, and Shift+arrows, go out
+title Serial Console: clipboard keys and touch bubble stay off in the line field
+env SERIAL_CONSOLE_DEMO boards
+sizes 640x480 800x480 720x720 1280x720 1024x600
+
+key down
+key enter
+wait 300
+key enter
+wait 1800
+expect text "Connected"
+expect textpart "TX 0 B"
+
+# touch only: a tap on the field brings the on-screen keyboard
+tapxy 0.3 0.9
+wait 300
+expect osk on
+type "hello"
+wait 200
+shot clipboard-typed
+topmark
+
+# taps and double taps on the typed line: the caret may move, nothing else is shown (no caret handle, no bubble)
+tap "hello"
+wait 150
+expect topsame
+tap "hello"
+tap "hello"
+wait 150
+expect topsame
+shot clipboard-after-taps
+expect text "hello"
+
+# Ctrl+A: no select-all (the next letter appends, it does not replace), the control code goes to the board
+key ctrl+a
+type "x"
+expect text "hellox"
+# Ctrl+C is the interrupt, Ctrl+X and Ctrl+V are codes too; the line keeps its text, nothing is cut or pasted
+key ctrl+c
+key ctrl+x
+key ctrl+v
+expect text "hellox"
+expect topsame
+shot clipboard-ctrl-keys
+
+# the status line is back when the editing ends: four control codes went out, one byte each
+key esc
+wait 300
+expect osk off
+expect textpart "TX 4 B"
+expect text "hellox"
+# Enter still sends the line (6 characters + the line ending: 7 bytes)
+tapxy 0.3 0.9
+wait 300
+key enter
+wait 400
+key esc
+wait 300
+expect textpart "TX 11 B"
+
+# a keyboard connects: no field, every key to the board (Ctrl-C = 0x03, Shift+arrows = an escape sequence)
+keyboards 1
+wait 1300
+expect notext "Send"
+# (TX is the session's total: 4 + "hellox" and Enter = 11 so far)
+expect textpart "TX 11 B"
+key ctrl+c
+wait 300
+expect textpart "TX 12 B"
+shot clipboard-raw-ctrl-c
+key ctrl+a
+key ctrl+v
+key ctrl+x
+wait 300
+expect textpart "TX 15 B"
+key shift+left
+wait 300
+expect notextpart "TX 15 B"
