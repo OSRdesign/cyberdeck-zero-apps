@@ -2,7 +2,7 @@
 
 A sound recorder for the cyberdeck with the look of a tape deck: it records from any USB sound card or headset (or a Bluetooth headset, on boards with a sound server) to WAV
 (Broadcast Wave), FLAC or Ogg Opus files, shows a level meter with a target zone, adds software gain, starts on a timer,
-trims, splits and merges takes, and plays them back with a 5x scan. Native fullscreen app on the launcher's `cp0_lvgl`, MIT, version 0.4.2,
+trims, splits and merges takes, and plays them back with a 5x scan. Native fullscreen app on the launcher's `cp0_lvgl`, MIT, version 0.4.3 (not published yet; 0.4.2 is the published one),
 category Tools. Plan: [launcher `docs/dev/tasks/016-cassette-recorder.md`](https://github.com/OSRdesign/cyberdeck-zero-launcher/blob/main/docs/dev/tasks/016-cassette-recorder.md); study: [launcher report 058](https://github.com/OSRdesign/cyberdeck-zero-launcher/blob/main/docs/dev/reports/058-sound-recorder-study.md).
 
 - **Crash-safe.** A take is synced to the card every 10 s (5-30 s, setting) and its header is rewritten after every
@@ -416,6 +416,11 @@ package's `copyright` file names them, with the system libraries the binaries li
 
 ## Changes
 
+- 0.4.3 (not published yet): the launcher clipboard. Built at the new launcher pin (`ee524a5`, #216): the text box (RENAME
+  and Settings > File prefix) gets text selection (Shift+arrows, double tap for a word), Ctrl+A / C / X / V and, after a
+  tap with a finger in the field, a handle and a Copy / Paste bubble, from the shared text field; no change in the app's own
+  code. Copy and paste need a launcher with the clipboard (0.10.12 or later); on an older one they do nothing. The 24
+  character limit and the name rules are unchanged (a paste is cut at 24). Not tested on a board.
 - 0.4.2 (published 2026-11-21): **CARD gain fix**: the card's level (CARD on the recorder, Settings > Input level) no longer
   sticks at the minimum on a card whose mixer reports a control step as wide as its range (the Panasonic FZ-M1's Input level);
   a step is used only when the range holds at least two. The recorder shows the **CARD** stepper with the card's level again on

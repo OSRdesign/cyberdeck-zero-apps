@@ -5,7 +5,7 @@ CyberDeck board (or pair a Bluetooth headset, see [Bluetooth](#bluetooth)), pres
 it, a smaller FLAC or Ogg Opus file. You can listen again, cut a take with trim and split, join takes into one, and
 watch a level meter while you record.
 
-This guide describes the app as it is in the source (version 0.4.2: WAV, FLAC and Ogg Opus, merging, Bluetooth audio, playback volume, Mic boost). Pictures are rendered on a PC from the app's test scenes
+This guide describes the app as it is in the source (version 0.4.3: WAV, FLAC and Ogg Opus, merging, Bluetooth audio, playback volume, Mic boost). Pictures are rendered on a PC from the app's test scenes
 (a made-up sound source: the tones and levels are not real audio); the two captures at the end of
 [Screen sizes](#screen-sizes-and-layouts) come from real boards. How to refresh the pictures:
 [MAKING-SCREENSHOTS.md](MAKING-SCREENSHOTS.md).
@@ -333,6 +333,17 @@ to fit.
     empty*, or *this file is not a Cassette take and cannot be renamed* (a file you put in the folder yourself that
     does not follow the take name pattern). Two more causes can appear: *that name is taken* and *the take is in
     use*. The File prefix setting says *Prefix not changed:* followed by the same reasons.
+
+  Selecting, copying and pasting (version 0.4.3, the same in the File prefix box):
+
+  - With a keyboard: **Shift** + arrows, Home or End selects, **Ctrl+A** selects all, **Ctrl+C**, **Ctrl+X** and
+    **Ctrl+V** copy, cut and paste (Ctrl+C with nothing selected copies the whole name). On the on-screen keyboard:
+    Ctrl, then the letter. Typing replaces the selection.
+  - With a finger: tap in the name to place the cursor, tap the small handle under it for **Select all** / **Paste**,
+    or double tap a word; drag the handles to change the selection, then **Cut**, **Copy**, **Paste** or **All**. The
+    next key, or a tap elsewhere, puts the bubble away.
+  - The clipboard is the launcher's (kept 10 minutes). It needs launcher 0.10.12 or later; on an older one selecting
+    works and Copy and Paste do nothing. A paste is cut at 24 characters; the rules above still apply on Save.
 
   ![Rename](img/rename.png)
 

@@ -1,0 +1,36 @@
+title Cassette bound (CASSETTE_DEMO=1) 0.4.3: RENAME, select all with the on-screen keyboard's Ctrl then A (the toolkit's text field), type over it, Enter renames the file; the counter follows
+sizes 480x320 320x480 640x480
+ppmm 608
+env CASSETTE_DEMO 1
+env CASSETTE_DEMO_HOME demo-home
+env CASSETTE_LAYOUT_CHECK 1
+
+wait 1500
+tap "REC"
+wait 3300
+tap "STOP"
+wait 1000
+key l
+wait 700
+expect text "Take 001"
+tap "RENAME"
+wait 500
+expect osk on
+expect text "4/24"
+tapkey Ctrl
+tapkey a
+wait 300
+shot rename-selected
+type birds
+wait 300
+say the typed text replaced the selection (not "takebirds", 9/24)
+expect text "5/24"
+shot rename-typed
+key enter
+wait 1500
+expect osk off
+expect text "Birds 001"
+expect notext "Take 001"
+shot renamed
+expect notext "LAYOUT FAIL"
+expect noquit

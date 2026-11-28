@@ -45,6 +45,16 @@ does not change (it plays, pauses and resumes). The same at every screen size:
 | Recording (REC latched) | PAUSE (what a press does) | no |
 | A recording paused | PAUSE | yes |
 
+## The text box (RENAME, File prefix)
+
+| Key | Does |
+|---|---|
+| Enter | Save |
+| Esc | Cancel |
+| Shift + Left / Right / Home / End | select |
+| Ctrl+A | select all |
+| Ctrl+C / Ctrl+X / Ctrl+V | copy / cut / paste (launcher 0.10.12 or later; Ctrl+C with nothing selected copies the whole name) |
+
 ## Recordings list
 
 | Key | Does |
