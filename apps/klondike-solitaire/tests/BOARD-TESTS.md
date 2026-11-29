@@ -10,6 +10,26 @@ it; published as 0.1.0, installable from the Store). Boards worth trying: the de
 and touch), the Pi 3A+ with the 4.3" DSI panel (800x480, touch only), a portrait run (PDA mode, 480x800), the FZ-M1 tablet
 if the amd64 package is built.
 
+## 0.1.2 (draft): the Deal number field and the clipboard, about 3 minutes
+
+**Result: OK, reported by the owner on 2026-11-29 (seveninch); steps not reported one by one.**
+
+A board with launcher 0.10.12 or later (an older one: Copy, Cut and Paste do nothing). Install over 0.1.1 (statistics and
+the game in progress are kept): `sudo dpkg -i klondike-solitaire_0.1.2_arm64.deb` (`_amd64` on a PC). The PC scenes `x1`
+(double tap) and `x2` (Ctrl+A in the handwriting band) cover selection; the harness has no clipboard and no physical
+keyboard, so Copy, Cut, Paste and a real keyboard's Ctrl are checked here. Cancel at the end leaves your game as it
+was.
+
+1. Over ssh: `cyberdeckzero-ctl clipboard set "Deal #4,242"`. Within 10 minutes: Menu > **New game by deal number**.
+2. Touch (no keyboard): tap in the field: a small handle under the caret. Tap it: **Paste**. The field shows `4242`.
+   Double tap the number: handles and **Cut / Copy**; Cut, then tap the handle, **Paste**: `4242` again.
+3. Keyboard: **Ctrl+A**, **Ctrl+C**; over ssh `cyberdeckzero-ctl clipboard get` prints `4242`. Ctrl+A, **Ctrl+X** (the
+   field empties), **Ctrl+V** (back), Shift+Left twice, type `99`: `4299`. **Cancel** (or Esc).
+4. Watch: Cancel and Deal each take one tap while handles show (try near their top edge); the bubble stays clear of the
+   header and the keyboard (it covers the label, and in portrait the title); no bubble or handle left after the box
+   closes. Back at the table, U / M / A work as before.
+5. Cleanup: `cyberdeckzero-ctl clipboard clear`.
+
 ## T1. Touch: the table and a drag (3 min, any touch board)
 
 1. Open Klondike Solitaire. A deal shows: the seven columns, the stock top left, four empty foundations (A), the bar of

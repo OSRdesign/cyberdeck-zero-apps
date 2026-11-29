@@ -1,0 +1,35 @@
+# The Deal number field with the PDA handwriting band (0.1.2, portrait canvases only): Ctrl on the band's strip, then a
+# written "a", selects all; the next written digit replaces the number. Without the selection it would read "735".
+title Klondike 0.1.2: the Deal number field in the handwriting band: Ctrl+A selects all, the next digit replaces
+sizes 480x800 480x640 800x1280
+band
+env KLONDIKE_TEST_DATA x2-band
+env KLONDIKE_TEST_RESET 1
+env KLONDIKE_TEST_DEAL 1
+wait 300
+key m
+wait 200
+key down
+key enter
+wait 400
+expect band shown
+write digits 7 3
+wait 300
+expect text "73"
+zonekey Ctrl
+write letters a
+wait 300
+shot all-selected
+check all-selected
+write digits 5
+wait 400
+expect text "5"
+expect notext "735"
+shot replaced
+check replaced
+key enter
+wait 500
+expect band hidden
+expect text "Deal 5"
+shot dealt
+check dealt

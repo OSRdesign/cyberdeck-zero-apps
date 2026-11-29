@@ -4,9 +4,9 @@ The classic patience game for the deck, to be played by touch or keyboard: draw 
 three or one, Standard, Vegas or no scoring, unlimited undo and redo, hints, safe moves to the foundations played for
 you if you wish, a check that tells you when no useful move is left, numbered deals that are the same on every board,
 and winnable deals proven by a built-in solver. Statistics per variation and the game in progress are kept on the
-board. No network. Category Games, licence MIT, version 0.1.1.
+board. No network. Category Games, licence MIT, version 0.1.2 (draft, not published; 0.1.1 is the published one).
 
-> **Status.** Version 0.1.1 (0.1.0 was the first release), for arm64 and amd64 (`app.json`: `arm64`, `amd64`). The engine and the screen are
+> **Status.** Version 0.1.1 is the published one (0.1.0 was the first release; 0.1.2 is a draft, not published; board test OK (owner, 2026-11-29)), for arm64 and amd64 (`app.json`: `arm64`, `amd64`). The engine and the screen are
 > tested on the PC (unit tests and scene runs at seven sizes) and the game was played on a Raspberry Pi 4B (touch and keyboard)
 > before publishing; other boards are listed in `tests/BOARD-TESTS.md`.
 
@@ -45,7 +45,7 @@ portrait size, **not photographs of the panel**.
   "No more useful moves" when the engine proves the game is lost (checked by a helper process, below), or other short
   notices.
 - **Menu.** New game (random deal), New game by deal number (a number field of the toolkit: the on-screen keyboard, or
-  the PDA handwriting band, shows by the shared rule), Winnable deals on / off, Restart this deal, Undo, Redo, Hint,
+  the PDA handwriting band, shows by the shared rule; [selection and paste](#the-deal-number-field)), Winnable deals on / off, Restart this deal, Undo, Redo, Hint,
   Settings, Statistics, Help and rules.
 - **Settings.** Rules (kept for the *next* game, shown in amber while they differ from the game in progress): draw 1 / 3;
   passes unlimited / 3 / 1; scoring Standard / Vegas / None; timed; auto-move to foundation; foundation back to column;
@@ -64,6 +64,24 @@ portrait size, **not photographs of the panel**.
   provably winnable deal of that number; the search runs in a helper process and the old table stays usable meanwhile.
   If nothing is found in 45 s (or at all) the plain numbered deal is played and a notice says so.
 - **Animation.** On: cards glide (190 ms), Reduced: 80 ms, Off: they jump. Drag release, undo and the auto-finish follow it.
+
+### The Deal number field
+
+The app's only text field (menu > New game by deal number). It opens empty, takes digits only, nine at most.
+
+| Do | With |
+| --- | --- |
+| Deal | Enter, or **Deal** |
+| Select | Shift + Left / Right / Home / End; by touch: a double tap on the number |
+| Select all | Ctrl+A (a keyboard, or Ctrl then a written A in the handwriting band); by touch: the bubble |
+| Copy, Cut | Ctrl+C or Ctrl+Insert, Ctrl+X or Shift+Delete; by touch: the bubble (Copy with nothing selected takes the whole number) |
+| Paste | Ctrl+V or Shift+Insert; by touch: tap in the field, tap the small handle under the caret, **Paste** |
+
+Typing, Backspace, Delete or Paste replace the selection. The on-screen number pad has no letter keys, so with it alone
+selection and paste are by touch. A paste **keeps the digits only and the first nine of them** ("Deal 1,234" pastes as
+1234; digits of several numbers in one text run together), so read the field before Deal. Copy, Cut and Paste use the
+launcher's clipboard (launcher 0.10.12 or later; on an older one they do nothing), which forgets its text after 10
+minutes. While the box is open the game's own keys (U, R, H, N, M, A, Ctrl+O) do nothing.
 
 ### Layout, landscape and portrait
 
@@ -269,7 +287,8 @@ the game was in front (`Game::add_time`), so a pause does not count.
 ## Requirements
 
 A screen of at least 640x480 (`X-MinSize=640x480`), a launcher with full-screen app support. Packages: `libfreetype6,
-libinput10, libxkbcommon0` (as every native app). No network, no special hardware or group.
+libinput10, libxkbcommon0` (as every native app). No network, no special hardware or group. Built against launcher
+`ee524a5`; Copy, Cut and Paste in the Deal number field need a launcher with the clipboard (0.10.12 or later).
 
 ## Known limits
 
@@ -303,11 +322,16 @@ tests of `src/core/` (`tests/test_core.cpp`: cards, the pinned deal, the board t
 sequence moves, undo / redo round trips over random playouts, the scoring table; `tests/test_solver.cpp`: the solver on
 constructed winnable and not winnable positions and on deals, winnable deals, the hint, the dead-end check, a fuzz of
 10 000 random legal moves with the board's invariants; `tests/test_store.cpp`: JSON, the rules line, statistics and
-the Vegas bank, saved games and cut or tampered files; `tests/test_layout.cpp`: the table's geometry at the seven sizes, left- and right-handed, draw 1 and 3 (every column from 0 to 6 down and 1 to 13 up ends inside the board with every index whole, the buttons are finger size) and the card art; `tests/test_winsim.cpp`: the cascade's physics (bounce and its energy loss, the exit, determinism per deal, all 52 cards gone within a bounded time at every size, the order, the stamps, reduced mode); `tests/test_session.cpp`: the abandon / restart / win rules, resume with the clock, a damaged saved game, preferences, the helper's replies). The scenes (`tests/scenes/*.scene`, 7 sizes: 640x480 800x480 720x720 1280x800 480x800 800x1280 480x640) cover a fresh deal, the longest column, draw 3 with another felt, back and the four colours, left-handed, the menu and every page, drag, tap, double tap, undo, the dead-end banner, the win result, a new game with its confirmation and the statistics, settings kept across a restart (two scenes sharing a data folder), keyboard play, the deal number with the keyboard and with the handwriting band. Fixtures (environment of the harness only): `KLONDIKE_TEST_DATA` (a data folder under the harness output), `_RESET`, `_DEAL`, `_BOARD`, `_RULES`, `_PREFS`, `_WINFRAME` (the win cascade runs that many steps at once and holds the picture), `_WINSTATS` (a file that gets the cascade's cost), `_WINFORCE` (paints and times each frame), `_PROBES` (invisible labels named `@T3.top`, `@F1`, `@S`, `@W` that `tap` can find), `_DUMP` (their geometry into a file), `_GHOST` (a lifted run). The build needs the pinned launcher (`apps/_common/LAUNCHER_REF`)
+the Vegas bank, saved games and cut or tampered files; `tests/test_layout.cpp`: the table's geometry at the seven sizes, left- and right-handed, draw 1 and 3 (every column from 0 to 6 down and 1 to 13 up ends inside the board with every index whole, the buttons are finger size) and the card art; `tests/test_winsim.cpp`: the cascade's physics (bounce and its energy loss, the exit, determinism per deal, all 52 cards gone within a bounded time at every size, the order, the stamps, reduced mode); `tests/test_session.cpp`: the abandon / restart / win rules, resume with the clock, a damaged saved game, preferences, the helper's replies). The scenes (`tests/scenes/*.scene`, 7 sizes: 640x480 800x480 720x720 1280x800 480x800 800x1280 480x640) cover a fresh deal, the longest column, draw 3 with another felt, back and the four colours, left-handed, the menu and every page, drag, tap, double tap, undo, the dead-end banner, the win result, a new game with its confirmation and the statistics, settings kept across a restart (two scenes sharing a data folder), keyboard play, the deal number with the keyboard and with the handwriting band, and (0.1.2) selection in that field (`x1`: double tap, typing over it, Backspace; `x2`: Ctrl+A in the band). Fixtures (environment of the harness only): `KLONDIKE_TEST_DATA` (a data folder under the harness output), `_RESET`, `_DEAL`, `_BOARD`, `_RULES`, `_PREFS`, `_WINFRAME` (the win cascade runs that many steps at once and holds the picture), `_WINSTATS` (a file that gets the cascade's cost), `_WINFORCE` (paints and times each frame), `_PROBES` (invisible labels named `@T3.top`, `@F1`, `@S`, `@W` that `tap` can find), `_DUMP` (their geometry into a file), `_GHOST` (a lifted run). The build needs the pinned launcher (`apps/_common/LAUNCHER_REF`)
 as `LAUNCHER_SRC` and a build tree with its SDK as `LAUNCHER_TREE`. `cross` (the arm64 binary) and `cross --arch amd64` work as for every app.
 
 ## Changes
 
+- 0.1.2 (draft, not published): built at the launcher pin `ee524a5` (the shared text field's selection and clipboard).
+  The Deal number field gets selection (Shift+arrows, Home, End, double tap), Ctrl+A, Copy, Cut and Paste (keys, or a
+  handle and bubble after a tap with a finger in the field). No change in the app's own code; the package test no longer
+  expects `"draft": true` in `app.json`. Copy, Cut and Paste need a launcher with the clipboard (0.10.12 or later). Not
+  tested on a board.
 - 0.1.1: Rebuilt for the new launcher strip (SSH indicator slot); no other change.
 - 0.1.0 (first release): the game engine and the screen: touch (drag, tap, double tap) and keys, menu, Settings,
   Statistics, Help, landscape and portrait layouts, left-handed, four-colour deck, felts and backs, hints, auto-finish,

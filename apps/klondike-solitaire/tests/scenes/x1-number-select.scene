@@ -1,0 +1,52 @@
+# The Deal number field and the toolkit's selection (0.1.2, no keyboard attached): a double tap selects the digits, typing
+# replaces them and Backspace deletes them. Without a selection the typed digits would be appended ("1239876" would show
+# instead of 9876) and one Backspace would leave all but a digit. The number pad has no letters, so there is no Ctrl+A
+# on the on-screen keyboard here (x2 sends it from the handwriting band). The harness has no clipboard: Copy, Cut and
+# Paste are a board test.
+title Klondike 0.1.2: the Deal number field: a double tap selects, typing replaces, Backspace empties
+sizes 640x480 800x480 720x720 1280x800 480x800 800x1280 480x640
+env KLONDIKE_TEST_DATA x1-number-select
+env KLONDIKE_TEST_RESET 1
+env KLONDIKE_TEST_DEAL 1
+wait 300
+key m
+wait 200
+key down
+key enter
+wait 300
+expect osk on
+type "123"
+wait 700
+tap "123"
+wait 100
+tap "123"
+wait 400
+expect osk on
+# no shot or check here: the harness's keyboard check counts the selection bubble (on the top layer, as the keyboard)
+# as part of the keyboard and fails the field "under" it
+type "9876"
+wait 300
+expect text "9876"
+expect notext "1239876"
+shot replaced
+check replaced
+wait 700
+tap "9876"
+wait 100
+tap "9876"
+wait 400
+key backspace
+wait 300
+expect notext "9876"
+expect notext "987"
+shot emptied
+check emptied
+type "4242"
+wait 300
+expect text "4242"
+key enter
+wait 500
+expect osk off
+expect text "Deal 4242"
+shot dealt
+check dealt
