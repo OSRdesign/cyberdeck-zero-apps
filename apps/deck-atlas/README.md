@@ -4,7 +4,7 @@ An offline map viewer for the cyberdeck, by touch or keyboard: import your own m
 `z/x/y` tile folder from a tile downloader, converted on the board into one MBTiles file) from the SD card or a USB
 stick, then pan and zoom without any network. Three online tile sources come with the map engine, all **off** until you
 switch them on (OpenTopoMap, and Thunderforest and Geoapify with your own free key); the tiles you looked at stay on the
-SD card. Version **0.2.0**, category Tools. Native fullscreen app (kind A of
+SD card. Version **0.2.1** (draft, not published; 0.2.0 is the published one), category Tools. Native fullscreen app (kind A of
 the guidelines: it has its own pages, lists and forms) on the launcher's `cp0_lvgl` with its **map engine**
 (`cp0_map.h`, switched on for this app only), MIT. Version 0.2.0 adds the **GPS**: a USB receiver's position as a dot on the map, follow mode and
 `position.state` for other apps (off until you switch it on in Settings; listen-only, and the position never leaves the
@@ -88,11 +88,28 @@ Three tabs, switched by the strip at the bottom (or Tab / Shift+Tab):
 | Switch an online source | Enter on its row | a tap on the selected row |
 | Back (a page, a dialog) | Esc or Left | the header's Esc, Cancel |
 | Leave | Esc at a tab (hold Esc 3 s: the launcher's watchdog) | the header's Esc at a tab |
-| Type a key | the keyboard; Enter saves | the on-screen keyboard (only without a keyboard, the shared rule), Save key |
+| Type a key | the keyboard; Enter saves; Ctrl+V pastes ([the field](#the-api-key-field)) | the on-screen keyboard (only without a keyboard, the shared rule), Save key |
 
 Every list row carries its marker (the launcher's row rule): a chevron on rows that open a page or change a value,
 a dot on rows that act (Show on map, Remove, Import this tile folder, an archive, Clear saved tiles; blue while the
 clearing runs), none on information rows.
+
+## The API key field
+
+The key page's field is the toolkit's password field (masked, with its show / hide toggle):
+
+| Do | With |
+| --- | --- |
+| Save | Enter, or **Save key** |
+| Select | Shift + Left / Right / Home / End; a double tap on a word |
+| Select all | Ctrl+A (a keyboard, or Ctrl then A on the on-screen keyboard) |
+| Paste | Ctrl+V or Shift+Insert; by touch: tap in the field, tap the small handle under the caret, **Paste** |
+| Copy, Cut | not offered: a password never leaves the field |
+
+Typing, Backspace, Delete or Paste replace the selection. Paste reads the launcher's clipboard (launcher 0.10.12 or
+later; on an older one nothing happens): copy the key in another app, or from a shell with `cyberdeckzero-ctl clipboard
+set <key>` (the shell may keep it in its history). The clipboard forgets its text after 10 minutes. A paste drops line breaks and is cut at 127
+characters.
 
 ## GPS (0.2.0)
 
@@ -190,7 +207,7 @@ import page and the record of each file say so. Deck Atlas never downloads areas
 - The OpenStreetMap Foundation's tile servers are **never** used: there is no OSM source, and the engine refuses any
   `openstreetmap.org` / `osm.org` address, in a record or a redirect.
 - All three sources are off by default. Only the tiles you look at are requested, never the tiles around the view.
-- A request carries the tile's z/x/y and the app's User-Agent `deck-atlas/0.2.0 (+https://github.com/OSRdesign/cyberdeck-zero-apps)`,
+- A request carries the tile's z/x/y and the app's User-Agent `deck-atlas/0.2.1 (+https://github.com/OSRdesign/cyberdeck-zero-apps)`,
   plus your key for a keyed source; nothing else. The provider sees your IP address.
 - Keys are kept by the engine in `~/.local/share/cyberdeckzero/maps/sources/<id>.key`, mode 0600, never logged and
   never shown again (the page says *Key saved*); never in `settings.conf`.
@@ -207,7 +224,8 @@ import page and the record of each file say so. Deck Atlas never downloads areas
   (`X-Portrait=320x480`, the launcher's narrow portrait shell). Every board of the project fits.
 - Packages (pulled by the `.deb`): `libsqlite3-0` (MBTiles), `libcurl4t64` and `ca-certificates` (online sources),
   plus the base `libfreetype6, libinput10, libxkbcommon0`.
-- A launcher with fullscreen app support (contract 1); built against launcher `28817a5` (the map engine with its first fixes).
+- A launcher with fullscreen app support (contract 1); built against launcher `ee524a5`. Pasting a key needs a launcher with the clipboard
+  (0.10.12 or later); on an older one Paste does nothing.
 - Network only for the online sources, and only when you switch one on.
 - For the GPS (optional): a USB receiver that sends NMEA 0183 (a u-blox puck, a SiRF or any "GPS mouse"), and your user in
   the `dialout` group (`sudo usermod -aG dialout $USER`, then log in again) to open `/dev/ttyACM*` / `/dev/ttyUSB*`.
@@ -215,7 +233,7 @@ import page and the record of each file say so. Deck Atlas never downloads areas
 ## Install
 
 Settings > Apps > Available > Deck Atlas (category Tools), or by hand:
-`sudo dpkg -i deck-atlas_0.2.0_arm64.deb` (`_amd64` on an x86-64 PC), then `sudo apt-get -f install` if a dependency is
+`sudo dpkg -i deck-atlas_0.2.1_arm64.deb` (`_amd64` on an x86-64 PC), then `sudo apt-get -f install` if a dependency is
 missing. Remove with `sudo dpkg -r deck-atlas` (your maps and settings stay).
 
 ## Files the app keeps
@@ -298,7 +316,7 @@ The binary links the cp0_lvgl runtime of the CardputerZero launcher by M5Stack (
 ## Build and test
 
 ```sh
-wsl -e sh apps/deck-atlas/build.sh host                 # unit tests (8,843 checks) and 37 scenes (sheets in ~/cdk-build/deck-atlas/host/out/sheets)
+wsl -e sh apps/deck-atlas/build.sh host                 # unit tests (8,843 checks) and 38 scenes (sheets in ~/cdk-build/deck-atlas/host/out/sheets)
 python3 apps/deck-atlas/tests/tools/check_follow_shots.py <host out dir>   # the follow button against the zoom buttons (Pillow, numpy, scipy)
 python3 apps/deck-atlas/tests/tools/check_chip_shots.py <host out dir>     # the chip's bars and colours in the GPS shots
 python3 apps/deck-atlas/tests/tools/check_status_shots.py <host out dir>   # the GPS status page: nothing clipped, the chip, the systems' colours, the sky ring round
@@ -347,6 +365,10 @@ python3 tools/make_registry.py --only deck-atlas --arch amd64 --out <dir>
 
 ## Changes
 
+- **0.2.1** (draft, not published): built at the launcher pin `ee524a5` (the shared text field's selection and clipboard).
+  The API key field gets selection (Shift+arrows, Home, End, double tap), Ctrl+A, Paste (Ctrl+V, Shift+Insert) and, after
+  a tap with a finger in the field, a handle and a Select all / Paste bubble; no Copy or Cut (password). No change in the
+  app's own code beyond the version number. Paste needs a launcher with the clipboard (0.10.12 or later). Board test OK (owner,26-11-29).
 - **0.2.0** (2026-11-07): the GPS reader (NMEA 0183, listen-only, Auto port and speed, hot-plug), the position dot with
   its accuracy ring, heading wedge and hollow stale state, the GPS chip (a satellite dish with three reception bars: crossed out, red, orange, green; a stale fix dims the bars), follow mode (button below the zoom buttons,
   G / Home keys, a pan turns it off), Settings > GPS receiver (GPS, Port, Speed; Port Auto opens only known GPS

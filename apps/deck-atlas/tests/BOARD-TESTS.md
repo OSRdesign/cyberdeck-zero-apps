@@ -7,7 +7,7 @@ are tested on the PC (`build.sh host`: 8,344 checks), and 30 scenes draw every p
 import feels on a Zero 2 W's SD card, the memory use, and the network path. Keep it short: the main path must work.
 
 Boards: the deck (640x480, 11.3 px/mm), zero8 (480x320 3.5", 6.3 px/mm; 320x480 with PDA mode on), and the FZ-M1 tablet
-for the amd64 package. Install the `.deb` from the bundle (`sudo dpkg -i deck-atlas_0.2.0_arm64.deb`); it pulls
+for the amd64 package. Install the `.deb` from the bundle (`sudo dpkg -i deck-atlas_0.2.1_arm64.deb`); it pulls
 `libsqlite3-0`, `libcurl4t64` and `ca-certificates`.
 
 Before: copy the tile folder (MapTileDl's `tiles`, about 276 MB) to the board, e.g. `scp -r tiles deck@zero7.local:Maps/`,
@@ -18,7 +18,7 @@ or put it on a USB stick.
 1. Open Deck Atlas from the home grid. The launcher's header (Esc, title "Deck Atlas", status strip), the tab strip at
    the bottom (Map, Sources, Settings, Map underlined in blue). With an empty store: a grey world grid and the plate
    "No map yet. Import a map file in Sources."
-2. Log: `journalctl --user -u <launcher service> | grep deck-atlas` shows `[deck-atlas] 0.2.0 640x480 scale Auto (2x),
+2. Log: `journalctl --user -u <launcher service> | grep deck-atlas` shows `[deck-atlas] 0.2.1 640x480 scale Auto (2x),
    store /home/<user>/.local/share/cyberdeckzero/maps, 0 map files, network on`.
 
 ## T1. Import the tile folder (3 min, the deck first, then zero8)
@@ -142,6 +142,25 @@ no port). Esc must return to where you came from (the map, or Settings with the 
    garbage values. Without the dialout group: "No access to the port (dialout group?)".
 7. **Cost.** With the page open and a fix, `top` shows the app well under the map-moving load (the page redraws a part only when
    its data changed); VmRSS no more than a few MB above T5.10.
+
+## T7. Pasting an API key (0.2.1; 3 minutes, a board with launcher 0.10.12 or later)
+
+**Result: OK, reported by the owner on 2026-11-29 (seveninch and Orange Pi); steps not reported one by one.**
+
+The PC scene `zt1-key-select` covers select all and typing over it. The PC has no clipboard in the app's harness, so
+Paste and the bubble are only checked here. Use a made-up key (`testkey-12345678`) unless you want to save a real one.
+
+1. Over ssh: `cyberdeckzero-ctl clipboard set testkey-12345678`. Then, within 10 minutes, Sources > Thunderforest key (or
+   Geoapify key).
+2. No keyboard (touch): tap in the field: a small handle under the caret. Tap it: **Select all** / **Paste** (Select all
+   only when there is text; no Cut, no Copy). Paste: bullets appear; the eye shows `testkey-12345678`. Double tap the
+   text: a piece of it is selected (up to the hyphen); **All**, then Paste: the same text once, not twice as long.
+3. Keyboard: Ctrl+A, Ctrl+V: the same text once; Ctrl+C then does nothing to the clipboard
+   (`cyberdeckzero-ctl clipboard get` is unchanged after a `clipboard set other`). Enter saves; the row says "Key saved".
+4. Watch: the bubble and the handles stay clear of the header and of the on-screen keyboard (on 480x320 and 320x480 the
+   bubble may cover the text above the field or the label); **Save key** still takes one tap with a handle showing; after
+   Esc or leaving the page no bubble or handle is left on the map or the lists.
+5. Cleanup: key page > **Remove key**; `cyberdeckzero-ctl clipboard clear`.
 
 ## T6. What to tell me
 
