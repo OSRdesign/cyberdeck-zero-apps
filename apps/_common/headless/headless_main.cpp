@@ -265,11 +265,11 @@ uint32_t key_code(const std::string &name, std::string &utf8)
     return 0;
 }
 
-void press(uint32_t code, const std::string &utf8)
+void press(uint32_t code, const std::string &utf8, uint32_t mods = 0)
 {
-    cp0_keyboard_inject_key(code, KBD_KEY_PRESSED, 0, utf8.empty() ? nullptr : utf8.c_str());
+    cp0_keyboard_inject_key(code, KBD_KEY_PRESSED, mods, utf8.empty() ? nullptr : utf8.c_str());
     headless::run_for(30);
-    cp0_keyboard_inject_key(code, KBD_KEY_RELEASED, 0, utf8.empty() ? nullptr : utf8.c_str());
+    cp0_keyboard_inject_key(code, KBD_KEY_RELEASED, mods, utf8.empty() ? nullptr : utf8.c_str());
     headless::run_for(50);
 }
 
@@ -304,6 +304,16 @@ long scroll_sum(lv_obj_t *obj)
     return sum;
 }
 long g_scroll_mark = 0;
+
+/* The number of objects (all descendants, shown or not) on the display's top layer. */
+long count_objects(lv_obj_t *obj)
+{
+    long n = 1;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(obj); ++i) n += count_objects(lv_obj_get_child(obj, static_cast<int32_t>(i)));
+    return n;
+}
+long top_layer_objects() { return count_objects(lv_display_get_layer_top(lv_display_get_default())); }
+long g_top_mark = -1;
 
 void shot(Run &run, const Line &line, const std::string &name, bool save)
 {
@@ -347,10 +357,32 @@ void play(Run &run, const Scene &scene)
         if (cmd == "wait") {
             headless::run_for(std::atoi(arg(1).c_str()));
         } else if (cmd == "key") {
+            /* key NAME, or ctrl+NAME / shift+NAME / alt+NAME (any order): the key with KBD_MOD_* and no text, as a
+             * keyboard's Ctrl+C is delivered */
+            std::string name = arg(1);
+            uint32_t mods = 0;
+            for (bool more = true; more;) {
+                more = false;
+                static const struct { const char *prefix; uint32_t mod; } prefixes[] = {
+                    {"ctrl+", KBD_MOD_CTRL}, {"shift+", KBD_MOD_SHIFT}, {"alt+", KBD_MOD_ALT}};
+                for (const auto &pm : prefixes) {
+                    const size_t n = std::strlen(pm.prefix);
+                    if (name.compare(0, n, pm.prefix) == 0 && name.size() > n) {
+                        mods |= pm.mod;
+                        name.erase(0, n);
+                        more = true;
+                    }
+                }
+            }
             std::string utf8;
-            const uint32_t code = key_code(arg(1), utf8);
+            const uint32_t code = key_code(name, utf8);
             if (!code && utf8.empty()) fail(run, line, "unknown key " + arg(1));
-            else press(code, utf8);
+            else press(code, mods ? std::string() : utf8, mods);
+        } else if (cmd == "topmark") {
+            /* topmark: remember how many objects the display's top layer holds (the on-screen keyboard, a bubble,
+             * selection handles live there); expect topsame compares, so a field's touch bubble / handles that
+             * should not exist are caught whatever their names */
+            g_top_mark = top_layer_objects();
         } else if (cmd == "stale") {
             /* a key typed while the app was frozen: press and release queued, LVGL not run (the show must drop them) */
             std::string utf8;
@@ -512,6 +544,14 @@ void play(Run &run, const Scene &scene)
                     fail(run, line, "expect band shown|hidden|none");
                 else if (now != arg(2))
                     fail(run, line, "expected the band " + arg(2) + ", it is " + now);
+            } else if (what == "topsame") {
+                /* expect topsame: the top layer holds as many objects as at the last topmark */
+                const long now = top_layer_objects();
+                run.report << "top layer " << g_top_mark << " -> " << now << "\n";
+                if (g_top_mark < 0) fail(run, line, "expect topsame without a topmark");
+                else if (now != g_top_mark)
+                    fail(run, line, "the top layer holds " + std::to_string(now) + " objects, " + std::to_string(g_top_mark) +
+                                        " at topmark (a bubble or handle appeared)");
             } else if (what == "hidden" && !cdk::hidden()) {
                 fail(run, line, "expected the app hidden");
             } else if (what == "visible" && cdk::hidden()) {
@@ -525,6 +565,11 @@ void play(Run &run, const Scene &scene)
                                     " of " + std::to_string(run.size.w * run.size.h) + " pixels");
             } else if (what == "text" && !headless::find_label(arg(2), false)) {
                 fail(run, line, "no visible text \"" + arg(2) + "\"");
+            } else if (what == "textpart" && !headless::find_label_containing(arg(2))) {
+                /* expect textpart TEXT: some visible label contains TEXT (a status line with other, changing numbers) */
+                fail(run, line, "no visible text containing \"" + arg(2) + "\"");
+            } else if (what == "notextpart" && headless::find_label_containing(arg(2))) {
+                fail(run, line, "a visible text contains \"" + arg(2) + "\"");
             } else if (what == "notext" && headless::find_label(arg(2), false)) {
                 fail(run, line, "text \"" + arg(2) + "\" is visible");
             } else if (what == "gap") {

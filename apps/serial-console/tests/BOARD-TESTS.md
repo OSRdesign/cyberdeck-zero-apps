@@ -215,6 +215,23 @@ unless a step says so. Expected pictures: `portrait-band.png` of the sheets (480
    field instead of 34; note if too few).
 8. Note the band's memory if easy: `free -m` before and after starting the app.
 
+## S15. Clipboard opt-out in the line field (0.6.2; launcher with the clipboard, pin `ee524a5`, v0.10.12 or later)
+
+**Result: OK, reported by the owner on 2026-11-29 (seveninch); steps not reported one by one.**
+
+The launcher's text fields now select and copy; the terminal's line field must not. Touch only (no keyboard connected),
+a board that echoes (an ESP32 or a loopback adapter), the terminal open.
+
+1. **No bubble.** Tap the line field: the on-screen keyboard comes up, no small handle under the caret. Type `hello`, tap
+   inside it, double tap it: still nothing over the field (no handle, no Copy / Paste bubble); the caret moves to the tap.
+2. **Ctrl keys reach the board.** Note TX in the status line. With the on-screen keyboard's Ctrl armed, press C: TX + 1
+   and a running program (`ping`, `sleep 100`, a boot loop) is interrupted. The same for A, X, V (TX + 1 each, a
+   control code on the board, nothing copied: the line keeps its text and nothing is pasted into it).
+3. **Typing after Ctrl+A** appends to the line (no select-all replacing it).
+4. Enter still sends the line. Esc ends the editing as before.
+5. With a Bluetooth keyboard connected (no field): Ctrl+C interrupts, Ctrl+A / E / R work in a shell, Shift+Left sends
+   its sequence (TX grows). Not new, but this is the regression to watch.
+
 ## Unverified until a board run
 
 | # | Assumption |

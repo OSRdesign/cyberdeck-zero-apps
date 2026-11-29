@@ -40,7 +40,9 @@ After the app asks to quit, only `expect` lines are read.
 | `nocontract` | started by hand: no contract variables and no `input.state` (APP-CONTRACT section 7) |
 | `env NAME VALUE` | an environment variable set before the app starts (an app's own test fixture, e.g. the Serial Console's `SERIAL_CONSOLE_DEMO`) |
 | `wait MS` | run the app for MS ms (real time: background commands are real processes) |
-| `key NAME` | a press and release through cp0_lvgl's keyboard queue: `esc enter up down left right tab backspace delete space home end pgup pgdn`, a letter or a digit |
+| `key NAME` | a press and release through cp0_lvgl's keyboard queue: `esc enter up down left right tab backspace delete space home end pgup pgdn`, a letter or a digit; `ctrl+NAME`, `shift+NAME`, `alt+NAME` (in any order, e.g. `ctrl+c`, `shift+left`) carry `KBD_MOD_*` and no text, as a keyboard's Ctrl+C is delivered |
+| `expect textpart TEXT` / `notextpart TEXT` | some visible label contains / none contains TEXT (a status line whose other numbers keep changing) |
+| `topmark`, `expect topsame` | count the objects on the display's top layer (the on-screen keyboard, a bubble, selection handles live there); `expect topsame` fails when the count differs: a way to prove that nothing was drawn over the page by a tap |
 | `type TEXT` | the characters, each as a key with its text (`cp0_keyboard_inject_key`, the on-screen keyboard's path) |
 | `tap TEXT` / `tapkey TEXT` | a tap on the visible label with exactly this text (its nearest clickable parent): on the page / on the on-screen keyboard |
 | `hold TEXT MS` | a press on the visible label's clickable parent held MS ms and then released (a long press) |
