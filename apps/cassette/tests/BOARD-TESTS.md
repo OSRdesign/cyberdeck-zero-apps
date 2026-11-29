@@ -976,6 +976,33 @@ Report: pass or fail, what the meter did at each step.
 
 Report: pass or fail.
 
+## B48. Selection, copy and paste in the text box (0.4.3, a launcher with the clipboard, 8 min)
+
+**Result: OK, reported by the owner on 2026-11-29 (seveninch and Orange Pi); steps not reported one by one.**
+
+Needs launcher 0.10.12 or later (pin `ee524a5`) and at least two takes. A board with touch (zero8 or deck), a keyboard
+for step 4. The file name changes: rename it back at the end if you care. With the on-screen keyboard up, a 640x480 or
+480x320 screen shows no CANCEL / SAVE buttons in the box (as before 0.4.3): use the keyboard's Enter (save) and Esc.
+
+1. No keyboard connected. List, select a take, RENAME. Tap inside the name: a small handle under the cursor, no bubble.
+   Tap the handle: **Select all** (and **Paste** if the clipboard holds text).
+2. Double tap the word: it is selected, handles at both ends, **Cut / Copy / Paste / All** (Paste only with text on the
+   clipboard). Drag a handle, tap **Copy** ("Copied", then the bubble closes). Report whether the handles can be hit by
+   finger next to the on-screen keyboard, and whether the bubble covers anything you need.
+3. Esc (or CANCEL), RENAME another take, tap the name, tap the handle, **Select all**, tap the handle again if the bubble
+   closed, **Paste**: the name is the copied text, the counter follows. SAVE (or Enter): the take has the new name. Bubble and
+   handles are gone with the box. Repeat once with the on-screen **Ctrl** then **A**, then type.
+4. Keyboard: RENAME, **Ctrl+A**, type, Enter (renamed). RENAME, **Ctrl+C**; Settings > File prefix, **Ctrl+A**,
+   **Ctrl+V**, Enter (the prefix is the copied text). Paste a text longer than 24 characters if you have one (copied in
+   another app): cut at 24, counter red.
+   On the zero8 (320x480 upright) also: with handles showing, tap CANCEL and SAVE near their top edge: one tap acts (the
+   handles' touch areas reach down to the buttons). On a 480x320 landscape screen the bubble covers the upper part of the
+   name (seen on the PC): report whether you can still work with it.
+5. Nothing else changed: no bubble or handle on the recorder, list, Edit or Settings pages.
+
+Fail if: a bubble or handle stays after the box closed, SAVE or CANCEL needs two taps, a pasted name saves as something
+else than shown, or the app stalls on Copy / Paste.
+
 ## Results
 
 B24 to B31, B33 and B35 are filled from the owner's HackBerry session (PipeWire 1.4.2, launcher 0.10.1, a Jabra Evolve 65 paired directly,
@@ -1032,6 +1059,7 @@ outside the repository (the owner's log); this table is the blank form for them.
 | B45 CARD gain on the recorder screen | FZ-M1 | PASS | 2026-11-21, 0.4.2 draft.2 (the published 0.4.2 differs only in its version strings); owner: CARD gain / Input level works after the wide-step fix |
 | B46 Mic boost in Settings | FZ-M1 | PASS | 2026-11-21, 0.4.2 draft.2, as the owner tested it (the Settings row; 0.4.1 had shown the same control as the recorder stepper) |
 | B47 card without a boost unchanged |  | not run | covered by the unit tests and scenes (`bo3-recorder-noboost`) |
+| B48 selection, copy and paste (0.4.3) | seveninch, Orange Pi | PASS | 2026-11-29, 0.4.3, as reported by the owner |
 | B45-B47 on 0.4.2 | Pi boards, HackBerry | not run | 0.4.2 not tested there; the wide-step guard leaves a card whose range holds two or more steps as before (unit tests) |
 
 **What to send back:** the table; the probe output per board (B0) and `cassette-probe --server` (B24, B34); the measured
