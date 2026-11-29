@@ -1,6 +1,6 @@
 # Net Toolbox
 
-Version 0.5.1, package `net-toolbox`. Part of
+Version 0.5.2 (draft, not published, not tested on a board; 0.5.1 is the published one), package `net-toolbox`. Part of
 [cyberdeck-zero-apps](../../README.md).
 
 Net Toolbox gathers the tools you reach for when a network misbehaves: a step-by-step **diagnosis** ("why is my
@@ -115,7 +115,8 @@ The three 0.3 pages are described under [The 0.3 pages](#the-03-pages), the thre
 
 Typed values (a host, a name, a resolver address, a port number) open a text field page: a physical keyboard types at
 once; with none connected the launcher's on-screen keyboard shows (the rule of `input.state`, never summoned by hand);
-Enter keeps the value, a bad one says why under the field, Esc goes back. The choices (target, type, resolver, port)
+Enter keeps the value, a bad one says why under the field, Esc goes back ([selection and
+paste](#typed-fields-selection-and-clipboard)). The choices (target, type, resolver, port)
 are Roller pages with a check on the current value. **Save log** writes the page's result (see *Files the app keeps*)
 and the line at the top says where. Ping has **Stop**, not Pause: a stopped ping keeps its graph and numbers on screen.
 The Traceroute, HTTP check, Public IP and Whois pages keep their rows in a list of their own (rows of any height: wrapped
@@ -124,6 +125,34 @@ Traceroute to the chain and back.
 
 Leaving a page, and leaving the app, stops its worker thread and ends its curl (Stop does the same): nothing runs in the
 background (a cancel ends a probe within 50 ms). The page changes were checked for leaks (`tests/scenes/leak.scene`).
+
+### Typed fields: selection and clipboard
+
+From 0.5.2 every typed page has the toolkit's selection and clipboard. The fields: Ping, Port check and Traceroute
+**Host**; DNS lookup **Name** and resolver **Address**; Port check custom **Port**; HTTP check **URL**; Whois **Query**;
+Wake-on-LAN **Name**, **MAC** and watch **Address**. None is a password field.
+
+| Do | With |
+| --- | --- |
+| Keep the value | Enter |
+| Select | Shift + Left / Right / Home / End; by touch: a double tap on a word |
+| Select all | Ctrl+A (a keyboard, the on-screen keyboard's Ctrl, or Ctrl then a written A in the handwriting band; the Port field's number pad has no letters); by touch: the bubble |
+| Copy, Cut | Ctrl+C or Ctrl+Insert, Ctrl+X or Shift+Delete; by touch: the bubble (Copy with nothing selected takes the whole field) |
+| Paste | Ctrl+V or Shift+Insert; by touch: tap in the field, tap the small handle under the caret, **Paste** |
+
+Typing, Backspace, Delete or Paste replace the selection. A field opens with the value in use and the caret at its end:
+without a selection a paste is **added to it**, so select all first to replace it. A double tap selects one word
+only (`com` in `example.com`). A paste is cleaned before the field takes it, then Enter checks it as typed text:
+
+* line breaks are dropped (two copied lines run together: `nas` and `local` become `naslocal`), a tab becomes a space;
+* what does not fit is cut off without a word (Port 5 characters, MAC 40, resolver Address 64, machine Name 96,
+  hosts, names, queries and the watch Address 253, URL 512);
+* **Port keeps the digits only**: `host:8080` pastes as 8080, but `10.0.0.2:80` pastes as 10002, which is a valid port,
+  so read the field before Enter;
+* a Host field takes a name or an address only: a pasted URL is refused with the reason under the field.
+
+Copy, Cut and Paste use the launcher's clipboard (launcher 0.10.12 or later; on an older one they do nothing), which
+forgets its text after 10 minutes. Outside a typed page the app has no copy and paste.
 
 ## Portrait (PDA mode)
 
@@ -690,6 +719,8 @@ network's channel width, so a 40 or 80 MHz network counts on its main channel on
   CyberdeckZero Launcher with full-screen app support (contract 1). In PDA mode (portrait) a canvas of at least
   **480x640** (`X-Portrait=480x640`; tested in the harness at 480x800, 480x640 and 800x1280); a launcher before v0.8.8
   never gives a portrait canvas, and the handwriting band in the typed pages needs launcher v0.8.11.
+* Built against launcher `ee524a5`; Copy, Cut and Paste in the typed pages need a launcher with the clipboard
+  (0.10.12 or later).
 * Ping needs unprivileged ICMP sockets (`net.ipv4.ping_group_range` covering the user's group; the default on
   Raspberry Pi OS). Without them ping says so with the fix, and the diagnosis uses TCP connections instead.
 * `iw` (package `iw`) for the Wi-Fi network name and bit rate; optional.
@@ -714,7 +745,7 @@ From **Settings > Apps**. By hand:
 
 ```sh
 python3 tools/make_registry.py --only net-toolbox --out <a folder outside packages/>
-sudo dpkg -i net-toolbox_0.5.1_arm64.deb      # remove: sudo dpkg -r net-toolbox
+sudo dpkg -i net-toolbox_0.5.2_arm64.deb      # remove: sudo dpkg -r net-toolbox
 ```
 
 ## Files the app keeps
@@ -877,9 +908,16 @@ python3 tools/make_registry.py --only net-toolbox --out <a folder outside packag
   keyboard, a keyboard connecting) and `portrait-band.scene` (the handwriting band, 640x480 for comparison), each at 480x800,
   480x640 and 800x1280, by touch and by keys; `notice.scene` adds 480x560 (a portrait canvas under 480x640). The
   landscape scenes keep their five sizes (they tap by position, and their texts are the landscape ones).
+* 0.5.2 adds two scenes (202 in all): `x1-typed-select.scene` (a double tap, typing over the selection, Backspace, in the
+  DNS name and the custom port, at eight sizes) and `x2-typed-select-band.scene` (Ctrl+A in the handwriting band). The
+  harness has no clipboard: Copy, Cut and Paste are a board test.
 
 ## Changes
 
+* 0.5.2 (draft, not published): built at the launcher pin `ee524a5` (the shared text field's selection and clipboard).
+  The typed pages get selection (Shift+arrows, Home, End, double tap), Ctrl+A, Copy, Cut and Paste (keys, or a handle
+  and bubble after a tap with a finger in the field). No change in the app's own code. Copy, Cut and Paste need a
+  launcher with the clipboard (0.10.12 or later). Not tested on a board.
 * 0.5.1: Rebuilt for the new launcher strip (SSH indicator slot); no other change.
 * 0.5.0: portrait (PDA mode, `X-Portrait=480x640`): upright on 480x800, 480x640 and 800x1280 ([the rules](#portrait-pda-mode));
   a two-line status line, stacked traceroute hops and diagnosis rungs, the speed test and the walk test stacked, the Wi-Fi

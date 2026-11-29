@@ -1,4 +1,4 @@
-# Net Toolbox 0.5.1: board tests
+# Net Toolbox 0.5.2: board tests
 
 For the Controller and the user (controller-led testing: the Controller deploys and reads logs, the user does the
 physical steps). `deck.py` is `C:\CLAUDE\zero7\launcher\docs\dev\deck\deck.py` (password in `PIPW`; `DECK_HOST=<ip>`
@@ -26,6 +26,27 @@ Wanted: the deck (Pi Zero 2 W) with its Bluetooth keyboard; the Pi 3A+ (touch on
 switch off or unplug from the internet; a second PC with `nc -l 2222` (or any host with a closed and a firewalled port);
 a captive-portal network if one is at hand (a hotel or a phone hotspot sign-in). Write down every value that differs
 from the reference command by more than the tolerance given.
+
+## 0.5.2 (draft): the typed fields and the clipboard, about 4 minutes
+
+A board with launcher 0.10.12 or later (an older one: Copy, Cut and Paste do nothing). Install over 0.5.1 (settings are
+kept): `sudo dpkg -i net-toolbox_0.5.2_arm64.deb` (`_amd64` on a PC). The PC scenes `x1` (double tap) and `x2` (Ctrl+A in
+the handwriting band) cover selection; the harness has no clipboard and no physical keyboard, so Copy, Cut, Paste and a
+real keyboard's Ctrl are checked here. No tool needs to be run. Use made-up values only; the app saves what you keep, so
+note your DNS name and port first.
+
+1. Over ssh: `cyberdeckzero-ctl clipboard set "test.example.org"`. Within 10 minutes, touch only (no keyboard): DNS
+   lookup > **Name**: tap in the field, tap the handle, **Select all**, **Paste**, Enter: the row shows
+   `test.example.org`. Open Name again, double tap a word: handles and **Cut / Copy / Paste / All**; **All**, **Copy**.
+2. Keyboard: **Ctrl+A**, **Ctrl+X** (the field empties), **Ctrl+V** (back), Shift+Left three times, type `net`:
+   `test.example.net`. Esc twice (nothing kept).
+3. Port check > Port > Custom port: `cyberdeckzero-ctl clipboard set "port 2222"`, Ctrl+A, Ctrl+V: `2222`; Enter. Then set
+   the clipboard to `https://example.com/`, Port check > **Host**, Ctrl+A, Ctrl+V, Enter: refused with the reason under
+   the field; Esc twice.
+4. Watch: the bubble and handles stay clear of the header and the on-screen keyboard (the bubble may cover the field's
+   label or the title); the header Esc takes one tap with handles showing; no bubble or handle left after Enter or Esc.
+   On the other pages Esc, arrows and Enter work as before.
+5. Cleanup: `cyberdeckzero-ctl clipboard clear`; put your DNS name and port back.
 
 ## 0. Deploy
 
