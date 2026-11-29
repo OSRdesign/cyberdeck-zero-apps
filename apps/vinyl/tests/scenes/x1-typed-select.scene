@@ -1,0 +1,165 @@
+# Vinyl 0.8.2: the app's text fields and the toolkit's selection (no keyboard attached, the on-screen keyboard). Search:
+# a double tap selects the word and typing replaces it (without a selection the field would read "qzvwkj"); Ctrl then A
+# on the on-screen keyboard selects all. Save queue as playlist: the suggested name is replaced, then a double tap again,
+# Enter saves the name. Add a network folder: Server and Share are replaced the same way, and Backspace on a selected
+# password empties it (Check and add then asks for the password: nothing is run). The harness has no clipboard: Copy, Cut
+# and Paste are a board test.
+title Vinyl 0.8.2: Search, the name box and the share form: a selection is replaced by typing and emptied by Backspace
+sizes 800x480 640x480 480x480 720x720 480x800 480x640 1280x720
+env VINYL_DEMO 1
+env VINYL_DEMO_LIBRARY full
+env VINYL_DEMO_PLAYLISTS list
+env VINYL_DEMO_STATE playing
+env VINYL_DEMO_PAGE library
+env VINYL_DEMO_SHARES 1
+keyboards 0
+wait 1200
+
+# Search
+tap "Search"
+wait 800
+expect osk on
+type qzv
+wait 600
+tap "qzv"
+wait 100
+tap "qzv"
+wait 400
+# no shot or check while the bubble shows: the harness's keyboard check counts the selection bubble (on the top layer, as
+# the keyboard) as part of the keyboard and fails the field "under" it
+type wkj
+wait 700
+expect text "wkj"
+expect notext "qzvwkj"
+shot 01-search-replaced
+check 01-search-replaced
+tapkey "Ctrl"
+wait 200
+tapkey "a"
+wait 300
+type hjq
+wait 700
+expect text "hjq"
+expect notext "wkjhjq"
+shot 02-search-ctrl-a
+check 02-search-ctrl-a
+key esc
+wait 600
+expect osk off
+
+# the name box: Queue page > Save as playlist (the suggested name is "Queue")
+key q
+wait 800
+tap "Save as playlist"
+wait 900
+expect osk on
+tapkey "Ctrl"
+wait 200
+tapkey "a"
+wait 300
+type Qzvmix
+wait 500
+expect text "Qzvmix"
+expect notext "QueueQzvmix"
+shot 03-name-replaced
+check 03-name-replaced
+wait 700
+tap "Qzvmix"
+wait 100
+tap "Qzvmix"
+wait 400
+type Wkjmix
+wait 400
+expect text "Wkjmix"
+expect notext "QzvmixWkjmix"
+shot 04-name-double-tap
+check 04-name-double-tap
+key enter
+wait 1200
+expect osk off
+expect text "Playlist saved."
+key esc
+wait 800
+
+# Add a network folder
+key m
+wait 600
+tap "Library"
+wait 700
+tap "Music folders"
+wait 900
+# the Add row with the keys (on the smaller screens it is under the fold)
+key down
+key down
+key down
+key down
+wait 200
+key enter
+wait 700
+expect osk on
+type qzvserver
+wait 300
+tap "qzvserver"
+wait 100
+tap "qzvserver"
+wait 400
+type nas.local
+wait 400
+expect text "nas.local"
+expect notext "qzvservernas.local"
+shot 05-server-replaced
+check 05-server-replaced
+key enter
+wait 600
+type qzvshare
+wait 300
+tapkey "Ctrl"
+wait 200
+tapkey "a"
+wait 300
+type media
+wait 400
+expect text "media"
+expect notext "qzvsharemedia"
+shot 06-share-replaced
+check 06-share-replaced
+# Share > Folder > Name > the keys' cursor on Check and add; Up twice to "User name and password", Enter
+key enter
+wait 600
+key enter
+wait 600
+key enter
+wait 800
+expect osk off
+key up
+key up
+key enter
+wait 800
+expect osk on
+type reader
+wait 300
+key enter
+wait 600
+type qzvsecret
+wait 300
+expect notext "qzvsecret"
+tapkey "Ctrl"
+wait 200
+tapkey "a"
+wait 300
+key backspace
+wait 300
+shot 07-password-emptied
+check 07-password-emptied
+# Enter on the last field leaves the cursor on Check and add; Enter: refused before any prompt, the password is empty
+key enter
+wait 800
+key enter
+wait 800
+# the refusal puts the password field back in editing; Esc takes the keyboard away and shows the message
+expect osk on
+key esc
+wait 600
+expect text "Type the password."
+shot 08-password-refused
+expect noquit

@@ -286,6 +286,22 @@ Controller: `sudo apt install ./vinyl_0.8.1_arm64.deb` (amd64 boards: `./vinyl_0
 | B109 | **Remove it** (select the row > Remove > Y > the password), then reopen Music folders | the question and the notice name `My_Share`; the row and its songs are gone; `ls /mnt/cyberdeck` does not list it | |
 | B110 | **Old helper** (Controller: put the 0.10.9 helper back), add `My Share` again; then add `home-share` | the first says "The launcher is too old for names with spaces: update it."; `home-share` adds as in B98 | |
 
+## Text fields and the clipboard (0.8.2, not published; B111-B113)
+
+**Result: OK, reported by the owner on 2026-11-29 (seveninch and Orange Pi); steps not reported one by one.**
+
+Short, owner-run (about 6 minutes). A board with launcher 0.10.12 or later (an older one: Copy, Cut and Paste do
+nothing). Controller: `sudo apt install ./vinyl_0.8.2_arm64.deb` (amd64 boards: `./vinyl_0.8.2_amd64.deb`); About shows
+0.8.2. The PC scenes `x1-typed-select` cover selection by double tap and Ctrl then A on the on-screen keyboard; they have
+no clipboard and no physical keyboard, so Copy, Cut, Paste and a real keyboard's Ctrl are checked here. No NAS is needed:
+the form is cancelled before any password prompt, and the addresses are made up.
+
+| # | Do (owner) | Expected | Result |
+|---|---|---|---|
+| B111 | **Touch, Search and the name box.** No keyboard. Over ssh: `cyberdeckzero-ctl clipboard set "love"`. Library > Search: tap in the field, tap the small handle, **Paste**; double tap the word, **Cut**, tap the handle, **Paste**. Then Queue > Save as playlist: double tap the name, **Paste**, **Cancel** or Esc | the results follow each change; the name box shows `love` in place of the selected word; no playlist is made; no handle or bubble left on any page after leaving a field. Note whether the first result row opens with one tap near the caret (in the PC harness the handle ends above it) | OK, owner 2026-11-29 |
+| B112 | **Keyboard, Add a network folder.** `cyberdeckzero-ctl clipboard set "smb://nas.invalid/My%20Share/Sub%20Dir"`. Music folders > Add a network folder: in Server **Ctrl+V**, Enter. In Share type `abc`, **Ctrl+A**, **Ctrl+C**, type `x`. Choose User name and password, paste into Password (**Ctrl+V**), type `zz`, **Ctrl+A**, **Ctrl+C**, Esc, then Cancel (do not press Check and add) | Server shows the link; Copy in Share puts `abc` on the clipboard (`cyberdeckzero-ctl clipboard get` before the password step); after Ctrl+C in Password the clipboard still holds `abc`, not `abczz`; reopening the form shows empty fields | OK, owner 2026-11-29 |
+| B113 | **Touch, the form** (with a keyboard attached, so that Cancel and Check and add stay on screen). Tap in Server and, with its handle showing, tap the middle of the field below it; then the same from Name to the upper part of **User name and password**, and from Password to **Cancel**. Finish: `cyberdeckzero-ctl clipboard clear` | say for each whether one tap was enough (the handle under the caret can take a tap just below the field: tap further to the side, or use the keys) | OK, owner 2026-11-29 |
+
 ## Cleanup
 
 `sudo dpkg -r vinyl`; `rm -r ~/.config/vinyl`; remove the test music the Controller copied. Shares added in B98-B104:
