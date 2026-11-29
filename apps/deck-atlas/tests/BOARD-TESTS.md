@@ -145,6 +145,8 @@ no port). Esc must return to where you came from (the map, or Settings with the 
 
 ## T7. Pasting an API key (0.2.1; 3 minutes, a board with launcher 0.10.12 or later)
 
+**Result: OK, reported by the owner on 2026-11-29 (seveninch and Orange Pi); steps not reported one by one.**
+
 The PC scene `zt1-key-select` covers select all and typing over it. The PC has no clipboard in the app's harness, so
 Paste and the bubble are only checked here. Use a made-up key (`testkey-12345678`) unless you want to save a real one.
 

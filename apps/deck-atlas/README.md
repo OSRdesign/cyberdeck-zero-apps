@@ -368,8 +368,7 @@ python3 tools/make_registry.py --only deck-atlas --arch amd64 --out <dir>
 - **0.2.1** (draft, not published): built at the launcher pin `ee524a5` (the shared text field's selection and clipboard).
   The API key field gets selection (Shift+arrows, Home, End, double tap), Ctrl+A, Paste (Ctrl+V, Shift+Insert) and, after
   a tap with a finger in the field, a handle and a Select all / Paste bubble; no Copy or Cut (password). No change in the
-  app's own code beyond the version number. Paste needs a launcher with the clipboard (0.10.12 or later). Not tested on a
-  board.
+  app's own code beyond the version number. Paste needs a launcher with the clipboard (0.10.12 or later). Board test OK (owner,26-11-29).
 - **0.2.0** (2026-11-07): the GPS reader (NMEA 0183, listen-only, Auto port and speed, hot-plug), the position dot with
   its accuracy ring, heading wedge and hollow stale state, the GPS chip (a satellite dish with three reception bars: crossed out, red, orange, green; a stale fix dims the bars), follow mode (button below the zoom buttons,
   G / Home keys, a pan turns it off), Settings > GPS receiver (GPS, Port, Speed; Port Auto opens only known GPS
