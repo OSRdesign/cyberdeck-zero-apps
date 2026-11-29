@@ -109,6 +109,8 @@ Measured with the spike's page statistics (MJPEG, 30 fps); the Pi 4B's numbers w
 
 ### 0.1.3 (draft): the text boxes and the clipboard (owner, about 4 minutes)
 
+**Result: OK, reported by the owner on 2026-11-29 (board not named per test); steps not reported one by one.**
+
 A board with launcher 0.10.12 or later (an older one: Copy, Cut and Paste do nothing). The PC scene `x1-typed-select`
 covers selection by double tap and Ctrl+A on the on-screen keyboard; the harness has no clipboard and no physical
 keyboard, so Copy, Cut, Paste and a real keyboard's Ctrl are checked here. No camera is needed beyond opening VHS. Note
@@ -116,9 +118,9 @@ your Name prefix first and put it back after.
 
 | # | Do | Pass | Boards | Result |
 |---|---|---|---|---|
-| B49 | Over ssh: `cyberdeckzero-ctl clipboard set "holiday"`. No keyboard: Settings > Name prefix, tap in the box, tap the handle, **Select all**, **Paste**, Enter. Open it again, double tap the name, **Cut**, tap the handle, **Paste**, Enter | the row shows `holiday` both times; the bubble offers Cut / Copy / Paste / All on a selection | any touch board | not run |
-| B50 | Keyboard: Scenes, select a movie, N: **Ctrl+A**, **Ctrl+C** (`cyberdeckzero-ctl clipboard get` prints the name), Ctrl+X, Ctrl+V, Shift+Left twice, type `zz`, Enter. Then set the clipboard to `a.b`, N, Ctrl+A, Ctrl+V, Enter | renamed with the last two characters replaced; the second try says "Not renamed: use letters, digits, space, - and _." and the name stays; Esc, the arrows and the letter keys work as before after the box closes | any board with a keyboard | not run |
-| B51 | Watch during B49 and B50, on 800x480 and on 320x480 | bubble and handles clear of the header and of the on-screen keyboard (the bubble may cover the box's label or title); the header Esc and Save (where shown) take one tap with handles showing; **Cancel** with a short name selected: tap its middle and say what happens (in the PC harness the selection handle takes that tap; its lower half cancels); no bubble or handle left after Enter, Save, Cancel or Esc, or on any other page. Then `cyberdeckzero-ctl clipboard clear` | R5, Z8 | not run |
+| B49 | Over ssh: `cyberdeckzero-ctl clipboard set "holiday"`. No keyboard: Settings > Name prefix, tap in the box, tap the handle, **Select all**, **Paste**, Enter. Open it again, double tap the name, **Cut**, tap the handle, **Paste**, Enter | the row shows `holiday` both times; the bubble offers Cut / Copy / Paste / All on a selection | any touch board | OK, owner 2026-11-29 |
+| B50 | Keyboard: Scenes, select a movie, N: **Ctrl+A**, **Ctrl+C** (`cyberdeckzero-ctl clipboard get` prints the name), Ctrl+X, Ctrl+V, Shift+Left twice, type `zz`, Enter. Then set the clipboard to `a.b`, N, Ctrl+A, Ctrl+V, Enter | renamed with the last two characters replaced; the second try says "Not renamed: use letters, digits, space, - and _." and the name stays; Esc, the arrows and the letter keys work as before after the box closes | any board with a keyboard | OK, owner 2026-11-29 |
+| B51 | Watch during B49 and B50, on 800x480 and on 320x480 | bubble and handles clear of the header and of the on-screen keyboard (the bubble may cover the box's label or title); the header Esc and Save (where shown) take one tap with handles showing; **Cancel** with a short name selected: tap its middle and say what happens (in the PC harness the selection handle takes that tap; its lower half cancels); no bubble or handle left after Enter, Save, Cancel or Esc, or on any other page. Then `cyberdeckzero-ctl clipboard clear` | R5, Z8 | OK, owner 2026-11-29 |
 
 ## What to read in the journal
 
