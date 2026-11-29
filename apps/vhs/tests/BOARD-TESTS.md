@@ -1,4 +1,4 @@
-# VHS: board tests (0.1.2, about 25 minutes per board; B39-B44 are the 0.1.2 choosers)
+# VHS: board tests (0.1.3; about 25 minutes per board; B39-B44 are the 0.1.2 choosers, B49-B51 the 0.1.3 text boxes)
 
 Controller-led: the Controller installs the draft `.deb` and reads the launcher's journal (the `[vhs]` lines); the owner
 runs the steps and says what was seen. What the PC cannot tell: the real camera, the real microphone, the sound outputs,
@@ -23,7 +23,7 @@ reserved for P2 and P3 (plan 13.4 and 13.5). The tests new in P1 start at B25.
 
 ## Preparation (Controller)
 
-1. `sudo apt install ./vhs_0.1.2_arm64.deb` (`_amd64.deb` on the FZ) (the package; apt adds `libturbojpeg0`, which was absent on the Pi 4B,
+1. `sudo apt install ./vhs_0.1.3_arm64.deb` (`_amd64.deb` on the FZ) (the package; apt adds `libturbojpeg0`, which was absent on the Pi 4B,
    and the FFmpeg libraries). `/usr/share/APPLaunch/bin/vhs --list` prints the cameras, the chosen one's modes, the board's
    selection and the codec nodes; `--selftest` and `--bench` are the other headless commands.
 2. The camera in the named board. The FineCam's switch in position B (landscape) unless a test says otherwise. A phone
@@ -106,6 +106,21 @@ Measured with the spike's page statistics (MJPEG, 30 fps); the Pi 4B's numbers w
 | B46 | FZ: back camera, Settings > Photo size: look at the list; choose **3264x2448 (8 MP)** with Photo = Light (the FZ default), take a photo; then with Photo = Instant take one; open the photo in the review and on a PC; then plug nothing else but try the same with the front camera streaming in another window if you can (to starve the USB bandwidth) | the list offers every MJPEG size the camera lists (3264x2448 (8 MP), 2592x1944 (5 MP), 2048x1536 (3 MP), 1920x1080, 1600x1200 ...), the front camera its own; the photo file is 3264x2448, its EXIF has the size, and with an exposure stop set it is as bright as the preview; Light: the preview stays 1280x720 and the shutter takes 1.5-3 s (the switch to 15 fps, 15 warm-up frames), then the preview is back and the stop is still on; Instant: the preview runs at 3264x2448 15 fps (heavy but alive); if the camera refuses the size (the journal shows `refused ... trying a smaller size`) the toast says "3264x2448 not available now: photo taken at 2592x1944." (or the next size), the photo is saved at that size and the preview returns, never frozen | FZ | passed on FZ, 2026-11-21 |
 | B47 | A camera with continuous autofocus (a phone-sensor UVC camera; the FineCam is fixed-focus, so any other camera with `v4l2-ctl --list-ctrls` showing `focus_automatic_continuous`): Photo mode, aim at something near, then at something far, and press Space at once; also hold a hand in front of the lens, take it away and press Space | the photo is sharp (not the hunting frame): the journal line `[vhs] photo: ... frame N taken ... ms after the press, focus settled after M ms` (M up to about 1500; `focus still moving after the wait` only when the autofocus never settled, the photo is taken anyway); with the focus already steady (Instant) M is near 0; on the FineCam and the FZ's two cameras (fixed focus) the line has no focus text and there is no wait; there is no focus control in the UI | any AF camera | not run |
 | B48 | FZ: back camera in a dim room, Photo mode; leave Auto with **+** once, then again; watch the picture's smoothness (move your hand in front of the lens) and `v4l2-ctl -d /dev/video2 -C exposure_time_absolute,gain,auto_exposure` while it runs; take a photo at +2; compare it with the preview; then **-** to Auto | the preview stays smooth (about 15 frames a second, never the 2-5 of a 200-400 ms shutter), its shutter never over 660 and the gain goes above 64 (the journal: `exposure: luma L of T at 660 gain G ...; photo shutter V (gain calibrated)`); it gets brighter with each + but may stay dimmer than the photo will be at +2 (`at the end of the shutter cap and the gain`); the photo takes 1-2 s longer than at Auto, its brightness is about the target (a little darker than the target is the known limit), `exposure_time_absolute` shows the long value only around the shot and 660 or less again after it; at Auto the gain is back to its own value (64) and auto_exposure 3 | FZ | passed on FZ, 2026-11-21 |
+
+### 0.1.3 (draft): the text boxes and the clipboard (owner, about 4 minutes)
+
+**Result: OK, reported by the owner on 2026-11-29 (board not named per test); steps not reported one by one.**
+
+A board with launcher 0.10.12 or later (an older one: Copy, Cut and Paste do nothing). The PC scene `x1-typed-select`
+covers selection by double tap and Ctrl+A on the on-screen keyboard; the harness has no clipboard and no physical
+keyboard, so Copy, Cut, Paste and a real keyboard's Ctrl are checked here. No camera is needed beyond opening VHS. Note
+your Name prefix first and put it back after.
+
+| # | Do | Pass | Boards | Result |
+|---|---|---|---|---|
+| B49 | Over ssh: `cyberdeckzero-ctl clipboard set "holiday"`. No keyboard: Settings > Name prefix, tap in the box, tap the handle, **Select all**, **Paste**, Enter. Open it again, double tap the name, **Cut**, tap the handle, **Paste**, Enter | the row shows `holiday` both times; the bubble offers Cut / Copy / Paste / All on a selection | any touch board | OK, owner 2026-11-29 |
+| B50 | Keyboard: Scenes, select a movie, N: **Ctrl+A**, **Ctrl+C** (`cyberdeckzero-ctl clipboard get` prints the name), Ctrl+X, Ctrl+V, Shift+Left twice, type `zz`, Enter. Then set the clipboard to `a.b`, N, Ctrl+A, Ctrl+V, Enter | renamed with the last two characters replaced; the second try says "Not renamed: use letters, digits, space, - and _." and the name stays; Esc, the arrows and the letter keys work as before after the box closes | any board with a keyboard | OK, owner 2026-11-29 |
+| B51 | Watch during B49 and B50, on 800x480 and on 320x480 | bubble and handles clear of the header and of the on-screen keyboard (the bubble may cover the box's label or title); the header Esc and Save (where shown) take one tap with handles showing; **Cancel** with a short name selected: tap its middle and say what happens (in the PC harness the selection handle takes that tap; its lower half cancels); no bubble or handle left after Enter, Save, Cancel or Esc, or on any other page. Then `cyberdeckzero-ctl clipboard clear` | R5, Z8 | OK, owner 2026-11-29 |
 
 ## What to read in the journal
 

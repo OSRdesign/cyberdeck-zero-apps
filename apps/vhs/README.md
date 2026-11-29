@@ -4,7 +4,8 @@ A camcorder for CyberdeckZero Launcher boards and USB cameras: it shows the live
 never cropped), takes photos, records movies with sound from the camera's own microphone or any sound card, lists them as scenes, plays them back and
 copies them to a USB drive. It was made for the UGREEN FineCam; the Logitech C270 is tested too. A photo is the camera's
 own JPEG with an EXIF block; a movie is the camera's MJPEG frames copied as they come (no re-encode) with AAC sound, in an
-MKV file. A self-timer (Off, 3, 5 or 10 s) works for photos and for video. Version **0.1.2**, published 2026-11-21 (phase P1 of the launcher repo's report 062, with
+MKV file. A self-timer (Off, 3, 5 or 10 s) works for photos and for video. Version **0.1.3** (draft, not published; board test OK (owner, 2026-11-29); 0.1.2, published 2026-11-21,
+is the published one: phase P1 of the launcher repo's report 062, with
 the Square layout, the camera chooser, the sound input chooser, the Exposure row and the 8 MP Photo size). Kind: a native `cp0_lvgl` app (kind A of the guidelines): its own screens,
 touch and keys; the owner's words for it: "basically VHS is like cassette for videos (+ it can take photos)", so it
 shares Cassette's naming, journal and repair, and Vinyl's drives and sound output.
@@ -20,7 +21,7 @@ Board screenshots are added at the board round.
 | **Capture** (the root) | the live picture inside its box: the whole frame, letterboxed or pillarboxed where the shapes differ, decoded at a JPEG scale and fitted in one pass. A chip with the size and rate ("WxH 30 fps"); the **Photo / Video** toggle (Tab), the shutter (Space), **Scenes** (with the number of scenes) and **Settings**. The preview follows the mode: Video mode streams the Video size (default 1280x720), Photo mode the Photo size (the largest mode the camera lists: 1920x1080 on the FineCam, 1280x960 on the C270) with **Instant**, or a lighter stream with **Light** (see Settings). The camera is open only while this page shows. |
 | **Camera** (0.1.2) | VHS lists every usable capture camera (a USB camera with a video capture node; the metadata node and the second node of a device are skipped; MJPEG or YUYV). Each is known by a stable id (vendor, product and serial, else the USB port; a node that is not USB by its sysfs device path), never by `/dev/videoN`, and shown by its name; two cameras of one name are told apart by "(front)" / "(back)" when the kernel says where each looks, else the USB port ("(USB 9.3)"), else "#1", "#2". **Settings > Camera** lists them (a tap selects, a second tap chooses). With two or more cameras a chip with the camera's name sits at the picture's top right while the live view runs; a tap, or **C**, switches to the next camera (the old one is closed, the new one opened; nothing switches while recording or counting down: a toast says so). The choice is remembered by id. A remembered camera that is not plugged in gives way to the first one, with two or more present, and a toast says so ("<name> is not plugged in: using <name>."); with one camera that camera is used and remembered silently, as before. The Photo and Video sizes are kept per camera (a camera with none stored takes its best mode). |
 | **Exposure** (0.1.2) | In Photo mode, with a camera that can do manual exposure (V4L2 `auto_exposure` with Manual Mode and a writable `exposure_time_absolute`: the tablet's back camera, not its front one), a row **[-] Exposure Auto [+]** sits over the picture's bottom while the live view runs: **-2, -1, Auto, +1, +2** stops around what the camera's automatic exposure picks (0 is Auto: the least confusing set). A UVC camera in automatic mode does not report the exposure it chose, so the stops are made in software: when you leave Auto, the mean luma of the live picture is measured once (L0); the camera goes to Manual and its shutter is driven by a small feedback loop (at most 6 steps, about a second or two) until the picture's luma is within 8 % of L0 x 2^stop (kept in 8..245); the base is not measured again while a stop is on. The preview follows live, a photo uses the same shutter (written again after the stream is switched to the Photo size, so it is as bright as the preview), and the setting stays through Photo / Video, the Photo size switch and a reopen; it is per camera and per run: another camera opening, or closing VHS, brings Auto (the camera is always left on Aperture Priority). In Video mode the row is not shown; the format chip says "EV +1" while a stop is on. A camera without these controls (no row) behaves as before. The preview never uses a shutter longer than 66 ms (about 15 frames a second), whatever the stop: what the stop asks beyond it the preview makes up with the camera's gain control when it has one (else it is as bright as the cap allows), so it stays smooth but is an approximation (about one stop beyond the cap at most); the **photo** uses the true, longer shutter, written when it is taken (a second or two longer at +2), and the preview's setting comes back at once. |
-| **Photo** | Space or the shutter. Instant takes the next good frame of the stream; Light switches the stream to the Photo size for the shot and back. The file is the camera's JPEG with an EXIF block (make and model from the camera's USB names, orientation 1, Software "VHS 0.1.2", the pixel size, and the date only when the clock is synchronised) and with the standard Huffman tables added only when a frame has none. Photo size (0.1.2): **Settings > Photo size lists every MJPEG size the camera offers, at any frame rate**, labelled with its megapixels from 3 MP up ("3264x2448 (8 MP)"; the tablet's back camera offers 3264x2448, 2592x1944 and 2048x1536 at 15 fps); the default stays the largest at 30 fps. With Light (the tablet's default) the stream is switched to that size for the shot (in place, controls kept, the exposure written again) and back; with Instant the preview itself runs at that size and rate. A size the camera refuses when asked (a STREAMON error such as ENOSPC, the USB bandwidth shared with the other camera, or EBUSY or no memory) falls back to the next smaller size at once and the toast says so ("3264x2448 not available now: photo taken at 2592x1944."); the photo is never lost and the preview comes back. **Focus** (0.1.2): a camera with continuous autofocus (`focus_automatic_continuous`) gets time to settle: the photo is taken once the frames' sizes (a JPEG's size follows its sharpness) stop changing, at most 1.5 s after the first frame that would do; an already settled stream (Instant) loses no time, a camera with fixed focus never waits, and there is no manual focus. The file is `photo_<number>_<date and time>.jpg` in `~/VHS`. A camera that sends no MJPEG gets "Photos need a camera that sends MJPEG." |
+| **Photo** | Space or the shutter. Instant takes the next good frame of the stream; Light switches the stream to the Photo size for the shot and back. The file is the camera's JPEG with an EXIF block (make and model from the camera's USB names, orientation 1, Software "VHS 0.1.3", the pixel size, and the date only when the clock is synchronised) and with the standard Huffman tables added only when a frame has none. Photo size (0.1.2): **Settings > Photo size lists every MJPEG size the camera offers, at any frame rate**, labelled with its megapixels from 3 MP up ("3264x2448 (8 MP)"; the tablet's back camera offers 3264x2448, 2592x1944 and 2048x1536 at 15 fps); the default stays the largest at 30 fps. With Light (the tablet's default) the stream is switched to that size for the shot (in place, controls kept, the exposure written again) and back; with Instant the preview itself runs at that size and rate. A size the camera refuses when asked (a STREAMON error such as ENOSPC, the USB bandwidth shared with the other camera, or EBUSY or no memory) falls back to the next smaller size at once and the toast says so ("3264x2448 not available now: photo taken at 2592x1944."); the photo is never lost and the preview comes back. **Focus** (0.1.2): a camera with continuous autofocus (`focus_automatic_continuous`) gets time to settle: the photo is taken once the frames' sizes (a JPEG's size follows its sharpness) stop changing, at most 1.5 s after the first frame that would do; an already settled stream (Instant) loses no time, a camera with fixed focus never waits, and there is no manual focus. The file is `photo_<number>_<date and time>.jpg` in `~/VHS`. A camera that sends no MJPEG gets "Photos need a camera that sends MJPEG." |
 | **Self-timer** | Settings > Self-timer: Off, 3, 5 or 10 s, for photos and for video. A big countdown runs over the live picture ("Photo in 3 s", "Video in 10 s"); a tap on the picture, Cancel, Esc or the Stop key cancels it and nothing is taken; no beep. At zero a video starts recording and a photo flashes once. |
 | **Recording** | R (either mode), Space in Video mode or the red button starts a scene; the same stops it and asks nothing. MJPEG copy plus sound as AAC in MKV (**Settings > Sound input**, below), the sound as the clock the picture is matched to. From the press until the first frame is written the red dot of the REC tag blinks; then the tag shows the running time, the **Sound on** lamp lights while the microphone delivers a signal above a noise floor (no lamp without a microphone), and a line shows the size written and the time left on the disk. **Photo now** takes the current recording frame. Scenes and Settings are dimmed while recording. **Sound input** (0.1.2): Automatic (the default) uses the camera's own microphone when it has one (found by its USB parent, opened as `hw:`, the level left as found), else the first ALSA capture card, else no sound; or choose any capture card (USB, HDA and built-in, as Cassette lists them; remembered by name, by-id and USB id, never by index) or **No sound**. A card is opened as Cassette opens one (`hw:`, its own rate, mono or stereo, 16-bit; a card with only 24 or 32-bit formats is cut to 16 bits); a card that refuses what it lists is opened as `plughw:` at 48 kHz stereo; a card a sound server holds is reached through the server's `default` device. A card you chose that cannot be opened is shown ("Sound input <name> failed: <reason>.") and nothing is recorded; Automatic never blocks a recording. A microphone that is busy or missing records video only, with a notice; 3 s of exact silence says "No sound from the camera microphone." once per scene. A scene is cut into parts at 4 GiB (`_p2`, `_p3`...; Settings > Split long scenes: Off for one file); the disk guard stops it when less than 500 MB is free, or less than 2 minutes at the rate written, with the red notice "Disk almost full: recording stopped.". A journal is kept from the first byte, and a scene cut short by a crash or a power loss is remuxed up to the cut at the next start (the row says "repaired"; tested on the PC with truncated files, the power pull on a board is board test B31). |
 | **Camera states** | no camera: "No camera found" with "Plug the camera into a USB port. VHS shows the picture as soon as it appears." (VHS looks again every second; Scenes stays); unplugged: "Camera unplugged.", the last frame stays dimmed for up to 5 s and then the NoCamera page shows; the camera's switch moved: "Camera turned. Restarting..." and the picture back upright at the sizes the camera now offers; busy: "Camera busy: another program uses it."; no access: "No access to the camera: add your user to the video group."; weak supply on a Raspberry Pi: "Power too weak for the camera." (at most once a minute). A recording ends at an unplug; it never stops for the supply. VHS never resets the USB bus. |
@@ -71,13 +72,48 @@ Esc while recording finishes the scene, then quits. Esc held 3 s ends the app (t
 first. Zoom (Up / Down, F) is not in 0.1.2; + and - move the exposure in Photo mode on a camera that has it (they were reserved for zoom: the
 owner decides which wins when zoom comes).
 
+### Text boxes: selection and clipboard
+
+From 0.1.3 VHS's two text boxes have the toolkit's selection and clipboard: **Rename** (a movie's name prefix) and
+**Settings > Name prefix**. Both take 1 to 24 characters: letters, digits, space, `-` and `_`, no space first or last.
+
+| Do | With |
+|---|---|
+| Save | Enter, or the box's **Save** button where it shows |
+| Select | Shift + Left / Right / Home / End; by touch: a double tap on a word |
+| Select all | Ctrl+A (a keyboard, or Ctrl then A on the on-screen keyboard); by touch: the bubble |
+| Copy, Cut | Ctrl+C or Ctrl+Insert, Ctrl+X or Shift+Delete; by touch: the bubble (Copy with nothing selected takes the whole field) |
+| Paste | Ctrl+V or Shift+Insert; by touch: tap in the field, tap the small handle under the caret, **Paste** |
+
+Typing, Backspace, Delete or Paste replace the selection. A box opens with the name in use and the caret at its end:
+without a selection a paste is **added to it**, so select all first to replace it. A double tap selects one word only (a
+`_` belongs to a word, a space or a `-` does not). A paste is cleaned before the box takes it, then Save checks it as typed
+text:
+
+* line breaks are dropped (two copied lines run together), a tab becomes a space;
+* what does not fit in 24 characters (bytes) is cut off without a word. A pasted file name such as
+  `scene_014_20261114-185200.mkv` is cut before its `.mkv` and is then a valid name (`scene_014_20261114-18520`), so read
+  the box before Save;
+* a name with any other character (`.`, `/`, `:`, an accented letter) or with a space first or last is refused: the box
+  closes, a notice says why ("Not renamed: ..." or "Not saved: ...") and the old name stays.
+
+Known, from the shared text field (seen in the PC harness): where the box shows **Cancel** and **Save** under the field
+and a short name is selected, a tap on the upper half of **Cancel** can land on the selection handle (the bubble opens or
+closes, the box stays): tap its lower half, the header Esc, or the Esc key. On a 480x320 screen with the on-screen
+keyboard up the bubble covers part of the selected name.
+
+Copy, Cut and Paste use the launcher's clipboard (launcher 0.10.12 or later; on an older one they do nothing), which
+forgets its text after 10 minutes. VHS has no other copy and paste: "Copy to a USB drive" copies files and does not touch
+the clipboard.
+
 ## Requirements
 
 - A UVC camera that sends **MJPEG** at 30 fps. VHS lists only the modes the camera reports and never asks for one it does
   not list; a camera with no MJPEG shows its live picture (YUYV) and nothing else (see Known limits). Cameras are found by
   capability, not by name; the FineCam (UGREEN CM969) is the supported one and the Logitech C270 is tested.
 - A screen of any size: the `.desktop` has no `X-MinSize`; `X-Portrait=320x480` gives the portrait layout.
-- CyberdeckZero Launcher with the app contract; built at the shared pin (`apps/_common/LAUNCHER_REF`). Permissions asked
+- CyberdeckZero Launcher with the app contract; built at the shared pin (`apps/_common/LAUNCHER_REF`, launcher `ee524a5`; Copy, Cut and
+  Paste in the text boxes need a launcher with the clipboard, 0.10.12 or later). Permissions asked
   (`app.json`): camera, microphone, additional hardware; no network. Your user needs the `video` group for the camera.
 - Packages (Debian 13 names, all Depends): libstdc++6, libgcc-s1, libfreetype6, libinput10, libxkbcommon0, libturbojpeg0
   (Ubuntu: libturbojpeg), libasound2t64, libpulse0, libavformat61, libavcodec61, libavutil59, libswresample5 (Ubuntu
@@ -95,7 +131,7 @@ owner decides which wins when zoom comes).
 
 ## Install
 
-Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.1.2_arm64.deb` (apt installs
+Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.1.3_arm64.deb` (apt installs
 the dependencies), `sudo dpkg -r vhs` to remove it.
 
 ## Files the app keeps
@@ -201,6 +237,11 @@ capture benchmark); `VHS_STATS=1` makes the stats line come every second instead
 
 ## Changes
 
+- **0.1.3** (draft, not published; board test OK (owner, 2026-11-29)): built at the launcher pin `ee524a5` (the shared text field's
+  selection and clipboard). Rename and Settings > Name prefix get selection (Shift+arrows, Home, End, double tap), Ctrl+A,
+  Copy, Cut and Paste (keys, or a handle and bubble after a tap with a finger in the box;
+  [the rules](#text-boxes-selection-and-clipboard)). No change in the app's own code but the version in a photo's EXIF
+  Software tag. Copy, Cut and Paste need a launcher with the clipboard (0.10.12 or later).
 - **0.1.2** (published 2026-11-21): the **camera chooser** (Settings > Camera, a camera chip on the live view with two or more
   cameras, the C key, the choice remembered by a stable id, a toast when the remembered camera is not plugged in, the
   photo and video sizes kept per camera) and the **sound input chooser** (Settings > Sound input: Automatic, any ALSA
