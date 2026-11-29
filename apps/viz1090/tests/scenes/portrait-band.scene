@@ -31,6 +31,9 @@ wait 600
 @640x480 expect osk on
 expect notext "RECENT"
 expect text "found: CDG"
+# a key puts the touch caret handle away: the harness's keyboard check counts it (on the top layer, as the keyboard)
+# as part of the keyboard
+key end
 shot position-band
 key backspace
 key backspace

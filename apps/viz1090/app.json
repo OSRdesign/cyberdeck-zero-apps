@@ -1,7 +1,7 @@
 {
   "share_code": "viz1090",
   "package": "viz1090",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "arch": ["arm64", "amd64"],
   "title": "viz1090",
   "summary": "Live ADS-B aircraft from an RTL-SDR dongle on a world map, full screen.",

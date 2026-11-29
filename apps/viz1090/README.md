@@ -1,6 +1,8 @@
 # viz1090
 
-Version 0.3.2, package `viz1090`. Part of [cyberdeck-zero-apps](../../README.md).
+Version **0.3.3** (not published, not tested on a board: the intro screen built at the launcher pin `ee524a5` for its
+text fields' [selection and clipboard](#text-fields-selection-and-clipboard)); the published one is **0.3.2**. Package
+`viz1090`. Part of [cyberdeck-zero-apps](../../README.md).
 
 The real [viz1090](https://github.com/nmatsuda/viz1090) ADS-B display (by Nathan Matsuda) on the deck, full screen,
 with its own RTL-SDR decoder, an intro screen and a world map. The intro screen shows whether the SDR dongle and a
@@ -86,6 +88,38 @@ Start **viz1090** from the launcher. The intro screen comes first.
 What a row tells you, on the setup page: a chevron at the right edge opens a page (*Position*) or changes a value
 (*Latitude*, *Longitude*); a white dot runs something right there (*SDR receiver*, *GPS receiver*, *Recent places*); grey
 text is information only. The dot is drawn on a touch-only screen too, where no row shows a highlight.
+
+## Text fields: selection and clipboard
+
+From 0.3.3 the intro screen's three fields (**Nearest airport code**, **Latitude**, **Longitude**) have the toolkit's
+selection and clipboard. The map has no text field and is unchanged.
+
+| Do | With |
+|---|---|
+| Select | Shift + Left / Right / Home / End; by touch: a double tap on a word |
+| Select all | Ctrl+A (a keyboard, or Ctrl then A on the on-screen keyboard); by touch: the bubble |
+| Copy, Cut | Ctrl+C or Ctrl+Insert, Ctrl+X or Shift+Delete; by touch: the bubble (Copy with nothing selected takes the whole field) |
+| Paste | Ctrl+V or Shift+Insert; by touch: tap in the field, tap the small handle under the caret, **Paste** |
+
+Typing, Backspace, Delete or Paste replace the selection; without one a paste is **added** at the caret, and the three
+fields open with the current value: select all first to replace it. A paste is first cut to the room left in the field,
+**without a word**, then filtered as typed text is:
+
+| Field | Bytes | What happens to a pasted value |
+|---|---|---|
+| Nearest airport code | 4 | letters kept, made upper case: `(jfk)` gives `JFK`; the cut comes first, so `airport: JFK` gives `AIRP` (*not in the list*) |
+| Latitude, Longitude | 12 | digits, a leading `-` and the first `.` or `,` (read as the point) kept; the range is checked on Enter |
+
+**Paste one number at a time.** A pair such as `12.5, 45.25` pasted into Latitude or Longitude is not split: the digits
+run together (`12.54525`), a valid but wrong number that Enter accepts. Only the ASCII `-` is a minus sign: a value
+pasted with a typographic minus loses it. A pasted `S` or `W` is dropped too, it does not make the value negative.
+
+Copy, Cut and Paste use the launcher's clipboard (launcher 0.10.12 or later; on an older one they do nothing).
+
+Known, from the shared text field: with a keyboard connected (the list stays on screen), a finger tap in the airport field
+leaves a small handle under the caret whose touch area can take a tap on the very top edge of the **Latitude** row under it
+(seen in the PC harness: up to about 1 mm at 640x480 and 1024x600, less at 1280x720, not at the other sizes). Tap lower on
+the row or further to the side; a key, or a tap elsewhere, puts the handle away.
 
 ## Screens
 
@@ -246,6 +280,10 @@ scripts. `build/make_world.py` builds the world map from open data (it needs a P
 
 ## Changes
 
+* **0.3.3** (not published): the airport code, Latitude and Longitude fields get selection, Ctrl+A / C / X / V and the
+  touch selection bubble from the shared text field (launcher `ee524a5`; copy and paste need launcher 0.10.12 or later).
+  No app source change; only the intro screen is rebuilt (arm64 and amd64): viz1090, readsb, the display bridge
+  `libviz_fb.so` and the map data are those of 0.3.2.
 * **0.3.2**: adds an amd64 build for the x86 tablet; no change on arm64 (the same viz1090, readsb and `libviz_fb.so` as 0.3.1; the intro screen is only rebuilt for the new version stamp).
 * **0.3.1**: rebuilt for the new launcher strip (SSH indicator slot): the intro screen and the map header (the display bridge `libviz_fb.so`, rebuilt on a Pi) show the SSH glyph slot, built against launcher `3f6579f`; the viz1090 and readsb binaries are unchanged.
 * **0.3.0**: portrait (PDA mode, `X-Portrait=480x640`): the intro screen is one column with a two-line status line, the
