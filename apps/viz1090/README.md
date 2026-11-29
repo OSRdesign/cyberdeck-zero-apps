@@ -1,6 +1,6 @@
 # viz1090
 
-Version **0.3.3** (not published, not tested on a board: the intro screen built at the launcher pin `ee524a5` for its
+Version **0.3.3** (not published; board test OK (owner, 2026-11-29): the intro screen built at the launcher pin `ee524a5` for its
 text fields' [selection and clipboard](#text-fields-selection-and-clipboard)); the published one is **0.3.2**. Package
 `viz1090`. Part of [cyberdeck-zero-apps](../../README.md).
 

@@ -117,6 +117,8 @@ anything cut, overlapping or too small to read.
 
 ## C. Text fields and the clipboard (0.3.3, not published)
 
+**Result: OK, reported by the owner on 2026-11-29 (seveninch); steps not reported one by one.**
+
 Short, owner-run (about 5 minutes). A board with launcher 0.10.12 or later (an older one: Copy, Cut and Paste do
 nothing). Install `viz1090_0.3.3_arm64.deb` (amd64: `viz1090_0.3.3_amd64.deb`). No SDR dongle, GPS or network is
 needed, and the map is not started. The values are made up: do not use your home position. Note your Position first (or
