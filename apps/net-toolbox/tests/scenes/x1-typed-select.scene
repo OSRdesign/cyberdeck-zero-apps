@@ -1,0 +1,85 @@
+# The typed fields and the toolkit's selection (0.5.2, no keyboard attached). DNS lookup > Name opens with example.com and
+# the caret at its end: a double tap selects the last word, typing replaces it (without a selection the field would read
+# "example.comnet"). Port check > Port > Custom port opens with the port in use: a double tap selects the digits, typing
+# replaces them (without a selection: "4438080", cut to five digits), and Backspace on a selection empties the field.
+# The values Enter keeps show on the page's rows. The harness has no clipboard: Copy, Cut and Paste are a board test.
+title Net Toolbox 0.5.2: the typed fields: a double tap selects, typing replaces, Backspace empties
+sizes 640x480 800x480 720x720 1024x600 1280x720 480x800 480x640 800x1280
+env NET_TOOLBOX_DEMO diag=healthy
+env NET_TOOLBOX_FIXTURE deck
+env NET_TOOLBOX_LOG_DIR /tmp/nt-scene-logs
+wait 600
+
+# Home > DNS lookup > Name
+key down
+key down
+key down
+key enter
+key down
+key down
+key enter
+wait 600
+expect osk on
+expect text "example.com"
+tap "example.com"
+wait 100
+tap "example.com"
+wait 400
+# no shot or check here: the harness's keyboard check counts the selection bubble (on the top layer, as the keyboard)
+# as part of the keyboard and fails the field "under" it
+type "net"
+wait 300
+expect text "example.net"
+expect notext "example.comnet"
+shot name-replaced
+check name-replaced
+key enter
+wait 600
+expect osk off
+expect text "example.net"
+shot name-kept
+check name-kept
+key esc
+wait 400
+
+# Home > Port check > Port > Custom port...
+key down
+key enter
+key down
+key down
+key enter
+# the Port list opens on the entry in use (Custom port...)
+key enter
+wait 600
+expect osk on
+expect text "443"
+tap "443"
+wait 100
+tap "443"
+wait 400
+type "8080"
+wait 300
+expect text "8080"
+expect notext "4438080"
+expect notext "44380"
+shot port-replaced
+check port-replaced
+wait 700
+tap "8080"
+wait 100
+tap "8080"
+wait 400
+key backspace
+wait 300
+expect notext "8080"
+expect notext "808"
+shot port-emptied
+check port-emptied
+type "2222"
+wait 300
+expect text "2222"
+key enter
+wait 600
+expect osk off
+shot port-kept
+check port-kept

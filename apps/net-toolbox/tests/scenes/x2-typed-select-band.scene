@@ -1,0 +1,41 @@
+# A typed field with the PDA handwriting band (0.5.2, portrait canvases only): Ctrl on the band's strip, then a written "a",
+# selects all; the next written letters replace the text. Without the selection the field would read "naspi".
+title Net Toolbox 0.5.2: a typed field in the handwriting band: Ctrl+A selects all, writing replaces
+sizes 480x800 480x640 800x1280
+band
+env NET_TOOLBOX_DEMO ping=mixed
+env NET_TOOLBOX_FIXTURE deck
+env NET_TOOLBOX_LOG_DIR /tmp/nt-scene-logs
+wait 600
+
+# Ping > Target > Type a host...
+key down
+key enter
+key down
+key enter
+key down
+key down
+key down
+key enter
+wait 600
+expect band shown
+write letters n a s
+wait 300
+expect text "nas"
+zonekey Ctrl
+write letters a
+wait 300
+shot all-selected
+check all-selected
+write letters p i
+wait 400
+expect text "pi"
+expect notext "naspi"
+shot replaced
+check replaced
+zonekey Enter
+wait 600
+expect band hidden
+expect text "pi"
+shot kept
+check kept
