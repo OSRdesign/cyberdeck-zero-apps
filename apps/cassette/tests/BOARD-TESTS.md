@@ -978,6 +978,8 @@ Report: pass or fail.
 
 ## B48. Selection, copy and paste in the text box (0.4.3, a launcher with the clipboard, 8 min)
 
+**Result: OK, reported by the owner on 2026-11-29 (seveninch and Orange Pi); steps not reported one by one.**
+
 Needs launcher 0.10.12 or later (pin `ee524a5`) and at least two takes. A board with touch (zero8 or deck), a keyboard
 for step 4. The file name changes: rename it back at the end if you care. With the on-screen keyboard up, a 640x480 or
 480x320 screen shows no CANCEL / SAVE buttons in the box (as before 0.4.3): use the keyboard's Enter (save) and Esc.
@@ -1057,7 +1059,7 @@ outside the repository (the owner's log); this table is the blank form for them.
 | B45 CARD gain on the recorder screen | FZ-M1 | PASS | 2026-11-21, 0.4.2 draft.2 (the published 0.4.2 differs only in its version strings); owner: CARD gain / Input level works after the wide-step fix |
 | B46 Mic boost in Settings | FZ-M1 | PASS | 2026-11-21, 0.4.2 draft.2, as the owner tested it (the Settings row; 0.4.1 had shown the same control as the recorder stepper) |
 | B47 card without a boost unchanged |  | not run | covered by the unit tests and scenes (`bo3-recorder-noboost`) |
-| B48 selection, copy and paste (0.4.3) |  | not run |  |
+| B48 selection, copy and paste (0.4.3) | seveninch, Orange Pi | PASS | 2026-11-29, 0.4.3, as reported by the owner |
 | B45-B47 on 0.4.2 | Pi boards, HackBerry | not run | 0.4.2 not tested there; the wide-step guard leaves a card whose range holds two or more steps as before (unit tests) |
 
 **What to send back:** the table; the probe output per board (B0) and `cassette-probe --server` (B24, B34); the measured
