@@ -1,0 +1,48 @@
+# The API key field and the toolkit's selection (0.2.1, no keyboard attached): select all with the on-screen keyboard's
+# Ctrl then A and type over it. The key is masked, so the proof is what Save does with the length: 12 characters, select
+# all, "short" is refused (8 to 127 characters; without the replacement the field would hold 17 and be taken); select
+# all again, a valid key replaces "short" and the terms dialog follows. The key is never shown.
+title API key (0.2.1): Ctrl+A on the on-screen keyboard, typing replaces the key
+sizes 640x480 480x320 320x480 480x800
+env DECKATLAS_DEMO 1
+
+wait 600
+key tab
+wait 800
+# rows: Map shows, the file, Import a map, Geoapify, Geoapify key, OpenTopoMap, Thunderforest
+key down
+key down
+key down
+key down
+key down
+key down
+key enter
+wait 800
+expect osk on
+type "abcd1234EFGH"
+wait 200
+tapkey Ctrl
+tapkey a
+wait 400
+shot key-selected
+type "short"
+wait 300
+shot key-replaced
+key enter
+wait 600
+shot key-short-refused
+# the status line under the field is above the keyboard only on the tall canvas; elsewhere the missing dialog is the proof
+@480x800 expect text "A key has 8 to 127 characters"
+expect notext "I agree, enable"
+expect osk on
+tapkey Ctrl
+tapkey a
+wait 300
+type "wxyz5678"
+key enter
+wait 1200
+shot key-saved-terms
+expect text "I agree, enable"
+expect notext "abcd1234EFGH"
+expect notext "wxyz5678"
+expect noquit
