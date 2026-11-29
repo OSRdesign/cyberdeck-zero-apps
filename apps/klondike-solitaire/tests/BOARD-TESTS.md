@@ -12,6 +12,8 @@ if the amd64 package is built.
 
 ## 0.1.2 (draft): the Deal number field and the clipboard, about 3 minutes
 
+**Result: OK, reported by the owner on 2026-11-29 (seveninch); steps not reported one by one.**
+
 A board with launcher 0.10.12 or later (an older one: Copy, Cut and Paste do nothing). Install over 0.1.1 (statistics and
 the game in progress are kept): `sudo dpkg -i klondike-solitaire_0.1.2_arm64.deb` (`_amd64` on a PC). The PC scenes `x1`
 (double tap) and `x2` (Ctrl+A in the handwriting band) cover selection; the harness has no clipboard and no physical

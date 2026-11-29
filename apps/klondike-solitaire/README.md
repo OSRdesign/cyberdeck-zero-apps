@@ -6,7 +6,7 @@ you if you wish, a check that tells you when no useful move is left, numbered de
 and winnable deals proven by a built-in solver. Statistics per variation and the game in progress are kept on the
 board. No network. Category Games, licence MIT, version 0.1.2 (draft, not published; 0.1.1 is the published one).
 
-> **Status.** Version 0.1.1 is the published one (0.1.0 was the first release; 0.1.2 is a draft, not published, not tested on a board), for arm64 and amd64 (`app.json`: `arm64`, `amd64`). The engine and the screen are
+> **Status.** Version 0.1.1 is the published one (0.1.0 was the first release; 0.1.2 is a draft, not published; board test OK (owner, 2026-11-29)), for arm64 and amd64 (`app.json`: `arm64`, `amd64`). The engine and the screen are
 > tested on the PC (unit tests and scene runs at seven sizes) and the game was played on a Raspberry Pi 4B (touch and keyboard)
 > before publishing; other boards are listed in `tests/BOARD-TESTS.md`.
 
