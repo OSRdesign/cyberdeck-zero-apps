@@ -4,7 +4,7 @@ A music player for CyberdeckZero Launcher boards: it plays the music in `~/Music
 from M3U playlists, with gapless playback, shuffle, repeat, embedded cover art, ReplayGain, a sleep timer and resume where
 you stopped (a long mix or audiobook keeps its own place). It plays on while you use other apps (on boards with
 multitasking), to wired outputs and, on boards with a sound server, to Bluetooth headsets and speakers; headset, speaker
-and keyboard play keys work. Version **0.8.1**, published 2026-11-23 (spaces in a share or folder name, launcher v0.10.10 or later; 0.8.0 brought **network folders**: add your own SMB share from Music folders, and Vinyl plays shares the system mounted; they need launcher v0.10.8 or later; 0.7.0 brought a 10-band **Equalizer** with presets, and one **Transition** setting: Normal, Gapless or a Crossfade of 5, 10 or 20 seconds; 0.6.0 brought Knock-knock: three taps on the cover switch the screen off while the music plays; 0.5.0 brought a software Gain boost for quiet outputs and finer Volume steps; 0.4.0 brought playlists,
+and keyboard play keys work. Version **0.8.2** (not published, not tested on a board: built at the launcher pin `ee524a5` for the text fields' [selection and clipboard](#text-fields-selection-and-clipboard)); the published one is **0.8.1**, 2026-11-23 (spaces in a share or folder name, launcher v0.10.10 or later; 0.8.0 brought **network folders**: add your own SMB share from Music folders, and Vinyl plays shares the system mounted; they need launcher v0.10.8 or later; 0.7.0 brought a 10-band **Equalizer** with presets, and one **Transition** setting: Normal, Gapless or a Crossfade of 5, 10 or 20 seconds; 0.6.0 brought Knock-knock: three taps on the cover switch the screen off while the music plays; 0.5.0 brought a software Gain boost for quiet outputs and finer Volume steps; 0.4.0 brought playlists,
 M3U8 files in `~/Music/Playlists`; 0.3.0 brought the Library, a SQLite library kept up to date by a background scan, with
 Artists, Albums, Songs, Genres, Search, Track info and the actions of a row, and USB drives mounted on request; 0.2.0 the
 Menu with the sleep timer, the Playback settings, the keys and About).
@@ -106,6 +106,49 @@ Left = back, Right = Enter rule of the other pages. The volume group and `-` / `
 launcher's volume, mute and brightness keys stay the launcher's and act on the system's default output, so when Vinyl
 plays on the default output the group follows them (with a sound server, within about half a second). A media key seen
 twice within 250 ms (the same button on two input nodes) acts once.
+
+### Text fields: selection and clipboard
+
+From 0.8.2 every text field of Vinyl has the toolkit's selection and clipboard: **Search**, the **name box** (New
+playlist, Rename, Save queue as playlist, New playlist from Add to playlist, Import as a playlist) and the six fields of
+**Add a network folder**.
+
+| Do | With |
+|---|---|
+| Select | Shift + Left / Right / Home / End; by touch: a double tap on a word |
+| Select all | Ctrl+A (a keyboard, or Ctrl then A on the on-screen keyboard); by touch: the bubble |
+| Copy, Cut | Ctrl+C or Ctrl+Insert, Ctrl+X or Shift+Delete; by touch: the bubble (Copy with nothing selected takes the whole field) |
+| Paste | Ctrl+V or Shift+Insert; by touch: tap in the field, tap the small handle under the caret, **Paste** |
+
+Typing, Backspace, Delete or Paste replace the selection; without one a paste is **added** at the caret (the name box
+opens with the suggested or current name: select all first to replace it). These keys act only while a field is being
+typed in; outside a field Vinyl's keys are as before. A paste is cleaned before the field takes it: line breaks are
+dropped (two copied lines run together), a tab becomes a space, and **what does not fit is cut off without a word**.
+
+| Field | Bytes | What happens to a pasted value |
+|---|---|---|
+| Search | 96 | searched as it is |
+| Name box | 96 | the name rule applies on OK (24 characters: letters, digits, space, `-`, `_`; spaces at the ends are dropped): a name with `/` or `.` gets "Letters, digits, space, - and _ only." and the box stays |
+| Server | 253 | spaces at the ends are dropped; `smb://server/My%20Share/folder`, `//server/share` and `\\server\share` fill Share and Folder when those are empty. A longer link is cut: check it |
+| Share, Folder | 80, 200 | spaces at the ends are dropped; a Folder written with backslashes is refused (only Server turns them) |
+| Name in Vinyl | 32 | other characters become `_` |
+| User name | 64 | letters, digits, `_ . @ -` |
+| Password | 256 | taken as it is, spaces at the ends included (they are part of it). **No Copy and no Cut**; Paste works |
+
+**Keep a password in the Password field.** The other fields show their text, and what the form accepts there (server,
+share, folder, name, user name) is written to the journal at Check and add. A link that carries a password
+(`smb://user:password@server/share`) is refused ("No port or IPv6: type an IPv4 address or a name.") and neither run nor
+logged, but it stays readable in the Server field until you leave the page. A pasted password stays on the launcher's
+clipboard (Vinyl does not empty it; it expires after 10 minutes). In a masked password a double tap selects a "word" of the
+hidden text, so the highlight can show where its spaces or punctuation are.
+
+Known, from the shared text field (seen in the PC harness): after a finger tap in a field of Add a network folder the
+small handle under the caret takes a tap that lands just below that field: the upper part of **Guest** / **User name and
+password** under the Name field (seen at 480x640); by its size it can also cover the upper edge of the next field. Tap lower or further to the side, or use Enter
+and the arrows. With the on-screen keyboard up, a refusal's message and the buttons are hidden until Esc closes the
+keyboard (as before).
+
+Copy, Cut and Paste use the launcher's clipboard (launcher 0.10.12 or later; on an older one they do nothing).
 
 ## Formats
 
@@ -381,8 +424,9 @@ plays in front (`dim allow`, decision D16).
   1024x768). Where a layout has less room than the 7 mm
   touch size (the deck's 640x480 at 11.3 px/mm: 70 px rows; a 3.5-inch 480x320: 43 px for the volume group and the seek
   row), the touch areas share the room without overlapping (owner rule R-4).
-- CyberdeckZero Launcher with the app contract; from 0.6.0 built against launcher v0.10.4 (`1d628b3`), not the shared pin
-  (`apps/_common/LAUNCHER_REF`). Knock-knock needs launcher 0.10.4 or later, adding a network share 0.10.8 or later.
+- CyberdeckZero Launcher with the app contract; 0.8.2 is built at the shared pin (`apps/_common/LAUNCHER_REF`, launcher
+  `ee524a5`). Knock-knock needs launcher 0.10.4 or later, adding a network share 0.10.8 or later, Copy, Cut and Paste in
+  the text fields a launcher with the clipboard (0.10.12 or later).
 - Packages (Debian 13 names, all Depends): libmpg123-0t64, libvorbisfile3, libflac14, libopus0, libasound2t64,
   libpulse0, libavformat61, libavcodec61, libavutil59, libswresample5 (Ubuntu 26.04: libavformat62, libavcodec62,
   libavutil60, libswresample6), libsqlite3-0 (the Library).
@@ -405,7 +449,7 @@ dependencies), `sudo dpkg -r vinyl` to remove it.
 
 Delete them to start fresh. Vinyl writes nothing else (it never writes tags or music files). The sleep timer is not saved.
 
-## Known limits (0.8.1)
+## Known limits (0.8.2)
 
 - Network shares added from Vinyl are SMB only (no NFS or sshfs form), and no
   browsing of a server's shares (type the share name). The form cannot tell a wrong password on a share that also lets
@@ -485,6 +529,11 @@ Board protocol: [`tests/BOARD-TESTS.md`](tests/BOARD-TESTS.md).
 
 ## Changes
 
+- **0.8.2** (not published, not tested on a board): built at the launcher pin `ee524a5` (the shared text field's selection
+  and clipboard). Search, the name box and the fields of Add a network folder get selection (Shift+arrows, Home, End,
+  double tap), Ctrl+A, Copy, Cut and Paste (keys, or a handle and bubble after a tap with a finger in a field; the password
+  fields offer no Copy or Cut; [the rules](#text-fields-selection-and-clipboard)). No change in the app's own code. Copy,
+  Cut and Paste need a launcher with the clipboard (0.10.12 or later).
 - **0.8.1** (published 2026-11-23): **spaces in a share or folder name** when adding a network share (needs launcher v0.10.10 or later; its helper takes single
   inner spaces and writes them `\040` in `list`; Vinyl shows and sends real spaces; a double, leading or trailing space is
   still refused with the message; an older launcher answers "The launcher is too old for names with spaces: update it.").
