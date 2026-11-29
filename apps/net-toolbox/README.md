@@ -1,6 +1,6 @@
 # Net Toolbox
 
-Version 0.5.2 (draft, not published, not tested on a board; 0.5.1 is the published one), package `net-toolbox`. Part of
+Version 0.5.2 (draft, not published; board test OK (owner, 2026-11-29); 0.5.1 is the published one), package `net-toolbox`. Part of
 [cyberdeck-zero-apps](../../README.md).
 
 Net Toolbox gathers the tools you reach for when a network misbehaves: a step-by-step **diagnosis** ("why is my
@@ -917,7 +917,7 @@ python3 tools/make_registry.py --only net-toolbox --out <a folder outside packag
 * 0.5.2 (draft, not published): built at the launcher pin `ee524a5` (the shared text field's selection and clipboard).
   The typed pages get selection (Shift+arrows, Home, End, double tap), Ctrl+A, Copy, Cut and Paste (keys, or a handle
   and bubble after a tap with a finger in the field). No change in the app's own code. Copy, Cut and Paste need a
-  launcher with the clipboard (0.10.12 or later). Not tested on a board.
+  launcher with the clipboard (0.10.12 or later). Board test OK (owner,26-11-29).
 * 0.5.1: Rebuilt for the new launcher strip (SSH indicator slot); no other change.
 * 0.5.0: portrait (PDA mode, `X-Portrait=480x640`): upright on 480x800, 480x640 and 800x1280 ([the rules](#portrait-pda-mode));
   a two-line status line, stacked traceroute hops and diagnosis rungs, the speed test and the walk test stacked, the Wi-Fi

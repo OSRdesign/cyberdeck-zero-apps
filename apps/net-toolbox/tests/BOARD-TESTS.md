@@ -29,6 +29,8 @@ from the reference command by more than the tolerance given.
 
 ## 0.5.2 (draft): the typed fields and the clipboard, about 4 minutes
 
+**Result: OK, reported by the owner on 2026-11-29 (seveninch); steps not reported one by one.**
+
 A board with launcher 0.10.12 or later (an older one: Copy, Cut and Paste do nothing). Install over 0.5.1 (settings are
 kept): `sudo dpkg -i net-toolbox_0.5.2_arm64.deb` (`_amd64` on a PC). The PC scenes `x1` (double tap) and `x2` (Ctrl+A in
 the handwriting band) cover selection; the harness has no clipboard and no physical keyboard, so Copy, Cut, Paste and a
