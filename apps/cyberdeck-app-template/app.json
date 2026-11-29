@@ -1,7 +1,7 @@
 {
   "share_code": "cyberdeck-app-template",
   "package": "cyberdeck-app-template",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "draft": true,
   "title": "App Template",
   "summary": "Template of a native full-screen app, for developers (never published).",

@@ -70,6 +70,24 @@ left open in the background, stopped, and brought back as it was; `_common` does
 `tests/scenes/lifecycle.scene` plays the launcher. Choose `run` only for work that must go on while hidden, and none
 for an app a pause would falsify.
 
+## Text fields and the clipboard
+
+Every `cp0::ui::TextField` built at the current pin (the template since 0.1.2) has these with no code in the app. The
+details are in the launcher's `docs/dev/clipboard.md`.
+
+| Topic | What to know |
+|---|---|
+| Keys (on by default) | Shift+Left / Right / Home / End select; Ctrl+A all, Ctrl+C copy (nothing selected: the whole field), Ctrl+X cut, Ctrl+V paste; also Ctrl+Insert, Shift+Insert (paste) and Shift+Delete (cut) |
+| Touch (on by default) | a tap places the caret and shows a handle; a tap on the handle opens the Cut / Copy / Paste / Select all bubble; a double tap selects a word. Nothing shows until a finger taps in the field |
+| Opting out | in the `TextFieldSpec`: `clipboard_keys = false` leaves the Ctrl, Insert and Delete shortcuts above to the app (Shift+arrows still select); `clipboard_touch = false` removes the bubble, the handles and the double tap (a tap still places the caret). Opt out only when the app needs them itself, as a terminal line field that sends Ctrl codes to a port does (Serial Console sets both) |
+| Password fields | no Copy and no Cut, by key or in the bubble; Paste works |
+| Paste | cut silently at `max_bytes` (UTF-8 bytes, not characters); a single-line field drops line breaks, a Number field keeps only digits. Check the text on submit as for typed text (the template's name rule) |
+| Layout | while shown, the selection handle takes taps under the field (an area of one touch target, about 7 mm, below the text line). Leave that space free of anything tappable |
+| Launcher | the clipboard needs launcher **0.10.12 or later**. On an older one selection and handles still work, but Copy, Cut and Paste do nothing and show no error (Cut keeps the text; the bubble offers no Paste) |
+
+An app with Copy or Paste controls of its own calls `cp0_app_clipboard_set` / `_get` (`cp0_app_client.h`), only on an
+action of the user, and never logs the text.
+
 ## What the launcher gives the app
 
 The status strip comes from `cp0_lvgl` at the pin (`apps/_common/LAUNCHER_REF`) with Wi-Fi, Bluetooth and the battery,
@@ -81,9 +99,12 @@ normative text) and needs a pin at the v0.8.6 commit or later for the `cp0_lvgl`
 
 ## Making a new app from it
 
-1. Copy the folder to `apps/<id>`, rename the `.desktop` file, the icon and the doc folder after `<id>`, and set
-   `share_code`, `package`, `title`, `version` in `app.json` (keep `"draft": true` until it is reviewed).
-2. Change `--name` in `build.sh` (a scons project name: letters and digits) and `id` / `title` in `src/ui/app_spec.cpp`.
+1. Copy the folder to `apps/<id>`, rename the `.desktop` file, the icon and the doc folder after `<id>`, delete the
+   copied binary (`root/usr/share/APPLaunch/bin/cyberdeck-app-template`), set `Name`, `Exec` and `Icon` in the
+   `.desktop` file, put the new names in the doc folder's `copyright`, and set `share_code`, `package`, `title`,
+   `version`, the descriptor and `source_repo` in `app.json` (keep `"draft": true` until it is reviewed).
+2. Change `--name` in `build.sh` (a scons project name: letters and digits), `id` / `title` in `src/ui/app_spec.cpp`
+   and the template's id in the package test of `tests/test_core.cpp` (`test_package`).
 3. Replace `src/ui` and `src/core` with the app; keep the logic in `core/` with its tests.
 4. Write scenes for its pages; `build.sh host` must pass at every size before a board test.
 
