@@ -217,6 +217,8 @@ unless a step says so. Expected pictures: `portrait-band.png` of the sheets (480
 
 ## S15. Clipboard opt-out in the line field (0.6.2; launcher with the clipboard, pin `ee524a5`, v0.10.12 or later)
 
+**Result: OK, reported by the owner on 2026-11-29 (seveninch); steps not reported one by one.**
+
 The launcher's text fields now select and copy; the terminal's line field must not. Touch only (no keyboard connected),
 a board that echoes (an ESP32 or a loopback adapter), the terminal open.
 
