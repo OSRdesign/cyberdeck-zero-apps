@@ -23,6 +23,9 @@ expect text "Latitude"
 tap "CDG"
 wait 400
 expect osk on
+# a key puts the touch caret handle away: the harness's keyboard check counts it (on the top layer, as the keyboard)
+# as part of the keyboard
+key end
 shot position-osk
 expect text "found: CDG"
 expect notext "RECENT"

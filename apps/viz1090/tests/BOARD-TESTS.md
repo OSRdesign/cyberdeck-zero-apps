@@ -115,6 +115,28 @@ anything cut, overlapping or too small to read.
 9. **Landscape unchanged.** Settings > Screen > PDA mode Off (the launcher restarts): the intro and the map are the
    0.2.3 ones at 800x480 (T1, T2 step 4), nothing turned or cut. [ ] pass
 
+## C. Text fields and the clipboard (0.3.3, not published)
+
+**Result: OK, reported by the owner on 2026-11-29 (seveninch); steps not reported one by one.**
+
+Short, owner-run (about 5 minutes). A board with launcher 0.10.12 or later (an older one: Copy, Cut and Paste do
+nothing). Install `viz1090_0.3.3_arm64.deb` (amd64: `viz1090_0.3.3_amd64.deb`). No SDR dongle, GPS or network is
+needed, and the map is not started. The values are made up: do not use your home position. Note your Position first (or
+copy `~/.config/cardputerzero/viz1090.conf`): Start is not pressed, so nothing is saved. The PC scene `x1-typed-select`
+covers selection by double tap and Ctrl then A on the on-screen keyboard; it has no clipboard and no physical keyboard.
+
+1. **Touch.** No keyboard. Over ssh: `cyberdeckzero-ctl clipboard set "(jfk)"`. Position (tap twice), tap in the airport
+   field, tap the small handle, **Select all**, **Paste**: `JFK`, "found: JFK". Double tap the code, **Cut**, tap the
+   handle, **Paste**: `JFK` again. Bubble and handles clear of the header and the keyboard. [ ] pass
+2. **Keyboard.** `cyberdeckzero-ctl clipboard set -33.5`. Latitude: **Ctrl+A**, **Ctrl+V**, **Ctrl+A**, **Ctrl+C**
+   (`cyberdeckzero-ctl clipboard get` prints `-33.5`), **Ctrl+X** (empty), **Ctrl+V**, Enter: the row shows `-33.5000`.
+   Esc to the root and Esc again: back to the home grid, your saved position unchanged. [ ] pass
+3. **Touch beside the field, keyboard attached.** Position page, tap in the airport field so that the handle shows, then
+   tap the very top edge of the **Latitude** row just under the handle, then the middle of the row: say whether the handle
+   took the first tap (it can at 640x480 and 1024x600) and the second reached the row. After leaving the page no handle or
+   bubble is left. Finish:
+   `cyberdeckzero-ctl clipboard clear`. [ ] pass
+
 ## T7. Tablet (amd64, FZ-M1; 0.3.2, `viz1090_0.3.2_amd64.deb`)
 
 Needs Wi-Fi once (the package pulls libsdl2, libsdl2-ttf, libsdl2-gfx, librtlsdr0 and their dependencies) and, for aircraft, an RTL-SDR dongle with a 1090 MHz antenna (the deck's will do). Not run yet.

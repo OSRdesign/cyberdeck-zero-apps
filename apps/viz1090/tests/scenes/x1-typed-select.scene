@@ -1,0 +1,116 @@
+# The intro's one text field and the toolkit's selection (no keyboard attached, the on-screen keyboard). Airport code
+# (4 characters at most, letters kept, upper case): a double tap selects the word and typing replaces it (without a
+# selection "CDG" would read "CDGJ"); Ctrl then A on the on-screen keyboard selects all; Backspace on a selection empties
+# the field. Latitude and Longitude (digits, '-' and '.' kept): the same, and the typed values reach the root. The
+# harness has no clipboard: Copy, Cut and Paste are a board test.
+title viz1090: selection in the airport code, Latitude and Longitude fields
+sizes 640x480 800x480 720x720 1024x600 1280x720 480x800 480x640 800x1280
+env VIZ_USB_DIR tests/fixtures/usb-sdr
+env VIZ_DEV_DIR tests/fixtures/dev-gps-none
+env VIZ_WORLD root/opt/viz1090/world-map.bin
+env VIZ_CONF_SEED tests/fixtures/conf/cdg.conf
+env VIZ_PROGRAM /bin/sh
+keyboards 0
+wait 600
+tap "Position"
+tap "Position"
+expect osk off
+tap "CDG"
+expect osk on
+
+# airport code: a double tap selects it, typing replaces it
+wait 700
+tap "CDG"
+wait 100
+tap "CDG"
+wait 400
+# no shot or check while the bubble shows: the harness's keyboard check counts the selection bubble (on the top layer, as
+# the keyboard) as part of the keyboard and fails the field "under" it
+type jfk
+wait 400
+expect text "JFK"
+expect notext "CDGJ"
+expect text "found: JFK"
+shot 01-code-replaced
+check 01-code-replaced
+
+# Ctrl then A on the on-screen keyboard selects all
+tapkey "Ctrl"
+wait 200
+tapkey "a"
+wait 300
+type lhr
+wait 400
+expect text "LHR"
+expect notext "JFKL"
+expect text "found: LHR"
+shot 02-code-ctrl-a
+check 02-code-ctrl-a
+
+# Backspace on a selected word empties the field
+wait 700
+tap "LHR"
+wait 100
+tap "LHR"
+wait 400
+key backspace
+wait 400
+expect notext "LHR"
+expect notext "LH"
+expect text "IATA code of the nearest airport, e.g. CDG"
+shot 03-code-emptied
+check 03-code-emptied
+key esc
+wait 400
+expect osk off
+
+# Latitude: Ctrl+A, then a double tap on a whole number
+tap "Latitude"
+tap "Latitude"
+expect osk on
+tapkey "Ctrl"
+wait 200
+tapkey "a"
+wait 300
+type 45
+wait 400
+expect text "45"
+expect notext "49.009745"
+wait 700
+tap "45"
+wait 100
+tap "45"
+wait 400
+type -33.5
+wait 400
+expect text "-33.5"
+expect notext "45-33.5"
+expect notext "45.335"
+shot 04-latitude-replaced
+check 04-latitude-replaced
+key enter
+wait 500
+expect osk off
+expect text "-33.5000"
+
+# Longitude: Ctrl+A replaces the old value
+tap "Longitude"
+tap "Longitude"
+expect osk on
+tapkey "Ctrl"
+wait 200
+tapkey "a"
+wait 300
+type 151.25
+wait 400
+expect text "151.25"
+shot 05-longitude-replaced
+check 05-longitude-replaced
+key enter
+wait 500
+expect text "151.2500"
+key esc
+wait 500
+expect text "-33.5000, 151.2500"
+tap "Start"
+expect quit
