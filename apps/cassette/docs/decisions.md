@@ -3,6 +3,14 @@
 The owner's decisions and the worker's calls that the code follows, newest first. The study and the earlier decisions
 (D1 to D19, the recorder screen, the CARD and SOFT rule) are in the launcher repository's report 058.
 
+## Design QA for the 0.4.3 publish (2026-11-30)
+
+- **2026-11-30: the app design QA is waived for this publish (owner).** The app design QA
+  (`docs/dev/checklists/app-design.md` in the launcher repo) was not run for 0.4.3 and is waived for this publish. To the
+  Controller's question about the publish gate the owner chose the option "Quick checks, waive QA", described to them
+  as: "You run the 5 short checks on seveninch (installed already) while the launcher builds, and waive design QA for
+  this publish since no screen design changed. I record your waiver in the publish PR."
+
 ## 0.4.2 published (2026-11-21)
 
 The owner tested 0.4.2 draft.2 on the Panasonic FZ-M1: the CARD stepper on the recorder and Settings > Input level now move the

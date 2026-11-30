@@ -215,7 +215,7 @@ unless a step says so. Expected pictures: `portrait-band.png` of the sheets (480
    field instead of 34; note if too few).
 8. Note the band's memory if easy: `free -m` before and after starting the app.
 
-## S15. Clipboard opt-out in the line field (0.6.2; launcher with the clipboard, v0.10.12 or later)
+## S15. Clipboard opt-out in the line field (0.6.2, published 2026-11-30; launcher with the clipboard, v0.10.12 or later)
 
 **Result: OK, reported by the owner on 2026-11-29 (seveninch); steps not reported one by one.**
 

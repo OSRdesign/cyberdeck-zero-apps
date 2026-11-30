@@ -4,9 +4,9 @@ A camcorder for CyberdeckZero Launcher boards and USB cameras: it shows the live
 never cropped), takes photos, records movies with sound from the camera's own microphone or any sound card, lists them as scenes, plays them back and
 copies them to a USB drive. It was made for the UGREEN FineCam; the Logitech C270 is tested too. A photo is the camera's
 own JPEG with an EXIF block; a movie is the camera's MJPEG frames copied as they come (no re-encode) with AAC sound, in an
-MKV file. A self-timer (Off, 3, 5 or 10 s) works for photos and for video. Version **0.1.3** (draft, not published; board test OK on the `ee524a5` build (owner, 2026-11-29), the current `a19b03ee` build not board tested; 0.1.2, published 2026-11-21,
-is the published one: phase P1 of the launcher repo's report 062, with
-the Square layout, the camera chooser, the sound input chooser, the Exposure row and the 8 MP Photo size). Kind: a native `cp0_lvgl` app (kind A of the guidelines): its own screens,
+MKV file. A self-timer (Off, 3, 5 or 10 s) works for photos and for video. Version **0.1.3** (published 2026-11-30; board test OK on the `ee524a5` build (owner, 2026-11-29), the published
+`a19b03ee` packages have no recorded board test): phase P1 of the launcher repo's report 062, with
+the Square layout, the camera chooser, the sound input chooser, the Exposure row and the 8 MP Photo size (0.1.2). Kind: a native `cp0_lvgl` app (kind A of the guidelines): its own screens,
 touch and keys; the owner's words for it: "basically VHS is like cassette for videos (+ it can take photos)", so it
 shares Cassette's naming, journal and repair, and Vinyl's drives and sound output.
 
@@ -236,14 +236,14 @@ capture benchmark); `VHS_STATS=1` makes the stats line come every second instead
 
 ## Changes
 
-- **0.1.3** (draft, not published; board test OK (owner, 2026-11-29)): built at the launcher pin `ee524a5` (the shared text field's
+- **0.1.3** (published 2026-11-30; board test OK on the `ee524a5` build (owner, 2026-11-29)): built at the launcher pin `ee524a5` (the shared text field's
   selection and clipboard). Rename and Settings > Name prefix get selection (Shift+arrows, Home, End, double tap), Ctrl+A,
   Copy, Cut and Paste (keys, or a handle and bubble after a tap with a finger in the box;
   [the rules](#text-boxes-selection-and-clipboard)). No change in the app's own code but the version in a photo's EXIF
   Software tag. Copy, Cut and Paste need a launcher with the clipboard (0.10.12 or later).
   Rebuilt before publishing at the pin `a19b03ee` (#217: a selection or caret handle lets a tap through to a
   widget under it, and a bubble button no longer runs when the finger is lifted off it); the board test was on the
-  `ee524a5` build, the `a19b03ee` build is not board tested.
+  `ee524a5` build, the published `a19b03ee` packages have no recorded board test.
 - **0.1.2** (published 2026-11-21): the **camera chooser** (Settings > Camera, a camera chip on the live view with two or more
   cameras, the C key, the choice remembered by a stable id, a toast when the remembered camera is not plugged in, the
   photo and video sizes kept per camera) and the **sound input chooser** (Settings > Sound input: Automatic, any ALSA

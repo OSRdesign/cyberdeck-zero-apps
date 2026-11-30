@@ -4,7 +4,7 @@ A music player for CyberdeckZero Launcher boards: it plays the music in `~/Music
 from M3U playlists, with gapless playback, shuffle, repeat, embedded cover art, ReplayGain, a sleep timer and resume where
 you stopped (a long mix or audiobook keeps its own place). It plays on while you use other apps (on boards with
 multitasking), to wired outputs and, on boards with a sound server, to Bluetooth headsets and speakers; headset, speaker
-and keyboard play keys work. Version **0.8.2** (not published; board test OK (owner, 2026-11-29): built at the launcher pin `ee524a5` for the text fields' [selection and clipboard](#text-fields-selection-and-clipboard)); the published one is **0.8.1**, 2026-11-23 (spaces in a share or folder name, launcher v0.10.10 or later; 0.8.0 brought **network folders**: add your own SMB share from Music folders, and Vinyl plays shares the system mounted; they need launcher v0.10.8 or later; 0.7.0 brought a 10-band **Equalizer** with presets, and one **Transition** setting: Normal, Gapless or a Crossfade of 5, 10 or 20 seconds; 0.6.0 brought Knock-knock: three taps on the cover switch the screen off while the music plays; 0.5.0 brought a software Gain boost for quiet outputs and finer Volume steps; 0.4.0 brought playlists,
+and keyboard play keys work. Version **0.8.2** (published 2026-11-30: the text fields' [selection and clipboard](#text-fields-selection-and-clipboard); board test OK on the `ee524a5` build (owner, 2026-11-29), the published `a19b03ee` packages have no recorded board test). Before it came **0.8.1**, 2026-11-23 (spaces in a share or folder name, launcher v0.10.10 or later; 0.8.0 brought **network folders**: add your own SMB share from Music folders, and Vinyl plays shares the system mounted; they need launcher v0.10.8 or later; 0.7.0 brought a 10-band **Equalizer** with presets, and one **Transition** setting: Normal, Gapless or a Crossfade of 5, 10 or 20 seconds; 0.6.0 brought Knock-knock: three taps on the cover switch the screen off while the music plays; 0.5.0 brought a software Gain boost for quiet outputs and finer Volume steps; 0.4.0 brought playlists,
 M3U8 files in `~/Music/Playlists`; 0.3.0 brought the Library, a SQLite library kept up to date by a background scan, with
 Artists, Albums, Songs, Genres, Search, Track info and the actions of a row, and USB drives mounted on request; 0.2.0 the
 Menu with the sleep timer, the Playback settings, the keys and About).
@@ -434,7 +434,7 @@ plays in front (`dim allow`, decision D16).
 
 ## Install
 
-Settings > Apps > Available > Vinyl, or by hand: `sudo apt install ./vinyl_0.8.1_arm64.deb` (apt installs the
+Settings > Apps > Available > Vinyl, or by hand: `sudo apt install ./vinyl_0.8.2_arm64.deb` (apt installs the
 dependencies), `sudo dpkg -r vinyl` to remove it.
 
 ## Files the app keeps
@@ -529,14 +529,14 @@ Board protocol: [`tests/BOARD-TESTS.md`](tests/BOARD-TESTS.md).
 
 ## Changes
 
-- **0.8.2** (not published; board test OK (owner, 2026-11-29)): built at the launcher pin `ee524a5` (the shared text field's selection
+- **0.8.2** (published 2026-11-30; board test OK on the `ee524a5` build (owner, 2026-11-29)): built at the launcher pin `ee524a5` (the shared text field's selection
   and clipboard). Search, the name box and the fields of Add a network folder get selection (Shift+arrows, Home, End,
   double tap), Ctrl+A, Copy, Cut and Paste (keys, or a handle and bubble after a tap with a finger in a field; the password
   fields offer no Copy or Cut; [the rules](#text-fields-selection-and-clipboard)). No change in the app's own code. Copy,
   Cut and Paste need a launcher with the clipboard (0.10.12 or later).
   Rebuilt before publishing at the pin `a19b03ee` (#217: a selection or caret handle lets a tap through to a
   widget under it, and a bubble button no longer runs when the finger is lifted off it); the board test was on the
-  `ee524a5` build, the `a19b03ee` build is not board tested.
+  `ee524a5` build, the published `a19b03ee` packages have no recorded board test.
 - **0.8.1** (published 2026-11-23): **spaces in a share or folder name** when adding a network share (needs launcher v0.10.10 or later; its helper takes single
   inner spaces and writes them `\040` in `list`; Vinyl shows and sends real spaces; a double, leading or trailing space is
   still refused with the message; an older launcher answers "The launcher is too old for names with spaces: update it.").

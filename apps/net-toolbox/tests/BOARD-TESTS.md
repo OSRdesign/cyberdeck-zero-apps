@@ -27,7 +27,7 @@ switch off or unplug from the internet; a second PC with `nc -l 2222` (or any ho
 a captive-portal network if one is at hand (a hotel or a phone hotspot sign-in). Write down every value that differs
 from the reference command by more than the tolerance given.
 
-## 0.5.2 (draft): the typed fields and the clipboard, about 4 minutes
+## 0.5.2 (published 2026-11-30): the typed fields and the clipboard, about 4 minutes
 
 **Result: OK, reported by the owner on 2026-11-29 (seveninch); steps not reported one by one.**
 

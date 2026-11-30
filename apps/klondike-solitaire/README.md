@@ -4,11 +4,13 @@ The classic patience game for the deck, to be played by touch or keyboard: draw 
 three or one, Standard, Vegas or no scoring, unlimited undo and redo, hints, safe moves to the foundations played for
 you if you wish, a check that tells you when no useful move is left, numbered deals that are the same on every board,
 and winnable deals proven by a built-in solver. Statistics per variation and the game in progress are kept on the
-board. No network. Category Games, licence MIT, version 0.1.2 (draft, not published; 0.1.1 is the published one).
+board. No network. Category Games, licence MIT, version 0.1.2 (published 2026-11-30).
 
-> **Status.** Version 0.1.1 is the published one (0.1.0 was the first release; 0.1.2 is a draft, not published; board test OK on the `ee524a5` build (owner, 2026-11-29), the current `a19b03ee` build not board tested), for arm64 and amd64 (`app.json`: `arm64`, `amd64`). The engine and the screen are
-> tested on the PC (unit tests and scene runs at seven sizes) and the game was played on a Raspberry Pi 4B (touch and keyboard)
-> before publishing; other boards are listed in `tests/BOARD-TESTS.md`.
+> **Status.** Version 0.1.2 was published on 2026-11-30 for arm64 and amd64 (`app.json`: `arm64`, `amd64`; 0.1.0 was the
+> first release). Its board test was OK on the `ee524a5` build (owner, 2026-11-29); the published `a19b03ee` packages have
+> no recorded board test. The engine and the screen are tested on the PC (unit tests and scene runs at seven sizes) and the
+> game was played on a Raspberry Pi 4B (touch and keyboard) before its first publish; other boards are listed in
+> `tests/BOARD-TESTS.md`.
 
 ## Screenshots
 
@@ -327,14 +329,14 @@ as `LAUNCHER_SRC` and a build tree with its SDK as `LAUNCHER_TREE`. `cross` (the
 
 ## Changes
 
-- 0.1.2 (draft, not published): built at the launcher pin `ee524a5` (the shared text field's selection and clipboard).
+- 0.1.2 (published 2026-11-30): built at the launcher pin `ee524a5` (the shared text field's selection and clipboard).
   The Deal number field gets selection (Shift+arrows, Home, End, double tap), Ctrl+A, Copy, Cut and Paste (keys, or a
   handle and bubble after a tap with a finger in the field). No change in the app's own code; the package test no longer
   expects `"draft": true` in `app.json`. Copy, Cut and Paste need a launcher with the clipboard (0.10.12 or later). Board
   test OK (owner, 2026-11-29).
   Rebuilt before publishing at the pin `a19b03ee` (#217: a selection or caret handle lets a tap through to a
   widget under it, and a bubble button no longer runs when the finger is lifted off it); the board test was on the
-  `ee524a5` build, the `a19b03ee` build is not board tested.
+  `ee524a5` build, the published `a19b03ee` packages have no recorded board test.
 - 0.1.1: Rebuilt for the new launcher strip (SSH indicator slot); no other change.
 - 0.1.0 (first release): the game engine and the screen: touch (drag, tap, double tap) and keys, menu, Settings,
   Statistics, Help, landscape and portrait layouts, left-handed, four-colour deck, felts and backs, hints, auto-finish,

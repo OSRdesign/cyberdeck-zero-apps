@@ -415,3 +415,11 @@ lag is inherent to a long shutter, and the loop made it last longer. Draft 3 spl
 | "Camera turned: recording stopped" | a loss stops the scene at once ("Camera unplugged." with the loss); the turned toast follows when the camera comes back turned within 15 s | brief 5.5 |
 | Scenes and Settings while recording | dimmed (canvas) and they do nothing | canvas Recording-480x320 |
 | Startup repair | the repair (record/journal.*) is built and tested; running it at start on the scenes worker is the M4 "startup repair hookup" | brief section 18, M4 row |
+
+## Design QA for the 0.1.3 publish (2026-11-30)
+
+- **2026-11-30: the app design QA is waived for this publish (owner).** The app design QA
+  (`docs/dev/checklists/app-design.md` in the launcher repo) was not run for 0.1.3 and is waived for this publish. To the
+  Controller's question about the publish gate the owner chose the option "Quick checks, waive QA", described to them
+  as: "You run the 5 short checks on seveninch (installed already) while the launcher builds, and waive design QA for
+  this publish since no screen design changed. I record your waiver in the publish PR."

@@ -10,7 +10,7 @@ it; published as 0.1.0, installable from the Store). Boards worth trying: the de
 and touch), the Pi 3A+ with the 4.3" DSI panel (800x480, touch only), a portrait run (PDA mode, 480x800), the FZ-M1 tablet
 if the amd64 package is built.
 
-## 0.1.2 (draft): the Deal number field and the clipboard, about 3 minutes
+## 0.1.2 (published 2026-11-30): the Deal number field and the clipboard, about 3 minutes
 
 **Result: OK, reported by the owner on 2026-11-29 (seveninch); steps not reported one by one.**
 
