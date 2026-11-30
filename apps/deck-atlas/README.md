@@ -4,7 +4,7 @@ An offline map viewer for the cyberdeck, by touch or keyboard: import your own m
 `z/x/y` tile folder from a tile downloader, converted on the board into one MBTiles file) from the SD card or a USB
 stick, then pan and zoom without any network. Three online tile sources come with the map engine, all **off** until you
 switch them on (OpenTopoMap, and Thunderforest and Geoapify with your own free key); the tiles you looked at stay on the
-SD card. Version **0.2.1** (draft, not published; 0.2.0 is the published one), category Tools. Native fullscreen app (kind A of
+SD card. Version **0.2.1** (published 2026-11-30), category Tools. Native fullscreen app (kind A of
 the guidelines: it has its own pages, lists and forms) on the launcher's `cp0_lvgl` with its **map engine**
 (`cp0_map.h`, switched on for this app only), MIT. Version 0.2.0 adds the **GPS**: a USB receiver's position as a dot on the map, follow mode and
 `position.state` for other apps (off until you switch it on in Settings; listen-only, and the position never leaves the
@@ -365,13 +365,13 @@ python3 tools/make_registry.py --only deck-atlas --arch amd64 --out <dir>
 
 ## Changes
 
-- **0.2.1** (draft, not published): built at the launcher pin `ee524a5` (the shared text field's selection and clipboard).
+- **0.2.1** (published 2026-11-30): built at the launcher pin `ee524a5` (the shared text field's selection and clipboard).
   The API key field gets selection (Shift+arrows, Home, End, double tap), Ctrl+A, Paste (Ctrl+V, Shift+Insert) and, after
   a tap with a finger in the field, a handle and a Select all / Paste bubble; no Copy or Cut (password). No change in the
   app's own code beyond the version number. Paste needs a launcher with the clipboard (0.10.12 or later). Board test OK (owner, 2026-11-29).
   Rebuilt before publishing at the pin `a19b03ee` (#217: a selection or caret handle lets a tap through to a
   widget under it, and a bubble button no longer runs when the finger is lifted off it); the board test was on the
-  `ee524a5` build, the `a19b03ee` build is not board tested.
+  `ee524a5` build, the published `a19b03ee` packages have no recorded board test.
 - **0.2.0** (2026-11-07): the GPS reader (NMEA 0183, listen-only, Auto port and speed, hot-plug), the position dot with
   its accuracy ring, heading wedge and hollow stale state, the GPS chip (a satellite dish with three reception bars: crossed out, red, orange, green; a stale fix dims the bars), follow mode (button below the zoom buttons,
   G / Home keys, a pan turns it off), Settings > GPS receiver (GPS, Port, Speed; Port Auto opens only known GPS

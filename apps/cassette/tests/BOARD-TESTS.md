@@ -976,7 +976,7 @@ Report: pass or fail, what the meter did at each step.
 
 Report: pass or fail.
 
-## B48. Selection, copy and paste in the text box (0.4.3, a launcher with the clipboard, 8 min)
+## B48. Selection, copy and paste in the text box (0.4.3, published 2026-11-30; a launcher with the clipboard, 8 min)
 
 **Result: OK, reported by the owner on 2026-11-29 (seveninch and Orange Pi); steps not reported one by one.**
 

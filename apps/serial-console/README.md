@@ -1,6 +1,7 @@
 # Serial Console
 
-Version 0.6.2, package `serial-console`. Part of [cyberdeck-zero-apps](../../README.md).
+Version 0.6.2 (published 2026-11-30; board test OK on the `ee524a5` build (owner, 2026-11-29), the published
+`a19b03ee` packages have no recorded board test), package `serial-console`. Part of [cyberdeck-zero-apps](../../README.md).
 
 Serial Console talks to a USB-serial adapter or a microcontroller board (Arduino, ESP32, Raspberry Pi Pico, a GPS, a
 router console...) from the deck. It is a full-screen touch app made for the small screen: instead of dropping you into
@@ -283,8 +284,8 @@ The identification is kept in the port's section of the settings file as `id_*` 
 
 ## Changes
 
-* 0.6.2: rebuilt at the launcher pin `a19b03ee` (first at `ee524a5`, the build the owner tested on 2026-11-29; the
-  `a19b03ee` build is not board tested) (the shared text field gained selection, Ctrl+A / C / X / V and a touch
+* 0.6.2 (published 2026-11-30): rebuilt at the launcher pin `a19b03ee` (first at `ee524a5`, the build the owner tested
+  on 2026-11-29; the published `a19b03ee` packages have no recorded board test) (the shared text field gained selection, Ctrl+A / C / X / V and a touch
   bubble). **The line field opts out of the clipboard keys and of the touch bubble**
   (`TextFieldSpec::clipboard_keys = false`, `clipboard_touch = false`): it sends keystrokes to a serial device, so Ctrl+C
   stays the interrupt (0x03), Ctrl+A, Ctrl+X and Ctrl+V stay control codes for the board, and no bubble or selection

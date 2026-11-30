@@ -7,8 +7,7 @@ Assistant's own app (its icons and state colours): your favourites, one tab per 
 tile's icon to switch a light or a switch, run a scene or a script, open a garage door or unlock a lock after a
 confirmation; drag a dimmable light's slider; tap a name for its page. Native fullscreen app on the launcher's `cp0_lvgl`
 (kind A of the [guidelines](../../docs/APP-GUIDELINES.md): its own pages and live data), MIT (the bundled icon font
-Apache-2.0), version 0.3.1 (draft, not published; 0.3.0, published on 2026-11-02 for arm64 and amd64, is the published
-one), category Home (study 053 P2 and P1 on top of design 052a's phase 1).
+Apache-2.0), version 0.3.1 (published 2026-11-30 for arm64 and amd64; never board tested), category Home (study 053 P2 and P1 on top of design 052a's phase 1).
 
 It is a pure client: the deck is not registered in Home Assistant as a device, nothing of the deck appears in Home Assistant
 except the sign-in (a refresh token) in the user's profile. Everything stays on the local network: no cloud, no account other
@@ -429,12 +428,12 @@ python tools/make_registry.py --only home-assistant --out <folder outside packag
 
 ## Changes
 
-- 0.3.1 (draft, not published): built at the launcher pin `a19b03ee` (the shared text field's selection and clipboard;
+- 0.3.1 (published 2026-11-30): built at the launcher pin `a19b03ee` (the shared text field's selection and clipboard;
   a selection or caret handle lets a tap through to a widget under it, and a bubble button does not run when the finger
   is lifted off it).
   The Server address field gets selection (Shift+arrows, Home, End, double tap), Ctrl+A, Copy, Cut and Paste (keys, or a
   handle and bubble after a tap with a finger in the field). No change in the app's own code beyond the version number.
-  Copy, Cut and Paste need a launcher with the clipboard (0.10.12 or later). Not tested on a board.
+  Copy, Cut and Paste need a launcher with the clipboard (0.10.12 or later). Never tested on a board.
 - 0.3.0 (published 2026-11-02, the first published version): study 053 P2: your stored dashboard drawn natively, its views as the first tabs (titles or icons): masonry
   columns by millimetres, `entities` cards (rows with icons, names, state words or switches, sections, dividers, the
   header toggle, `tap_action`), `sensor` cards (the value and a line of its history), `weather-forecast` cards (now and

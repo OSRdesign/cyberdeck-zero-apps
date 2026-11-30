@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-11-23T00:05:44+00:00",
+  "generated_at": "2026-11-30T10:54:15+00:00",
   "registry_id": "cyberdeck-zero-apps",
   "device_targets": [
     "CardputerZero"
@@ -40,9 +40,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.4.2",
+      "version": "0.4.3",
       "published_at": "2026-11-11T03:10:14+00:00",
-      "updated_at": "2026-11-21T22:15:45+00:00",
+      "updated_at": "2026-11-30T10:54:14+00:00",
       "review": {
         "status": "approved"
       },
@@ -51,10 +51,10 @@
       "download": {
         "type": "deb",
         "package": "cassette",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/cassette_0.4.2_arm64.deb",
-        "md5": "3cc17c41b2f642c9ca38e2954b18317c",
-        "sha256": "b46507349b9843f9953e8a92cf11d68d09c36e3ac66e524aaf0ebc81fbdf440e",
-        "size": 2407408
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/cassette_0.4.3_arm64.deb",
+        "md5": "65d1c42d31f8ea31a41a7a5365dfe080",
+        "sha256": "6168fac2c75c453957dc3552e98382992560010212fa2268d9b6aa74be2a41aa",
+        "size": 2421852
       },
       "depends": "libstdc++6, libgcc-s1, libfreetype6, libinput10, libxkbcommon0, libasound2t64 | libasound2, libopus0, libopusenc0, libflac14 | libflac12t64 | libflac12, libpulse0",
       "permissions": {
@@ -124,9 +124,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.2.0",
+      "version": "0.2.1",
       "published_at": "2026-11-07T16:14:35+00:00",
-      "updated_at": "2026-11-07T22:55:36+00:00",
+      "updated_at": "2026-11-30T10:54:14+00:00",
       "review": {
         "status": "approved"
       },
@@ -135,10 +135,10 @@
       "download": {
         "type": "deb",
         "package": "deck-atlas",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/deck-atlas_0.2.0_arm64.deb",
-        "md5": "075f5f206e1a5647fb3a9fc61e2b8dd3",
-        "sha256": "66b65cc804753f540cc0287452b0dfc0c410251b952dfefd08d6a3affb2d0dc2",
-        "size": 1663836
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/deck-atlas_0.2.1_arm64.deb",
+        "md5": "19b0ec42a0c422027dce3fbab4daaa63",
+        "sha256": "6ac918d64fcb7d0f9624368527e4b92cc882bec5e5f00f00e2c35656cbd17edb",
+        "size": 1679788
       },
       "depends": "libfreetype6, libinput10, libxkbcommon0, libsqlite3-0, libcurl4t64, ca-certificates",
       "permissions": {
@@ -206,9 +206,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.3.0",
+      "version": "0.3.1",
       "published_at": "2026-11-02T22:06:31+00:00",
-      "updated_at": "2026-11-02T22:06:31+00:00",
+      "updated_at": "2026-11-30T10:54:14+00:00",
       "review": {
         "status": "approved"
       },
@@ -217,10 +217,10 @@
       "download": {
         "type": "deb",
         "package": "home-assistant",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/home-assistant_0.3.0_arm64.deb",
-        "md5": "63d58b7c027ee2827fee6cbb73274fa5",
-        "sha256": "beb926c3835572caa4863df8904312d5d34ff67d2b8f7f4b9d65eb129f5f719d",
-        "size": 2370208
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/home-assistant_0.3.1_arm64.deb",
+        "md5": "92ad9ab39d29346586ebeb0f793ade02",
+        "sha256": "331a8bc8c7e8d8e19b52e75f9762b9eeb8d66807abcbb361486f25b083546626",
+        "size": 2389142
       },
       "depends": "libfreetype6, libinput10, libxkbcommon0, libcurl4t64",
       "permissions": {
@@ -306,9 +306,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.1.1",
+      "version": "0.1.2",
       "published_at": "2026-10-29T10:59:14+00:00",
-      "updated_at": "2026-10-30T19:09:24+00:00",
+      "updated_at": "2026-11-30T10:54:14+00:00",
       "review": {
         "status": "approved"
       },
@@ -317,10 +317,10 @@
       "download": {
         "type": "deb",
         "package": "klondike-solitaire",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/klondike-solitaire_0.1.1_arm64.deb",
-        "md5": "e7525ca14de3f44a4584153547f5257a",
-        "sha256": "0c559ef084baaf2f28b689c5f5c287d67a5b614188d245ee2c25129a57065807",
-        "size": 1455512
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/klondike-solitaire_0.1.2_arm64.deb",
+        "md5": "26fcdb5fa6b8c0a5296c218e17533fef",
+        "sha256": "d185a8845fa919c28d9b9938be015a71d223c99513cf52cbd8caec7b105768a4",
+        "size": 1473736
       },
       "depends": "libfreetype6, libinput10, libxkbcommon0",
       "permissions": {
@@ -679,9 +679,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.5.1",
+      "version": "0.5.2",
       "published_at": "2026-10-15T11:29:52+00:00",
-      "updated_at": "2026-10-30T19:09:24+00:00",
+      "updated_at": "2026-11-30T10:54:14+00:00",
       "review": {
         "status": "approved"
       },
@@ -690,10 +690,10 @@
       "download": {
         "type": "deb",
         "package": "net-toolbox",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/net-toolbox_0.5.1_arm64.deb",
-        "md5": "675c8cca9f205c805ebd4cefe30cbc77",
-        "sha256": "98049d7d618d35e443ca4c470ef72338d7ec6ac3396ebba5bdc10b53f388dc95",
-        "size": 2661630
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/net-toolbox_0.5.2_arm64.deb",
+        "md5": "fd5723232f2081da7f55648a8a5c016b",
+        "sha256": "63be33b81e634e0e2bc8b962f89cb0767a6aa1fa3371a0d546f2c7085ccdbe75",
+        "size": 2677756
       },
       "depends": "libfreetype6, libinput10, libxkbcommon0, curl, ca-certificates, network-manager",
       "permissions": {
@@ -923,9 +923,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.6.1",
+      "version": "0.6.2",
       "published_at": "2026-10-15T00:04:47+00:00",
-      "updated_at": "2026-10-30T19:09:24+00:00",
+      "updated_at": "2026-11-30T10:54:15+00:00",
       "review": {
         "status": "approved"
       },
@@ -934,10 +934,10 @@
       "download": {
         "type": "deb",
         "package": "serial-console",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/serial-console_0.6.1_arm64.deb",
-        "md5": "8aed0a67ad68ab28ded1b004b450a445",
-        "sha256": "c2f6753c2688d1e507ea029cfa030f4a32b021ba580569803a52d018d05ccfc5",
-        "size": 1586728
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/serial-console_0.6.2_arm64.deb",
+        "md5": "3755c8df910bcfd58a267b82f4d2d2ee",
+        "sha256": "95aaad73f99096be3d2a106f4fd38187277dc49f29e4f27136504cc1bd3b3ede",
+        "size": 1604194
       },
       "depends": "libfreetype6, libinput10, libxkbcommon0",
       "permissions": {
@@ -1097,9 +1097,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.1.2",
+      "version": "0.1.3",
       "published_at": "2026-11-16T07:29:27+00:00",
-      "updated_at": "2026-11-21T17:24:20+00:00",
+      "updated_at": "2026-11-30T10:54:15+00:00",
       "review": {
         "status": "approved"
       },
@@ -1108,10 +1108,10 @@
       "download": {
         "type": "deb",
         "package": "vhs",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/vhs_0.1.2_arm64.deb",
-        "md5": "e8642394e3f2a2cdadc665985815ddf8",
-        "sha256": "ebe1a637af0b5cc27fe3e5e4d32533b9874937783b6bbeb73047c08d0cd505d0",
-        "size": 2128908
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/vhs_0.1.3_arm64.deb",
+        "md5": "6de4bea1c80f0a37f6cd3fa80a6f7a9b",
+        "sha256": "9bfebbf07f624c39138ea7628ab4bf416a196cb3dbb7ff00ac42c67e174db9a9",
+        "size": 2146118
       },
       "depends": "libstdc++6, libgcc-s1, libfreetype6, libinput10, libxkbcommon0, libturbojpeg0 | libturbojpeg, libasound2t64 | libasound2, libpulse0, libavformat61 | libavformat62, libavcodec61 | libavcodec62, libavutil59 | libavutil60, libswresample5 | libswresample6",
       "permissions": {
@@ -1158,9 +1158,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.8.1",
+      "version": "0.8.2",
       "published_at": "2026-11-13T16:38:54+00:00",
-      "updated_at": "2026-11-23T00:05:44+00:00",
+      "updated_at": "2026-11-30T10:54:15+00:00",
       "review": {
         "status": "approved"
       },
@@ -1169,10 +1169,10 @@
       "download": {
         "type": "deb",
         "package": "vinyl",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/vinyl_0.8.1_arm64.deb",
-        "md5": "75bb87634a329c29ee45c63fbc21ac87",
-        "sha256": "6fd0a86c412b626fbc44c7c84dc63510f505ed4407421eebce025a9fb26fe678",
-        "size": 2441850
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/vinyl_0.8.2_arm64.deb",
+        "md5": "50907ea4f444632b30d4b4afed6a7859",
+        "sha256": "d0134af02e3a7dfc50aec0b8d84ef88225fc163464127c952d5a3ef8668a5f62",
+        "size": 2457344
       },
       "depends": "libstdc++6, libgcc-s1, libfreetype6, libinput10, libxkbcommon0, libasound2t64 | libasound2, libmpg123-0t64 | libmpg123-0, libvorbisfile3, libflac14 | libflac12t64 | libflac12, libopus0, libpulse0, libavformat61 | libavformat62, libavcodec61 | libavcodec62, libavutil59 | libavutil60, libswresample5 | libswresample6, libsqlite3-0",
       "permissions": {
@@ -1324,9 +1324,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.3.2",
+      "version": "0.3.3",
       "published_at": "2026-10-04T19:29:31+00:00",
-      "updated_at": "2026-10-30T23:59:57+00:00",
+      "updated_at": "2026-11-30T10:54:15+00:00",
       "review": {
         "status": "approved"
       },
@@ -1335,10 +1335,10 @@
       "download": {
         "type": "deb",
         "package": "viz1090",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/viz1090_0.3.2_arm64.deb",
-        "md5": "e64a81720cddc8f03d75fef7012ea9b2",
-        "sha256": "d2af87547856ae0bc73ecd001ee9a4cbdd6b3974ebb4aea9a10a83a56a6ea6ec",
-        "size": 6825718
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/viz1090_0.3.3_arm64.deb",
+        "md5": "c5cd7a111eb0f2b5f753d8b24f7a93d4",
+        "sha256": "6298b524be169b000d2948c6a3be8f035c5457a590a8505ea2d6c0d38b05781e",
+        "size": 6844928
       },
       "depends": "libsdl2-2.0-0, libsdl2-ttf-2.0-0, libsdl2-gfx-1.0-0, librtlsdr0, libusb-1.0-0, libfreetype6, libinput10, libxkbcommon0, libncurses6, libzstd1, zlib1g, python3",
       "permissions": {

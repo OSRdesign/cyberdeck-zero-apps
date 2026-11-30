@@ -143,7 +143,7 @@ no port). Esc must return to where you came from (the map, or Settings with the 
 7. **Cost.** With the page open and a fix, `top` shows the app well under the map-moving load (the page redraws a part only when
    its data changed); VmRSS no more than a few MB above T5.10.
 
-## T7. Pasting an API key (0.2.1; 3 minutes, a board with launcher 0.10.12 or later)
+## T7. Pasting an API key (0.2.1, published 2026-11-30; 3 minutes, a board with launcher 0.10.12 or later)
 
 **Result: OK, reported by the owner on 2026-11-29 (seveninch and Orange Pi); steps not reported one by one.**
 

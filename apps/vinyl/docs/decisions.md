@@ -1588,3 +1588,11 @@ passes real spaces to `add` (one argv word). The form never rewrites a name: a p
 decoded only in an `smb://` URL, a double space is refused with the message. The local folder name stays `[A-Za-z0-9_-]`
 (`make_name` makes `My_Share`). An old helper (<= 0.10.9) answers `err usage` to a spaced name: only then, and only when the typed
 share or folder holds a space, the line is "The launcher is too old for names with spaces: update it."
+
+## Design QA for the 0.8.2 publish (2026-11-30)
+
+- **2026-11-30: the app design QA is waived for this publish (owner).** The app design QA
+  (`docs/dev/checklists/app-design.md` in the launcher repo) was not run for 0.8.2 and is waived for this publish. To the
+  Controller's question about the publish gate the owner chose the option "Quick checks, waive QA", described to them
+  as: "You run the 5 short checks on seveninch (installed already) while the launcher builds, and waive design QA for
+  this publish since no screen design changed. I record your waiver in the publish PR."

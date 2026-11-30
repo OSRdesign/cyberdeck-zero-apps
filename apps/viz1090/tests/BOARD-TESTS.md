@@ -115,7 +115,7 @@ anything cut, overlapping or too small to read.
 9. **Landscape unchanged.** Settings > Screen > PDA mode Off (the launcher restarts): the intro and the map are the
    0.2.3 ones at 800x480 (T1, T2 step 4), nothing turned or cut. [ ] pass
 
-## C. Text fields and the clipboard (0.3.3, not published)
+## C. Text fields and the clipboard (0.3.3, published 2026-11-30)
 
 **Result: OK, reported by the owner on 2026-11-29 (seveninch); steps not reported one by one.**
 

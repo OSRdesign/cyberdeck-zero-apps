@@ -286,7 +286,7 @@ Controller: `sudo apt install ./vinyl_0.8.1_arm64.deb` (amd64 boards: `./vinyl_0
 | B109 | **Remove it** (select the row > Remove > Y > the password), then reopen Music folders | the question and the notice name `My_Share`; the row and its songs are gone; `ls /mnt/cyberdeck` does not list it | |
 | B110 | **Old helper** (Controller: put the 0.10.9 helper back), add `My Share` again; then add `home-share` | the first says "The launcher is too old for names with spaces: update it."; `home-share` adds as in B98 | |
 
-## Text fields and the clipboard (0.8.2, not published; B111-B113)
+## Text fields and the clipboard (0.8.2, published 2026-11-30; B111-B113)
 
 **Result: OK, reported by the owner on 2026-11-29 (seveninch and Orange Pi); steps not reported one by one.**
 

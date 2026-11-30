@@ -1,6 +1,6 @@
 # Home Assistant: board tests (owner protocol)
 
-## 0.3.1 (draft): the Server address field and the clipboard, about 3 minutes
+## 0.3.1 (published 2026-11-30): the Server address field and the clipboard, about 3 minutes
 
 **Not run: 0.3.1 has not been tested on a board** (current build: launcher pin `a19b03ee`).
 
