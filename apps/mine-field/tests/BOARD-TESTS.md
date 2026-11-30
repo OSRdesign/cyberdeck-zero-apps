@@ -12,7 +12,7 @@ Pi 4B with the 5" DSI (800x480), the FZ-M1 tablet (800x1280 portrait), the HackB
 
 No board ever scrolls, pans or zooms. On each board check, for Beginner, Intermediate and Expert (Menu > Difficulty): the whole
 grid is visible, nothing under the header or the dock, cells are squares, each harder level has more columns, rows and mines and
-smaller cells. Read the sizes the Difficulty page shows and compare with the README table (deck: 5 x 6, 6 x 6, 8 x 7).
+smaller cells. Read the sizes the Difficulty page shows and compare with the table in `docs/USER-GUIDE.md` (deck: 5 x 6, 6 x 6, 8 x 7).
 Landscape: the dock column at the right holds Mines, Time and the four buttons (New game, Dig / Flag, Hint, Menu), all visible,
 none cut. Portrait: the strip over the board and the three buttons under it.
 

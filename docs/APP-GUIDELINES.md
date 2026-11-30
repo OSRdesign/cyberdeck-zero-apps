@@ -21,7 +21,7 @@ The starting point of a native app: [`apps/cyberdeck-app-template`](../apps/cybe
 | Pi 3A+ + Waveshare 4.3" DSI | 800x480 | touch only (USB keyboard optional) | the touch-only reference. Its earlier 480x320 SPI panel runs every app that does not declare a larger `X-MinSize` |
 | HackBerry CM5 | 720x720 square, desktop session | built-in keyboard + touch | the on-screen keyboard rule is forced |
 | Pi 5 + HyperPixel 4" | 800x480, rotated | touch (+ keyboard) | rotation and 16/32 bpp handled by the launcher's display backend |
-| Panasonic FZ-M1 tablet (x86-64 PC, amd64) | 1280x800, desktop session (XFCE) | touch + USB or Bluetooth keyboard | the PC reference; runs only apps with an amd64 package ([README](../README.md#amd64-x86-64-pcs)); the touch panel reports at most 2 contacts (no three-finger gesture) |
+| Panasonic FZ-M1 tablet (x86-64 PC, amd64) | 1280x800, desktop session (XFCE) | touch + USB or Bluetooth keyboard | the PC reference; runs only apps with an amd64 package ([hosting](HOSTING.md#amd64-x86-64-pcs)); the touch panel reports at most 2 contacts (no three-finger gesture) |
 
 **Owner decision (2026-11-12, replaces the 640x480 minimum of 2026-10-13): there is no global minimum screen.** An app
 adapts to the screen it is given (layout from the tokens and widgets, section 2); 480x320 and, in portrait, 320x480 are
@@ -569,7 +569,7 @@ tools it runs; alternatives `a | b`, bounds `(>= x)`) and `recommends`, `permiss
   update and removal, up to three tries. Do not write a postinst that needs interaction, network or more than a few seconds; a failed
   maintainer script shows as `dpkg error`. The package must be removable cleanly: `prerm` stops your own processes, `postrm` leaves the user's data in `~`.
 - **No root at run time.** The app runs as the deck user. If it needs a group (`dialout`, `video`, `bluetooth`), document it (section 6).
-- **Large packages.** Above 50 MB attach the `.deb` to a GitHub Release (README of this repository, "Publish").
+- **Large packages.** Above 50 MB attach the `.deb` to a GitHub Release ([HOSTING.md](HOSTING.md#6-publish)).
 - **Source of truth.** Never hand-edit `registry.json` or `registry-amd64.json`; regenerate them.
 - **Screen requirements in the registry.** `make_registry.py` copies the launcher's own reading of the packaged `.desktop`
   into every entry, so the launcher can show only the apps that fit the board it runs on (from launcher v0.9.2, Settings >
@@ -634,21 +634,27 @@ afterwards (`dpkg -r <id>`). A change to a board that is not yours (launcher, St
 
 ## 8. README of each app
 
-`apps/<id>/README.md`, in this order (copy from [Mesh Hop](../apps/mesh-hop/README.md) or [LAN Scan](../apps/lanscan/README.md)):
+`apps/<id>/README.md` is short and about the important features; copy the layout of
+[Mine Field](../apps/mine-field/README.md). In this order:
 
 | Section | Content |
 |---|---|
-| Title and one-paragraph description | what it does, for whom, the version |
-| Screenshots | taken on a board or in the headless harness at the sizes the app is tested at (640x480 is the deck's reference size; 480x320 and 320x480 for an app that runs there; PNG; the old 320x170 size is stale). Two places are in use: `docs/screenshots/<id>-<page>.png` (the old apps) and `apps/<id>/screenshots/NN-name.png` (newer ones; **these are the Store's**: `make_registry.py` lists every PNG there in sorted file-name order, so number them). The README should show, or link, every Store screenshot, with at least the main page and one form, and one at 720x720 or 800x480 if the layout differs. Show the real UI, no mock-ups |
-| What it does / how to use | pages and functions |
-| Keys and touch | one table: every function, its key and its touch action |
-| Requirements | minimum screen only when the app declares one (`X-MinSize`, the app's own requirement), hardware, groups, packages, network, launcher version (full-screen support) |
-| Install | Settings > Apps flow; manual `dpkg -i` |
-| Files the app keeps | every path it writes, and how to reset |
+| Title and one-paragraph description | what it does, for whom, the version, category, and the requirements: minimum screen only when the app declares one (`X-MinSize`, the app's own requirement), hardware, network, launcher version (full-screen support); the test status |
+| Screenshots | taken on a board or in the headless harness at the sizes the app is tested at (640x480 is the deck's reference size; 480x320 and 320x480 for an app that runs there; PNG; the old 320x170 size is stale). Two places are in use: `docs/screenshots/<id>-<page>.png` (the old apps) and `apps/<id>/screenshots/NN-name.png` (newer ones; **these are the Store's**: `make_registry.py` lists every PNG there in sorted file-name order, so number them). The README should show, or link (for example through `docs/SCREENSHOTS.md`), every Store screenshot, with at least the main page and one form, and one at 720x720 or 800x480 if the layout differs. Show the real UI, no mock-ups |
+| Key features | the few that matter |
+| Install | Settings > Apps flow |
+| How to use | one table: the main functions, their key and their touch action |
 | Known limits | honest list (boards where it does not run, missing features) |
+| Links | the documents below |
 | Credits and licences | upstream names, authors, licences, source URLs; third parties; the independent-project statement where needed |
-| Build and test | `build.sh host`, `cross`, the package command, the board protocol |
-| Changes | short list per version |
+
+Everything else goes into the app's `docs/` folder, linked from the README:
+
+| File | Content |
+|---|---|
+| `docs/USER-GUIDE.md` (or topic files) | all pages and functions, every key and touch action, full requirements (groups, packages), manual `dpkg -i`, every path the app writes and how to reset |
+| `docs/DEVELOPMENT.md` | `build.sh host`, `cross`, the package command, the link to the board protocol, internals, measurements |
+| `docs/CHANGELOG.md` | short list per version |
 
 Add the app to the table in the repository [README](../README.md) (name, version, one line).
 
@@ -716,7 +722,7 @@ Copy into the pull request and tick.
 
 | # | Check | Done |
 |---|---|---|
-| 1 | Kind chosen (A native default / B terminal / C wrapped) and the reason written in the README | [ ] |
+| 1 | Kind chosen (A native default / B terminal / C wrapped) and the reason written in `docs/DEVELOPMENT.md` | [ ] |
 | 2 | `.desktop`: `X-Fullscreen=true`, `X-MinSize` only if the UI cannot fit smaller, with the smallest size it was tested at (and the README says so), absolute `Exec`, `Icon` relative | [ ] |
 | 3 | No pixel constants: layout from tokens and widgets; no hard-coded 640x480 or `/dev/fb0` | [ ] |
 | 4 | Header via `Page`, title and shared `StatusStrip`; no own clock or icons | [ ] |
@@ -743,7 +749,7 @@ Copy into the pull request and tick.
 | 25 | Icon checked at 32 px and in greyscale on the review sheet (`python tools/icons/make_icons.py`), distinct from every other tile | [ ] |
 | 26 | Data and app lists on `CompactList`; no status shown by colour alone | [ ] |
 | 27 | List rows tagged Open / Edit / Action / Info; no marker on pure read-outs ([row kinds](#row-kinds-what-can-be-tapped)) | [ ] |
-| 28 | Multitasking chosen and written in the README: `X-Background=freeze`, `run` (and why), or none (and why); a `lifecycle` scene passes ([section 3](#multitasking-hidden-and-shown-again-x-background)) | [ ] |
+| 28 | Multitasking chosen and written in `docs/DEVELOPMENT.md`: `X-Background=freeze`, `run` (and why), or none (and why); a `lifecycle` scene passes ([section 3](#multitasking-hidden-and-shown-again-x-background)) | [ ] |
 | 29 | Header controls left of `status_strip_left()`, nothing placed from a fixed strip width; the app does not act on the volume, mute or brightness keys ([section 3](#sound-volume-and-brightness)) | [ ] |
 | 30 | Launcher requests (if any) off the LVGL thread, at most about 200 ms, silent without the socket; sound options only with `board.state` `sound=1`; a missing state key means its default ([section 3](#asking-the-launcher-launchersock)) | [ ] |
 | 31 | Built against the current [`LAUNCHER_REF`](../apps/_common/LAUNCHER_REF) (`--version` says it matches); a launcher change to the strip's drawing means a re-pin and rebuild of every app ([section 3](#the-status-strip-data-and-drawing)) | [ ] |
@@ -816,11 +822,10 @@ B4); a custom editor on a line buffer is the fallback if it lags. Cap every text
 
 - **The amd64 binary.** Rebuild it with every release (the arm64 build does not touch `root.amd64/`). The steps, with a
   private root of the -dev packages when `sudo apt install` is not possible, are in the
-  [Mesh Hop README](../apps/mesh-hop/README.md), paragraph *Building the amd64 package*.
+  [Mesh Hop development notes](../apps/mesh-hop/docs/DEVELOPMENT.md), paragraph *Building the amd64 package*.
 - **Publishing.** Use `python3 tools/make_registry.py --no-build` to ship the `.deb` files that were tested: there is no
   splicing, the run touches only the entry of the app whose package changed (and `generated_at`) in each registry, and
   you check that in the diff. A plain run without `--no-build` builds every package again, and each new file has a new
   sha256, so it rewrites every entry (section 5, [PUBLISHING.md](PUBLISHING.md)).
 - **File modes.** Packaging from WSL on `/mnt/c` gives mode 755 to every file. Package with **Windows Python** from the
   checkout, so that the files get 644 and the binaries 755.
-

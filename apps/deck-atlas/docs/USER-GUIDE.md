@@ -1,0 +1,245 @@
+# Deck Atlas: user guide
+
+Back to the [app page](../README.md).
+
+## Install
+
+Settings > Apps > Available > Deck Atlas (category Tools), or by hand:
+`sudo dpkg -i deck-atlas_0.2.1_arm64.deb` (`_amd64` on an x86-64 PC), then `sudo apt-get -f install` if a dependency is
+missing. Remove with `sudo dpkg -r deck-atlas` (your maps and settings stay).
+
+## What it does
+
+Three tabs, switched by the strip at the bottom (or Tab / Shift+Tab):
+
+- **Map.** The engine's map widget over the whole area. Drag to pan (or the arrow keys: an eighth of the view, a half
+  with Shift); zoom with the + / - buttons at the right edge, the + and - keys, Page Up / Page Down, or a double tap.
+  The scale bar is at the bottom left (km or miles), the credit of the map in view at the bottom right, both on the
+  very bottom edge of the view, on one line, in the smallest font the toolkit has. The zoom
+  goes one level deeper than the map's last level ("overzoom": the deepest tiles magnified). When no imported file
+  covers the view, a plate says **No map here**; on the first run with nothing imported it says **No map yet. Import a
+  map file in Sources.** An online source that cannot fetch says why in the engine's strip at the top ("Offline: saved
+  tiles only", "This source needs an API key", "Daily tile limit reached: saved tiles only"...). The view (centre and
+  zoom) is remembered; the first run centres on the first imported file, or shows the world.
+- **Sources.**
+  - *Map shows*: every map file (each tile from the first file, in id order, that has it), one file, or an online
+    source that is switched on.
+  - *Map files*: each imported file with its size and zoom levels. Its page: Show on map (fits the file in the view),
+    Remove (asks first; a copied or converted file is deleted, a file read in place on a stick is only forgotten), and
+    the facts: name, file, size, zooms, tiles, area, how it is kept, what was imported, the date, its attribution.
+  - *Import a map*: the file browser (the home folder and every USB stick or card mounted under `/media`,
+    `/run/media` or `/mnt`; folders, `.mbtiles` and `.pmtiles` files, nothing else). A tile folder (zoom folders of
+    column folders of tiles, MapTileDl's layout, or a TMS folder with `tilemapresource.xml`) shows one row, *Import this
+    tile folder*, with its zoom levels. An archive offers **Copy** (recommended: it stays when the stick is out) or **In
+    place** (read on the stick; listed as missing while the stick is out). Before it starts, the free space is checked
+    (the folder's size plus 5 % and 16 MB, or the file's size). The import page shows the phase, a bar, "N of M tiles",
+    the rate and the time left, and **Cancel** (a cancelled folder import goes on where it stopped next time). The
+    result: tiles, size and rate, then Show on map. The import runs on a worker thread (the screen keeps
+    responding; Esc on the page cancels it).
+  - *Online sources*: OpenTopoMap, Thunderforest Outdoors and Geoapify OSM Bright, each with its state in a word (Off,
+    On, Needs key, Offline, Paused by server, Daily cap reached with the counts, Server busy, No connection, No libcurl,
+    Another app, Cache full) and, for the keyed ones, a key row (*Key saved* / *No key*). A tap on a source's row
+    switches it: a source that needs a key and has none opens its **key page** first; the first time a source is
+    switched on, the **terms dialog** shows its name, the app's own plain-language text for that source (what it is and its rules in a
+    sentence or two), a privacy line (the tile provider can see your IP address when tiles are fetched; tiles already
+    saved on the SD card are not fetched again), "Daily limit in this app: N requests", "Check the provider's current terms before relying on
+    this." with the provider's address as plain text, and the map data credit; **Cancel** or
+    **I agree, enable**. The acceptance is remembered per source; switching it off and on again does not ask again.
+    Switching a source on shows it on the map. The area download is not offered (the engine's phase 0.2).
+- **Settings.** Units (km / mi), Display scale (Auto / 1x / 1.5x / 2x; Auto shows what it chose), Offline mode (no
+  tile request at all), Cache size (Auto / 128 MB / 256 MB / 512 MB / 1 GB: the cap of the saved online tiles; Auto is
+  the smaller of 512 MB and 10 % of the free space), Clear saved tiles (asks first; imported files are never touched),
+  the saved tiles now, the GPS receiver group (GPS, Port, Speed: see GPS below), and About: the version, the attribution of the map shown and of every source, the credits.
+
+## The API key field
+
+The key page's field is the toolkit's password field (masked, with its show / hide toggle):
+
+| Do | With |
+| --- | --- |
+| Save | Enter, or **Save key** |
+| Select | Shift + Left / Right / Home / End; a double tap on a word |
+| Select all | Ctrl+A (a keyboard, or Ctrl then A on the on-screen keyboard) |
+| Paste | Ctrl+V or Shift+Insert; by touch: tap in the field, tap the small handle under the caret, **Paste** |
+| Copy, Cut | not offered: a password never leaves the field |
+
+Typing, Backspace, Delete or Paste replace the selection. Paste reads the launcher's clipboard (launcher 0.10.12 or
+later; on an older one nothing happens): copy the key in another app, or from a shell with `cyberdeckzero-ctl clipboard
+set <key>` (the shell may keep it in its history). The clipboard forgets its text after 10 minutes. A paste drops line breaks and is cut at 127
+characters.
+
+## GPS (0.2.0)
+
+Settings > **GPS receiver** has three rows: **GPS** (Off, the default; Auto), **Port** (Auto, or one of the serial ports
+present, `/dev/ttyACM*` and `/dev/ttyUSB*`, known receiver or not, one tap for the next) and **Speed** (Auto, 9600, 4800, 38400, 115200). With
+GPS Off the app opens no port at all and the Map tab is exactly what 0.1.0 drew.
+
+- **Listen-only.** The reader only reads NMEA 0183 sentences (`$GP`, `$GN`, `$GL`, `$GA`... `RMC`, `GGA`, `GSA`, `GSV`). It
+  opens the device read-only and never sends anything (no UBX or NMEA command, nothing to switch on or configure); the
+  package test checks that no source of the reader contains a send call. Every sentence needs a valid `*HH` checksum.
+  (The kernel raises DTR when any program opens a serial port, and some boards reset on that. That is why **Port = Auto
+  opens only known GPS receivers**, below, and never anything else.)
+- **Finding the receiver.** Port = Auto opens only a serial port whose USB identity (idVendor:idProduct in sysfs) is on
+  a short built-in list of GPS receivers (`src/core/gps_ids.cpp`): **u-blox 1546:\*** (all), **Prolific 067b:2303** and
+  **067b:23a3** (the PL2303 bridges of the common GPS pucks). Every other serial port is **never opened in Auto**: a CH340
+  (1a86:\*, the mmWave radar), a CP210x (10c4:\*), an FTDI (0403:\*), an ESP32 or LoRa board (303a:\*, ...), a port with
+  no USB id. With only such ports present the chip shows the crossed-out dish. Other serial ports are listed in
+  Settings > GPS receiver > Port: pick one there if your receiver is not found by itself, and it is opened as chosen
+  (that is your decision, and it is the only way such a port is ever opened). Several known receivers: the u-blox
+  first, then the others in port order; the first one that talks is used. Auto looks at the ports every 2 s.
+  A port is the receiver when two valid sentences arrive; Auto speed listens 2.5 s each at the
+  speed that worked last, 9600, 4800, 38400 and 115200. A port that is busy (another app has it), denied or silent is left
+  alone for 2, 4, 8, 15, then 30 s. Plugging in or pulling out is noticed while the app runs; a receiver that goes silent for
+  10 s is found again when it talks. Nothing blocks the screen: the reader runs inside the app's 100 ms timer.
+- **On the map.** With a fix: a filled blue dot with a white outline, a translucent accuracy ring (HDOP x 5 m, 3 to 100 m,
+  drawn when wider than the dot) and, above 1 m/s with a known course, a heading wedge. No valid fix sentence for 5 s: a
+  **hollow** dot, no ring. No fix yet: no dot. The **GPS chip** under the map's top edge (left, below the "overzoom" badge) is a
+  satellite dish with three reception bars, drawn with LVGL primitives; the number of lit bars carries the level, the
+  colour backs it up:
+
+  | Chip | Meaning |
+  | --- | --- |
+  | dish crossed out, three outlined grey bars | no receiver: no device, no access to the port (`dialout`), only other serial ports in Auto, or a port that sends no valid sentence |
+  | 1 red bar | the receiver is connected (valid checksummed sentences in the last 3 s, not just an open port) and has no fix |
+  | 2 orange bars | a 2D fix, or a 3D fix with weak geometry (HDOP above 5, fewer than 5 satellites used, or either unknown) |
+  | 3 green bars | a good 3D fix: HDOP 5 or less and at least 5 satellites used |
+  | the bars of the level dimmed to 40 %, a small "!" | the fix is stale: no valid fix sentence for 5 s |
+
+  A tap on the chip, or the **S** key, opens the **GPS status page** (below). GPS off: no chip.
+- **GPS status page.** Three ways in: a tap on the chip, the **S** key, and Settings > GPS receiver > **Status** (its value
+  is the receiver's state in two words, and it is there with GPS Off too). Esc, or the header's Esc, goes back to where it
+  came from (the map or Settings). One scrolling page of cards (two columns on 640x480, one on the narrower canvases;
+  scroll with Up / Down, Home / End or a drag), updated while it is open (a part is drawn again only when its data changed):
+  - **Receiver:** the dish chip drawn at the same state as on the map, beside the state in words (Searching for satellites,
+    2D fix, 3D fix, No GPS receiver found, No access to the port (dialout group?), Receiver connected, no data) and a second
+    line (Good 3D fix, Fix with weak geometry, signal lost and how long ago); the device (the USB product string, else the USB
+    id), the port, the speed (9600 baud, "(auto)" when found by listening), sentences per second, the last data (N s ago), the
+    count of sentences with a bad checksum, and how the port was chosen (Auto: known receiver, or Chosen by hand).
+  - **Position:** latitude and longitude (6 decimals, N S E W), altitude (MSL), the accuracy (+-m, the HDOP value the ring on the map
+    uses), speed (km/h or mph by the Units setting, m/s small), course (degrees and a compass word), the UTC date and time of the
+    fix. A hyphen where a value is unknown.
+  - **Dilution of precision:** HDOP, VDOP, PDOP (from the receiver's GSA), the fix mode and the satellites used.
+  - **Satellites:** in view and in the fix; a legend with a count per system (G GPS, R GLONASS, E Galileo, C BeiDou, J QZSS, S SBAS);
+    the **sky plot** (N up, rings at 30 and 60 degrees, a dot per satellite by azimuth and elevation: filled = used in the
+    fix, a ring = in view only, the system's letter inside, the PRN beside it where there is room); the **signal bars** (one
+    per satellite in view, by system then PRN, height = signal on a 0 to 50 dB-Hz scale with lines at 25 and 50, solid = used in
+    the fix, outlined = in view only, a short stub = not tracked yet; the letter and the PRN under the bar; more satellites than
+    fit in a row wrap into further rows). The six system colours (sky blue, purple, yellow, violet, light grey, teal) are a
+    colour-blind-safe set; the letters carry the information too, and red, orange and green are used only for the chip.
+  - The footer repeats the promise: the app never transmits to the receiver, and the position never leaves the device.
+
+  GPS Off: the page (from Settings) says "GPS is off. Switch it on in Settings > GPS receiver." and nothing else; no port is
+  opened. The page only reads what the reader already keeps; it adds no I/O.
+- **Follow.** The crosshair button below the zoom buttons (or **G**; **Home** turns it on and recentres): the map keeps the
+  position at its centre on every fix, at the zoom it has. A pan (drag, arrow key, double tap away from the centre) turns
+  it off; zooming does not. The button is highlighted while follow is on. Off by default.
+- **position.state.** While the GPS is on, the app writes the deck's position for other apps to the launcher's state folder
+  (`$APPLAUNCH_STATE_DIR`, else `$XDG_RUNTIME_DIR/applaunch/`, next to `status.state`; report 054 section 6.3), atomically
+  (temporary file, rename), at most once a second, only when it changed. Keys (key=value, unknown keys are ignored, an absent
+  key means unknown): `v=1`, `gen`, `pid` (believe the file only while it is alive), `writer=deck-atlas`, `fix` (0 none, 2 2D,
+  3 3D), `lat`, `lon`, `alt_m`, `speed_mps`, `course_deg`, `acc_m`, `hdop`, `sats_used`, `sats_view`, `utc` (the receiver's
+  time of the fix), `mono_ms` (CLOCK_MONOTONIC at the fix: the age without trusting the wall clock), `source` (`usb:1546:01a8`
+  or `serial:ttyUSB0`). No fix, a lost receiver or a stale fix writes `fix=0` with no position; switching the GPS off or
+  leaving the app removes the file.
+- **Privacy.** The position is never sent anywhere by the app: it is drawn on the screen and written to `position.state` on
+  this deck. The GPS adds no network use; the online sources keep the rules above.
+- **Not in this version:** setting the system clock from the receiver (later, as an offer with a sudo prompt), tracks, a GPS
+  page with the satellites, recording while the app is hidden.
+
+## Map files: where they come from
+
+- **MBTiles** (SQLite, raster PNG or JPEG tiles, 256 or 512 px): QGIS (*Generate XYZ tiles (MBTiles)*), `gdal_translate`
+  / `gdaladdo`, MOBAC, TileMill, `mb-util`. Vector tiles (pbf) and WebP are refused for now (raster first, owner decision).
+- **PMTiles** v3 with raster tiles (`pmtiles convert` from an MBTiles file).
+- **A tile folder** `<zoom>/<x>/<y>.png` (or `.jpg`, `.jpeg`, `.png.tile`, extensionless), from MapTileDl or any tile
+  downloader, or `gdal2tiles` (TMS: flipped by the engine). Converted into one MBTiles in the store (one SQLite file
+  instead of thousands of small ones: SD wear). Other files in the folder (MapTileDl's `inventory.json`) are ignored.
+
+**You are responsible for the terms of the maps you import**: a tile set downloaded from a public tile server may only
+be used as its terms allow (many servers, the OpenStreetMap Foundation's among them, forbid bulk downloads). The
+import page and the record of each file say so. Deck Atlas never downloads areas.
+
+## Online sources: the rules
+
+- The OpenStreetMap Foundation's tile servers are **never** used: there is no OSM source, and the engine refuses any
+  `openstreetmap.org` / `osm.org` address, in a record or a redirect.
+- All three sources are off by default. Only the tiles you look at are requested, never the tiles around the view.
+- A request carries the tile's z/x/y and the app's User-Agent `deck-atlas/0.2.1 (+https://github.com/OSRdesign/cyberdeck-zero-apps)`,
+  plus your key for a keyed source; nothing else. The provider sees your IP address.
+- Keys are kept by the engine in `~/.local/share/cyberdeckzero/maps/sources/<id>.key`, mode 0600, never logged and
+  never shown again (the page says *Key saved*); never in `settings.conf`.
+- Each provider has a daily cap (OpenTopoMap 2,000, Thunderforest 5,000, Geoapify 12,000 requests), counted across
+  restarts; at the cap it shows saved tiles only until midnight. A server's "blocked" picture pauses the source for an
+  hour; missing tiles are not asked again for 24 h.
+- Offline mode (Settings) stops every request at once; saved tiles keep showing.
+- Without libcurl (`libcurl4t64`), the sources say *No libcurl* and the engine's strip "Network library missing";
+  imports and offline viewing work. Without SQLite (`libsqlite3-0`), MBTiles files cannot be read (PMTiles still can).
+
+## Requirements
+
+- A screen of at least **480x320** (`X-MinSize=480x320`); in PDA mode an upright canvas of at least **320x480**
+  (`X-Portrait=320x480`, the launcher's narrow portrait shell). Every board of the project fits.
+- Packages (pulled by the `.deb`): `libsqlite3-0` (MBTiles), `libcurl4t64` and `ca-certificates` (online sources),
+  plus the base `libfreetype6, libinput10, libxkbcommon0`.
+- A launcher with fullscreen app support (contract 1); built against launcher `a19b03ee`. Pasting a key needs a launcher with the clipboard
+  (0.10.12 or later); on an older one Paste does nothing.
+- Network only for the online sources, and only when you switch one on.
+- For the GPS (optional): a USB receiver that sends NMEA 0183 (a u-blox puck, a SiRF or any "GPS mouse"), and your user in
+  the `dialout` group (`sudo usermod -aG dialout $USER`, then log in again) to open `/dev/ttyACM*` / `/dev/ttyUSB*`.
+
+## Files the app keeps
+
+| Path | What |
+| --- | --- |
+| `~/.config/deck-atlas/settings.conf` | units, display scale, cache size, offline mode, what the map shows, the last view, the sources whose terms you accepted, the GPS rows (only when changed from Off / Auto / Auto) (key=value lines, written atomically, mode 0600) |
+| `$APPLAUNCH_STATE_DIR/position.state` | the deck's position for other apps, while the GPS is on (above); removed at exit |
+| `~/.local/share/cyberdeckzero/maps/` | the shared map store of the engine (any app may read it; Mesh Hop will): `archives/` (imported files and their records), `tiles/` (the saved online tiles, one MBTiles per source, within the cache cap), `sources/` (your switches and keys), `state/` (daily counts and pauses) |
+
+Reset: delete `~/.config/deck-atlas` (settings) and `~/.local/share/cyberdeckzero/maps` (every map, key and saved tile).
+
+## Multitasking
+
+None (no `X-Background`): this version does not answer the launcher's lifecycle protocol, so it owns the panel until it
+exits. So the GPS reader and `position.state` work only while Deck Atlas is in front; `X-Background=run` (report 054 7.4)
+comes with the recording of tracks.
+
+## Known limits
+
+- **Legibility** (the legibility check of report 054, judged on the PC from the harness's pictures of a real
+  raster tile set of standard-style 256 px tiles; to be confirmed on the glass): street and place labels are
+  about 7 px high (capitals) in a tile. **zero8, 480x320 and 320x480 (6.3 px/mm), Auto = 1.5x:** capitals about
+  10 px = 1.6 mm (letters about 2.3 mm, a little above the launcher's own smallest text there, 2.2 mm): street names
+  (from zoom 15), house numbers and the names of places (zoom 17) read well; **1x** makes them 1.1 mm, too small;
+  **2x** gives 2.2 mm capitals but shows half the area and looks blockier. **The deck, 640x480 (11.3 px/mm), Auto =
+  2x:** capitals about 14 px = 1.2 mm, the size of the launcher's smallest caption: readable close up, small at arm's
+  length, and 2x is the engine's largest scale (the one over-zoom level magnifies further, blurred). Keep Auto; zoom
+  15 is the first level with street names, 16-17 for house numbers. Sharper text on the deck needs 512 px ("@2x")
+  tiles in the imported file (the engine draws them 1:1 at 2x) or the vector rendering of a later phase.
+- No places or tracks yet; no area download (the engine's phase 0.2, Geoapify only).
+- One source on the map at a time (all files, one file, or one online source); no overlay of an online source over a
+  file.
+- Vector tiles (pbf), WebP and brotli / zstd PMTiles directories are refused (raster first).
+- "No map here" is decided from each file's bounds and zooms, not from its actual tiles. A tile folder converted with
+  this pin keeps the tile rectangle of every zoom (the file's Area is the union of all levels), so it is found at every
+  level on "All map files" and by itself. A folder converted **before** (an earlier pin) kept the extent of its deepest
+  level only: on "All map files" its wider shallow levels are skipped outside that extent; remove it in Sources and
+  import the folder again to get all levels. A file made elsewhere (MBTiles / PMTiles) is only as wide as it declares;
+  shown by itself it is read at every level whatever it declares, so there the plate shows only at its deepest level
+  (and the over-zoom one), and at the shallower levels a view outside it shows the grey grid without the plate.
+- The engine draws its own scale bar and map credit in the toolkit's caption font and cuts a long credit with "...";
+  the app cannot change that. So the app gives the engine's widget a box taller than the view (by the height of the
+  engine's two bottom rows, `src/core/attribution.cpp engine_reserve`) and the view clips it: the engine's rows lie
+  below the edge. The app draws its own bottom row there (`src/ui/atlas_credit.cpp`), in the smallest font (8 px
+  Montserrat): the scale bar at the left, the credit at the right, flush with the bottom edge, one baseline. The credit
+  is shown whole on one line when it fits beside the scale bar, else with "OpenStreetMap" written "OSM", else wrapped
+  to two lines (more only when two do not hold it); it is never cut and never dropped. It stops left of the zoom
+  buttons when they come down to its rows (a short view with a long credit). The copyright sign is written "(C)": the
+  builtin fonts have no (c) glyph. Side effect: the widget's centre is half the extra height below the view's middle,
+  so the zoom buttons sit a little lower and, as their size is a share of the widget's shorter side, a little larger
+  than in 0.1.0; the app converts between the widget's centre and the view's middle wherever it matters (first view,
+  saved view, follow, the dot, "No map here"). The full text is also in Settings > About and in each file's facts in
+  Sources.
+- The engine draws a grey grid while a tile loads (the parent tile magnified when it is cached); there is no separate
+  "loading" indicator.
+- Board-only checks are listed in [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md): the import rate on the Zero 2 W,
+  VmRSS (expected 22-24 MB with the engine's 8 MiB tile cache), the legibility on the glass, the network path.

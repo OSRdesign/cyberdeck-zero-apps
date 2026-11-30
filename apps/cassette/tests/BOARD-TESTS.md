@@ -849,7 +849,7 @@ Report: pass or fail, anything that differs from B24-B35 as you saw them last.
 ## B37-B44. Playback VOLUME (the version after 0.3.1; about 45 min in all)
 
 The VOLUME stepper takes SOFT's place on the recorder while a take plays, scans, is paused or previews; it sets the volume
-of the output the take plays on (README, *Playback volume*). Keep a take of a minute or more of speech or music in the list.
+of the output the take plays on (`docs/BEHAVIOUR.md`, *Playback volume*). Keep a take of a minute or more of speech or music in the list.
 The log lines are in Cassette's journal: run it from a shell (`/usr/share/APPLaunch/bin/cassette 2>&1 | grep volume`) or
 read the launcher's log.
 

@@ -91,7 +91,7 @@ Remove after the tests (when the deck should go back to the published version): 
 
 On the Pi 3A+ with the 4.3" DSI panel (480x800 in PDA mode; touch only, SDR dongle plugged in if you have one). Expected
 pictures: `portrait.png`, `portrait-keyboard.png`, `portrait-band.png`, `portrait-messages.png` in the host build's
-`out/sheets`, and the README's two portrait shots (layout rules: README, *Portrait (PDA mode)*). Main path only; note
+`out/sheets`, and the README's two portrait shots (layout rules: `docs/USER-GUIDE.md`, *Portrait (PDA mode)*). Main path only; note
 anything cut, overlapping or too small to read.
 
 1. **Upright start.** Settings > Screen > PDA mode On, rotate left (the launcher restarts). The **viz1090** tile starts the

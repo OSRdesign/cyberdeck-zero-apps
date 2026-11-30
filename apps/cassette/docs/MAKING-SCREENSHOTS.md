@@ -134,7 +134,7 @@ Not rendered by the script:
   changes (take a screenshot of the board's screen).
 - `../screenshots/01..10-*.png`: the ten Store pictures, copied by hand from the same render
   (`$CDK_BUILD/host/out/<scene>/<size>/`: `a-recording` 640x480, 480x320 and 320x480, `c-countdown`, `i-list`, `j-trim`
-  at 640x480 and 320x480, `k-save`, `h-settings` 320x480 and `b-nocard`; the scene names are in the README's table).
+  at 640x480 and 320x480, `k-save`, `h-settings` 320x480 and `b-nocard`; the scene names are in [DEVELOPMENT.md](DEVELOPMENT.md#store-screenshots)).
 
 ## Change what an image shows
 
