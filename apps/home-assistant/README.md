@@ -7,8 +7,8 @@ Assistant's own app (its icons and state colours): your favourites, one tab per 
 tile's icon to switch a light or a switch, run a scene or a script, open a garage door or unlock a lock after a
 confirmation; drag a dimmable light's slider; tap a name for its page. Native fullscreen app on the launcher's `cp0_lvgl`
 (kind A of the [guidelines](../../docs/APP-GUIDELINES.md): its own pages and live data), MIT (the bundled icon font
-Apache-2.0), version 0.3.0, published on 2026-11-02 for arm64 and amd64, category Home (study 053 P2 and P1 on top of
-design 052a's phase 1).
+Apache-2.0), version 0.3.1 (draft, not published; 0.3.0, published on 2026-11-02 for arm64 and amd64, is the published
+one), category Home (study 053 P2 and P1 on top of design 052a's phase 1).
 
 It is a pure client: the deck is not registered in Home Assistant as a device, nothing of the deck appears in Home Assistant
 except the sign-in (a refresh token) in the user's profile. Everything stays on the local network: no cloud, no account other
@@ -56,6 +56,7 @@ this order.
 - **Server address**: one field (the toolkit's `TextField`; the fallback keyboard shows only when no keyboard is connected, the
   shared rule). `homeassistant.local:8123`, `192.168.1.5:8123`, `http://...`, `https://...` are understood; without a port, the
   scheme's own (80 / 443), as in a browser. A wrong address is named under the field. Enter keeps it, Esc goes back.
+  The field's selection and paste: [below](#the-server-address-field).
 - **Dashboard** (0.2.0, study 053 P1; 0.3.0, P2). Under the shared header, one 7 mm **tab bar**: first **the views of your
   stored dashboard** (0.3.0: their titles, or their icon when a title is missing or too long for the bar; subviews and
   views hidden from your user get no tab), then **Favourites** (starred on the deck, in the order starred), then **one tab
@@ -137,6 +138,25 @@ Room and Settings keep 0.1.0's line under the title (Connected / Connecting... /
 HH:MM"). Not connected, the tiles and rows keep their last values in grey; no spinner animation (CPU on the Zero 2 W). A
 command sent while not connected says so (a box at the bottom of the dashboard and the entity page, the line elsewhere)
 instead of queueing; so does a command Home Assistant refuses ("Could not unlock Back door: Lock jammed").
+
+### The Server address field
+
+The app's only text field (signing in is by QR code: no password or token is ever typed or pasted on the deck). It opens
+with the current address and the caret at its end, so **select all before pasting** a new one.
+
+| Do | With |
+| --- | --- |
+| Keep | Enter |
+| Select | Shift + Left / Right / Home / End; a double tap on a piece of the address |
+| Select all | Ctrl+A (a keyboard, or Ctrl then A on the on-screen keyboard) |
+| Copy, Cut | Ctrl+C or Ctrl+Insert, Ctrl+X or Shift+Delete; by touch: the bubble (Copy with nothing selected takes the whole address) |
+| Paste | Ctrl+V or Shift+Insert; by touch: tap in the field, tap the small handle under the caret, **Paste** |
+
+Typing, Backspace, Delete or Paste replace the selection. A whole browser address may be pasted
+(`http://192.168.1.5:8123/lovelace/0`): everything from the first `/` after the host is dropped on Enter. Copy, Cut and
+Paste use the launcher's clipboard (launcher 0.10.12 or later; on an older one they do nothing), which forgets its text
+after 10 minutes. A paste drops line breaks and is cut at 200 bytes. The type-to-filter of a Room page is not a text
+field: no selection or paste there.
 
 ### Tiles and what they do
 
@@ -285,6 +305,8 @@ room's filter never move the list; outside a room the navigation letters work as
 - A screen of 480x320 or larger (`X-MinSize=480x320`; portrait `X-Portrait=480x640` in PDA mode). Touch and keyboard both
   complete.
 - Launcher with full-screen app support. `X-Background=freeze`: hidden, the app is stopped; shown again, it reconnects.
+- Built against launcher `a19b03ee`. Copy, Cut and Paste in the Server address field need a launcher with the clipboard
+  (0.10.12 or later).
 
 ### On the Home Assistant side
 
@@ -297,7 +319,7 @@ room's filter never move the list; outside a room the navigation letters work as
 
 ## Install
 
-Settings > Apps > Available (the project's default source), or by hand: `sudo dpkg -i home-assistant_0.3.0_arm64.deb`
+Settings > Apps > Available (the project's default source), or by hand: `sudo dpkg -i home-assistant_0.3.1_arm64.deb`
 (or `_amd64.deb` on a PC); remove from Settings > Apps > Installed or with `sudo dpkg -r home-assistant`.
 
 ## Files the app keeps
@@ -397,7 +419,8 @@ python tools/make_registry.py --only home-assistant --out <folder outside packag
   480x640, 800x1280 (the dashboard: Favourites, an area, All, the entity page, the lock's confirmation, toggles and the
   slider, the keyboard's focus, offline, the cached layout, a 300-entity area; `t-panel480` the real 480x320 panel at
   6.1 px/mm; 0.3.0 `w1`-`w7`: the owner-shaped stored dashboard, the keys and a lock row's question, touch, unsupported
-  cards, the cached dashboard offline, Settings > Dashboard, long names); the notice under 480x320; Esc; no contract; the multitasking lifecycle. `tests/fake_ha/fake_ha.py` (Python stdlib) and `tests/integration/`: pairing,
+  cards, the cached dashboard offline, Settings > Dashboard, long names; 0.3.1 `x1`: select all in the Server address
+  field); the notice under 480x320; Esc; no contract; the multitasking lifecycle. `tests/fake_ha/fake_ha.py` (Python stdlib) and `tests/integration/`: pairing,
   2,000 registry entries, 100 subscribed entities, the stored dashboard (0.3.0: an owner-shaped one on the fake house, a
   map-only one, the forecast, the history, the header toggle's list call, Settings > Dashboard, no administrator command,
   no REST call), 1 KB frames, service calls, server pings, a 5 MB message, a TCP reset, an
@@ -406,6 +429,12 @@ python tools/make_registry.py --only home-assistant --out <folder outside packag
 
 ## Changes
 
+- 0.3.1 (draft, not published): built at the launcher pin `a19b03ee` (the shared text field's selection and clipboard;
+  a selection or caret handle lets a tap through to a widget under it, and a bubble button does not run when the finger
+  is lifted off it).
+  The Server address field gets selection (Shift+arrows, Home, End, double tap), Ctrl+A, Copy, Cut and Paste (keys, or a
+  handle and bubble after a tap with a finger in the field). No change in the app's own code beyond the version number.
+  Copy, Cut and Paste need a launcher with the clipboard (0.10.12 or later). Not tested on a board.
 - 0.3.0 (published 2026-11-02, the first published version): study 053 P2: your stored dashboard drawn natively, its views as the first tabs (titles or icons): masonry
   columns by millimetres, `entities` cards (rows with icons, names, state words or switches, sections, dividers, the
   header toggle, `tap_action`), `sensor` cards (the value and a line of its history), `weather-forecast` cards (now and

@@ -1,5 +1,29 @@
 # Home Assistant: board tests (owner protocol)
 
+## 0.3.1 (draft): the Server address field and the clipboard, about 3 minutes
+
+**Not run: 0.3.1 has not been tested on a board** (current build: launcher pin `a19b03ee`).
+
+A board with launcher 0.10.12 or later (an older one: Copy, Cut and Paste do nothing). Install over 0.3.0 (the sign-in
+is kept): `sudo dpkg -i home-assistant_0.3.1_arm64.deb` (`_amd64` on a PC). The PC scene `x1-server-select` covers
+Ctrl+A on the on-screen keyboard, typing over the selection and Backspace; the harness has no clipboard, so Copy, Cut,
+Paste, the handles and the bubble are only checked here.
+
+The field is on the **Connect page**, which only shows when signed out: Settings > Sign out, then scan the code again
+afterwards. Note your server address first.
+
+1. Over ssh: `cyberdeckzero-ctl clipboard set http://192.168.1.5:8123/lovelace/0` (a made-up address). Then, within 10
+   minutes, Connect page > **Server**.
+2. Touch (no keyboard): tap in the field: a small handle under the caret. Tap it: **Select all** / **Paste**. Select all,
+   then tap **Paste** in the new bubble. Enter: the Connect page shows `http://192.168.1.5:8123` (the path dropped).
+3. Keyboard: Server, **Ctrl+A**, **Ctrl+C**; over ssh `cyberdeckzero-ctl clipboard get` prints `192.168.1.5:8123`.
+   Ctrl+A, **Ctrl+X** (the field empties), **Ctrl+V** (the text back), Shift+Left four times, type `8124`, Enter: the
+   address ends `:8124`.
+4. Watch: double tap on a piece of the address selects it; the bubble and handles stay clear of the header and of the
+   on-screen keyboard (on 480x320 and with the keyboard up it may cover the label); no bubble or handle left after Esc or
+   Enter.
+5. Cleanup: set your server address again, Enter, sign in with the QR code; `cyberdeckzero-ctl clipboard clear`.
+
 ## 0.3.0 (draft, study 053 P2): your own dashboard, about 10 minutes
 
 Your stored Home Assistant dashboard drawn by the deck (the probe of study 053 counted it: one view, 12 cards, 9

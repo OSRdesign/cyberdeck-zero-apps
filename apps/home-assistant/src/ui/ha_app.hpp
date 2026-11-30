@@ -59,7 +59,7 @@ namespace haui {
 /* = X-MinSize / X-Portrait of root/usr/share/APPLaunch/applications/home-assistant.desktop (tests/test_package.cpp) */
 constexpr int kMinW = 480, kMinH = 320;
 constexpr int kPortraitW = 480, kPortraitH = 640;
-constexpr const char *kVersion = "0.3.0";
+constexpr const char *kVersion = "0.3.1";
 
 class HaApp {
 public:

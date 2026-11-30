@@ -420,7 +420,10 @@ package's `copyright` file names them, with the system libraries the binaries li
   and Settings > File prefix) gets text selection (Shift+arrows, double tap for a word), Ctrl+A / C / X / V and, after a
   tap with a finger in the field, a handle and a Copy / Paste bubble, from the shared text field; no change in the app's own
   code. Copy and paste need a launcher with the clipboard (0.10.12 or later); on an older one they do nothing. The 24
-  character limit and the name rules are unchanged (a paste is cut at 24). Board test OK (owner,26-11-29).
+  character limit and the name rules are unchanged (a paste is cut at 24). Board test OK (owner, 2026-11-29).
+  Rebuilt before publishing at the pin `a19b03ee` (#217: a selection or caret handle lets a tap through to a
+  widget under it, and a bubble button no longer runs when the finger is lifted off it); the board test was on the
+  `ee524a5` build, the `a19b03ee` build is not board tested.
 - 0.4.2 (published 2026-11-21): **CARD gain fix**: the card's level (CARD on the recorder, Settings > Input level) no longer
   sticks at the minimum on a card whose mixer reports a control step as wide as its range (the Panasonic FZ-M1's Input level);
   a step is used only when the range holds at least two. The recorder shows the **CARD** stepper with the card's level again on
