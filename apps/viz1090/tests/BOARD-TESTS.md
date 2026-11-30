@@ -119,6 +119,9 @@ anything cut, overlapping or too small to read.
 
 **Result: OK, reported by the owner on 2026-11-29 (seveninch); steps not reported one by one.**
 
+The result above was obtained on the build at the pin `ee524a5`. The current build is at `a19b03ee` (#217: handles
+let taps through to widgets under them, a bubble button no longer runs after a slide off it) and is not board tested.
+
 Short, owner-run (about 5 minutes). A board with launcher 0.10.12 or later (an older one: Copy, Cut and Paste do
 nothing). Install `viz1090_0.3.3_arm64.deb` (amd64: `viz1090_0.3.3_amd64.deb`). No SDR dongle, GPS or network is
 needed, and the map is not started. The values are made up: do not use your home position. Note your Position first (or
@@ -132,9 +135,8 @@ covers selection by double tap and Ctrl then A on the on-screen keyboard; it has
    (`cyberdeckzero-ctl clipboard get` prints `-33.5`), **Ctrl+X** (empty), **Ctrl+V**, Enter: the row shows `-33.5000`.
    Esc to the root and Esc again: back to the home grid, your saved position unchanged. [ ] pass
 3. **Touch beside the field, keyboard attached.** Position page, tap in the airport field so that the handle shows, then
-   tap the very top edge of the **Latitude** row just under the handle, then the middle of the row: say whether the handle
-   took the first tap (it can at 640x480 and 1024x600) and the second reached the row. After leaving the page no handle or
-   bubble is left. Finish:
+   tap the very top edge of the **Latitude** row just under the handle (not on its drawn dot): at the pin `a19b03ee` the
+   row opens with that one tap (the recorded result is from `ee524a5`, where the handle could take it). After leaving the page no handle or bubble is left. Finish:
    `cyberdeckzero-ctl clipboard clear`. [ ] pass
 
 ## T7. Tablet (amd64, FZ-M1; 0.3.2, `viz1090_0.3.2_amd64.deb`)

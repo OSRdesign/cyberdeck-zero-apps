@@ -82,7 +82,7 @@ details are in the launcher's `docs/dev/clipboard.md`.
 | Opting out | in the `TextFieldSpec`: `clipboard_keys = false` leaves the Ctrl, Insert and Delete shortcuts above to the app (Shift+arrows still select); `clipboard_touch = false` removes the bubble, the handles and the double tap (a tap still places the caret). Opt out only when the app needs them itself, as a terminal line field that sends Ctrl codes to a port does (Serial Console sets both) |
 | Password fields | no Copy and no Cut, by key or in the bubble; Paste works |
 | Paste | cut silently at `max_bytes` (UTF-8 bytes, not characters); a single-line field drops line breaks, a Number field keeps only digits. Check the text on submit as for typed text (the template's name rule) |
-| Layout | while shown, the selection handle takes taps under the field (an area of one touch target, about 7 mm, below the text line). Leave that space free of anything tappable |
+| Layout | a shown handle has a touch area of one touch target (about 7 mm) below the text line. Its drawn stem and dot always belong to the handle; elsewhere in that area a button, a row or another field under the finger takes the tap (a low touch on a button presses the button; launcher pin `a19b03ee` or later). Where nothing tappable lies underneath, the whole area is the handle's. Keep tappable things clear of the drawn dot |
 | Launcher | the clipboard needs launcher **0.10.12 or later**. On an older one selection and handles still work, but Copy, Cut and Paste do nothing and show no error (Cut keeps the text; the bubble offers no Paste) |
 
 An app with Copy or Paste controls of its own calls `cp0_app_clipboard_set` / `_get` (`cp0_app_client.h`), only on an

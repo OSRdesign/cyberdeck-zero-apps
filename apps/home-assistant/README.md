@@ -305,7 +305,7 @@ room's filter never move the list; outside a room the navigation letters work as
 - A screen of 480x320 or larger (`X-MinSize=480x320`; portrait `X-Portrait=480x640` in PDA mode). Touch and keyboard both
   complete.
 - Launcher with full-screen app support. `X-Background=freeze`: hidden, the app is stopped; shown again, it reconnects.
-- Built against launcher `ee524a5`. Copy, Cut and Paste in the Server address field need a launcher with the clipboard
+- Built against launcher `a19b03ee`. Copy, Cut and Paste in the Server address field need a launcher with the clipboard
   (0.10.12 or later).
 
 ### On the Home Assistant side
@@ -429,7 +429,9 @@ python tools/make_registry.py --only home-assistant --out <folder outside packag
 
 ## Changes
 
-- 0.3.1 (draft, not published): built at the launcher pin `ee524a5` (the shared text field's selection and clipboard).
+- 0.3.1 (draft, not published): built at the launcher pin `a19b03ee` (the shared text field's selection and clipboard;
+  a selection or caret handle lets a tap through to a widget under it, and a bubble button does not run when the finger
+  is lifted off it).
   The Server address field gets selection (Shift+arrows, Home, End, double tap), Ctrl+A, Copy, Cut and Paste (keys, or a
   handle and bubble after a tap with a finger in the field). No change in the app's own code beyond the version number.
   Copy, Cut and Paste need a launcher with the clipboard (0.10.12 or later). Not tested on a board.

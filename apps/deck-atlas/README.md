@@ -224,7 +224,7 @@ import page and the record of each file say so. Deck Atlas never downloads areas
   (`X-Portrait=320x480`, the launcher's narrow portrait shell). Every board of the project fits.
 - Packages (pulled by the `.deb`): `libsqlite3-0` (MBTiles), `libcurl4t64` and `ca-certificates` (online sources),
   plus the base `libfreetype6, libinput10, libxkbcommon0`.
-- A launcher with fullscreen app support (contract 1); built against launcher `ee524a5`. Pasting a key needs a launcher with the clipboard
+- A launcher with fullscreen app support (contract 1); built against launcher `a19b03ee`. Pasting a key needs a launcher with the clipboard
   (0.10.12 or later); on an older one Paste does nothing.
 - Network only for the online sources, and only when you switch one on.
 - For the GPS (optional): a USB receiver that sends NMEA 0183 (a u-blox puck, a SiRF or any "GPS mouse"), and your user in
@@ -368,7 +368,10 @@ python3 tools/make_registry.py --only deck-atlas --arch amd64 --out <dir>
 - **0.2.1** (draft, not published): built at the launcher pin `ee524a5` (the shared text field's selection and clipboard).
   The API key field gets selection (Shift+arrows, Home, End, double tap), Ctrl+A, Paste (Ctrl+V, Shift+Insert) and, after
   a tap with a finger in the field, a handle and a Select all / Paste bubble; no Copy or Cut (password). No change in the
-  app's own code beyond the version number. Paste needs a launcher with the clipboard (0.10.12 or later). Board test OK (owner,26-11-29).
+  app's own code beyond the version number. Paste needs a launcher with the clipboard (0.10.12 or later). Board test OK (owner, 2026-11-29).
+  Rebuilt before publishing at the pin `a19b03ee` (#217: a selection or caret handle lets a tap through to a
+  widget under it, and a bubble button no longer runs when the finger is lifted off it); the board test was on the
+  `ee524a5` build, the `a19b03ee` build is not board tested.
 - **0.2.0** (2026-11-07): the GPS reader (NMEA 0183, listen-only, Auto port and speed, hot-plug), the position dot with
   its accuracy ring, heading wedge and hollow stale state, the GPS chip (a satellite dish with three reception bars: crossed out, red, orange, green; a stale fix dims the bars), follow mode (button below the zoom buttons,
   G / Home keys, a pan turns it off), Settings > GPS receiver (GPS, Port, Speed; Port Auto opens only known GPS

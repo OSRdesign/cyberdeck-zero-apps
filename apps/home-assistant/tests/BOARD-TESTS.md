@@ -2,6 +2,8 @@
 
 ## 0.3.1 (draft): the Server address field and the clipboard, about 3 minutes
 
+**Not run: 0.3.1 has not been tested on a board** (current build: launcher pin `a19b03ee`).
+
 A board with launcher 0.10.12 or later (an older one: Copy, Cut and Paste do nothing). Install over 0.3.0 (the sign-in
 is kept): `sudo dpkg -i home-assistant_0.3.1_arm64.deb` (`_amd64` on a PC). The PC scene `x1-server-select` covers
 Ctrl+A on the on-screen keyboard, typing over the selection and Backspace; the harness has no clipboard, so Copy, Cut,

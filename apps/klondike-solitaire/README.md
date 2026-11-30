@@ -6,7 +6,7 @@ you if you wish, a check that tells you when no useful move is left, numbered de
 and winnable deals proven by a built-in solver. Statistics per variation and the game in progress are kept on the
 board. No network. Category Games, licence MIT, version 0.1.2 (draft, not published; 0.1.1 is the published one).
 
-> **Status.** Version 0.1.1 is the published one (0.1.0 was the first release; 0.1.2 is a draft, not published; board test OK (owner, 2026-11-29)), for arm64 and amd64 (`app.json`: `arm64`, `amd64`). The engine and the screen are
+> **Status.** Version 0.1.1 is the published one (0.1.0 was the first release; 0.1.2 is a draft, not published; board test OK on the `ee524a5` build (owner, 2026-11-29), the current `a19b03ee` build not board tested), for arm64 and amd64 (`app.json`: `arm64`, `amd64`). The engine and the screen are
 > tested on the PC (unit tests and scene runs at seven sizes) and the game was played on a Raspberry Pi 4B (touch and keyboard)
 > before publishing; other boards are listed in `tests/BOARD-TESTS.md`.
 
@@ -288,7 +288,7 @@ the game was in front (`Game::add_time`), so a pause does not count.
 
 A screen of at least 640x480 (`X-MinSize=640x480`), a launcher with full-screen app support. Packages: `libfreetype6,
 libinput10, libxkbcommon0` (as every native app). No network, no special hardware or group. Built against launcher
-`ee524a5`; Copy, Cut and Paste in the Deal number field need a launcher with the clipboard (0.10.12 or later).
+`a19b03ee`; Copy, Cut and Paste in the Deal number field need a launcher with the clipboard (0.10.12 or later).
 
 ## Known limits
 
@@ -330,8 +330,11 @@ as `LAUNCHER_SRC` and a build tree with its SDK as `LAUNCHER_TREE`. `cross` (the
 - 0.1.2 (draft, not published): built at the launcher pin `ee524a5` (the shared text field's selection and clipboard).
   The Deal number field gets selection (Shift+arrows, Home, End, double tap), Ctrl+A, Copy, Cut and Paste (keys, or a
   handle and bubble after a tap with a finger in the field). No change in the app's own code; the package test no longer
-  expects `"draft": true` in `app.json`. Copy, Cut and Paste need a launcher with the clipboard (0.10.12 or later). Not
-  tested on a board.
+  expects `"draft": true` in `app.json`. Copy, Cut and Paste need a launcher with the clipboard (0.10.12 or later). Board
+  test OK (owner, 2026-11-29).
+  Rebuilt before publishing at the pin `a19b03ee` (#217: a selection or caret handle lets a tap through to a
+  widget under it, and a bubble button no longer runs when the finger is lifted off it); the board test was on the
+  `ee524a5` build, the `a19b03ee` build is not board tested.
 - 0.1.1: Rebuilt for the new launcher strip (SSH indicator slot); no other change.
 - 0.1.0 (first release): the game engine and the screen: touch (drag, tap, double tap) and keys, menu, Settings,
   Statistics, Help, landscape and portrait layouts, left-handed, four-colour deck, felts and backs, hints, auto-finish,

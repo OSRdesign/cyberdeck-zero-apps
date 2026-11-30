@@ -213,9 +213,10 @@ void TemplateApp::open_form()
     nav_.open(View::Form);
     roller_->set_hidden(true);
     /* Selection, Ctrl+A/C/X/V and the touch bubble are on by default (spec.clipboard_keys, spec.clipboard_touch);
-     * set them to false only when the app needs those keys or that touch area itself. Passwords never copy or cut, a
-     * paste is cut silently at max_bytes, and the selection handle takes taps just under the field: put nothing
-     * tappable there. See the app's README, "Text fields and the clipboard". */
+     * set them to false only when the app needs those keys or that touch area itself. Passwords never copy or cut and a
+     * paste is cut silently at max_bytes. Under the field a handle's drawn stem and dot take the tap; the rest of its
+     * touch area gives way to a button, row or field under the finger. See the app's README, "Text fields and the
+     * clipboard". */
     cp0::ui::TextFieldSpec spec;
     spec.label = "Name";
     spec.type = cp0::ui::TextType::Text;

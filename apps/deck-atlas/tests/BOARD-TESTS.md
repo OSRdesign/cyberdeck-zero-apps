@@ -147,6 +147,9 @@ no port). Esc must return to where you came from (the map, or Settings with the 
 
 **Result: OK, reported by the owner on 2026-11-29 (seveninch and Orange Pi); steps not reported one by one.**
 
+The result above was obtained on the build at the pin `ee524a5`. The current build is at `a19b03ee` (#217: handles
+let taps through to widgets under them, a bubble button no longer runs after a slide off it) and is not board tested.
+
 The PC scene `zt1-key-select` covers select all and typing over it. The PC has no clipboard in the app's harness, so
 Paste and the bubble are only checked here. Use a made-up key (`testkey-12345678`) unless you want to save a real one.
 

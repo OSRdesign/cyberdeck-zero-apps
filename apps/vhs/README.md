@@ -4,7 +4,7 @@ A camcorder for CyberdeckZero Launcher boards and USB cameras: it shows the live
 never cropped), takes photos, records movies with sound from the camera's own microphone or any sound card, lists them as scenes, plays them back and
 copies them to a USB drive. It was made for the UGREEN FineCam; the Logitech C270 is tested too. A photo is the camera's
 own JPEG with an EXIF block; a movie is the camera's MJPEG frames copied as they come (no re-encode) with AAC sound, in an
-MKV file. A self-timer (Off, 3, 5 or 10 s) works for photos and for video. Version **0.1.3** (draft, not published; board test OK (owner, 2026-11-29); 0.1.2, published 2026-11-21,
+MKV file. A self-timer (Off, 3, 5 or 10 s) works for photos and for video. Version **0.1.3** (draft, not published; board test OK on the `ee524a5` build (owner, 2026-11-29), the current `a19b03ee` build not board tested; 0.1.2, published 2026-11-21,
 is the published one: phase P1 of the launcher repo's report 062, with
 the Square layout, the camera chooser, the sound input chooser, the Exposure row and the 8 MP Photo size). Kind: a native `cp0_lvgl` app (kind A of the guidelines): its own screens,
 touch and keys; the owner's words for it: "basically VHS is like cassette for videos (+ it can take photos)", so it
@@ -97,10 +97,9 @@ text:
 * a name with any other character (`.`, `/`, `:`, an accented letter) or with a space first or last is refused: the box
   closes, a notice says why ("Not renamed: ..." or "Not saved: ...") and the old name stays.
 
-Known, from the shared text field (seen in the PC harness): where the box shows **Cancel** and **Save** under the field
-and a short name is selected, a tap on the upper half of **Cancel** can land on the selection handle (the bubble opens or
-closes, the box stays): tap its lower half, the header Esc, or the Esc key. On a 480x320 screen with the on-screen
-keyboard up the bubble covers part of the selected name.
+A handle's drawn stem and dot belong to the handle; the rest of its touch area gives way to a button under the finger, so
+where the box shows **Cancel** and **Save** under the field a low touch presses the button (launcher pin `a19b03ee`; not
+board tested). On a 480x320 screen with the on-screen keyboard up the bubble covers part of the selected name.
 
 Copy, Cut and Paste use the launcher's clipboard (launcher 0.10.12 or later; on an older one they do nothing), which
 forgets its text after 10 minutes. VHS has no other copy and paste: "Copy to a USB drive" copies files and does not touch
@@ -112,7 +111,7 @@ the clipboard.
   not list; a camera with no MJPEG shows its live picture (YUYV) and nothing else (see Known limits). Cameras are found by
   capability, not by name; the FineCam (UGREEN CM969) is the supported one and the Logitech C270 is tested.
 - A screen of any size: the `.desktop` has no `X-MinSize`; `X-Portrait=320x480` gives the portrait layout.
-- CyberdeckZero Launcher with the app contract; built at the shared pin (`apps/_common/LAUNCHER_REF`, launcher `ee524a5`; Copy, Cut and
+- CyberdeckZero Launcher with the app contract; built at the shared pin (`apps/_common/LAUNCHER_REF`, launcher `a19b03ee`; Copy, Cut and
   Paste in the text boxes need a launcher with the clipboard, 0.10.12 or later). Permissions asked
   (`app.json`): camera, microphone, additional hardware; no network. Your user needs the `video` group for the camera.
 - Packages (Debian 13 names, all Depends): libstdc++6, libgcc-s1, libfreetype6, libinput10, libxkbcommon0, libturbojpeg0
@@ -242,6 +241,9 @@ capture benchmark); `VHS_STATS=1` makes the stats line come every second instead
   Copy, Cut and Paste (keys, or a handle and bubble after a tap with a finger in the box;
   [the rules](#text-boxes-selection-and-clipboard)). No change in the app's own code but the version in a photo's EXIF
   Software tag. Copy, Cut and Paste need a launcher with the clipboard (0.10.12 or later).
+  Rebuilt before publishing at the pin `a19b03ee` (#217: a selection or caret handle lets a tap through to a
+  widget under it, and a bubble button no longer runs when the finger is lifted off it); the board test was on the
+  `ee524a5` build, the `a19b03ee` build is not board tested.
 - **0.1.2** (published 2026-11-21): the **camera chooser** (Settings > Camera, a camera chip on the live view with two or more
   cameras, the C key, the choice remembered by a stable id, a toast when the remembered camera is not plugged in, the
   photo and video sizes kept per camera) and the **sound input chooser** (Settings > Sound input: Automatic, any ALSA

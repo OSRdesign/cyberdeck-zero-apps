@@ -142,10 +142,10 @@ logged, but it stays readable in the Server field until you leave the page. A pa
 clipboard (Vinyl does not empty it; it expires after 10 minutes). In a masked password a double tap selects a "word" of the
 hidden text, so the highlight can show where its spaces or punctuation are.
 
-Known, from the shared text field (seen in the PC harness): after a finger tap in a field of Add a network folder the
-small handle under the caret takes a tap that lands just below that field: the upper part of **Guest** / **User name and
-password** under the Name field (seen at 480x640); by its size it can also cover the upper edge of the next field. Tap lower or further to the side, or use Enter
-and the arrows. With the on-screen keyboard up, a refusal's message and the buttons are hidden until Esc closes the
+After a finger tap in a field of Add a network folder a small handle shows under the caret. Its drawn stem and dot belong
+to the handle; the rest of its touch area gives way to what is under the finger, so a low touch on **Guest** / **User name
+and password**, on the next field or on a button presses that (launcher pin `a19b03ee`; not board tested). With the
+on-screen keyboard up, a refusal's message and the buttons are hidden until Esc closes the
 keyboard (as before).
 
 Copy, Cut and Paste use the launcher's clipboard (launcher 0.10.12 or later; on an older one they do nothing).
@@ -425,7 +425,7 @@ plays in front (`dim allow`, decision D16).
   touch size (the deck's 640x480 at 11.3 px/mm: 70 px rows; a 3.5-inch 480x320: 43 px for the volume group and the seek
   row), the touch areas share the room without overlapping (owner rule R-4).
 - CyberdeckZero Launcher with the app contract; 0.8.2 is built at the shared pin (`apps/_common/LAUNCHER_REF`, launcher
-  `ee524a5`). Knock-knock needs launcher 0.10.4 or later, adding a network share 0.10.8 or later, Copy, Cut and Paste in
+  `a19b03ee`). Knock-knock needs launcher 0.10.4 or later, adding a network share 0.10.8 or later, Copy, Cut and Paste in
   the text fields a launcher with the clipboard (0.10.12 or later).
 - Packages (Debian 13 names, all Depends): libmpg123-0t64, libvorbisfile3, libflac14, libopus0, libasound2t64,
   libpulse0, libavformat61, libavcodec61, libavutil59, libswresample5 (Ubuntu 26.04: libavformat62, libavcodec62,
@@ -534,6 +534,9 @@ Board protocol: [`tests/BOARD-TESTS.md`](tests/BOARD-TESTS.md).
   double tap), Ctrl+A, Copy, Cut and Paste (keys, or a handle and bubble after a tap with a finger in a field; the password
   fields offer no Copy or Cut; [the rules](#text-fields-selection-and-clipboard)). No change in the app's own code. Copy,
   Cut and Paste need a launcher with the clipboard (0.10.12 or later).
+  Rebuilt before publishing at the pin `a19b03ee` (#217: a selection or caret handle lets a tap through to a
+  widget under it, and a bubble button no longer runs when the finger is lifted off it); the board test was on the
+  `ee524a5` build, the `a19b03ee` build is not board tested.
 - **0.8.1** (published 2026-11-23): **spaces in a share or folder name** when adding a network share (needs launcher v0.10.10 or later; its helper takes single
   inner spaces and writes them `\040` in `list`; Vinyl shows and sends real spaces; a double, leading or trailing space is
   still refused with the message; an older launcher answers "The launcher is too old for names with spaces: update it.").

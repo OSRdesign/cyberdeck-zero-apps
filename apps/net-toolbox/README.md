@@ -1,6 +1,6 @@
 # Net Toolbox
 
-Version 0.5.2 (draft, not published; board test OK (owner, 2026-11-29); 0.5.1 is the published one), package `net-toolbox`. Part of
+Version 0.5.2 (draft, not published; board test OK on the `ee524a5` build (owner, 2026-11-29), the current `a19b03ee` build not board tested; 0.5.1 is the published one), package `net-toolbox`. Part of
 [cyberdeck-zero-apps](../../README.md).
 
 Net Toolbox gathers the tools you reach for when a network misbehaves: a step-by-step **diagnosis** ("why is my
@@ -719,7 +719,7 @@ network's channel width, so a 40 or 80 MHz network counts on its main channel on
   CyberdeckZero Launcher with full-screen app support (contract 1). In PDA mode (portrait) a canvas of at least
   **480x640** (`X-Portrait=480x640`; tested in the harness at 480x800, 480x640 and 800x1280); a launcher before v0.8.8
   never gives a portrait canvas, and the handwriting band in the typed pages needs launcher v0.8.11.
-* Built against launcher `ee524a5`; Copy, Cut and Paste in the typed pages need a launcher with the clipboard
+* Built against launcher `a19b03ee`; Copy, Cut and Paste in the typed pages need a launcher with the clipboard
   (0.10.12 or later).
 * Ping needs unprivileged ICMP sockets (`net.ipv4.ping_group_range` covering the user's group; the default on
   Raspberry Pi OS). Without them ping says so with the fix, and the diagnosis uses TCP connections instead.
@@ -917,7 +917,10 @@ python3 tools/make_registry.py --only net-toolbox --out <a folder outside packag
 * 0.5.2 (draft, not published): built at the launcher pin `ee524a5` (the shared text field's selection and clipboard).
   The typed pages get selection (Shift+arrows, Home, End, double tap), Ctrl+A, Copy, Cut and Paste (keys, or a handle
   and bubble after a tap with a finger in the field). No change in the app's own code. Copy, Cut and Paste need a
-  launcher with the clipboard (0.10.12 or later). Board test OK (owner,26-11-29).
+  launcher with the clipboard (0.10.12 or later). Board test OK (owner, 2026-11-29).
+  Rebuilt before publishing at the pin `a19b03ee` (#217: a selection or caret handle lets a tap through to a
+  widget under it, and a bubble button no longer runs when the finger is lifted off it); the board test was on the
+  `ee524a5` build, the `a19b03ee` build is not board tested.
 * 0.5.1: Rebuilt for the new launcher strip (SSH indicator slot); no other change.
 * 0.5.0: portrait (PDA mode, `X-Portrait=480x640`): upright on 480x800, 480x640 and 800x1280 ([the rules](#portrait-pda-mode));
   a two-line status line, stacked traceroute hops and diagnosis rungs, the speed test and the walk test stacked, the Wi-Fi

@@ -1,7 +1,7 @@
 # viz1090
 
-Version **0.3.3** (not published; board test OK (owner, 2026-11-29): the intro screen built at the launcher pin `ee524a5` for its
-text fields' [selection and clipboard](#text-fields-selection-and-clipboard)); the published one is **0.3.2**. Package
+Version **0.3.3** (not published; the intro screen is built at the launcher pin `a19b03ee` for its text fields'
+[selection and clipboard](#text-fields-selection-and-clipboard); board test OK on the `ee524a5` build (owner, 2026-11-29), the current `a19b03ee` build not board tested); the published one is **0.3.2**. Package
 `viz1090`. Part of [cyberdeck-zero-apps](../../README.md).
 
 The real [viz1090](https://github.com/nmatsuda/viz1090) ADS-B display (by Nathan Matsuda) on the deck, full screen,
@@ -116,10 +116,10 @@ pasted with a typographic minus loses it. A pasted `S` or `W` is dropped too, it
 
 Copy, Cut and Paste use the launcher's clipboard (launcher 0.10.12 or later; on an older one they do nothing).
 
-Known, from the shared text field: with a keyboard connected (the list stays on screen), a finger tap in the airport field
-leaves a small handle under the caret whose touch area can take a tap on the very top edge of the **Latitude** row under it
-(seen in the PC harness: up to about 1 mm at 640x480 and 1024x600, less at 1280x720, not at the other sizes). Tap lower on
-the row or further to the side; a key, or a tap elsewhere, puts the handle away.
+With a keyboard connected (the list stays on screen), a finger tap in the airport field leaves a small handle under the
+caret. Its drawn stem and dot belong to the handle; the rest of its touch area gives way to a row under the finger, so a
+tap on the top edge of the **Latitude** row opens that row (launcher pin `a19b03ee`; not board tested). A key, or a tap
+elsewhere, puts the handle away.
 
 ## Screens
 
@@ -281,9 +281,12 @@ scripts. `build/make_world.py` builds the world map from open data (it needs a P
 ## Changes
 
 * **0.3.3** (not published): the airport code, Latitude and Longitude fields get selection, Ctrl+A / C / X / V and the
-  touch selection bubble from the shared text field (launcher `ee524a5`; copy and paste need launcher 0.10.12 or later).
+  touch selection bubble from the shared text field (launcher `a19b03ee`; copy and paste need launcher 0.10.12 or later).
   No app source change; only the intro screen is rebuilt (arm64 and amd64): viz1090, readsb, the display bridge
   `libviz_fb.so` and the map data are those of 0.3.2.
+  Rebuilt before publishing at the pin `a19b03ee` (#217: a selection or caret handle lets a tap through to a
+  widget under it, and a bubble button no longer runs when the finger is lifted off it); the board test was on the
+  `ee524a5` build, the `a19b03ee` build is not board tested.
 * **0.3.2**: adds an amd64 build for the x86 tablet; no change on arm64 (the same viz1090, readsb and `libviz_fb.so` as 0.3.1; the intro screen is only rebuilt for the new version stamp).
 * **0.3.1**: rebuilt for the new launcher strip (SSH indicator slot): the intro screen and the map header (the display bridge `libviz_fb.so`, rebuilt on a Pi) show the SSH glyph slot, built against launcher `3f6579f`; the viz1090 and readsb binaries are unchanged.
 * **0.3.0**: portrait (PDA mode, `X-Portrait=480x640`): the intro screen is one column with a two-line status line, the
