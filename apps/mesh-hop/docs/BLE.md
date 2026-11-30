@@ -5,7 +5,7 @@ interface, with its tests and a probe for the deck. Stage B (0.5.0, the same day
 (see [`CONNECT.md`](CONNECT.md), which also covers TCP); section 5.6 below says what was built of the proposal. Not tried on a
 real board yet: section 7 is the protocol for the first test (and `tests/BOARD-TESTS.md` N1-N10 for the app).
 
-Markers used below: **[V]** verified in the source named next to it, **[D]** read on the deck (zero7.local, 2026-10-19,
+Markers used below: **[V]** verified in the source named next to it, **[D]** read on the deck (<deck>.local, 2026-10-19,
 read-only), **[I]** inferred (not verified; the reason is given).
 
 Sources read: MeshCore `main` 81dbae5 (2026-10-15), meshcore_py v2.3.17 (105f407), meshcore-cli v1.6.6 (dfcc74e),
@@ -69,13 +69,13 @@ version).
 
 * Debian 13 (trixie), kernel 6.18.50+rpt-rpi-v8, **BlueZ 5.82** (`bluez 5.82-1.1+rpt2`), `bluetoothd` active, `main.conf` all
   defaults. Controller **BCM43438** on the UART (`hci_uart_bcm`, `brcm,bcm43438-bt`), Bluetooth 4.2 (version 0x08), public
-  address 88:A2:9E:B1:F6:FD, powered, pairable, not discoverable, roles central and peripheral; rfkill unblocked.
-* Paired: only the **M4 keyboard** (45:41:BB:00:03:37): a **Bluetooth Classic (BR/EDR) HID** keyboard (public address,
+  address XX:XX:XX:XX:XX:XX, powered, pairable, not discoverable, roles central and peripheral; rfkill unblocked.
+* Paired: only the **M4 keyboard** (XX:XX:XX:XX:XX:XX): a **Bluetooth Classic (BR/EDR) HID** keyboard (public address,
   class 0x002540, HIDP / SDP UUIDs, `hid-generic 0005`), paired, bonded, trusted; asleep (not connected) during the check.
   Report 017 assumed an LE keyboard: it is not.
 * D-Bus policy (`/usr/share/dbus-1/system.d/bluetooth.conf`): **every user may call `org.bluez`** (`context="default"`), and
-  root (bluetoothd) may call `org.bluez.Agent1` on any client. `osrde` is not in a `bluetooth` group and needs none.
-* The launcher (`cyberdeckzero`, user osrde) talks to BlueZ through GDBus (`cp0_bluez_dbus_client.cpp`) and registers
+  root (bluetoothd) may call `org.bluez.Agent1` on any client. The deck user is not in a `bluetooth` group and needs none.
+* The launcher (`cyberdeckzero`, the deck user) talks to BlueZ through GDBus (`cp0_bluez_dbus_client.cpp`) and registers
   `/com/cardputerzero/applaunch/agent` (KeyboardDisplay) as the **default agent**; its Settings > Bluetooth types PINs.
 * Libraries: `libdbus-1-3` 1.16.2, `libsystemd0` 257.13, `libglib2.0-0t64` 2.84.4 (gio included), their `-dev` packages,
   `libbluetooth3`; **no sdbus-c++**. `busctl tree org.bluez` also shows a `/org/bluez/test` node (origin unknown; not ours).
@@ -199,7 +199,7 @@ for small MTUs (Bluefruit cuts at MTU - 3; nothing in MeshCore marks the end of 
 * **Remembered**: a global file `~/.local/share/mesh-hop/link` (`transport=usb|ble`, `ble_address=`, `ble_name=`) read at
   start to build a `SerialTransport` or a `BleTransport` (and `MESHHOP_BLE=AA:BB:...` like `MESHHOP_PORT`), and per board
   (`boards/<12 hex>/link.txt`, the address that reached this board last) so the list can name known boards and "Other
-  boards' data" can say "Bluetooth: MeshCore-OSR T1000".
+  boards' data" can say "Bluetooth: MeshCore-Node T1000".
 
 ### 5.5 Stage B code (built in 0.5.0)
 
@@ -217,13 +217,13 @@ auto-connect, the scan only while the page is shown after a first-use warning, a
 proposal below: the PIN box, the Forget action (the only `RemoveDevice`), the row affordance, the status of the step on the
 row and the line under the title.
 
-* Settings > BOARD gets a **Connection** row (chevron, value "USB" or "Bluetooth: MeshCore-OSR T1000") that opens a
+* Settings > BOARD gets a **Connection** row (chevron, value "USB" or "Bluetooth: MeshCore-Node T1000") that opens a
   **Connection** page with the standard header: a row per way (USB cable; each remembered or paired MeshCore board) where a
   tap on the selected row switches to it (action dot, blue while connecting), a **Find Bluetooth boards** row (action dot,
   blue during the 10 s scan) whose results appear as rows (name; grey information: signal and "paired"), and on a paired
   board **Forget this board** (asks Yes / No; the only `RemoveDevice`, for BondLost). Every row tagged with the row
   affordance (chevron / grey / dot).
-* The PIN box: the launcher's text dialog, digits only, 6 at most, "Type the PIN of MeshCore-OSR T1000 (123456 unless the
+* The PIN box: the launcher's text dialog, digits only, 6 at most, "Type the PIN of MeshCore-Node T1000 (123456 unless the
   board shows another)", Cancel / OK.
 * The status line under the header shows the BLE step ("Bluetooth: pairing", "reconnecting in 8 s", "Board not found").
 * Open for the owner: the row's place and words; whether the app connects Bluetooth at start by itself (proposed: yes,
@@ -245,17 +245,17 @@ row and the line under the title.
 
 ## 7. First real-board test (the owner runs it; Mesh Hop closed)
 
-* **Board**: the deck's scan saw two BLE companions advertising the NUS UUID: **MeshCore-OSR T1000** (EC:EB:45:39:28:2D,
-  random static address, -54 dBm) and **MeshCore-OSR wio** (D7:C5:07:5B:55:EB, random, -43 dBm). Start with the T1000
+* **Board**: the deck's scan saw two BLE companions advertising the NUS UUID: **MeshCore-Node T1000** (XX:XX:XX:XX:XX:XX,
+  random static address, -54 dBm) and **MeshCore-Node wio** (XX:XX:XX:XX:XX:XX, random, -43 dBm). Start with the T1000
   (Seeed T1000-E, nRF52840, no screen: PIN **123456** unless `ble_pin` was set). No phone may be connected to it.
 * Build: `wsl -e sh .../apps/mesh-hop/tools/build_ble_probe.sh cross <dir>`; copy `ble_probe` to the deck
-  (`scp ble_probe osrde@zero7.local:/tmp/` then `chmod +x /tmp/ble_probe`).
+  (`scp ble_probe <user>@<deck>.local:/tmp/` then `chmod +x /tmp/ble_probe`).
 1. `/tmp/ble_probe info` - adapter, our agent registered, the boards BlueZ knows (no radio use).
 2. `/tmp/ble_probe scan --seconds 8` - type on the M4 meanwhile; note any lag.
-3. `/tmp/ble_probe connect EC:EB:45:39:28:2D --pin 123456 --log` - expect `CONNECTED ... paired now`, `DEVICE_INFO`,
+3. `/tmp/ble_probe connect XX:XX:XX:XX:XX:XX --pin 123456 --log` - expect `CONNECTED ... paired now`, `DEVICE_INFO`,
    `SELF_INFO`, `PASS`; note the MTU, the notify mode and the times.
 4. The same again: `already paired`, no PIN.
-5. `/tmp/ble_probe connect EC:EB:45:39:28:2D --listen 300 --reconnect` - switch the board off for 20 s and on again
+5. `/tmp/ble_probe connect XX:XX:XX:XX:XX:XX --listen 300 --reconnect` - switch the board off for 20 s and on again
    (expect `link lost`, `state reconnecting`, `RECONNECTED after N s`), send it a message from another node (a `0x83`
    push), type on the M4 during the whole run.
-6. If wanted afterwards: `bluetoothctl remove EC:EB:45:39:28:2D` (forgets the pairing).
+6. If wanted afterwards: `bluetoothctl remove XX:XX:XX:XX:XX:XX` (forgets the pairing).

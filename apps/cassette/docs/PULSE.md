@@ -598,7 +598,7 @@ keys: as before) in `tests/BOARD-TESTS.md`. To try it without a launcher: write 
 
 ## What the playback VOLUME uses (the version after 0.3.1, `src/core/playback/output_volume.*`)
 
-The VOLUME stepper (README, *Playback volume*; `docs/decisions.md`) sets the volume of the output a take plays on, with
+The VOLUME stepper (`docs/BEHAVIOUR.md`, *Playback volume*; `docs/decisions.md`) sets the volume of the output a take plays on, with
 Vinyl's model. From this layer it uses:
 
 - the sinks' own volume in every listing: `PulseDevice::volume_raw` (the loudest channel's `pa_volume_t`), `muted`,

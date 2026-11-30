@@ -12,13 +12,14 @@ is a commit that puts the package and its registry entry on `main`. Writing the 
   removed.
 * The descriptor fits (summary at most 80 characters, summary + newline + description at most 500):
   `python3 tools/check_descriptors.py`.
-* The app's `README.md` is current: version line, Changes, keys, requirements, and the **credits** (every library it
-  links or opens at run time).
+* The app's `README.md` is current: version line, keys, requirements, and the **credits** (every library it links or
+  opens at run time); its `docs/` pages (user guide, `CHANGELOG.md`) are current too, where it has them.
 * The `usr/share/doc/<id>/copyright` file inside the package names every library the app opens at run time, as well as
-  what it ships ([third-party libraries](../README.md#third-party-and-run-time-libraries)). It is inside the `.deb`, so
+  what it ships ([third-party libraries](THIRD-PARTY.md#third-party-and-run-time-libraries)). It is inside the `.deb`, so
   a fix needs a new version.
 * `depends` lists what the app links and opens at run time ([APP-JSON.md](APP-JSON.md#depends-and-recommends)).
-* The row for the app in the table of the root [README](../README.md#apps) (name, version, packages, one paragraph).
+* The row for the app in the table of the root [README](../README.md#apps) (name, version, category, one short line);
+  new libraries in [THIRD-PARTY.md](THIRD-PARTY.md).
 * The [checklist](APP-GUIDELINES.md#13-final-checklist) is ticked, the board tests have been run on the package you are
   about to publish.
 
@@ -31,7 +32,7 @@ sh apps/<id>/build.sh cross                  # arm64: apps/<id>/root/.../bin/<id
 sh apps/<id>/build.sh cross --arch amd64     # amd64: apps/<id>/root.amd64/.../bin/<id> (only for "arch": [.., "amd64"])
 ```
 
-(The exact command and the toolchain are in the app's README, "Build and test"; the native apps share
+(The exact command and the toolchain are in the app's `docs/DEVELOPMENT.md`, or its README "Build and test"; the native apps share
 [`apps/_common/build_app.sh`](../apps/_common/README.md).) Then build the `.deb` files from the checkout with
 **Windows Python** (WSL on `/mnt/c` gives mode 755 to every file; Windows Python gives 644 and 755 for the binaries):
 
@@ -78,7 +79,7 @@ A release is one pull request that holds:
 | the packages, one per architecture | `packages/<package>_<version>_arm64.deb` and, for an `arch: [arm64, amd64]` app, `_amd64.deb` |
 | both registries | `registry.json` and `registry-amd64.json` (an arm64-only app: `registry.json` alone) |
 | the table row of the root README | `README.md` |
-| the app's README and release notes | `apps/<id>/README.md`, `apps/<id>/docs/` |
+| the app's README, user guide and changes | `apps/<id>/README.md`, `apps/<id>/docs/` |
 
 Cassette 0.3.0 went out like that (#146). The sources can also come first in a pull request of their own and the
 packages and registries in a second one, as for Cassette 0.1.0 (#140, then #141); the rule is that the registries on
@@ -92,7 +93,7 @@ Only the latest version of an app is in the registry. There is no pruning policy
 unpublished apps as well (LAN Scan, Wi-Fi Survey, earlier Mesh Hop versions).
 
 Merge when the checks above pass and the diff shows what you expect. Nothing else is needed: no Pages, no release.
-Packages above 50 MB are the exception ([README](../README.md#6-publish)).
+Packages above 50 MB are the exception ([hosting](HOSTING.md#6-publish)).
 
 ## What the registry entry holds
 

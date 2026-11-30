@@ -44,13 +44,7 @@ Touch: tapping a device row opens its port scan (tried with a finger on the deck
 
 ## Screenshots
 
-The device list (the device names and addresses are those of the test network):
-
-![LAN Scan, device list](../../docs/screenshots/lanscan-devices.png)
-
-The port list of one device:
-
-![LAN Scan, ports](../../docs/screenshots/lanscan-ports.png)
+None shown: the old board captures show a real network. [Net Toolbox](../net-toolbox/README.md) replaces this app.
 
 ## Requirements
 

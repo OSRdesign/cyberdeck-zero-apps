@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-11-30T10:54:15+00:00",
+  "generated_at": "2026-11-30T14:43:42+00:00",
   "registry_id": "cyberdeck-zero-apps",
   "device_targets": [
     "CyberdeckZero"
@@ -158,7 +158,6 @@
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/03-sources-480x800-pi3a.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/04-settings-800x480-pi4b.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/05-gps-sky-480x800-pi3a.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/06-gps-status-640x480.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/07-gps-chip-states.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/08-terms-640x480.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/09-terms-320x480.png"
@@ -171,7 +170,6 @@
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/03-sources-480x800-pi3a.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/04-settings-800x480-pi4b.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/05-gps-sky-480x800-pi3a.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/06-gps-status-640x480.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/07-gps-chip-states.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/08-terms-640x480.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/09-terms-320x480.png"
@@ -632,8 +630,7 @@
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/mmwave-radar/screenshots/06-sensor-320x480.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/mmwave-radar/screenshots/07-notfound-480x320.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/mmwave-radar/screenshots/08-held-radar-640x480.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/mmwave-radar/screenshots/09-ld2451-table-480x320.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/mmwave-radar/screenshots/10-ble-list-640x480.png"
+          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/mmwave-radar/screenshots/09-ld2451-table-480x320.png"
         ]
       },
       "icon": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/mmwave-radar/icon.png",
@@ -646,8 +643,7 @@
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/mmwave-radar/screenshots/06-sensor-320x480.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/mmwave-radar/screenshots/07-notfound-480x320.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/mmwave-radar/screenshots/08-held-radar-640x480.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/mmwave-radar/screenshots/09-ld2451-table-480x320.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/mmwave-radar/screenshots/10-ble-list-640x480.png"
+        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/mmwave-radar/screenshots/09-ld2451-table-480x320.png"
       ],
       "min_size": "480x320",
       "portrait_min_size": "320x480"
@@ -708,18 +704,6 @@
       "assets": {
         "icon": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/icon.png",
         "screenshots": [
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/01-home-deck.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/02-diagnosis-deck.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/03-ping-deck.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/04-traceroute-deck.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/05-http-check-deck.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/06-dns-lookup-deck.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/07-dns-compare-deck.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/08-port-check-deck.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/09-interfaces-deck.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/10-diagnosis-pi3a.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/11-ping-pi3a.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/12-traceroute-pi3a.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/13-traceroute-720x720.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/14-http-check-1280x720.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/15-portrait-traceroute-480x800.png",
@@ -728,18 +712,6 @@
       },
       "icon": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/icon.png",
       "screenshots": [
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/01-home-deck.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/02-diagnosis-deck.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/03-ping-deck.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/04-traceroute-deck.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/05-http-check-deck.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/06-dns-lookup-deck.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/07-dns-compare-deck.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/08-port-check-deck.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/09-interfaces-deck.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/10-diagnosis-pi3a.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/11-ping-pi3a.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/12-traceroute-pi3a.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/13-traceroute-720x720.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/14-http-check-1280x720.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/net-toolbox/screenshots/15-portrait-traceroute-480x800.png",
@@ -1228,10 +1200,7 @@
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/39-volume-steps-480x320.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/40-db-chip-480x320.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/41-db-chip-320x480.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/42-network-folders-480x320.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/43-add-network-folder-800x480.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/44-now-playing-share-480x320.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/45-network-folders-320x480.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/46-equalizer-480x320.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/47-eq-presets-480x320.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/48-knock-knock-480x320.png",
@@ -1283,10 +1252,7 @@
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/39-volume-steps-480x320.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/40-db-chip-480x320.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/41-db-chip-320x480.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/42-network-folders-480x320.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/43-add-network-folder-800x480.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/44-now-playing-share-480x320.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/45-network-folders-320x480.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/46-equalizer-480x320.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/47-eq-presets-480x320.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/vinyl/screenshots/48-knock-knock-480x320.png",

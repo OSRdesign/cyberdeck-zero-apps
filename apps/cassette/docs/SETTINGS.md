@@ -65,8 +65,8 @@ card and applies them again at start. The entry is named by the same text as `ca
 
 ### The `playback_volume` entries
 
-The VOLUME stepper sets the volume of the output a take plays on (see the README's
-[Playback volume](../README.md#playback-volume)). An output with its own volume (a card's playback control, a sound
+The VOLUME stepper sets the volume of the output a take plays on (see the behaviour reference's
+[Playback volume](BEHAVIOUR.md#playback-volume)). An output with its own volume (a card's playback control, a sound
 server's sink, a Bluetooth headset) keeps its level itself; Cassette stores per output only what is its own. An entry is
 named after the output:
 

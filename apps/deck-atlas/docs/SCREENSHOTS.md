@@ -1,0 +1,24 @@
+# Deck Atlas: screenshots
+
+Back to the [app page](../README.md).
+
+## Screenshots
+
+The first five were captured on a Raspberry Pi 4B (800x480) and a Raspberry Pi 3A+ (480x800 portrait). Their maps are
+OpenTopoMap relief tiles fetched through the app's opt-in online source, with its credit on the bottom edge; no own tiles,
+no position. The last four were rendered on a PC by the headless harness (`build.sh host`) over synthetic feeds (an
+invented position and satellites, `tests/tools/gen_nmea.py`). The Store shows nine pictures, in this order; the sixth (the GPS status page, which shows
+coordinates) is not shown here.
+
+| | |
+| --- | --- |
+| ![Map, Pi 4B](../screenshots/01-map-800x480-pi4b.png) | ![Map, Pi 3A+](../screenshots/02-map-480x800-pi3a.png) |
+| Map tab, 800x480, captured on a Raspberry Pi 4B: OpenTopoMap relief, scale bar and credit on the bottom edge | Map tab, 480x800 portrait, captured on a Raspberry Pi 3A+: the GPS chip (receiver, no fix yet) and the follow button under the zoom buttons |
+| ![Sources, Pi 3A+](../screenshots/03-sources-480x800-pi3a.png) | ![Settings, Pi 4B](../screenshots/04-settings-800x480-pi4b.png) |
+| Sources tab, 480x800, captured on a Raspberry Pi 3A+: OpenTopoMap on, 653 of the 2,000 daily requests used | Settings tab, 800x480, captured on a Raspberry Pi 4B: units, display scale, offline mode, tile cache |
+| ![GPS sky, Pi 3A+](../screenshots/05-gps-sky-480x800-pi3a.png) | |
+| GPS status page, satellites card, 480x800, captured on a Raspberry Pi 3A+: sky plot (N up) and signal bars | |
+| ![Chip states](../screenshots/07-gps-chip-states.png) | ![Terms 640](../screenshots/08-terms-640x480.png) |
+| The GPS chip in its five states (no receiver, receiver and no fix, 2D or weak 3D, good 3D, stale) at 640x480, 480x320 and 320x480, rendered on a PC | Switching an online source on: its terms, once; 640x480, rendered on a PC |
+| ![Terms 320](../screenshots/09-terms-320x480.png) | |
+| The same terms on 320x480 (PDA mode), rendered on a PC | |
