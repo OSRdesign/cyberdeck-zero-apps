@@ -295,7 +295,7 @@ Logs go to stderr with the tag `[net-toolbox]` (the launcher's journal).
 ## Known limits
 
 * **Board tests**: the tools are unit-tested on fixtures and on loopback and the pages on headless scenes; the pages of
-  0.1 and 0.2 ran on the deck and the Pi 3A+ (captures 01 to 12 in `screenshots/`), those of 0.3 as below; the full board protocol
+  0.1 and 0.2 ran on the deck and the Pi 3A+ (those captures are no longer in `screenshots/`: they showed a private network), those of 0.3 as below; the full board protocol
   (`tests/BOARD-TESTS.md`) is still to be run.
 * 0.4: the Local devices, Wi-Fi networks and Wi-Fi walk test pages have only run in the headless scenes; the board steps
   B16 to B19 are still to be run. A host that answers neither ICMP, a TCP SYN nor ARP is not listed; the Wi-Fi list is

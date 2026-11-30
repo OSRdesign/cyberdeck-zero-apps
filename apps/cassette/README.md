@@ -8,7 +8,8 @@ Bluetooth headset to WAV (Broadcast Wave), FLAC or Ogg Opus, and plays, trims, s
 
 ## Screenshots
 
-Rendered on a PC by the headless harness on a synthetic sound model, with a frozen clock; the first four are from version 0.4.0.
+Rendered on a PC by the headless harness on a synthetic sound model, with a frozen clock; the first four are from version 0.4.0
+and still match 0.4.3 (compared on 2026-11-30).
 
 | | |
 | --- | --- |

@@ -7,10 +7,12 @@ network to update the feeds. No recorded board test.
 
 ## Screenshots
 
-PC renders with fixture feeds, not photographs of a panel. Only portrait renders exist so far.
+PC renders with fixture feeds (sample articles), not photographs of a panel.
 
 | | |
 |---|---|
+| ![Favorites](../../docs/screenshots/rss-reader-favorites-640x480.png) Favorites, 640x480 | ![Article list, landscape](../../docs/screenshots/rss-reader-articles-640x480.png) Articles, 640x480 |
+| ![Reader, landscape](../../docs/screenshots/rss-reader-reader-640x480.png) Reader with a picture, 640x480 | |
 | ![Article list](screenshots/01-portrait-articles-480x800.png) Articles, 480x800 | ![Reader](screenshots/02-portrait-reader-800x1280.png) Reader, 800x1280 |
 
 ## Key features

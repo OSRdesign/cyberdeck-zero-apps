@@ -9,13 +9,12 @@ page only an unpublished first layout (0.8.0) was tried on the deck. No board te
 
 ## Screenshots
 
-PC simulator renders with invented names, not the deck's panel. Most are from 0.4.0, so later additions (for example
-the Search button of Contacts, 0.7.0) are not in them. More: [all screenshots](docs/SCREENSHOTS.md).
+PC simulator renders with invented names, not the deck's panel; they show the pages of 0.8.3. More: [all screenshots](docs/SCREENSHOTS.md).
 
 | | |
 |---|---|
 | ![Home](../../docs/screenshots/mesh-hop-home.png) Home | ![Chats](../../docs/screenshots/mesh-hop-chats.png) Chats |
-| ![Conversation](../../docs/screenshots/mesh-hop-conversation.png) A conversation | ![Contacts](../../docs/screenshots/mesh-hop-contacts.png) Contacts (0.4.0: no Search button yet) |
+| ![Conversation](../../docs/screenshots/mesh-hop-conversation.png) A conversation | ![Contacts](../../docs/screenshots/mesh-hop-contacts.png) Contacts |
 | ![Compose](../../docs/screenshots/mesh-hop-compose.png) Writing with the on-screen keyboard | ![Two panes](../../docs/screenshots/mesh-hop-chats-800.png) Two panes at 800x480 |
 
 ## Key features

@@ -4,8 +4,17 @@ Back to the [app page](../README.md).
 
 ## Screenshots
 
-Renders of the headless harness (`build.sh uip`, a fake network with fixture feeds), **not photographs of the panel**.
-Board screenshots come with the board tests.
+Renders of the headless harness (`build.sh sim` and `uip`, a fake network with fixture feeds), **not photographs of the
+panel**. Board screenshots come with the board tests.
+
+## Landscape, 640x480 (version 0.2.1)
+
+| | |
+|---|---|
+| ![Favorites](../../../docs/screenshots/rss-reader-favorites-640x480.png) Favorites with the unread counts and Refresh all | ![Article list](../../../docs/screenshots/rss-reader-articles-640x480.png) A feed's articles: unread dots, a *saved* mark |
+| ![Reader](../../../docs/screenshots/rss-reader-reader-640x480.png) The reader with the article's picture | |
+
+## Portrait
 
 | | |
 |---|---|

@@ -5,8 +5,7 @@ Back to the [app page](../README.md).
 ## Screenshots
 
 Made with the simulator (`mesh-hop-script`, a simulated board with invented names and test data), **not on the deck's panel**.
-They show 0.4.0 (2026-10-18): Home has had a **Node** row since 0.5.0 and a **Tools** row since 0.7.0, the Contacts bar has
-had **Search** since 0.7.0 and Settings starts with **MY CONTACT** since 0.7.0 (see the changes above).
+They show the pages of 0.8.3 (compared with a fresh render of 0.8.3 on 2026-11-30).
 
 | | |
 | --- | --- |

@@ -7,7 +7,7 @@ above, with trails, speed arrows, raw numbers and a 30 s graph. It needs a scree
 
 ## Screenshots
 
-PC renders with scripted radar data (version 0.1.x), not photographs of a panel.
+PC renders with scripted radar data and sample names (version 0.1.x), not photographs of a panel.
 
 | | |
 |---|---|
