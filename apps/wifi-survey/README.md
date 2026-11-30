@@ -46,13 +46,6 @@ start the list stays and the header shows "(old)".
 
 Touch: tap a row for its detail and the tabs to switch screens.
 
-## Screenshots
-
-Taken on the deck with test scan data.
-
-![Wi-Fi Survey, Networks](../../docs/screenshots/wifi-survey-networks.png)
-![Wi-Fi Survey, Channels](../../docs/screenshots/wifi-survey-channels.png)
-
 ## Requirements
 
 * `network-manager` (the package depends on it) and a Wi-Fi adapter managed by it.
