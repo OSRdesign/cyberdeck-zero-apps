@@ -295,12 +295,14 @@ void drives_ui_test() {
     CHECK_EQ(lv.heading, std::string("MUSIC FOLDERS, 3"));
     CHECK_EQ(lv.buttons.size(), static_cast<size_t>(3));
     CHECK_EQ(lv.buttons[1], std::string("Eject")); /* Music is selected: nothing to eject */
+    CHECK((lv.buttons_short == std::vector<std::string>{"Add a folder", "Eject", "Remove"}));
     CHECK(!lv.button_enabled[1]);
     c.button(Page::LibFolders, 1);
     CHECK(rec.ejected.empty());
     c.key(18); /* the drive Vinyl mounted */
     lv = c.view();
     CHECK_EQ(lv.buttons[1], std::string("Eject STICK"));
+    CHECK_EQ(lv.buttons_short[1], std::string("Eject")); /* 0.8.3: no drive name in the short word */
     CHECK(lv.button_enabled[1]);
     c.button(Page::LibFolders, 1);
     CHECK_EQ(rec.ejected.size(), static_cast<size_t>(1));
@@ -309,6 +311,7 @@ void drives_ui_test() {
     CHECK(!c.rows()[2].dimmed && c.rows()[2].amber);
     lv = c.view();
     CHECK_EQ(lv.buttons[1], std::string("Mount Generic Flash Disk"));
+    CHECK_EQ(lv.buttons_short[1], std::string("Mount"));
     CHECK(lv.rows && !lv.rows->empty());
     if (lv.rows) {
         bool dot_row = false;
@@ -398,6 +401,7 @@ void drives_ui_test() {
     /* no udisks: no Eject */
     rec.udisks = false;
     CHECK_EQ(c.view().buttons.size(), static_cast<size_t>(2));
+    CHECK((c.view().buttons_short == std::vector<std::string>{"Add a folder", "Remove"}));
     rm_tree(dir);
 }
 

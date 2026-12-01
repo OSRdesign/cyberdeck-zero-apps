@@ -45,10 +45,15 @@ answers what `FAKE_SHARE_REPLY` says after a line of sudo noise, and logs its ar
 file (mode, line counts: never the password) to `FAKE_SHARE_LOG`. The scenes use `VINYL_DEMO_SHARES` (`1`, `queue`,
 `missing`), `VINYL_DEMO_SHARE_REPLY` and `VINYL_DEMO_SHARE_FORM`: data, no helper, no prompt.
 
+The scenes `qa-folders-line*` walk Music folders at 480x320, `qa-folders-reveal*` at every size with a drive whose long
+name wraps the buttons, with drags in between; after `build.sh host`, `python3
+tests/check_folders_line.py ~/cdk-build/vinyl/host/out` checks in their shots that the 480x320 buttons are on one line and
+that the selected row is whole (the `browse` shots, taken after a drag, excepted).
+
 Board protocol: [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md).
 
 ## Screenshots
 
 `screenshots/` holds the pictures the Store lists, rendered by the headless harness. 52 to 57 were rendered on
 2026-11-30 at 0.8.2 (network folders, Add a network folder, About, Track actions, the Mount button) from a temporary copy
-of the source with placeholder addresses (192.0.2.x) and a generic headset name; they replace 17, 23, 28, 42, 43 and 45.
+of the source with placeholder addresses (192.0.2.x) and a generic headset name; they replace 17, 23, 28, 42, 43 and 45. 57 (the Mount button) was rendered again on 2026-12-01 at 0.8.3, the same way.

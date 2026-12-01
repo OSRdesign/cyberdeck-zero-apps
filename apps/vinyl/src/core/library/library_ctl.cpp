@@ -1924,6 +1924,7 @@ LibView LibraryCtl::view() {
             break;
         }
         v.buttons = {"Add a folder"};
+        v.buttons_short = {"Add a folder"};
         if (host_.drives && host_.drives_available && host_.drives_available()) {
             /* the drive button: Mount on a drive plugged in and not mounted (the brown look), Eject on one Vinyl mounted, Eject
              * dimmed for one the system mounted and with no drive selected (owner, 2026-11-14) */
@@ -1941,11 +1942,13 @@ LibView LibraryCtl::view() {
                 }
             }
             v.buttons.push_back(label);
+            v.buttons_short.push_back(mount ? "Mount" : "Eject");
             v.button_enabled[1] = can;
             v.button_primary[1] = mount;
             v.button_primary[0] = !mount;
         }
         v.buttons.push_back("Remove selected folder");
+        v.buttons_short.push_back("Remove");
         v.footnote = host_.drives && host_.drives_available && host_.drives_available()
                          ? "Add opens the folder browser in choose mode. Eject unmounts a drive Vinyl mounted so you can unplug it; a drive the "
                            "system mounted is left alone. Removing a folder only removes its tracks from the library; no file is touched."

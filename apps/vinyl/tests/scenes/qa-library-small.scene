@@ -270,9 +270,11 @@ wait 700
 shot 22-folders
 expect text "MUSIC FOLDERS, 2"
 expect text "Add a folder"
-expect text "Remove selected folder"
+@320x480 expect text "Remove selected folder"
+@480x320 expect text "Remove"
 expect text "~/Music"
-tap "Remove selected folder"
+@320x480 tap "Remove selected folder"
+@480x320 tap "Remove"
 wait 400
 shot 23-remove-refused
 expect text "Music and USB drives are always in the library. Only folders you added can be removed."

@@ -1,0 +1,55 @@
+title Vinyl 0.8.3: Music folders in the short landscape layout (480x320 at its real density) without drive support: two buttons on one line, Add a folder and Remove; the selected row whole in the list (the pixels: tests/check_folders_line.py)
+sizes 480x320
+ppmm 630
+allow-small
+env VINYL_DEMO 1
+env VINYL_DEMO_LIBRARY full
+env VINYL_DEMO_STATE playing
+env VINYL_DEMO_PAGE library
+env VINYL_DEMO_SHARES 1
+keyboards 1
+wait 1200
+key m
+wait 500
+tap "Library"
+wait 700
+tap "Music folders"
+wait 900
+shot 01-first-entry
+expect whole "~/Music"
+expect whole "Add a folder"
+expect whole "Remove"
+expect notext "Eject"
+expect notext "Mount"
+expect notext "Remove selected folder"
+expect notextpart "Add opens the folder browser"
+key down
+wait 300
+key down
+wait 300
+shot 02-share-selected
+expect whole "home-share"
+expect whole "Rescan"
+key down
+wait 300
+shot 03-second-share-selected
+expect whole "office-nas"
+expect whole "Rescan"
+key down
+wait 300
+shot 04-add-row
+expect whole "Add a network folder"
+expect whole "Add a folder"
+expect whole "Remove"
+expect notext "Rescan"
+key enter
+wait 700
+expect text "SERVER (IP OR NAME)"
+# Esc ends the typing, Esc again leaves the form
+key esc
+wait 400
+key esc
+wait 900
+shot 05-add-row-entered-again
+expect whole "Add a network folder"
+expect noquit

@@ -476,11 +476,53 @@ struct LibraryPages::Impl {
             L.list_h = std::max(row_h(), L.sbar_y - S(6) - L.list_y);
         }
         L.list->resize(L.list_h);
+        L.list->reveal_selected();
+        L.placed = true;
+    }
+
+    /* 0.8.3: the short landscape layout (the 480x320 class) */
+    bool short_landscape() const { return W > H && H < 480 && layout::size_class(W, H) == layout::SizeClass::Small; }
+
+    /* a Music folders button moved to its place, with the view's state and colours */
+    void set_folder_button(LibButton &b, const LibView &v, int k, const std::string &text, int x, int y, int bw, int bh) {
+        b.set_text(text);
+        b.x = x;
+        b.y = y;
+        b.w = bw;
+        b.h = bh;
+        lv_obj_set_pos(b.vis, x, y);
+        lv_obj_set_size(b.vis, bw, bh);
+        lv_obj_set_width(b.word, bw);
+        lv_obj_set_y(b.word, (bh - lv_font_get_line_height(font(Face::Bold, S(13)))) / 2);
+        const int hw = std::max(bw, target), hh = std::max(bh, target);
+        lv_obj_set_pos(b.hitbox, x - (hw - bw) / 2, y - (hh - bh) / 2);
+        lv_obj_set_size(b.hitbox, hw, hh);
+        b.set_enabled(v.button_enabled[k]);
+        set_bg(b.vis, v.button_primary[k] ? col::kPrimary : col::kRowSel);
+        lv_obj_set_style_text_color(b.word, lv_color_hex(v.button_primary[k] ? col::kWhite : col::kRowText), 0);
+    }
+
+    /* 0.8.3, Music folders in the short landscape layout (owner's draft A): one line of equal buttons at the panel's bottom, in
+     * short words, no note; the list takes all the room above, the selected row whole in it */
+    void place_folder_line(P &L, const LibView &v) {
+        const int px = ri(lg.panel.x), pw = ri(lg.panel.w), bottom = ri(lg.panel.bottom()) - S(8);
+        const int n = std::min(3, static_cast<int>(v.buttons_short.size()));
+        const int bh = S(34), gap = S(8), total = pw - 2 * S(8);
+        const int each = (total - std::max(0, n - 1) * gap) / std::max(1, n);
+        const int top = bottom - bh;
+        show(L.foot, false);
+        for (int i = 0; i < 3; ++i) L.buttons[i].show(i < n);
+        for (int i = 0; i < n; ++i)
+            set_folder_button(L.buttons[i], v, i, v.buttons_short[static_cast<size_t>(i)], px + S(8) + i * (each + gap), top, each, bh);
+        L.list_h = std::max(row_h(), top - std::max(S(8), (target - bh) / 2) - L.list_y);
+        L.list->resize(L.list_h);
+        L.list->reveal_selected();
         L.placed = true;
     }
 
     /* the Music folders page: the rows above, then the buttons and the note at the panel's bottom. The buttons flow onto lines as
-     * the words fit (one line when all fit, else two, else one over the other), each line filled edge to edge */
+     * the words fit (one line when all fit, else two, else one over the other), each line filled edge to edge. The short
+     * landscape layout has its own bottom (place_folder_line) */
     void place_folders(P &L, const LibView &v) {
         if (L.sbar && v.share_bar) {
             place_share_bar(L, v);
@@ -490,6 +532,10 @@ struct LibraryPages::Impl {
             L.sbar_on = false;
             show(L.sbar, false);
             L.list->set_width(L.list_w_full);
+        }
+        if (short_landscape()) {
+            place_folder_line(L, v);
+            return;
         }
         const int px = ri(lg.panel.x), pw = ri(lg.panel.w), bottom = ri(lg.panel.bottom()) - S(8);
         set_text(L.foot, v.footnote);
@@ -529,28 +575,17 @@ struct LibraryPages::Impl {
             int x = px + S(16);
             for (size_t j = 0; j < ln.size(); ++j) {
                 const int k = ln[j];
-                LibButton &b = L.buttons[k];
                 int bw = sum > 0 ? need[static_cast<size_t>(k)] * room / sum : room;
                 if (j + 1 == ln.size()) bw = px + S(16) + total - x; /* the line ends at the edge */
                 const int by = top + li * (bh + row_gap);
-                b.set_text(v.buttons[static_cast<size_t>(k)]);
-                b.x = x;
-                b.w = bw;
-                lv_obj_set_pos(b.vis, x, by);
-                lv_obj_set_width(b.vis, bw);
-                lv_obj_set_width(b.word, bw);
-                const int hw = std::max(bw, target), hh = std::max(bh, target);
-                lv_obj_set_pos(b.hitbox, x - (hw - bw) / 2, by - (hh - bh) / 2);
-                lv_obj_set_size(b.hitbox, hw, hh);
-                b.set_enabled(v.button_enabled[k]);
-                set_bg(b.vis, v.button_primary[k] ? col::kPrimary : col::kRowSel);
-                lv_obj_set_style_text_color(b.word, lv_color_hex(v.button_primary[k] ? col::kWhite : col::kRowText), 0);
+                set_folder_button(L.buttons[k], v, k, v.buttons[static_cast<size_t>(k)], x, by, bw, bh);
                 x += bw + gap;
             }
         }
         const int list_bottom = std::min(top - std::max(S(8), (target - bh) / 2), bottom);
         L.list_h = std::max(row_h(), list_bottom - L.list_y);
         L.list->resize(L.list_h);
+        L.list->reveal_selected(); /* 0.8.3: a long drive name wraps the buttons and shortens the list: after that, not before */
         L.placed = true;
     }
 

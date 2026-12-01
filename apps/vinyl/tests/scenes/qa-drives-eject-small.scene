@@ -21,12 +21,15 @@ shot 01-music-folders-drives
 @480x320,640x480,800x480,480x480,720x720 expect text "Generic Flash Disk (USB drive)"
 @480x320,640x480,800x480,480x480,720x720 expect text "not mounted"
 expect text "Eject"
-expect text "Remove selected folder"
+@320x480 expect text "Remove selected folder"
+@480x320 expect text "Remove"
 key down
 key down
 shot 02-sandisk-selected
-expect text "Eject SANDISK"
-tap "Eject SANDISK"
+@320x480 expect text "Eject SANDISK"
+@480x320 expect text "Eject"
+@320x480 tap "Eject SANDISK"
+@480x320 tap "Eject"
 wait 900
 shot 03-ejected
 expect text "SANDISK ejected. You can unplug it."
@@ -34,13 +37,16 @@ expect notext "mounted by Vinyl"
 tap "SANDISK ejected. You can unplug it."
 wait 300
 shot 04-ejected-listed
-expect text "Mount SANDISK"
-tap "Mount SANDISK"
+@320x480 expect text "Mount SANDISK"
+@480x320 expect text "Mount"
+@320x480 tap "Mount SANDISK"
+@480x320 tap "Mount"
 wait 250
 expect text "Mounting SANDISK..."
 wait 900
 shot 05-mounted-again
-expect text "Eject SANDISK"
+@320x480 expect text "Eject SANDISK"
+@480x320 expect text "Eject"
 key esc
 wait 300
 key esc

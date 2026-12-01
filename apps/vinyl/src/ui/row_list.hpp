@@ -187,6 +187,19 @@ public:
         rebind(true);
     }
 
+    /* 0.8.3: the highlighted row whole in the list as it is laid out now (after a resize), no scroll past the last row; a user
+     * who is browsing keeps the list where he left it */
+    void reveal_selected() {
+        if (follow_.browsing()) return;
+        prog_ = true;
+        lv_obj_update_layout(cont_);
+        const int max_y = std::max(0, static_cast<int>(rows_.size()) * row_h_ - lv_obj_get_height(cont_));
+        if (lv_obj_get_scroll_y(cont_) > max_y) lv_obj_scroll_to_y(cont_, max_y, LV_ANIM_OFF);
+        if (selected_ >= 0 && selected_ < static_cast<int>(rows_.size())) ensure_in_view(selected_);
+        prog_ = false;
+        rebind(true);
+    }
+
     int size() const { return static_cast<int>(rows_.size()); }
     lv_obj_t *obj() const { return cont_; }
 

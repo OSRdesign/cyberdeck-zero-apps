@@ -268,6 +268,15 @@ To save the battery while you listen: knock on the cover and the screen goes dar
   An older `settings.json` is read as it was: Gapless On is Gapless, Off is Normal, the draft's crossfade of 2-6 s is
   Crossfade 5 sec and 8-10 s Crossfade 10 sec; the next change of a setting writes `"transition"` in their place.
 
+## Music folders on 480x320
+
+Menu > Library > Music folders on a short landscape screen (480x320; 0.8.3) has one line of buttons under the list: **Add a
+folder**, **Mount** or **Eject** (for the selected drive; only with drive support) and **Remove** (the selected folder you
+added; no file is touched), and no note under them. Other screens show the buttons with their long words ("Eject
+<drive>", "Remove selected folder") and the note. A selected network share shows its own bar with Rescan and Remove.
+On every screen the selected row is scrolled whole into view when the list changes height; a list you dragged stays where
+you left it until the next key or tap.
+
 ## Music on a network share
 
 **Add a share from Vinyl (0.8.0, SMB).** Menu > Library > Music folders > **Add a network folder**: type the server (its IP
@@ -367,7 +376,7 @@ plays in front (`dim allow`, decision D16).
   1024x768). Where a layout has less room than the 7 mm
   touch size (the deck's 640x480 at 11.3 px/mm: 70 px rows; a 3.5-inch 480x320: 43 px for the volume group and the seek
   row), the touch areas share the room without overlapping (owner rule R-4).
-- CyberdeckZero Launcher with the app contract; 0.8.2 is built at the shared pin (`apps/_common/LAUNCHER_REF`, launcher
+- CyberdeckZero Launcher with the app contract; 0.8.3 is built at the shared pin (`apps/_common/LAUNCHER_REF`, launcher
   `a19b03ee`). Knock-knock needs launcher 0.10.4 or later, adding a network share 0.10.8 or later, Copy, Cut and Paste in
   the text fields a launcher with the clipboard (0.10.12 or later).
 - Packages (Debian 13 names, all Depends): libmpg123-0t64, libvorbisfile3, libflac14, libopus0, libasound2t64,
@@ -377,7 +386,7 @@ plays in front (`dim allow`, decision D16).
 
 ## Install
 
-Settings > Apps > Available > Vinyl, or by hand: `sudo apt install ./vinyl_0.8.2_arm64.deb` (apt installs the
+Settings > Apps > Available > Vinyl, or by hand: `sudo apt install ./vinyl_0.8.3_arm64.deb` (apt installs the
 dependencies), `sudo dpkg -r vinyl` to remove it.
 
 ## Files the app keeps
@@ -392,7 +401,7 @@ dependencies), `sudo dpkg -r vinyl` to remove it.
 
 Delete them to start fresh. Vinyl writes nothing else (it never writes tags or music files). The sleep timer is not saved.
 
-## Known limits (0.8.2)
+## Known limits (0.8.3)
 
 - Network shares added from Vinyl are SMB only (no NFS or sshfs form), and no
   browsing of a server's shares (type the share name). The form cannot tell a wrong password on a share that also lets

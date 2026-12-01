@@ -1,0 +1,88 @@
+title Vinyl 0.8.3: Music folders in the short landscape layout (480x320 at its real density) with drives and network shares: one line of buttons in short words, no note, the selected row whole in the list after every change (the pixels: tests/check_folders_line.py)
+sizes 480x320
+ppmm 630
+allow-small
+env VINYL_DEMO 1
+env VINYL_DEMO_LIBRARY full
+env VINYL_DEMO_STATE playing
+env VINYL_DEMO_PAGE library
+env VINYL_DEMO_DRIVES vinyl
+env VINYL_DEMO_SHARES 1
+keyboards 1
+wait 1200
+key m
+wait 500
+tap "Library"
+wait 700
+tap "Music folders"
+wait 900
+shot 01-first-entry
+expect whole "~/Music"
+expect whole "Add a folder"
+expect whole "Eject"
+expect whole "Remove"
+expect notext "Remove selected folder"
+expect notextpart "Add opens the folder browser"
+# the drive Vinyl mounted: Eject, without the drive's name
+key down
+wait 300
+key down
+wait 300
+shot 02-drive-eject
+expect whole "SANDISK (USB drive)"
+expect whole "Eject"
+expect notext "Eject SANDISK"
+# a share: its bar instead of the buttons
+key down
+wait 300
+shot 03-share-selected
+expect whole "home-share"
+expect whole "Rescan"
+expect whole "Remove"
+expect notext "Add a folder"
+key down
+wait 300
+shot 04-second-share-selected
+expect whole "office-nas"
+expect whole "Rescan"
+# the drive that is not mounted: Mount; from the bar back to the buttons, the list grows
+key down
+wait 300
+shot 05-drive-mount
+expect whole "Generic Flash Disk (USB drive)"
+expect whole "Mount"
+expect notext "Mount Generic Flash Disk"
+expect notext "Rescan"
+# the last row
+key down
+wait 300
+shot 06-add-row
+expect whole "Add a network folder"
+expect whole "Add a folder"
+expect whole "Remove"
+expect notext "Rescan"
+# up from the bottom into the bar
+key up
+wait 300
+key up
+wait 300
+shot 07-up-to-share
+expect whole "office-nas"
+expect whole "Rescan"
+key down
+wait 300
+key down
+wait 300
+# the form and back: the page again with the Add row selected
+key enter
+wait 700
+expect text "SERVER (IP OR NAME)"
+# Esc ends the typing, Esc again leaves the form
+key esc
+wait 400
+key esc
+wait 900
+shot 08-add-row-entered-again
+expect whole "Add a network folder"
+expect whole "Add a folder"
+expect noquit

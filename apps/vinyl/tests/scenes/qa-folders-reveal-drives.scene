@@ -1,0 +1,81 @@
+title Vinyl 0.8.3: Music folders, the selected row whole after the list changes height (a long drive name wraps the buttons), a dragged list stays until the next key or tap: drives alone (one-line rows), the larger and portrait screens (the pixels: tests/check_folders_line.py)
+sizes 640x480 800x480 480x480 720x720 480x640 480x800
+allow-small
+env VINYL_DEMO 1
+env VINYL_DEMO_LIBRARY full
+env VINYL_DEMO_STATE playing
+env VINYL_DEMO_PAGE library
+env VINYL_DEMO_DRIVES vinyl
+keyboards 1
+wait 1200
+key m
+wait 500
+tap "Library"
+wait 700
+tap "Music folders"
+wait 900
+shot 01-first-entry
+expect whole "~/Music"
+key down
+wait 300
+key down
+wait 300
+shot 02-eject
+@640x480,800x480,480x480,720x720,480x640,480x800,320x480 expect text "Eject SANDISK"
+@480x320 expect text "Eject"
+key down
+wait 300
+shot 03-mount
+@640x480,800x480,480x480,720x720,480x640,480x800,320x480 expect text "Mount Generic Flash Disk"
+@480x320 expect text "Mount"
+key up
+wait 300
+shot 04-eject-from-mount
+@640x480,800x480,480x480,720x720,480x640,480x800,320x480 expect text "Eject SANDISK"
+@480x320 expect text "Eject"
+key down
+wait 300
+shot 05-mount-again
+@640x480,800x480,480x480,720x720,480x640,480x800,320x480 expect text "Mount Generic Flash Disk"
+@480x320 expect text "Mount"
+@640x480,480x480 scrollmark
+@640x480,480x480 drag 0.5 0.26 0.5 0.46
+@640x480,480x480 wait 700
+@640x480,480x480 drag 0.5 0.26 0.5 0.46
+@640x480,480x480 wait 700
+@640x480,480x480 drag 0.5 0.26 0.5 0.46
+@640x480,480x480 wait 700
+@640x480,480x480 expect scrolled
+@640x480,480x480 shot 06-browse
+@640x480,480x480 scrollmark
+@640x480,480x480 wait 2500
+@640x480,480x480 expect notscrolled
+@640x480,480x480 shot 06-browse-still
+key up
+wait 300
+shot 07-after-key
+@640x480,800x480,480x480,720x720,480x640,480x800,320x480 expect text "Eject SANDISK"
+@480x320 expect text "Eject"
+key down
+wait 300
+shot 08-mount-after-key
+@640x480,800x480,480x480,720x720,480x640,480x800,320x480 expect text "Mount Generic Flash Disk"
+@480x320 expect text "Mount"
+@640x480,480x480 scrollmark
+@640x480,480x480 drag 0.5 0.26 0.5 0.46
+@640x480,480x480 wait 700
+@640x480,480x480 drag 0.5 0.26 0.5 0.46
+@640x480,480x480 wait 700
+@640x480,480x480 drag 0.5 0.26 0.5 0.46
+@640x480,480x480 wait 700
+@640x480,480x480 expect scrolled
+@640x480,480x480 shot 09-browse
+@640x480,480x480 scrollmark
+@640x480,480x480 wait 2500
+@640x480,480x480 expect notscrolled
+@640x480,480x480 shot 09-browse-still
+@640x480,480x480 tap "~/Music"
+wait 300
+@640x480,480x480 shot 10-after-tap
+expect whole "~/Music"
+expect noquit
