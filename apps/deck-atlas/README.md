@@ -14,6 +14,7 @@ Board captures where said; the others are PC renders.
 | ![Map](screenshots/01-map-800x480-pi4b.png) Map, Pi 4B, 800x480 (board) | ![Portrait map](screenshots/02-map-480x800-pi3a.png) Map with the GPS chip, Pi 3A+, 480x800 (board) |
 | ![Sources](screenshots/03-sources-480x800-pi3a.png) Sources, Pi 3A+ (board) | ![GPS sky](screenshots/05-gps-sky-480x800-pi3a.png) GPS sky plot, Pi 3A+ (board) |
 | ![GPS chip states](screenshots/07-gps-chip-states.png) GPS chip states (render) | ![Source terms](screenshots/08-terms-640x480.png) Terms of an online source (render) |
+| ![GPS status](screenshots/10-gps-status-480x800.png) GPS status, 480x800 (render, invented position) | |
 
 ## Key features
 

@@ -8,7 +8,7 @@ tested.
 
 ## Screenshots
 
-PC renders with invented contacts, made at 0.3.4 (before the clipboard of 0.3.6), not photographs of a panel.
+PC renders with invented contacts, up to date with 0.3.6, not photographs of a panel.
 
 | | |
 |---|---|

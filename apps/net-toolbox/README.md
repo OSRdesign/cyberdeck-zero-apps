@@ -7,10 +7,12 @@ later**. Board test OK on the `ee524a5` build (owner, 2026-11-29); the published
 
 ## Screenshots
 
-Renders of the PC harness with test data, not photographs of a panel.
+Renders of the PC harness with sample data (documentation addresses), not photographs of a panel.
 
 | | |
 |---|---|
+| ![Home](screenshots/01-home-640x480.png) Home, 640x480 | ![Diagnosis](screenshots/02-diagnosis-640x480.png) Diagnosis, 640x480 |
+| ![Ping](screenshots/03-ping-640x480.png) Ping, 640x480 | ![DNS lookup](screenshots/06-dns-lookup-640x480.png) DNS lookup, 640x480 |
 | ![Traceroute](screenshots/13-traceroute-720x720.png) Traceroute, 720x720 | ![HTTP check](screenshots/14-http-check-1280x720.png) HTTP check, 1280x720 |
 | ![Portrait traceroute](screenshots/15-portrait-traceroute-480x800.png) Traceroute, portrait 480x800 | ![Portrait speed test](screenshots/16-portrait-speed-800x1280.png) Speed test, portrait 800x1280 |
 

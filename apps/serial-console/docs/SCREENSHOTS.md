@@ -6,7 +6,8 @@ Back to the [app page](../README.md).
 
 The ports, port, result and Find the speed pages are rendered by the app's headless harness (`build.sh host`, the
 demonstration world's simulated boards) with fixture data at the deck's size and at other screen sizes, **not
-photographs of the panel**. The terminal shot at 640x480 is a PC render kept in `docs/screenshots/`. The Store
+photographs of the panel**. The five pictures 01 to 04 and 06 were rendered again at 0.6.2 on 2026-11-30 (rows now show
+what can be tapped). The terminal shot at 640x480 is a PC render kept in `docs/screenshots/`. The Store
 pictures 05 and 07 (landscape terminal captures from boards) are not shown here: the text of the connected board names
 a third-party brand. The two portrait
 shots (0.5.0) and the two with the handwriting band (0.6.0) are renders of the harness in the demonstration world.

@@ -49,7 +49,6 @@ Board protocol: [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md).
 
 ## Screenshots
 
-`screenshots/` holds the pictures the Store lists, rendered by the headless harness. Left out of the documents on
-2026-11-30: `17-about-480x320.png` shows version 0.8.0; `23-track-actions-480x320.png` predates playlists (Add to
-playlist is drawn dimmed); `28-mount-button-480x320.png` predates the network folders; `42`, `43` and `45` show a local
-network address and want a new render with a placeholder one.
+`screenshots/` holds the pictures the Store lists, rendered by the headless harness. 52 to 57 were rendered on
+2026-11-30 at 0.8.2 (network folders, Add a network folder, About, Track actions, the Mount button) from a temporary copy
+of the source with placeholder addresses (192.0.2.x) and a generic headset name; they replace 17, 23, 28, 42, 43 and 45.

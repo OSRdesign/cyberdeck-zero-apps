@@ -19,6 +19,8 @@ Rendered on a PC by the headless harness with the demonstration music (`VINYL_DE
 | A playlist | The Equalizer, Bass boost |
 | ![Now playing in portrait](screenshots/05-now-playing-320x480.png) | ![Add a network folder](screenshots/51-add-share-spaces-800x480.png) |
 | Portrait, 320x480 | Add a network folder, 800x480 |
+| ![Network folders](screenshots/52-network-folders-480x320.png) | ![Track actions](screenshots/56-track-actions-480x320.png) |
+| Music folders with network shares | The actions of a track |
 
 More in [`docs/SCREENSHOTS.md`](docs/SCREENSHOTS.md).
 

@@ -7,8 +7,8 @@ Back to the [app page](../README.md).
 The first five were captured on a Raspberry Pi 4B (800x480) and a Raspberry Pi 3A+ (480x800 portrait). Their maps are
 OpenTopoMap relief tiles fetched through the app's opt-in online source, with its credit on the bottom edge; no own tiles,
 no position. The last four were rendered on a PC by the headless harness (`build.sh host`) over synthetic feeds (an
-invented position and satellites, `tests/tools/gen_nmea.py`). The Store shows nine pictures, in this order; the sixth (the GPS status page, which shows
-coordinates) is not shown here.
+invented position and satellites, `tests/tools/gen_nmea.py`). The Store shows nine pictures, in the order of their file names; the last one, the GPS status page, was rendered on
+2026-11-30 at 0.2.1 with an invented position in the open ocean (30 N, 40 W).
 
 | | |
 | --- | --- |
@@ -22,3 +22,5 @@ coordinates) is not shown here.
 | The GPS chip in its five states (no receiver, receiver and no fix, 2D or weak 3D, good 3D, stale) at 640x480, 480x320 and 320x480, rendered on a PC | Switching an online source on: its terms, once; 640x480, rendered on a PC |
 | ![Terms 320](../screenshots/09-terms-320x480.png) | |
 | The same terms on 320x480 (PDA mode), rendered on a PC | |
+| ![GPS status page](../screenshots/10-gps-status-480x800.png) | |
+| GPS status page: receiver, position and dilution of precision, 480x800, rendered on a PC | |

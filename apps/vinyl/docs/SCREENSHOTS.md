@@ -149,3 +149,19 @@ Headless harness renders on a PC with the demonstration music (`VINYL_DEMO=1`), 
 ## The end of the Keys page
 
 ![The end of the Keys page](../screenshots/50-keys-end-480x320.png)
+
+## Add a network folder
+
+![Add a network folder](../screenshots/53-add-network-folder-800x480.png)
+
+## Music folders with network shares, portrait
+
+![Music folders with network shares, portrait](../screenshots/54-network-folders-320x480.png)
+
+## About
+
+![About](../screenshots/55-about-480x320.png)
+
+## Mounting a USB drive
+
+![Mounting a USB drive](../screenshots/57-mount-button-480x320.png)
