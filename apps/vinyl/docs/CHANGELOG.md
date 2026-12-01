@@ -2,6 +2,15 @@
 
 Version history, newest first. [Back to the README](../README.md).
 
+- **0.8.3** (published 2026-12-01; arm64 QA run OK on an 800x480 Pi 4B, 480x320 in PC renders only; board tests
+  B114-B118 not run): **Music folders on 480x320** (short landscape screens; owner's draft A):
+  one line of equal buttons at the bottom, "Add a folder", "Mount" or "Eject" (without the drive's name) and "Remove";
+  without drive support "Add a folder" and "Remove". The explanatory note is not shown at this size, the list takes the
+  room above (four two-line rows) and the selected row is always scrolled whole into view. Portrait and larger screens keep
+  their layout.
+  **All sizes:** the selected row of Music folders is now scrolled whole into view after the list changes height (before,
+  selecting a drive with a long name wrapped the buttons onto more lines and could hide its row). A list you dragged stays
+  where you left it until the next key or tap. Built at the same launcher pin (`a19b03ee`).
 - **0.8.2** (published 2026-11-30; board test OK on the `ee524a5` build (owner, 2026-11-29)): built at the launcher pin `ee524a5` (the shared text field's selection
   and clipboard). Search, the name box and the fields of Add a network folder get selection (Shift+arrows, Home, End,
   double tap), Ctrl+A, Copy, Cut and Paste (keys, or a handle and bubble after a tap with a finger in a field; the password

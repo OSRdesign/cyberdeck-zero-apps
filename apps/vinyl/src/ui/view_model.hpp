@@ -170,6 +170,9 @@ struct LibView {
     std::string block_title, block_text;
     /* Music folders: the two buttons and the note under them */
     std::vector<std::string> buttons;
+    /* 0.8.3: the same buttons in short words ("Add a folder", "Mount" / "Eject" without the drive's name, "Remove"): the short
+     * landscape layout's one line of buttons */
+    std::vector<std::string> buttons_short;
     /* 0.8.0: the network share selected in Music folders: its bar at the panel's bottom (its name, Rescan, Remove: buttons 30
      * and 31) instead of the buttons and the note; on the large class a panel at the right with these lines and the two buttons */
     bool share_bar = false;

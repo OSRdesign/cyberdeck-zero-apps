@@ -305,6 +305,24 @@ the form is cancelled before any password prompt, and the addresses are made up.
 | B112 | **Keyboard, Add a network folder.** `cyberdeckzero-ctl clipboard set "smb://nas.invalid/My%20Share/Sub%20Dir"`. Music folders > Add a network folder: in Server **Ctrl+V**, Enter. In Share type `abc`, **Ctrl+A**, **Ctrl+C**, type `x`. Choose User name and password, paste into Password (**Ctrl+V**), type `zz`, **Ctrl+A**, **Ctrl+C**, Esc, then Cancel (do not press Check and add) | Server shows the link; Copy in Share puts `abc` on the clipboard (`cyberdeckzero-ctl clipboard get` before the password step); after Ctrl+C in Password the clipboard still holds `abc`, not `abczz`; reopening the form shows empty fields | OK, owner 2026-11-29 |
 | B113 | **Touch, the form** (with a keyboard attached, so that Cancel and Check and add stay on screen). Tap in Server and, with its handle showing, tap the middle of the field below it; then the same from Name to the upper part of **User name and password**, and from Password to **Cancel**. Finish: `cyberdeckzero-ctl clipboard clear` | at the pin `a19b03ee` one tap is enough for each (only the handle's drawn stem and dot still belong to the handle; the recorded result is from `ee524a5`, where the handle could take a tap just below the field) | OK, owner 2026-11-29 |
 
+## Music folders (0.8.3, published 2026-12-01; B114-B118)
+
+**Not run.** QA run of the published arm64 package on seveninch (800x480, 2026-12-01): install, the Music folders page
+with its one row ("Add a network folder"; no folders or drives there), Add a network folder left by Esc and Cancel,
+play and pause, quit: no failures. A drag that starts on that row opened the form (not compared with 0.8.2).
+
+Short, owner-run (about 7 minutes): B114-B117 on a 480x320 board, B118 on any larger or portrait screen, with a USB
+stick (a long volume name helps) and, if one is at hand, a network share already added.
+Controller: `sudo apt install ./vinyl_0.8.3_arm64.deb`; About shows 0.8.3.
+
+| # | Do (owner) | Expected | Result |
+|---|---|---|---|
+| B114 | Menu > Library > Music folders | the heading, at least four rows' room, one line of buttons at the bottom (Add a folder, Eject, Remove; without drive support Add a folder and Remove), no note; Eject dimmed on Music | |
+| B115 | Plug the stick in: select it (touch, then also with Up / Down), tap **Eject** or **Mount**, then the other | the word follows the selected drive, without its name; Mount is brown; the notices name the drive as before; the selected row stays whole on screen | |
+| B116 | With Down walk to the last row and back up, over a share if there is one | the selected row is always whole, over the buttons and over the share's bar (Rescan, Remove); on **Add a network folder**, Enter then Esc: that row is still whole | |
+| B117 | Tap each button near its edge; add a folder (Add a folder > Use folder), select it, **Remove** | every tap acts once and on the right button; the folder is added and removed, no file is touched | |
+| B118 | Another size (deck, 800x480, square or portrait): the stick not mounted, walk to its row with Up / Down; then drag the list so the row leaves the screen, wait a few seconds, press Up or Down, or tap a row | the selected row stays whole when the longer button "Mount <name>" appears; the dragged list stays where you left it until the key or tap, then the selected row is whole | |
+
 ## Cleanup
 
 `sudo dpkg -r vinyl`; `rm -r ~/.config/vinyl`; remove the test music the Controller copied. Shares added in B98-B104:

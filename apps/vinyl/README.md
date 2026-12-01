@@ -1,9 +1,9 @@
 # Vinyl (`vinyl`)
 
 A music player for CyberdeckZero Launcher boards: it plays the music in `~/Music`, on USB drives and on network shares,
-by folder, from a library or from M3U playlists. Version **0.8.2** (published 2026-11-30), category Tools, MIT, arm64 and
-amd64. Needs a screen of 480x320 or more (portrait 320x480 and taller). The board test of 0.8.2 was OK on the `ee524a5`
-build (owner, 2026-11-29); the published `a19b03ee` packages have no recorded board test.
+by folder, from a library or from M3U playlists. Version **0.8.3** (published 2026-12-01), category Tools, MIT, arm64 and
+amd64. Needs a screen of 480x320 or more (portrait 320x480 and taller). The arm64 package passed a QA run on an
+800x480 Pi 4B (2026-12-01); the 480x320 layout was checked in PC renders only.
 
 ## Screenshots
 
@@ -42,8 +42,8 @@ More in [`docs/SCREENSHOTS.md`](docs/SCREENSHOTS.md).
 
 ## Install
 
-Settings > Apps > Available > Vinyl, or by hand: `sudo apt install ./vinyl_0.8.2_arm64.deb` (amd64:
-`vinyl_0.8.2_amd64.deb`; apt installs the dependencies), `sudo dpkg -r vinyl` to remove it. Knock-knock needs launcher
+Settings > Apps > Available > Vinyl, or by hand: `sudo apt install ./vinyl_0.8.3_arm64.deb` (amd64:
+`vinyl_0.8.3_amd64.deb`; apt installs the dependencies), `sudo dpkg -r vinyl` to remove it. Knock-knock needs launcher
 0.10.4 or later, network shares 0.10.8 or later (names with spaces 0.10.10), copy and paste 0.10.12.
 [All requirements](docs/USER-GUIDE.md#requirements).
 
@@ -71,7 +71,7 @@ Settings > Apps > Available > Vinyl, or by hand: `sudo apt install ./vinyl_0.8.2
 - Mounting USB drives needs `udisks2` and a session allowed to mount.
 - CJK characters typed in the search field draw as boxes.
 - The amd64 package's FFmpeg 62 structure offsets were checked against headers, not yet played on the tablet.
-- [Full list](docs/USER-GUIDE.md#known-limits-082).
+- [Full list](docs/USER-GUIDE.md#known-limits-083).
 
 ## Links
 

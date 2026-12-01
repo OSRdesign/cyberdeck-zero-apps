@@ -1596,3 +1596,14 @@ share or folder holds a space, the line is "The launcher is too old for names wi
   Controller's question about the publish gate the owner chose the option "Quick checks, waive QA", described to them
   as: "You run the 5 short checks on seveninch (installed already) while the launcher builds, and waive design QA for
   this publish since no screen design changed. I record your waiver in the publish PR."
+
+## Design QA for the 0.8.3 publish (2026-12-01)
+
+- **2026-12-01: the app design QA is waived for this publish (owner).** The app design QA
+  (`docs/dev/checklists/app-design.md` in the launcher repo) was not run for 0.8.3 and is waived for this publish. To the
+  Controller's question about the publish gate the owner chose the option "Waive it", described to them as: "I record
+  your waiver in apps/vinyl/docs/decisions.md, noting the QA run on seveninch passed, 480x320 was only checked in PC
+  renders and board tests B114-B118 were not run. Then I open the PR."
+- State at publish: the QA run of the arm64 package on seveninch (800x480) had no failures, with only one list row there
+  (no folders or drives); the 480x320 layout was checked in PC renders only; board tests B114-B118 were not run; the
+  amd64 package was not run on a board.
