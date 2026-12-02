@@ -8,8 +8,9 @@ sizes 640x480 480x320 720x720
 
 wait 1200
 shot start-failed
+expect esc
 expect text "service: not running"
 expect text "Try again"
-expect text "Could not start the service: The service is not installed."
+expect text "The service is not installed. Install the Reticulum app again."
 key esc
 expect quit

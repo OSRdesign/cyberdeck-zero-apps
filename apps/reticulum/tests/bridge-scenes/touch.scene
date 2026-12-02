@@ -12,9 +12,10 @@ wait 200
 tap "Connections"
 wait 400
 shot t-connections
-tap "on, listen only"
+expect esc
+tap "LoRa radio"
 wait 200
-tap "on, listen only"
+tap "LoRa radio"
 wait 500
 shot t-connection
 expect text "connection: on, listen only"
@@ -34,16 +35,17 @@ expect notext "Allow sending?"
 tap "Esc"
 wait 400
 # Add a connection: scroll the list, open the kinds, open a form, back out
-drag 0.5 0.85 0.5 0.2
+# the drag starts on the hint under the list: a press on the Add row would select it (800x480)
+drag 0.5 0.96 0.5 0.3
 wait 500
 tap "Add a connection"
 wait 200
 tap "Add a connection"
 wait 400
 shot t-kinds
-tap "a server address"
+tap "server"
 wait 200
-tap "a server address"
+tap "server"
 wait 400
 shot t-form
 tap "Esc"

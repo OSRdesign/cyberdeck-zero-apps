@@ -8,31 +8,105 @@ Comment: The bridge is our own program, written with AI assistance from the publ
  not be used, directly or indirectly, in the creation of an artificial intelligence, machine learning or language model
  training dataset. Read the full texts in LICENSE.rns and LICENSE.lxmf before you use or redistribute this package.
  The License: LicenseRef-Reticulum below stands for those texts. cryptography and pyserial are not bundled: they are
- the Debian packages python3-cryptography and python3-serial (Depends).
-
-Files: usr/share/APPLaunch/bin/reticulum
-Copyright: 2026 OSRdesign
- M5Stack Technology CO LTD (cp0_lvgl runtime linked into the binary)
- LVGL Kft (LVGL, linked into the binary)
-License: MIT
-Comment: The app is linked against the LVGL based cp0_lvgl runtime of the CardputerZero launcher by M5Stack
- (MIT) and LVGL (MIT). The fonts it draws with are the launcher's, read at run time; none is shipped here.
+ the Debian packages python3-cryptography and python3-serial (Depends). The full text of every part named below is a
+ LICENSE.<part> file beside this one in /usr/share/doc/reticulum/.
 
 Files: *
 Copyright: 2026 OSRdesign
 License: MIT
 
-Files: opt/reticulum/py/RNS/* opt/reticulum/py/rns-*.dist-info/*
+Files: usr/share/APPLaunch/bin/reticulum
+Copyright: 2026 OSRdesign
+ M5Stack Technology CO LTD (cp0_lvgl runtime linked into the binary)
+ 2025 LVGL Kft (LVGL, linked into the binary)
+ 2020-2025 the ThorVG Project (inside LVGL)
+ 2015 THL A29 Limited, a Tencent company, and Milo Yip (RapidJSON, inside ThorVG)
+ 2005-2018 Lode Vandevenne (LodePNG, inside LVGL)
+ 2018 Wang Qi (eventpp)
+ the Montserrat Project Authors and the Font Awesome authors (the glyphs of LVGL's built-in faces)
+License: MIT and Zlib and Apache-2.0 and OFL-1.1
+Comment: Our code is MIT. The app is linked against the LVGL based cp0_lvgl runtime of the CardputerZero launcher by
+ M5Stack (MIT, LICENSE.cp0_lvgl, https://github.com/OSRdesign/cyberdeck-zero-launcher); LVGL 9.5 (MIT, LICENSE.lvgl,
+ https://github.com/lvgl/lvgl) with the parts it carries: ThorVG (MIT, LICENSE.thorvg,
+ https://github.com/thorvg/thorvg), RapidJSON (MIT, LICENSE.rapidjson) and LodePNG (Zlib, LICENSE.lodepng,
+ https://github.com/lvandeve/lodepng); and eventpp (Apache-2.0, LICENSE.eventpp, https://github.com/wqking/eventpp;
+ also /usr/share/common-licenses/Apache-2.0). LVGL's built-in Montserrat faces and their symbols are compiled in
+ (OFL-1.1, LICENSE.montserrat, https://github.com/JulietaUla/Montserrat, and LICENSE.fontawesome). The font files the
+ app opens are the launcher's, read at run time; none is shipped here. FreeType, libinput and libxkbcommon are the
+ Debian packages (Depends), opened at run time.
+
+Files: opt/reticulum/py/RNS/* opt/reticulum/py/CRNS/* opt/reticulum/py/rns-*.dist-info/*
 Copyright: 2016-2026 Mark Qvist
 License: LicenseRef-Reticulum
 Comment: Reticulum (RNS) 1.6.1, https://github.com/markqvist/Reticulum, pinned with its sha256 in
- apps/reticulum/bridge/requirements.txt of the source repository; the wheel's content is unpacked as it is. Licence text:
- /usr/share/doc/reticulum/LICENSE.rns (the notice at the head of RNS/__init__.py of that wheel). Parts inside the wheel
- keep their own notices in their files: RNS/vendor/umsgpack.py (MIT, Ivan A. Sergeev), RNS/vendor/configobj.py and
- RNS/vendor/validate.py (BSD-3-Clause, Michael Foord, Nicola Larosa, Rob Dennis, Eli Courtwright),
- RNS/vendor/i2plib (MIT, Viktor Villainov), RNS/Cryptography/pure25519 (MIT, Brian Warner and other contributors),
- RNS/Cryptography/aes/aes128.py (MIT, Or Gur Arie), RNS/Cryptography/aes/aes256.py (MIT, BoppreH),
- RNS/Cryptography/SHA256.py (MIT, Thomas Dixon).
+ apps/reticulum/bridge/requirements.txt of the source repository; the wheel's content is unpacked as it is. CRNS is a
+ part of the same wheel. Licence text: /usr/share/doc/reticulum/LICENSE.rns (the notice at the head of
+ RNS/__init__.py of that wheel). The parts inside the wheel with notices of their own follow.
+
+Files: opt/reticulum/py/RNS/vendor/configobj.py
+Copyright: 2005-2014 Michael Foord, Nicola Larosa, Rob Dennis, Eli Courtwright
+License: BSD-3-Clause
+Comment: ConfigObj, https://github.com/DiffSK/configobj; LICENSE.configobj.
+
+Files: opt/reticulum/py/RNS/vendor/validate.py
+Copyright: 2005-2014 Michael Foord, Mark Andrews, Nicola Larosa, Rob Dennis, Eli Courtwright
+License: BSD-3-Clause
+Comment: https://github.com/DiffSK/configobj; LICENSE.validate.
+
+Files: opt/reticulum/py/RNS/vendor/umsgpack.py
+Copyright: 2013-2020 Ivan (Vanya) A. Sergeev
+License: MIT
+Comment: u-msgpack-python, https://github.com/vsergeev/u-msgpack-python; LICENSE.umsgpack.
+
+Files: opt/reticulum/py/RNS/vendor/i2plib/*
+Copyright: 2018 Viktor Villainov
+License: MIT
+Comment: i2plib, https://github.com/l-n-s/i2plib; LICENSE.i2plib.
+
+Files: opt/reticulum/py/RNS/Cryptography/pure25519/*
+Copyright: 2015 Brian Warner and other contributors
+License: MIT
+Comment: LICENSE.pure25519.
+
+Files: opt/reticulum/py/RNS/Cryptography/aes/aes128.py
+Copyright: 2021 Or Gur Arie
+License: MIT
+Comment: LICENSE.aes128.
+
+Files: opt/reticulum/py/RNS/Cryptography/aes/aes256.py
+Copyright: 2024 BoppreH
+License: MIT
+Comment: LICENSE.aes256.
+
+Files: opt/reticulum/py/RNS/Cryptography/SHA256.py opt/reticulum/py/RNS/Cryptography/SHA512.py
+Copyright: 2017 Thomas Dixon
+License: MIT
+Comment: LICENSE.sha2.
+
+Files: opt/reticulum/py/RNS/Interfaces/util/netinfo.py
+Copyright: 2014 Stefan C. Mueller
+ 2025 Mark Qvist
+License: MIT
+Comment: LICENSE.netinfo.
+
+Files: opt/reticulum/py/RNS/Utilities/rnsh/*
+Copyright: 2023 Aaron Heise
+ 2016-2026 Mark Qvist
+License: LicenseRef-Reticulum and MIT
+Comment: Based on rnsh, https://github.com/acehoss/rnsh (MIT); this version is included in RNS under the Reticulum
+ License. LICENSE.rnsh.
+
+Files: opt/reticulum/py/RNS/Cryptography/X25519.py
+Copyright: none claimed by the original author, Nicko van Someren, 2021 (released into the public domain)
+ 2022 Mark Qvist (modifications)
+License: LicenseRef-Reticulum and public-domain
+Comment: The statement of the file is in LICENSE.x25519.
+
+Files: opt/reticulum/py/RNS/Cryptography/HMAC.py
+Copyright: the Python Software Foundation (the file says it is Python 3.10.4's HMAC, modified)
+License: PSF-2.0
+Comment: The wheel states the file's origin and no licence of its own for it; the licence given here is Python's
+ (LICENSE.python-hmac, https://www.python.org).
 
 Files: opt/reticulum/py/LXMF/* opt/reticulum/py/lxmf-*.dist-info/*
 Copyright: 2020-2025 Mark Qvist
@@ -55,7 +129,25 @@ License: MIT
  COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
  OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+License: BSD-3-Clause
+ The full text is in /usr/share/doc/reticulum/LICENSE.configobj and LICENSE.validate.
+
+License: Zlib
+ The full text is in /usr/share/doc/reticulum/LICENSE.lodepng.
+
+License: Apache-2.0
+ The full text is in /usr/share/doc/reticulum/LICENSE.eventpp and /usr/share/common-licenses/Apache-2.0.
+
+License: OFL-1.1
+ The full text is in /usr/share/doc/reticulum/LICENSE.montserrat and LICENSE.fontawesome.
+
+License: PSF-2.0
+ The full text is in /usr/share/doc/reticulum/LICENSE.python-hmac.
+
 License: LicenseRef-Reticulum
  The Reticulum License: the MIT licence above plus two conditions (no use in a system that can purposefully do harm to
  human beings; no use in the creation of an AI, machine learning or language model training dataset). The complete
  text is in /usr/share/doc/reticulum/LICENSE.rns and LICENSE.lxmf.
+
+License: public-domain
+ The statement of the file's author is in /usr/share/doc/reticulum/LICENSE.x25519.

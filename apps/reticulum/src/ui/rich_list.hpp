@@ -57,6 +57,9 @@ struct RichRow {
     bool same(const RichRow &o) const;
 };
 
+/* The toolkit's Open chevron on a row of the app's own (cp0_ui_list.h's helpers: glyph, colour, place). */
+lv_obj_t *add_chevron(lv_obj_t *row, const cp0_ui_list_layout_t &layout, int row_w, int row_h);
+
 class RichList {
 public:
     using Activate = std::function<void(int index, std::intptr_t id)>;

@@ -45,6 +45,7 @@ type "Deck"
 key enter
 wait 700
 shot k-name
+expect esc
 expect text "Deck"
 key left
 wait 300

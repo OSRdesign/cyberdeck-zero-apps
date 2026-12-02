@@ -9,6 +9,7 @@ sizes 640x480 480x320 800x480 720x720 1280x720 1024x600 480x800 480x640 800x1280
 
 wait 1500
 shot home
+expect esc
 expect text "service: running  OK"
 expect text "Connections"
 expect text "2 on"
@@ -59,7 +60,7 @@ key enter
 wait 600
 shot settings
 expect text "Keep running"
-expect text "New message alerts"
+expect text "Alerts"
 key end
 wait 400
 shot settings-end

@@ -91,6 +91,14 @@ State contact_state(const Contact &c, double now)
     return s;
 }
 
+std::vector<std::string> contact_state_words(const Contact &c, double now)
+{
+    const std::string full = contact_state(c, now).word;
+    if (full.compare(0, 6, "heard ") == 0) return {full, full.substr(6)};
+    if (full == "not heard yet") return {full, "not heard"};
+    return {full};
+}
+
 std::string contact_heard_line(const Contact &c, const std::string &iface, double now)
 {
     if (c.last_heard <= 0) return "not heard yet";
@@ -196,6 +204,19 @@ std::string person_line(const Person &p)
     return on.empty() ? short_address(p.address) : short_address(p.address) + ", " + on;
 }
 
+std::vector<std::string> person_words(const Person &p)
+{
+    std::vector<std::string> w = {person_line(p)};
+    if (p.contact) return w;
+    if (!p.name.empty()) {
+        if (!p.iface.empty()) w.push_back(iface_words(p.iface));
+    } else {
+        w.push_back(short_address(p.address) + (p.iface.empty() ? std::string() : ", " + iface_words(p.iface)));
+        w.push_back(short_address(p.address));
+    }
+    return w;
+}
+
 /* ------------------------------------------------------------------ messages */
 
 bool parse_message(const json::Value &m, Message &out)
@@ -282,12 +303,12 @@ std::string failure_text(const std::string &detail)
 {
     if (detail == "no_transmit") return "Failed, no connection is allowed to send";
     if (detail == "no_path") return "Failed, no way to reach the contact yet";
-    return "Failed, contact may be offline";
+    return "Failed, no answer";
 }
 
 std::string failure_brief(const std::string &detail)
 {
-    if (detail == "no_transmit") return "Failed, sending was off";
+    if (detail == "no_transmit") return "Failed, sending off";
     return failure_text(detail);
 }
 
@@ -436,6 +457,15 @@ std::string heard_hour_summary(int heard_count)
 {
     if (heard_count <= 0) return "none this hour";
     return "heard " + std::to_string(heard_count) + " this hour";
+}
+
+std::vector<std::string> connections_words(const std::vector<Iface> &ifaces)
+{
+    const std::string full = connections_value(ifaces);
+    if (full == "listen only") return {full, "listen"};
+    if (full == "sending") return {full, "send"};
+    if (full == "all off") return {full, "off"};
+    return {full};
 }
 
 std::string connections_value(const std::vector<Iface> &ifaces)

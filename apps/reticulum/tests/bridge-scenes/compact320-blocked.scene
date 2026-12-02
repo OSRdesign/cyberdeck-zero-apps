@@ -19,6 +19,7 @@ key end
 key enter
 wait 600
 shot announce-blocked
+expect esc
 expect text "No connection is allowed to send. Switch one on in Connections."
 expect whole "Announce"
 expect notext "Announce myself"

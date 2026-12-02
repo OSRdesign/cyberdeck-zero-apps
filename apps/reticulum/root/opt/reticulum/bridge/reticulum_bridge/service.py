@@ -6,6 +6,11 @@ iface.outgoing are the only switches. The LXMF router is started with the deck's
 announce or path request bytes). Phase P2 (messenger.py, store.py, alerts.py): contacts, the heard list and direct
 messages; the verbs that transmit are announce, messages.send and messages.retry, and all three refuse (no_transmit)
 while no interface that is up may transmit.
+
+Connections are changed while RNS runs (0.3.7), and RNS ends the process when it cannot create an interface. So the
+bridge looks first (preflight.py), keeps its sockets out of RNS's forked workers (forkguard.py), takes a connection
+down and checks that it is gone before it brings it up again, and at the next start leaves one off whose creation ended
+the process. A request that cannot bring a connection up leaves it switched off.
 """
 import base64
 import collections
@@ -16,7 +21,7 @@ import sys
 import threading
 import time
 
-from . import PROTOCOL, BridgeError, __version__, options, portlock, rnsconfig
+from . import PROTOCOL, BridgeError, __version__, forkguard, options, portlock, preflight, rnsconfig
 from . import messenger as msgmod
 from . import store as storemod
 from .server import AlreadyRunning, RunDir, Server
@@ -28,6 +33,8 @@ STAT_KEYS = {"status", "rxb", "txb", "arxb", "atxb", "prxb", "ptxb", "bitrate", 
 STAT_PREFIXES = ("noise", "interference", "airtime", "channel_load", "battery", "cpu_", "mem_")
 LOCAL_TYPES = ("LocalServerInterface", "LocalClientInterface")
 NAME_MAX = 64
+DOWN_TRIES, DOWN_STEP = 12, 0.25      # how often, and how far apart, a connection is looked for after it was taken down
+EXIT_RESTART = 75                     # not clean: the unit's Restart=on-failure starts the bridge again
 
 
 def log(msg):
@@ -91,6 +98,7 @@ class Bridge:
         self.msgr = None
         self.warming = False                              # the announcement stamp is being prepared (once per run)
         self.unsafe = []                                  # listen-only connections of a kind that cannot be, and cannot be edited
+        self.restart = False                              # end with EXIT_RESTART (_stuck)
         self.verbs = {"hello": self.v_hello, "status": self.v_status, "ifaces": self.v_ifaces,
                       "iface.types": self.v_types, "iface.add": self.v_add, "iface.edit": self.v_edit,
                       "iface.remove": self.v_remove, "iface.enable": self.v_enable,
@@ -134,7 +142,9 @@ class Bridge:
             log("removed a stale socket")
         if rnsconfig.ensure_first_run(self.config_dir):
             log("no configuration found: wrote a first one to %s (every interface off)" % self.config_path)
+        self._recover()
         self._normalize_listen_only(running=False)               # before RNS reads the file: nothing attaches that must not
+        held = self._hold_back()
         unsafe = list(self.unsafe)
         busy = {}
         for name, sec in rnsconfig.interfaces(rnsconfig.read(self.config_path)).items():
@@ -143,19 +153,26 @@ class Bridge:
                     self.locks.acquire(name, sec["port"])      # before RNS opens the port (report 4.4)
                 except BridgeError as e:
                     busy[name] = e.message
+        forkguard.install()                                # before RNS can fork
         import RNS                                         # lazy: only the daemon pays for it
         self.RNS = RNS
-        self.rns = RNS.Reticulum(configdir=self.config_dir)
+        try:
+            self.rns = RNS.Reticulum(configdir=self.config_dir)
+        finally:
+            self._give_back(held)
         self.mode = "client" if getattr(self.rns, "is_connected_to_shared_instance", False) else "master"
         if self.mode == "client":                          # another program owns the interfaces and their ports
             self.locks.release_all()
-            busy = {}
+            busy, held = {}, {}
+        for name, (_, why) in held.items():
+            self.errors[name] = why
+            log("%s left down: %s" % (name, why))
         for name, why in busy.items():
             self.errors[name] = why
             self._call("detach_interface", name)
             log("%s left down: %s" % (name, why))
         for name in unsafe:                                # could not be switched off in the file: keep it down anyway
-            self.errors[name] = "listen only is not possible for this kind of connection: edit the configuration by hand"
+            self.errors[name] = "This kind cannot only listen. Remove the connection and add it again."
             self._call("detach_interface", name)
         if self.use_lxmf:
             try:
@@ -209,6 +226,9 @@ class Bridge:
                 log("LXMF exit: %s" % e)
         self.locks.release_all()
         self.run_dir.cleanup()
+        if self.restart:
+            sys.stdout.flush()
+            os._exit(EXIT_RESTART)                          # RNS's exit handler would end with status 0: no restart
         if self.rns:
             self.RNS.Reticulum.exit_handler()              # persists RNS's tables; ends the process (status 0)
 
@@ -276,13 +296,200 @@ class Bridge:
             return []
         for name, t in changed:
             if running:
-                self._call("detach_interface", name)
+                if not self._bring_down(name):               # the config says off already: a new process applies it
+                    self._restart("%r could not be taken down" % name)
                 self.locks.release(name)
             self.errors.pop(name, None)
             log("interface %r (%s) was on and listen only: that is not possible for its kind (it still sends discovery "
                 "packets), so it was switched off" % (name, t))
             self._add_notice({"kind": "listen_only_removed", "name": name, "type": t})
         return [n for n, _ in changed]
+
+    # --- taking connections down and up (RNS ends the process when it cannot create one) ---
+    def _off(self, sec, **more):
+        """The edits that switch a section off whichever of RNS's two keys it uses."""
+        edits = {"enabled": "no"}
+        if "interface_enabled" in sec:
+            edits["interface_enabled"] = "no"
+        edits.update(more)
+        return edits
+
+    def _hold_back(self):
+        """Before RNS reads the file: a connection that is on and cannot come up is switched off for the length of RNS's
+        start. {name: (the lines to put back, why)}."""
+        held, claimed = {}, []
+        try:
+            sections = rnsconfig.interfaces(rnsconfig.read(self.config_path))
+        except BridgeError:
+            return held                                     # RNS reports an unreadable file
+        for name, sec in sections.items():
+            if not (self._enabled(sec) or as_bool(sec.get("interface_enabled"), False)):
+                continue
+            try:
+                missing = options.missing_required(sec.get("type"), sec)
+                if missing:
+                    raise BridgeError("incomplete", "Still to set: %s." % ", ".join(missing).replace("_", " "))
+                preflight.check(sec, claimed=claimed)
+            except Exception as e:
+                why = getattr(e, "message", None)
+                if why is None:
+                    log("%r cannot come up: %s: %s" % (name, type(e).__name__, e))
+                    why = "This connection cannot start. Check its settings and device."
+                try:
+                    self._write(rnsconfig.edit_section(rnsconfig.read(self.config_path), name, self._off(sec)))
+                except BridgeError as w:
+                    log("%r cannot come up (%s) and cannot be edited here: %s" % (name, why, w.message))
+                    continue
+                held[name] = ({k: sec[k] for k in ("enabled", "interface_enabled") if k in sec}, why)
+        return held
+
+    def _give_back(self, held):
+        """After RNS has read the file: the user's choice stays stored; the connection stays down."""
+        for name, (lines, _) in held.items():
+            try:
+                self._write(rnsconfig.edit_section(rnsconfig.read(self.config_path), name, lines))
+            except BridgeError as e:
+                log("%r stays switched off in the configuration: %s" % (name, e.message))
+
+    def _marker(self):
+        return os.path.join(self.data_dir, "attaching")
+
+    def _mark(self, name):
+        """The connection RNS is creating right now, on disk: if that ends the process, _recover finds it."""
+        try:
+            if name is None:
+                os.unlink(self._marker())
+                return
+            os.makedirs(self.data_dir, mode=0o700, exist_ok=True)
+            with open(self._marker(), "w", encoding="utf-8") as f:
+                f.write(name)
+                f.flush()
+                os.fsync(f.fileno())
+        except OSError as e:
+            log("start mark: %s" % e.strerror)
+
+    def _recover(self):
+        """At start: the bridge ended while it was bringing a connection up. That one is switched off, so that the same
+        error does not end every later start."""
+        try:
+            with open(self._marker(), encoding="utf-8") as f:
+                name = f.read()
+        except (OSError, ValueError):
+            return
+        try:
+            sec = rnsconfig.interfaces(rnsconfig.read(self.config_path)).get(name)
+            if sec is not None:
+                self._write(rnsconfig.edit_section(rnsconfig.read(self.config_path), name, self._off(sec)))
+                log("%r was switched off: the service ended while bringing it up" % name)
+        except BridgeError as e:
+            log("%r ended the service while coming up and cannot be switched off here: %s" % (name, e.message))
+        self._mark(None)
+
+    def _live(self):
+        """RNS's running interfaces, or None when it cannot say."""
+        try:
+            raw = self.rns.get_interface_stats()
+            return [i for i in raw["interfaces"] if i.get("type") not in LOCAL_TYPES]
+        except Exception as e:
+            log("interface statistics: %s" % e)
+            return None
+
+    def _present(self, name):
+        live = self._live()
+        return live is None or any(i.get("short_name") == name and not i.get("parent_interface_name") for i in live)
+
+    def _bring_down(self, name):
+        """Takes the connection and everything it spawned out of RNS. True only when RNS shows none of it any more, twice
+        in a row: a client that connected while a listening connection went away can outlive it, still allowed to send."""
+        parents, clean = set(), 0
+        with forkguard.GATE:
+            configured = set(rnsconfig.interfaces(rnsconfig.read(self.config_path)))
+            for attempt in range(DOWN_TRIES):
+                if attempt:
+                    time.sleep(DOWN_STEP)
+                live = self._live()
+                if live is None:
+                    clean = 0
+                    continue
+                own = [i for i in live if i.get("short_name") == name and not i.get("parent_interface_name")]
+                parents.update(i["hash"] for i in own if i.get("hash") is not None)
+                left = [i for i in live if i.get("parent_interface_hash") in parents] if parents else []
+                if not own and not left:
+                    clean += 1
+                    if clean == 2:
+                        return True
+                    continue
+                clean = 0
+                if own:
+                    self._call("detach_interface", name)    # its clients go with it; look again
+                    continue
+                for child in {i.get("short_name") for i in left} - configured:
+                    self._call("detach_interface", child)
+        return False
+
+    def _restart(self, why):
+        log("%s: the service ends so that it starts again without it" % why)
+        self.restart = True
+        if self.server:
+            t = threading.Timer(0.5, self.server.request_stop)  # after the answer has gone out
+            t.daemon = True
+            t.start()
+
+    def _stuck(self, name):
+        """RNS did not take a connection down (an I2P one, interface management switched off by hand, ...). The file
+        already says what was asked; a new process applies it."""
+        if self.mode != "master":
+            raise BridgeError("not_applied", "Another program on this deck runs the connections and did not make this "
+                              "change. Close that program, then try again.")
+        self._restart("%r could not be taken down" % name)
+        raise BridgeError("restarting", "This change could not be made while the service runs. The service is stopping "
+                          "to apply it and starts again.")
+
+    def _bring_up(self, name, sec, off):
+        """Creates the connection of section `sec` (already written). When it cannot come up: the section gets the edits
+        `off` (switched off), nothing of it runs, and the request fails."""
+        with forkguard.GATE:
+            try:
+                if self._present(name) and not self._bring_down(name):
+                    raise BridgeError("attach_failed", "%s could not be restarted. Restart the deck, then try again." % name)
+                preflight.check(sec)
+                self._mark(name)
+                up = self._call("attach_interface", name) and self._present(name)
+                self._mark(None)
+                if not up:
+                    raise BridgeError("attach_failed", "%s could not start. Check its settings and device." % name)
+            except Exception as e:
+                if not isinstance(e, BridgeError):
+                    log("%r did not come up: %s: %s" % (name, type(e).__name__, e))
+                    e = BridgeError("attach_failed", "%s could not start. Check its settings and device." % name)
+                self.errors.pop(name, None)
+                down = self._bring_down(name)                  # first: also when the file cannot be written
+                self._write(rnsconfig.edit_section(rnsconfig.read(self.config_path), name, off))
+                self.locks.release(name)
+                log("%r did not come up and was switched off: %s" % (name, e.message))
+                if not down:
+                    self._stuck(name)
+                raise BridgeError(e.code, "%s The connection is switched off." % e.message, **e.extra)
+
+    def _write_or_stop(self, text, name):
+        """A change that allows less: when it cannot be stored, the connection is taken down all the same."""
+        try:
+            self._write(text)
+        except BridgeError as e:
+            down = self._bring_down(name)
+            raise BridgeError(e.code, "%s %s" % (e.message, "The connection is stopped until the service starts again."
+                                                 if down else "The connection could not be stopped: stop the service."))
+
+    def _reload(self, name, sec, off):
+        """A running connection again with its new section; False when it is not running (the change is only stored)."""
+        with forkguard.GATE:
+            if not self._present(name):
+                return False
+            if not self._bring_down(name):
+                self._stuck(name)
+            self._bring_up(name, sec, off)
+            self.errors.pop(name, None)
+            return True
 
     def _notices_path(self):
         return os.path.join(self.data_dir, "notices.json")
@@ -426,6 +633,13 @@ class Bridge:
             self.msgr.connections_changed()
         self.warm_stamp()
 
+    def _changed_after_failure(self):
+        """A request failed after it changed something: tell the clients; its own error is what they get."""
+        try:
+            self._changed()
+        except Exception as e:
+            log("after a failed change: %s: %s" % (type(e).__name__, e))
+
     def refresh_state(self):
         """bridge.state beside the socket; rewritten only when a value changed (tick every 15 s and after changes)."""
         with self.state_lock:
@@ -528,7 +742,11 @@ class Bridge:
             elif not self._lockable(after):
                 self.locks.release(name)
             self._write(new)
-            reloaded = self._call("reload_interface", name) if on else None
+            try:
+                reloaded = self._reload(name, after, self._off(after)) if on else None
+            except BridgeError:
+                self._changed_after_failure()
+                raise
         log("edited interface %r" % name)
         self._changed()
         return dict(self._entry(name), reloaded=reloaded)
@@ -538,10 +756,12 @@ class Bridge:
         with self.mutex:
             text, sec = self._section(name)
             self._write(rnsconfig.remove_section(text, name))
-            if self._enabled(sec):
-                self._call("detach_interface", name)
-            self.locks.release(name)
             self.errors.pop(name, None)
+            try:
+                if (self._enabled(sec) or self._present(name)) and not self._bring_down(name):
+                    self._stuck(name)
+            finally:
+                self.locks.release(name)
         log("removed interface %r" % name)
         self._changed()
         return {"removed": name}
@@ -567,15 +787,21 @@ class Bridge:
                     edits["outgoing"] = "True"
                 if self.mode == "master" and self._lockable(sec):
                     self.locks.acquire(name, sec["port"])          # raises busy: nothing written
-                self._write(rnsconfig.edit_section(text, name, edits))   # the section first, then attach
-                if not self._call("attach_interface", name):
-                    self._write(rnsconfig.edit_section(rnsconfig.read(self.config_path), name, {"enabled": "no"}))
-                    self.locks.release(name)
-                    raise BridgeError("attach_failed", "RNS did not bring %r up (see the bridge log)" % name)
+                new = rnsconfig.edit_section(text, name, edits)
+                self._write(new)                                   # the section first, then attach
+                after = rnsconfig.interfaces(new)[name]
+                try:
+                    self._bring_up(name, after, self._off(after))
+                except BridgeError:
+                    self._changed_after_failure()
+                    raise
             else:
-                self._write(rnsconfig.edit_section(text, name, {"enabled": "no"}))
-                self._call("detach_interface", name)
-                self.locks.release(name)
+                self._write_or_stop(rnsconfig.edit_section(text, name, self._off(sec)), name)
+                try:
+                    if not self._bring_down(name):
+                        self._stuck(name)
+                finally:
+                    self.locks.release(name)
             self.errors.pop(name, None)
         log("interface %r switched %s" % (name, "on" if on else "off"))
         self._changed()
@@ -588,8 +814,19 @@ class Bridge:
             if not on and options.listen_only_of(sec.get("type")) == "none":
                 raise BridgeError("invalid", "%s has no listen-only state (it sends discovery packets whatever the switch "
                                   "says): switch it off instead (iface.enable)" % sec.get("type"), field="outgoing")
-            self._write(rnsconfig.edit_section(text, name, {"outgoing": "True" if on else "False"}))
-            reloaded = self._call("reload_interface", name) if self._enabled(sec) else None
+            new = rnsconfig.edit_section(text, name, {"outgoing": "True" if on else "False"})
+            if on:
+                self._write(new)
+            else:
+                self._write_or_stop(new, name)
+            reloaded = None
+            if self._enabled(sec):
+                after = rnsconfig.interfaces(new)[name]
+                try:                       # a failure leaves it off and not allowed to send, whatever was asked
+                    reloaded = self._reload(name, after, self._off(after, outgoing="False"))
+                except BridgeError:
+                    self._changed_after_failure()
+                    raise
         log("interface %r may %stransmit" % (name, "" if on else "not "))
         self._changed()
         return dict(self._entry(name), reloaded=reloaded)

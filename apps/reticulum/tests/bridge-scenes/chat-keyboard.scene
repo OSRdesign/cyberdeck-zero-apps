@@ -18,10 +18,20 @@ type "Hello"
 wait 300
 expect text "282 left"
 shot kb-compose
+expect esc
 key enter
 wait 1500
 shot kb-sent
-expect text "287 left"
+@640x480,800x480,720x720,480x800 expect text "287 left"
+
+# Ctrl+O, while typing, opens the options (the same as the three-dots button); Esc comes back
+key ctrl+o
+wait 600
+expect text "Delete conversation"
+shot kb-ctrl-o
+key esc
+wait 600
+expect notext "Delete conversation"
 
 # Up goes to the bubbles (Page Up scrolls them), Right opens More, Esc and Left come back
 key esc

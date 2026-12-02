@@ -1,6 +1,8 @@
 # Phase P2, Settings: the New message alerts row switches the bridge's alert setting (a toast and a beep for a new
 # message, default off) and says what it needs. Nothing is sent.
 # fake-scenario: chat
+# The beep is named because the fake launcher's board.state offers it (sound=1, `beep` in requests=).
+# fake-launcher: ok
 # expect-verbs: settings.set
 # forbid-verbs: messages.send, announce
 title Reticulum: new message alerts
@@ -13,7 +15,8 @@ wait 700
 key down
 wait 200
 shot alerts-off
-expect text "New message alerts"
+expect esc
+expect text "Alerts"
 expect text "Alerts show a message and beep. They only work while Keep running is on."
 key enter
 wait 600

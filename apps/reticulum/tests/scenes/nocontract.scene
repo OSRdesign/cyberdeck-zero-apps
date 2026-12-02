@@ -8,6 +8,7 @@ sizes 640x480 720x720
 
 wait 800
 shot home-nocontract
+expect esc
 expect text "service: not running"
 key esc
 expect quit

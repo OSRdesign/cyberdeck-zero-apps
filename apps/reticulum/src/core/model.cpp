@@ -229,17 +229,17 @@ namespace {
 const std::vector<KindInfo> &kind_table()
 {
     static const std::vector<KindInfo> t = {
-        {"AutoInterface", "Wi-Fi / LAN", "nearby decks", "Settings", "", true},
-        {"TCPClientInterface", "Internet", "a server address", "Settings", "", true},
-        {"RNodeInterface", "LoRa radio", "an RNode on USB", "Radio: you choose", "Check your local rules", true},
-        {"BackboneInterface", "Fast internet link", "a server address or a port", "Settings", "", false},
-        {"TCPServerInterface", "Internet server", "let others connect to you", "Settings", "", false},
-        {"UDPInterface", "UDP on the LAN", "broadcast on the local network", "Settings", "", false},
-        {"I2PInterface", "I2P", "an anonymous network", "Settings", "", false},
-        {"SerialInterface", "Serial link", "a wired serial port", "Settings", "", false},
-        {"PipeInterface", "Program pipe", "a program on this deck", "Settings", "", false},
-        {"KISSInterface", "Radio modem (KISS)", "a modem on a serial port", "Radio: you choose", "Check your local rules", false},
-        {"AX25KISSInterface", "Packet radio (AX.25)", "a modem with a call sign", "Radio: you choose", "Check your local rules", false},
+        {"AutoInterface", "Wi-Fi / LAN", "nearby", "Settings", "", true},
+        {"TCPClientInterface", "Internet", "server", "Settings", "", true},
+        {"RNodeInterface", "LoRa radio", "USB", "Radio: you choose", "Check your local rules", true},
+        {"BackboneInterface", "Fast internet", "server", "Settings", "", false},
+        {"TCPServerInterface", "My server", "incoming", "Settings", "", false},
+        {"UDPInterface", "LAN broadcast", "UDP", "Settings", "", false},
+        {"I2PInterface", "I2P", "anonymous", "Settings", "", false},
+        {"SerialInterface", "Serial link", "wired", "Settings", "", false},
+        {"PipeInterface", "Pipe", "local", "Settings", "", false},
+        {"KISSInterface", "Radio modem", "KISS", "Radio: you choose", "Check your local rules", false},
+        {"AX25KISSInterface", "Packet radio", "AX.25", "Radio: you choose", "Check your local rules", false},
     };
     return t;
 }
@@ -341,6 +341,18 @@ State conn_state(const Iface &i)
     return s;
 }
 
+std::vector<std::string> conn_state_words(const Iface &i)
+{
+    /* longest first; the last is the short fixed word (on, off, problem, listen, send, offline): a state is never left out */
+    const std::string full = conn_state(i).word;
+    if (!i.supported) return i.enabled ? std::vector<std::string>{full, "set by hand", "on"} : std::vector<std::string>{full, "off"};
+    if (!i.enabled) return {full};
+    if (!i.error.empty()) return {full};
+    if (i.online) return i.outgoing ? std::vector<std::string>{full, "sending", "send"}
+                                    : std::vector<std::string>{full, "listen only", "listen"};
+    return {full, "not connected", "offline"};
+}
+
 bool has_listen_choice(const Iface &i)
 {
     return i.listen_only != "none";
@@ -395,18 +407,19 @@ std::string heard_summary(int heard_count)
 
 std::string option_label(const std::string &name)
 {
+    if (name == "block_fast_flapping") return "Block flapping";
     static const std::map<std::string, std::string> table = {
         {"frequency", "Frequency"},
         {"bandwidth", "Bandwidth"},
-        {"txpower", "Transmit power"},
+        {"txpower", "Power"},
         {"spreadingfactor", "Spreading factor"},
         {"codingrate", "Coding rate"},
-        {"airtime_limit_short", "Airtime limit, short"},
-        {"airtime_limit_long", "Airtime limit, long"},
+        {"airtime_limit_short", "Airtime limit"},
+        {"airtime_limit_long", "Long airtime limit"},
         {"port", "Port"},
-        {"target_host", "Server address"},
+        {"target_host", "Server"},
         {"target_port", "Server port"},
-        {"listen_ip", "Listen address"},
+        {"listen_ip", "Listen at"},
         {"listen_port", "Listen port"},
         {"forward_ip", "Forward address"},
         {"forward_port", "Forward port"},
@@ -424,21 +437,21 @@ std::string option_label(const std::string &name)
         {"announce_cap", "Sharing limit"},  // vocab-ok: the bridge's own word, never shown
         {"bitrate", "Bit rate"},
         {"gravity", "Priority"},
-        {"bootstrap_only", "Bootstrap only"},
+        {"bootstrap_only", "Bootstrap"},
         {"kiss_framing", "KISS framing"},
         {"fixed_mtu", "Packet size"},
         {"i2p_tunneled", "Through I2P"},
         {"group_id", "Group name"},
-        {"multicast_address_type", "Group address type"},
-        {"devices", "Use only these devices"},
+        {"multicast_address_type", "Group"},
+        {"devices", "Only devices"},
         {"ignored_devices", "Skip these devices"},
         {"discovery_scope", "Reach"},
         {"discovery_port", "Discovery port"},
         {"data_port", "Data port"},
-        {"listen_on", "Listen address"},
+        {"listen_on", "Listen at"},
         {"remote", "Remote address"},
         {"prefer_ipv6", "Prefer IPv6"},
-        {"command", "Command"},
+        {"command", "Program"},
         {"respawn_delay", "Restart after"},
         {"preamble", "Preamble"},
         {"txtail", "Transmit tail"},
@@ -446,7 +459,7 @@ std::string option_label(const std::string &name)
         {"slottime", "Slot time"},
         {"callsign", "Call sign"},
         {"ssid", "SSID"},
-        {"connectable", "Let others connect"},
+        {"connectable", "Connectable"},
         {"peers", "Peers"},
     };
     const auto it = table.find(name);
@@ -486,12 +499,22 @@ std::string value_label(const std::string &option, const std::string &value)
 std::string plain_systemctl(const std::string &line)
 {
     const std::string l = lower(line);
-    if (l.find("masked") != std::string::npos) return "The service is switched off by the system.";
+    if (l.find("masked") != std::string::npos)
+        return "The service is blocked by the system. In a terminal: systemctl --user unmask reticulum";
     if (l.find("not found") != std::string::npos || l.find("not-found") != std::string::npos)
-        return "The service is not installed.";
+        return "The service is not installed. Install the Reticulum app again.";
     if (l.find("access denied") != std::string::npos || l.find("permission") != std::string::npos)
-        return "The system did not allow it.";
+        return "The system did not allow it. Restart the deck, then try again.";
     return line;
+}
+
+std::string start_failure_text(bool ran, bool timed_out, const std::string &line)
+{
+    if (!ran) return "This system cannot start the service. The app needs Raspberry Pi OS or Debian.";
+    if (timed_out) return "Starting the service took too long. Press Try again, or restart the deck.";
+    const std::string known = plain_systemctl(line);
+    if (known != line) return known;
+    return "Could not start the service. Press Try again, or restart the deck.";
 }
 
 std::string format_hz(double hz)
@@ -646,14 +669,14 @@ std::string plain_error(const Response &r)
     if (!r.transport) {
         if (r.code == "no_service") return "The service is not running.";
         if (r.code == "no_answer") return "The service is slow to answer. Try again in a moment.";
-        return "The service stopped answering.";
+        return "The service stopped answering. Close the app and open it again.";
     }
     const std::string &c = r.code;
     std::string msg = plainify(r.message);
     if (c == "blocked") return "Not done: sending must be allowed by you first.";
     if (c == "timeout") return "The service took too long. Try again.";
     if (c == "no_transmit") return "No connection is allowed to send"; /* the owner's words (canvas boards 17, 22) */
-    if (c == "lxmf_off") return "Messages are not available: the service runs without them.";  // vocab-ok: a bridge code, never shown
+    if (c == "lxmf_off") return "Messages are not available. Stop the service in Settings, then start it again.";  // vocab-ok: a bridge code, never shown
     if (c == "exists" && r.field == "address") return "That address is already a contact.";
     if (c == "exists") return "A connection with that name already exists.";
     if (c == "incomplete") {
@@ -668,7 +691,7 @@ std::string plain_error(const Response &r)
     if (c == "invalid" && !r.field.empty() && starts_with(msg, r.field + ": "))
         msg = option_label(r.field) + ": " + msg.substr(r.field.size() + 2);
     if (c == "invalid" && r.field == "name" && starts_with(msg, "name: ")) msg = "Name: " + msg.substr(6);
-    if (msg.empty()) return "Something went wrong (" + (c.empty() ? std::string("unknown") : c) + ").";
+    if (msg.empty()) return "That did not work. Try again, or restart the deck.";
     return msg;
 }
 

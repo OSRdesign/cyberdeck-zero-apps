@@ -46,6 +46,8 @@ struct Contact {
 bool parse_contacts(const json::Value &result, std::vector<Contact> &out);
 /* A contact row's value: "2 new" (warn), "heard 5 min ago" (ok), "not heard yet" (muted). */
 State contact_state(const Contact &c, double now);
+/* contact_state's words, longest first: a row that has no room for the name and the first takes the next one */
+std::vector<std::string> contact_state_words(const Contact &c, double now);
 /* The line under a contact page's title: "heard 5 min ago on LoRa radio" / "not heard yet" (iface may be empty). */
 std::string contact_heard_line(const Contact &c, const std::string &iface, double now);
 /* A live `heard` event for a contact: the copy of contacts.list keeps its last-heard time (never moves back) and the name it
@@ -72,6 +74,8 @@ void merge_person(std::vector<Person> &list, const Person &p);
 std::vector<Heard> heard_union(const std::vector<Heard> &heard, const std::vector<Person> &people);
 /* The second line of a heard row: "Heard on LoRa radio" / "7be1...04aa, heard on Wi-Fi" / "Already in your contacts". */
 std::string person_line(const Person &p);
+/* person_line's words, longest first, for a row that has little room (the last is the short address, or nothing) */
+std::vector<std::string> person_words(const Person &p);
 
 /* ------------------------------------------------------------------ messages */
 
@@ -165,6 +169,8 @@ std::string contacts_summary(int count);                 /* "3" or "none yet" */
 std::string heard_hour_summary(int heard_count);         /* "heard 4 this hour" / "none this hour" */
 /* The Connections row's value on Home: "listen only" or "sending" for one connection that is on, "N on", "all off". */
 std::string connections_value(const std::vector<Iface> &ifaces);
+/* connections_value's words, longest first, for a row that has little room */
+std::vector<std::string> connections_words(const std::vector<Iface> &ifaces);
 /* No connection may send now (none is on, online and allowed to send): what the blocked pages test. */
 bool nothing_may_send(const std::vector<Iface> &ifaces);
 /* The names of the connections that may send, joined with ", " (for the announce confirmation). */

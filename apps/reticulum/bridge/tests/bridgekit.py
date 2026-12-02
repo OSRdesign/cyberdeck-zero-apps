@@ -165,6 +165,16 @@ class Node:
         self.conn.events.clear()
 
 
+def write_board(folder, pid=None, sound="1", requests="hello,caps,toast,beep", version="1"):
+    """A board.state as the launcher writes it, in `folder`; a key given as None is left out. Returns the path."""
+    keys = (("v", version), ("gen", "1"), ("pid", str(os.getpid() if pid is None else pid)), ("sound", sound),
+            ("requests", requests))
+    path = os.path.join(folder, "board.state")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("".join("%s=%s\n" % kv for kv in keys if kv[1] is not None))
+    return path
+
+
 class FakeLauncher:
     """A stand-in for the launcher's launcher.sock: records each request line and answers like the real one."""
 

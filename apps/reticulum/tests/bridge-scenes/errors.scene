@@ -1,0 +1,90 @@
+# What can go wrong with a connection, in the real bridge's words (design QA, D-62): a port the user may not open (the
+# fix is named), a server whose port is taken and a pipe whose program is missing (bridge 0.2.2), a connection that is on
+# and not connected (offline) and one with a problem. Nothing is allowed to send.
+# fake-scenario: errors
+# expect-verbs: iface.enable
+# forbid-verbs: iface.outgoing, iface.remove, iface.add
+title Reticulum: errors and offline states
+sizes 640x480 480x320 800x480 480x800 480x640
+
+wait 1500
+key down
+key down
+key enter
+wait 500
+shot connections
+expect esc
+
+# a serial port the user may not open
+key down
+key enter
+wait 400
+key enter
+wait 700
+shot permission
+expect text "Could not switch it on"
+expect text "Cannot open /dev/ttyACM0: your user is not in the dialout group. Run: sudo usermod -aG dialout $USER, then log out and in."
+key enter
+wait 300
+key esc
+wait 300
+
+# a listening port that something else holds
+key down
+key enter
+wait 400
+key enter
+wait 700
+shot port-taken
+expect text "Port 4242 on 0.0.0.0 is already in use. Choose another port. The connection is switched off."
+key enter
+wait 300
+key esc
+wait 300
+
+# a pipe whose program is missing
+key down
+key enter
+wait 400
+key enter
+wait 700
+shot program-missing
+expect text "The program radio-helper was not found. Install it or change Program. The connection is switched off."
+key enter
+wait 300
+shot program-page
+key end
+wait 300
+shot program-page-end
+key esc
+wait 300
+
+# on and not connected: offline
+key down
+key enter
+wait 500
+shot offline
+expect text "connection: on, not connected"
+key esc
+wait 300
+
+# a problem left from the service's start
+key down
+key enter
+wait 500
+shot problem
+expect text "connection: problem"
+key down
+key down
+key enter
+wait 500
+shot problem-details
+expect text "Port 4243 on 0.0.0.0 is already in use. Choose another port."
+key enter
+wait 300
+key esc
+wait 300
+key esc
+wait 300
+key esc
+expect quit

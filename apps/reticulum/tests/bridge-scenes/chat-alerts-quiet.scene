@@ -1,0 +1,23 @@
+# Settings on a launcher with no sound output (the fake launcher's board.state says sound=0): the hint names the message
+# only, never a beep (design QA, D-65). Nothing is sent.
+# fake-scenario: chat
+# fake-launcher: nosound
+# forbid-verbs: messages.send, announce
+title Reticulum: alerts without a sound output
+sizes 640x480 480x320 800x480 480x800 480x640
+
+wait 1500
+key end
+key enter
+wait 700
+key down
+wait 200
+shot alerts-no-sound
+expect esc
+expect text "Alerts"
+expect text "Alerts show a message. They only work while Keep running is on."
+expect notext "Alerts show a message and beep. They only work while Keep running is on."
+key esc
+wait 200
+key esc
+expect quit

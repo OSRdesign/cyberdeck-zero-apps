@@ -20,6 +20,7 @@ key enter
 wait 500
 expect band shown
 shot band
+expect esc
 check band
 write digits 2 0 0
 wait 300

@@ -24,6 +24,7 @@
 #include "chat.hpp"
 #include "link.hpp"
 #include "model.hpp"
+#include "ret_fonts.hpp"
 #include "rich_list.hpp"
 
 #include "cp0_ui_roller.h"
@@ -53,8 +54,21 @@ private:
     struct Choice {
         std::string label, value;
         bool current = false;
-        bool info = false; /* a line that is not a choice ("No port found") */
+        bool info = false; /* a line that is not a choice ("Nothing plugged in") */
+        bool opens = false; /* the row opens a page (chevron) instead of picking a value (dot) */
     };
+    static void keyboard_cb(lv_event_t *event);
+    std::string settings_foot() const;
+    /* the first of `words` (longest first) that leaves a row's name whole beside it; "" when none does */
+    std::string fit_state(cp0_ui_list_density_t density, cp0_ui_list_affordance_t aff, const std::string &name,
+                          const std::vector<std::string> &words) const;
+    /* a value the user typed (a server, a name, a path), ended with dots where it would cut the row's label */
+    std::string fit_value(cp0_ui_list_affordance_t aff, const std::string &label, const std::string &value) const;
+    /* the deck's address in short form for the row "My address": left out where it would cut the label */
+    std::string address_text(cp0_ui_list_affordance_t aff) const;
+    /* a row's name cut with dots (whole characters) so that it and `value` fit beside each other */
+    std::string fit_name(cp0_ui_list_density_t density, cp0_ui_list_affordance_t aff, const std::string &name,
+                         const std::string &value) const;
 
     static void tick_cb(lv_timer_t *timer);
     static void posted_cb(void *data);
@@ -163,9 +177,9 @@ private:
     void load_history();
     void show_messages(bool force = false); /* rebuild the bubbles from msgs_ when they changed */
     void layout_conversation();
-    void make_more();
+    void make_more();              /* the round "more" button left of the message field */
     void update_strip();
-    void regroup();                /* the input group: bubbles, Retry buttons, the open-Connections row, field, Send, More */
+    void regroup();                /* the input group: bubbles, field, Send, Retry buttons, the Connections row, more */
     void update_compose();         /* the counter, the warning, Send */
     void send_message();           /* Send: the user's action */
     void retry_message(std::int64_t id);
@@ -213,6 +227,8 @@ private:
     void arm_dialog(std::size_t first); /* the dialog's buttons take the keys: Left / Right / Tab choose, Enter presses, Esc cancels */
 
     cp0_ui_roller_page_t layout_{};
+    std::unique_ptr<Fonts> fonts_; /* before every widget: it goes last */
+    lv_obj_t *screen_ = nullptr;   /* LV_EVENT_KEYBOARD is read on it (Ctrl+O) */
     std::unique_ptr<cp0::ui::Page> page_;
     std::unique_ptr<cp0::ui::CompactList> list_;
     std::unique_ptr<cp0::ui::TextField> field_;
@@ -294,7 +310,8 @@ private:
         lv_obj_t *send = nullptr;
         lv_obj_t *send_label = nullptr;
         lv_obj_t *counter = nullptr;
-        lv_obj_t *more = nullptr;    /* in the header */
+        lv_obj_t *more = nullptr;    /* left of the field */
+        int more_w = 0, row_y = 0;   /* its width and the compose row's top */
         std::vector<lv_obj_t *> retries;
         std::unique_ptr<cp0::ui::TextField> field;
         int inset_listener = 0;

@@ -8,13 +8,15 @@ title Reticulum: sending is blocked
 sizes 640x480 480x320 800x480 480x800 480x640
 
 wait 1500
-expect text "listen only"
+# (at 480x480 the value is left out of the Connections row: it would cut the word)
+@640x480,480x320,800x480,480x800,480x640 expect text "listen only"
 key enter
 wait 600
 shot messages-blocked
+expect esc
 # a message that was cancelled for this reason says the same here as in its conversation (QA of 0.3.0, F3)
-@640x480,800x480,480x800 expect text "Failed, sending was off"
-@640x480,800x480,480x800 expect notext "Failed, contact may be offline"
+@640x480,800x480,480x800 expect text "Failed, sending off"
+@640x480,800x480,480x800 expect notext "Failed, no answer"
 key enter
 wait 900
 key enter
@@ -23,6 +25,8 @@ type "Be there at 13:00"
 wait 300
 shot blocked-keys
 expect text "270 left"
+# the options button stays beside the field while sending is blocked and the keyboard is up
+expect whole "•••"
 key enter
 wait 500
 expect text "270 left"
@@ -31,8 +35,10 @@ expect text "270 left"
 key esc
 wait 400
 shot blocked
+expect whole "•••"
+expect whole "Connections"
 expect text "No connection is allowed to send. Switch one on in Connections."
-expect text "Open Connections"
+expect text "Connections"
 expect text "270 left"
 
 # the way out: the row opens Connections, and the draft is still there when the page comes back

@@ -131,6 +131,8 @@ struct State {
     Tone tone = Tone::Muted;
 };
 State conn_state(const Iface &i);
+/* conn_state's words, longest first: a row that has no room for the name and the first takes the next one */
+std::vector<std::string> conn_state_words(const Iface &i);
 /* The connection has a listen-only choice (a kind with none is on or off). */
 bool has_listen_choice(const Iface &i);
 /* A line on the connection's page for a kind whose listen only is not silent, "" otherwise. */
@@ -155,6 +157,8 @@ std::string option_label(const std::string &name);
 std::string value_label(const std::string &option, const std::string &value);
 /* A systemctl failure line in plain words ("masked" -> switched off by the system). */
 std::string plain_systemctl(const std::string &line);
+/* Why the service did not start, with what the user can do: `ran` false = no systemctl; `line` its first line. */
+std::string start_failure_text(bool ran, bool timed_out, const std::string &line);
 struct OptText {
     std::string text;
     Tone tone = Tone::Normal;

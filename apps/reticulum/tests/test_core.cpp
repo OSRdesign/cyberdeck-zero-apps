@@ -623,7 +623,7 @@ static void test_model_words()
     CHECK(ret::plain_error(r) == "no connection named 'X'");
     r.code = "weird";
     r.message.clear();
-    CHECK(ret::plain_error(r) == "Something went wrong (weird).");
+    CHECK(ret::plain_error(r) == "That did not work. Try again, or restart the deck."); /* never a bare code */
     r.transport = false;
     r.code = "no_service";
     CHECK(ret::plain_error(r) == "The service is not running.");
@@ -692,10 +692,20 @@ static void test_value_words()
     CHECK(ret::value_label("mode", "some_new_mode") == "Some new mode"); /* an unknown value is humanised, never raw */
     CHECK(ret::value_label("nothing", "x_y") == "X y");
     CHECK(ret::plain_systemctl("Failed to start reticulum.service: Unit reticulum.service is masked.") ==
-          "The service is switched off by the system.");
-    CHECK(ret::plain_systemctl("Unit reticulum.service not found.") == "The service is not installed.");
-    CHECK(ret::plain_systemctl("Failed to enable unit: Access denied") == "The system did not allow it.");
+          "The service is blocked by the system. In a terminal: systemctl --user unmask reticulum");
+    CHECK(ret::plain_systemctl("Unit reticulum.service not found.") ==
+          "The service is not installed. Install the Reticulum app again.");
+    CHECK(ret::plain_systemctl("Failed to enable unit: Access denied") ==
+          "The system did not allow it. Restart the deck, then try again.");
     CHECK(ret::plain_systemctl("something odd") == "something odd");
+    /* every start failure names what the user can do, and a raw line never reaches the screen */
+    CHECK(ret::start_failure_text(true, false, "Unit reticulum.service not found.") ==
+          "The service is not installed. Install the Reticulum app again.");
+    CHECK(ret::start_failure_text(false, false, "").find("Debian") != std::string::npos);
+    CHECK(ret::start_failure_text(true, true, "").find("Try again") != std::string::npos);
+    for (const char *line : {"", "Job failed. See journalctl -xe."})
+        CHECK(ret::start_failure_text(true, false, line) ==
+              "Could not start the service. Press Try again, or restart the deck.");
 
     ret::Catalog cat;
     ret::parse_catalog(J(kTypes), cat);
@@ -766,6 +776,34 @@ static void test_chat_parse()
     CHECK(s.word == "heard just now");
     s = ret::contact_state(cs[2], 1000);
     CHECK(s.word == "not heard yet" && s.tone == ret::Tone::Muted);
+    CHECK(ret::contact_state_words(m, 1300) == std::vector<std::string>({"heard 5 min ago", "5 min ago"}));
+    CHECK(ret::contact_state_words(m, 1010) == std::vector<std::string>({"heard just now", "just now"}));
+    CHECK(ret::contact_state_words(cs[2], 1000) == std::vector<std::string>({"not heard yet", "not heard"}));
+    CHECK(ret::contact_state_words(cs[0], 400) == std::vector<std::string>({"2 new"}));
+    {
+        ret::Iface radio;
+        radio.supported = true;
+        CHECK(ret::conn_state_words(radio) == std::vector<std::string>({"off"}));
+        radio.enabled = radio.online = true;
+        CHECK(ret::conn_state_words(radio) == std::vector<std::string>({"on, listen only", "listen only", "listen"}));
+        radio.outgoing = true;
+        CHECK(ret::conn_state_words(radio) == std::vector<std::string>({"on, sending", "sending", "send"}));
+        radio.online = false;
+        CHECK(ret::conn_state_words(radio) == std::vector<std::string>({"on, not connected", "not connected", "offline"}));
+        radio.error = "x";
+        CHECK(ret::conn_state_words(radio) == std::vector<std::string>({"problem"}));
+        radio.supported = false;
+        CHECK(ret::conn_state_words(radio) == std::vector<std::string>({"on, set by hand", "set by hand", "on"}));
+        std::vector<ret::Iface> one(1, radio);
+        one[0].supported = true;
+        one[0].error.clear();
+        one[0].online = true;
+        one[0].outgoing = false;
+        CHECK(ret::connections_words(one) == std::vector<std::string>({"listen only", "listen"}));
+        one[0].outgoing = true;
+        CHECK(ret::connections_words(one) == std::vector<std::string>({"sending", "send"}));
+        for (const std::string &w : ret::connections_words({})) CHECK(!w.empty());
+    }
     CHECK(ret::contact_heard_line(m, "LoRa radio", 1300) == "heard 5 min ago on LoRa radio");
     CHECK(ret::contact_heard_line(m, "Default Interface", 1300) == "heard 5 min ago on Wi-Fi LAN");
     CHECK(ret::contact_heard_line(cs[2], "x", 1300) == "not heard yet");
@@ -798,6 +836,10 @@ static void test_chat_parse()
     CHECK(ret::person_line(ps[0]) == "Heard on LoRa radio");
     CHECK(ret::person_line(ps[1]) == "7be1...aaaa, heard on Wi-Fi LAN");
     CHECK(ret::person_line(ps[2]) == "Already in your contacts");
+    CHECK(ret::person_words(ps[0]) == std::vector<std::string>({"Heard on LoRa radio", "LoRa radio"}));
+    CHECK(ret::person_words(ps[1]) ==
+          std::vector<std::string>({"7be1...aaaa, heard on Wi-Fi LAN", "7be1...aaaa, Wi-Fi LAN", "7be1...aaaa"}));
+    CHECK(ret::person_words(ps[2]).size() == 1);
     ret::Person p;
     CHECK(ret::parse_person(J(R"({"address":"a1","name":null,"time":900,"hops":3,"interface":"x","contact":false})"), p));
     ret::merge_person(ps, p); /* a later announce without a name keeps the name, moves to the top */
@@ -827,7 +869,7 @@ static void test_chat_messages()
     m.state = "failed";
     m.detail = "undelivered";
     st = ret::message_status(m);
-    CHECK(st.text == "Failed, contact may be offline" && st.tone == ret::Tone::Bad && st.retry);
+    CHECK(st.text == "Failed, no answer" && st.tone == ret::Tone::Bad && st.retry);
     m.detail = "no_path";
     CHECK(ret::message_status(m).text == "Failed, no way to reach the contact yet" && ret::message_status(m).retry);
     m.detail = "no_transmit";
@@ -871,10 +913,10 @@ static void test_chat_messages()
     l = ret::conversation_line(cv[1]);
     CHECK(l.text == "You: Arrived" && l.tone == ret::Tone::Muted);
     l = ret::conversation_line(cv[2]);
-    CHECK(l.text == "Failed, contact may be offline" && l.tone == ret::Tone::Bad);
+    CHECK(l.text == "Failed, no answer" && l.tone == ret::Tone::Bad);
     /* the list and the conversation say the same: one function gives the words (QA of 0.3.0, F3) */
     l = ret::conversation_line(cv[3]);
-    CHECK(l.text == "Failed, sending was off" && l.tone == ret::Tone::Bad); /* the short form of the same reason */
+    CHECK(l.text == "Failed, sending off" && l.tone == ret::Tone::Bad); /* the short form of the same reason */
     CHECK(ret::failure_text("no_transmit") == "Failed, no connection is allowed to send");
     l = ret::conversation_line(cv[4]);
     CHECK(l.text == "Failed, no way to reach the contact yet");
@@ -1246,7 +1288,7 @@ static void test_package_files()
     Value v = J(json);
     CHECK(v["share_code"].as_string() == "reticulum" && v["package"].as_string() == "reticulum");
     CHECK(v["draft"].as_bool(false)); /* a draft until the board tests */
-    CHECK(v["license"].as_string() == "MIT AND BSD-3-Clause AND LicenseRef-Reticulum");
+    CHECK(v["license"].as_string() == "MIT AND BSD-3-Clause AND Apache-2.0 AND Zlib AND OFL-1.1 AND PSF-2.0 AND LicenseRef-Reticulum");
     CHECK(v["title"].as_string() == "Reticulum");
     CHECK(v["summary"].as_string().size() <= 80);
     CHECK(v["summary"].as_string().size() + v["description"].as_string().size() <= 500);

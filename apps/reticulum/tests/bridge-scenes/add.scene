@@ -1,4 +1,4 @@
-# Add a connection: the kind list, "More...", the short form (a name and the kind's own fields), Save. A new connection
+# Add a connection: the kind list, "Other kinds", the short form (a name and the kind's own fields), Save. A new connection
 # is created OFF and listen-only: the checks fail the run if iface.add carries enabled or outgoing, and if anything
 # switches it on or lets it send. Values typed are placeholders (a reserved .invalid name and a port number).
 # fake-scenario: fresh
@@ -15,6 +15,7 @@ wait 300
 key end
 wait 400
 shot connections
+expect esc
 expect text "Add a connection"
 key enter
 wait 300
@@ -24,7 +25,7 @@ shot kinds
 @800x480,720x720,1280x720 expect text "LoRa radio"
 key end
 wait 400
-expect text "More..."
+expect text "Other kinds"
 key home
 expect text "New connections start switched off."
 
@@ -59,7 +60,7 @@ shot form-filled
 key end
 wait 400
 shot before-save
-expect text "Save connection"
+expect text "Save"
 key enter
 wait 900
 shot saved
@@ -70,7 +71,7 @@ wait 300
 shot connections-after
 expect text "Internet"
 
-# More...: the other kinds, as the bridge lists them
+# Other kinds: the other kinds, as the bridge lists them
 key end
 key enter
 wait 300

@@ -8,9 +8,10 @@ sizes 640x480 480x320 800x480 720x720 1280x720 480x800 480x640
 
 wait 800
 shot not-running
+expect esc
 expect text "service: not running"
 expect text "Try again"
-expect text "Could not start the service."
+expect text "Could not start the service. Press Try again, or restart the deck."
 expect noquit
 
 # touch: tap the row (first tap selects it, the second does it), it fails again

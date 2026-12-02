@@ -10,10 +10,15 @@ wait 1500
 tap "Messages"
 wait 600
 shot t-messages
+expect esc
 tap "Anna"
 wait 900
 shot t-conversation
-tap "287 left"
+# (the counter is not shown in an empty field that has no room for it beside the placeholder: tap the field itself there)
+@640x480,800x480,720x720,480x800 tap "287 left"
+@480x320 tapxy 0.5 0.86
+@480x480 tapxy 0.5 0.9
+@480x640 tapxy 0.5 0.94
 wait 500
 expect osk on
 type "On my way"
@@ -22,7 +27,10 @@ shot t-typed
 tap "Send"
 wait 1200
 shot t-sent
-tap "More"
+# the keyboard is still up after the send: the first tap leaves the field (the keyboard goes, the row moves), the second opens the options
+tap "•••"
+wait 500
+tap "•••"
 wait 500
 shot t-options
 tap "Delete conversation"

@@ -3,7 +3,10 @@
 # Runs the scenes of tests/bridge-scenes against the FAKE bridge (tests/fake_bridge.py) and the fake systemctl: no radio,
 # no real service, nothing started on this machine. Needs the headless build first (build.sh host; WSL or Linux, python3).
 #
-#   sh apps/reticulum/tests/run_scenes.sh [--sizes WxH,WxH] [scene name ...]
+#   sh apps/reticulum/tests/run_scenes.sh [--sizes WxH,WxH] [--qa] [scene name ...]
+#
+# --qa renders the design QA set instead (tests/qa_scenes.py): every scene as qa-<name> (640x480 800x480 480x480 720x720
+# 480x800 480x640) and qa-small-<name> (480x320 at ppmm 630), plus scenes/nobridge, into $CDK_BUILD/host/out-qa.
 #
 # For each scene it reads its header lines (comments the harness ignores):
 #   # fake-scenario: mixed        the world of fake_bridge.py (fresh, mixed, listenonly, radio, busyport, chat, chatblocked, chatempty, notice; default fresh)
@@ -13,7 +16,8 @@
 #   # fake-appear-after: 3        the service's sockets do not exist for this long (still starting)
 #   # fake-start-rc: 1            the exit status of `systemctl start` (and FAKE_START_MSG: # fake-start-msg: ...)
 #   # fake-unit: enabled          the unit is enabled when the app first looks
-#   # fake-launcher: ok           a fake launcher.sock (tests/fake_launcher.py) with the clipboard: ok, old (a launcher from before the
+#   # fake-launcher: ok           (nosound: the same with sound=0 in board.state)
+#                                 a fake launcher.sock (tests/fake_launcher.py) with the clipboard: ok, old (a launcher from before the
 #                                 verb: board.state without it, `err unknown`), oldquiet (same answers, no board.state); without the
 #                                 header there is no launcher at all (no socket, no board.state: Copy and Paste do nothing)
 #   # fake-clipboard: 8f69...     the text on the fake clipboard when the scene starts
@@ -30,9 +34,11 @@ out=$build/host/out-bridge
 power=${APPLAUNCH_POWER_SUPPLY_ROOT-$build/power_supply}
 sizes_arg=
 names=
+qa=
 while [ $# -gt 0 ]; do
     case $1 in
         --sizes) sizes_arg=$2; shift 2 ;;
+        --qa) qa=1; out=$build/host/out-qa; shift ;;
         *) names="$names $1"; shift ;;
     esac
 done
@@ -41,9 +47,19 @@ mkdir -p "$power" "$out"
 export APPLAUNCH_POWER_SUPPLY_ROOT=$power
 rc=0
 count=0
-for scene in "$here"/bridge-scenes/*.scene; do
+scenes=$here/bridge-scenes
+if [ -n "$qa" ]; then
+    scenes=$build/qa-scenes
+    rm -rf "$scenes"
+    PYTHONDONTWRITEBYTECODE=1 python3 "$here/qa_scenes.py" "$scenes" "$here"/bridge-scenes/*.scene "$here/scenes/nobridge.scene" || exit 2
+fi
+for scene in "$scenes"/*.scene; do
     base=$(basename "$scene" .scene)
-    if [ -n "$names" ]; then case " $names " in *" $base "*) ;; *) continue ;; esac; fi
+    if [ -n "$names" ]; then
+        plain=${base#qa-}
+        plain=${plain#small-}
+        case " $names " in *" $plain "*) ;; *) continue ;; esac
+    fi
     hdr() { sed -n "s/^# $1: *//p" "$scene" | head -n1; }
     scenario=$(hdr fake-scenario); scenario=${scenario:-fresh}
     delay=$(hdr fake-delay); delay=${delay:-0}

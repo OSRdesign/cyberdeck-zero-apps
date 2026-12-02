@@ -17,6 +17,7 @@ key enter
 wait 400
 expect osk on
 shot osk-on
+expect esc
 type "Ab"
 keyboards 1
 wait 1400

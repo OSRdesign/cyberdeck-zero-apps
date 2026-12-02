@@ -15,10 +15,11 @@ wait 900
 key enter
 wait 500
 expect osk on
-expect text "287 left"
+@640x480,800x480,720x720,480x800 expect text "287 left"
 type "Bring the antenna, the long cable, the tripod and the spare battery. I will meet you at the north gate at 13:00 and we walk up together if the weather holds, otherwise we wait for the rain to pass ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok okk"
 wait 400
 shot near-limit
+expect esc
 expect text "12 left"
 type " and so on and so on and so on andn"
 wait 400
@@ -40,7 +41,7 @@ wait 300
 key enter
 wait 1500
 shot over-sent
-expect text "287 left"
+@640x480,800x480,720x720,480x800 expect text "287 left"
 key esc
 wait 300
 key esc

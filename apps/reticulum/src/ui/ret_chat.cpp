@@ -107,17 +107,22 @@ std::vector<ListRow> App::rows_contacts() const
     int n = 0;
     for (const ret::Contact &c : contacts_) {
         const ret::State st = ret::contact_state(c, now);
-        rows.push_back(ListRow::item(c.display(), st.word, vt(st.tone), kContactRow + n, RowAffordance::Open));
+        /* a contact's name stays readable: where the row has no room for both, the state gets shorter first, then goes
+         * (a count of new messages always stays) */
+        std::string word = fit_state(CP0_UI_LIST_COMFORTABLE, CP0_UI_LIST_AFFORDANCE_OPEN, c.display(),
+                                     ret::contact_state_words(c, now));
+        if (word.empty() && c.unread > 0) word = st.word;
+        rows.push_back(ListRow::item(c.display(), word, vt(st.tone), kContactRow + n, RowAffordance::Open));
         ++n;
     }
     if (contacts_.empty()) rows.push_back(ListRow::item("No contacts yet", "", ValueTone::Muted, kNone, RowAffordance::Info));
     rows.push_back(ListRow::section("Add"));
-    rows.push_back(ListRow::item("Add a contact", "", ValueTone::Normal, kAddContact, RowAffordance::Action));
+    rows.push_back(ListRow::item("Add a contact", "", ValueTone::Normal, kAddContact, RowAffordance::Open));
     if (!pick_) {
         const std::string heard = !people_known_ || people_.empty() ? "nobody yet" : std::to_string(people_.size());
-        rows.push_back(ListRow::item("Heard recently", heard, ValueTone::Muted, kHeard, RowAffordance::Open));
+        rows.push_back(ListRow::item("Heard", heard, ValueTone::Muted, kHeard, RowAffordance::Open));
         rows.push_back(ListRow::section("Me"));
-        rows.push_back(ListRow::item("My address", deck_.address.empty() ? "not available" : ret::short_address(deck_.address),
+        rows.push_back(ListRow::item("My address", address_text(CP0_UI_LIST_AFFORDANCE_OPEN),
                                      vt(deck_.address.empty() ? ret::Tone::Muted : ret::Tone::Ok), kAddress, RowAffordance::Open));
     }
     return rows;
@@ -129,12 +134,13 @@ std::vector<ListRow> App::rows_contact() const
     const ret::Contact *c = current_contact();
     if (!c) return rows;
     rows.push_back(ListRow::section("Contact"));
-    rows.push_back(ListRow::item("Name", c->name.empty() ? "not set" : c->name, c->name.empty() ? ValueTone::Muted : ValueTone::Normal,
-                                 kNone, RowAffordance::Info));
+    rows.push_back(ListRow::item("Name",
+                                 c->name.empty() ? std::string("not set") : fit_value(CP0_UI_LIST_AFFORDANCE_INFO, "Name", c->name),
+                                 c->name.empty() ? ValueTone::Muted : ValueTone::Normal, kNone, RowAffordance::Info));
     rows.push_back(ListRow::item("Address", ret::short_address(c->address), ValueTone::Normal, kNone, RowAffordance::Info));
     rows.push_back(ListRow::section("Actions"));
     rows.push_back(ListRow::item("Send a message", "", ValueTone::Normal, kSendMsg, RowAffordance::Open));
-    rows.push_back(ListRow::item("Rename", "", ValueTone::Normal, kRenameContact, RowAffordance::Action));
+    rows.push_back(ListRow::item("Rename", "", ValueTone::Normal, kRenameContact, RowAffordance::Open));
     rows.push_back(ListRow::item("Remove contact", "", ValueTone::Normal, kRemoveContact, RowAffordance::Action));
     return rows;
 }
@@ -145,7 +151,9 @@ std::vector<ListRow> App::rows_add_contact() const
     bool valid = false;
     const std::string addr = ret::normalize_address(draft_caddr_, &valid);
     rows.push_back(ListRow::section("New contact"));
-    rows.push_back(ListRow::item("Name", draft_cname_.empty() ? "optional" : draft_cname_,
+    rows.push_back(ListRow::item("Name",
+                                 draft_cname_.empty() ? std::string("optional")
+                                                      : fit_value(CP0_UI_LIST_AFFORDANCE_EDIT, "Name", draft_cname_),
                                  draft_cname_.empty() ? ValueTone::Muted : ValueTone::Normal, kContactName, RowAffordance::Edit));
     std::string av = "not set";
     ValueTone tone = ValueTone::Warn;
@@ -156,8 +164,8 @@ std::vector<ListRow> App::rows_add_contact() const
     rows.push_back(ListRow::item("Address", av, tone, kContactAddress, RowAffordance::Edit));
     if (clip_ok_) rows.push_back(ListRow::item("Paste address", "", ValueTone::Normal, kPaste, RowAffordance::Action));
     rows.push_back(ListRow::section("Save"));
-    if (valid) rows.push_back(ListRow::item("Save contact", "", ValueTone::Normal, kSaveContact, RowAffordance::Action));
-    else rows.push_back(ListRow::item("Save contact", "needs an address", ValueTone::Muted, kNone, RowAffordance::Info));
+    if (valid) rows.push_back(ListRow::item("Save", "", ValueTone::Normal, kSaveContact, RowAffordance::Action));
+    else rows.push_back(ListRow::item("Save", "needs an address", ValueTone::Muted, kNone, RowAffordance::Info));
     return rows;
 }
 
@@ -166,7 +174,9 @@ std::vector<ListRow> App::rows_conv_options() const
     std::vector<ListRow> rows;
     rows.push_back(ListRow::section("Conversation"));
     const ret::Contact *c = current_contact();
-    if (c) rows.push_back(ListRow::item("Contact", c->display(), ValueTone::Normal, kConvContact, RowAffordance::Open));
+    if (c)
+        rows.push_back(ListRow::item("Contact", fit_value(CP0_UI_LIST_AFFORDANCE_OPEN, "Contact", c->display()),
+                                     ValueTone::Normal, kConvContact, RowAffordance::Open));
     else rows.push_back(ListRow::item("Add to contacts", "", ValueTone::Normal, kConvContact, RowAffordance::Action));
     bool failed = false;
     for (const ret::Message &m : msgs_)
@@ -201,7 +211,7 @@ std::vector<RichRow> App::rich_messages() const
         rows.push_back(RichRow::item(convs_known_ ? "No conversations yet" : "Loading...", "", ValueTone::Muted, kNone,
                                      RowAffordance::Info));
     rows.push_back(RichRow::section("New"));
-    rows.push_back(RichRow::item("New message", "", ValueTone::Normal, kNewMessage, RowAffordance::Action));
+    rows.push_back(RichRow::item("New message", "", ValueTone::Normal, kNewMessage, RowAffordance::Open));
     return rows;
 }
 
@@ -216,7 +226,12 @@ std::vector<RichRow> App::rich_heard() const
         r.kind = RichRow::Kind::Two;
         r.label = p.display();
         r.time = ret::ago_text(std::max(0.0, now - p.time));
-        r.sub = ret::person_line(p);
+        {
+            /* the second line keeps what fits: the whole sentence, then the connection's name, then the address alone */
+            const std::vector<std::string> words = ret::person_words(p);
+            r.sub = fit_state(CP0_UI_LIST_COMFORTABLE, CP0_UI_LIST_AFFORDANCE_ACTION, "", words);
+            if (r.sub.empty()) r.sub = words.back();
+        }
         r.sub_tone = ValueTone::Muted;
         r.affordance = p.contact ? RowAffordance::Info : RowAffordance::Action;
         r.id = p.contact ? kNone : kPerson + n;
@@ -233,7 +248,9 @@ std::vector<RichRow> App::rich_address() const
 {
     std::vector<RichRow> rows;
     rows.push_back(RichRow::section("Name"));
-    rows.push_back(RichRow::item("Name", deck_.display_name.empty() ? "not set" : deck_.display_name,
+    rows.push_back(RichRow::item("Name",
+                                 deck_.display_name.empty() ? std::string("not set")
+                                                            : fit_value(CP0_UI_LIST_AFFORDANCE_EDIT, "Name", deck_.display_name),
                                  deck_.display_name.empty() ? ValueTone::Warn : ValueTone::Normal, kDisplayName, RowAffordance::Edit));
     rows.push_back(RichRow::section("Your address"));
     RichRow b;
@@ -254,7 +271,16 @@ std::vector<RichRow> App::rich_announce_blocked() const
     p.label = "No connection is allowed to send. Switch one on in Connections.";
     rows.push_back(p);
     rows.push_back(RichRow::section("Go to"));
-    rows.push_back(RichRow::item("Connections", ret::connections_value(ifaces_), ValueTone::Muted, kGoConnections, RowAffordance::Open));
+    {
+        std::string value;
+        for (const std::string &w : ret::connections_words(ifaces_))
+            if (!fit_state(CP0_UI_LIST_COMFORTABLE, CP0_UI_LIST_AFFORDANCE_OPEN, "Connections", {w}).empty()) {
+                value = w;
+                break;
+            }
+        if (value.empty()) value = ret::connections_words(ifaces_).back(); /* never empty */
+        rows.push_back(RichRow::item("Connections", value, ValueTone::Muted, kGoConnections, RowAffordance::Open));
+    }
     return rows;
 }
 
@@ -276,7 +302,7 @@ void App::activate_rich(std::intptr_t id)
     case ret::View::Address:
         if (id == kDisplayName)
             open_text(Edit::DisplayName, "Name", "Name", deck_.display_name, cp0::ui::TextType::Text, 4 * 64,
-                      "The name others see next to your address. Saving it sends nothing.");
+                      "Others see this name. Sends nothing.");
         else if (id == kCopyAddress) copy_address();
         else if (id == kAnnounce) start_announce();
         break;
@@ -325,7 +351,7 @@ void App::activate_contacts(std::intptr_t id)
         request_people();
         open(ret::View::Heard);
     } else if (id == kAddress) {
-        if (deck_.address.empty()) notice("No address yet", "The service has not given this deck an address.");
+        if (deck_.address.empty()) notice("No address yet", "The service has not given this deck an address. Try again in a moment.");
         else open_address();
     }
 }
