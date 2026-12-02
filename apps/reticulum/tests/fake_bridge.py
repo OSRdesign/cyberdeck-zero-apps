@@ -24,6 +24,11 @@ Scenarios (the connections the world starts with):
               Internet server, Fast internet link, I2P (each shows the listen-only note under its page)
   radio       Wi-Fi / LAN off; a LoRa radio off with only its port set: every radio field "not set"
   busyport    a complete LoRa radio, off, whose port a program already uses (switching it on says so)
+  errors      what can go wrong, in the real bridge's words: a LoRa radio the user may not open (not in the dialout group),
+              a server whose port is taken and a pipe whose program is missing (switching them on says so), a server that is
+              on and not connected (offline) and one that has a problem
+  cjk         the chat world with Chinese, Japanese and Korean names, messages and a connection name (what comes from
+              outside)
 
 The numbers a scenario uses for a radio (SYNTHETIC, picked inside the ranges the bridge accepts, not a real band plan or a
 recommendation) are in SYNTH_RADIO below.
@@ -49,7 +54,7 @@ import time
 
 sys.dont_write_bytecode = True    # nothing is written into the source tree
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bridge"))
-from reticulum_bridge import BridgeError, options  # noqa: E402
+from reticulum_bridge import BridgeError, options, portlock, preflight  # noqa: E402
 
 # SYNTHETIC placeholders for the "mixed" radio: not a band plan, not advice. Chosen only to be inside the bridge's ranges.
 SYNTH_RADIO = {"frequency": "200000000", "bandwidth": "100000", "txpower": "10", "spreadingfactor": "7", "codingrate": "5"}
@@ -63,6 +68,8 @@ KIM = "aabbccdd00112233aabbccdd00112233"
 SINGLE_PACKET = 287
 MAX_TEXT = 8192
 BUSY_PORT = "/dev/ttyBUSY0"
+DENIED_PORT = "/dev/ttyACM0"
+MISSING_PROGRAM = "radio-helper"
 
 
 def new_iface(name, typ, enabled=False, outgoing=False, opts=None, online=False, stats=None, error=None):
@@ -92,6 +99,9 @@ class World:
         if scenario == "notice":     # an older version left Wi-Fi LAN on and listen only: the service switched it off at start
             self.notices = [{"kind": "listen_only_removed", "name": "Default Interface", "type": "AutoInterface", "time": now}]
         self.recent = []
+        cjk = scenario == "cjk"
+        if cjk:
+            scenario = "chat"
         if scenario in ("chat", "chatblocked", "chatempty"):
             self.ifaces.append(new_iface(
                 "LoRa radio", "RNodeInterface", enabled=True, online=True, outgoing=(scenario != "chatblocked"),
@@ -113,9 +123,21 @@ class World:
                  "kind": "lxmf", "name": "Kim", "hops": 1, "interface": "LoRa radio"},
                 {"time": now - 7500, "destination": "11223344556677881122334455667788", "identity": None,
                  "kind": "nomadnet_node", "name": None, "hops": 3, "interface": "LoRa radio"}]
+        elif scenario == "errors":
+            self.ifaces.append(new_iface("LoRa radio", "RNodeInterface", opts=dict(port=DENIED_PORT, **SYNTH_RADIO)))
+            self.ifaces.append(new_iface("My server", "TCPServerInterface",
+                                         opts={"listen_ip": "0.0.0.0", "listen_port": "4242"}))
+            self.ifaces.append(new_iface("Pipe", "PipeInterface", opts={"command": MISSING_PROGRAM}))
+            away = new_iface("Home server", "TCPClientInterface", enabled=True,
+                             opts={"target_host": "server.example.invalid", "target_port": "4242"})
+            away["forced_offline"] = True
+            self.ifaces.append(away)
+            self.ifaces.append(new_iface("Club server", "TCPServerInterface", enabled=True,
+                                         opts={"listen_ip": "0.0.0.0", "listen_port": "4243"},
+                                         error=preflight.in_use_error(4243, "0.0.0.0").message))
         elif scenario == "listenonly":
             for nm, typ, o in (("Home server", "TCPClientInterface", {"target_host": "server.example.invalid", "target_port": "4242"}),
-                               ("Internet server", "TCPServerInterface", {"listen_ip": "0.0.0.0", "listen_port": "4242"}),
+                               ("My server", "TCPServerInterface", {"listen_ip": "0.0.0.0", "listen_port": "4242"}),
                                ("Fast link", "BackboneInterface", {"target_host": "server.example.invalid", "target_port": "4243"}),
                                ("I2P", "I2PInterface", {})):
                 self.ifaces.append(new_iface(nm, typ, enabled=True, online=True, outgoing=False, opts=o))
@@ -125,8 +147,34 @@ class World:
             else:
                 opts = {"port": "/dev/ttyACM0"}
             self.ifaces.append(new_iface("LoRa radio", "RNodeInterface", opts=opts))
+        if cjk:
+            self.cjk_world()
         for i in self.ifaces:
             self.refresh(i)
+
+    def cjk_world(self):
+        """The chat world with names and texts in other scripts (invented)."""
+        names = {ANNA: "山田花子", MAREK: "王小明", CAMP: "김민준 캠프", TOM: "無線の太郎", KIM: "李雷"}
+        self.display_name = "佐藤アレックス"
+        for c in self.contacts:
+            c["name"] = names[c["address"]]
+            c["heard_name"] = names[c["address"]] if c["heard_name"] else None
+        for h in self.heard:
+            if h["name"]:
+                h["name"] = names[h["address"]]
+        for r in self.recent:
+            if r["name"]:
+                r["name"] = names[r["destination"]]
+        texts = ["キャンプに着きましたか？", "はい、10分前に着きました。", "よかった。アンテナを持ってきてください。",
+                 "それから長いケーブルも。", "平安到达，一切顺利。", "배터리 좀 확인해 줄래?", "电池快没电了，马上回来。"]
+        for m, text in zip(self.messages, texts):
+            m["text"], m["bytes"] = text, len(text.encode())
+        for i in self.ifaces:
+            if i["name"] == "LoRa radio":
+                i["name"] = "山の無線"
+        for h in self.heard + self.recent:
+            if h["interface"] == "LoRa radio":
+                h["interface"] = "山の無線"
 
     # ---- the chat world (phase P2)
     def deck_chat(self, scenario, now):
@@ -471,6 +519,14 @@ class World:
         if want:
             if i["missing"]:
                 raise BridgeError("incomplete", "set these options first: %s" % ", ".join(i["missing"]), missing=i["missing"])
+            if self.scenario == "errors" and i["options"].get("port") == DENIED_PORT:
+                raise portlock.permission_error(DENIED_PORT)
+            if self.scenario == "errors" and i["type"] == "TCPServerInterface":
+                e = preflight.in_use_error(int(i["options"]["listen_port"]), i["options"]["listen_ip"])
+                raise BridgeError(e.code, e.message + " The connection is switched off.", **e.extra)
+            if self.scenario == "errors" and i["type"] == "PipeInterface":
+                raise BridgeError("not_found", "The program %s was not found. Install it or change Program. The connection "
+                                  "is switched off." % MISSING_PROGRAM)
             if i["options"].get("port") == BUSY_PORT:
                 raise BridgeError("busy", "%s is used by mesh-hop. Close that program first." % BUSY_PORT, port=BUSY_PORT,
                                   holders=[{"pid": 4242, "name": "mesh-hop"}])
@@ -609,7 +665,8 @@ def main():
     ap.add_argument("--base", required=True)
     ap.add_argument("--names", required=True)
     ap.add_argument("--scenario", default="fresh",
-                    choices=["fresh", "mixed", "radio", "busyport", "chat", "chatblocked", "chatempty", "notice", "listenonly"])
+                    choices=["fresh", "mixed", "radio", "busyport", "chat", "chatblocked", "chatempty", "notice", "listenonly",
+                             "errors", "cjk"])
     ap.add_argument("--deliver-after", type=float, default=0.7)
     ap.add_argument("--log", default=None)
     ap.add_argument("--delay", type=float, default=0.0)

@@ -2,7 +2,9 @@
 """Messenger rules that need no network: validation, the route rule, settings, the launcher alert (fake launcher
 socket), and the incoming path on a fake router (no RNS)."""
 import os
+import socket
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -15,7 +17,7 @@ sys.path.insert(0, HERE)
 from reticulum_bridge import BridgeError  # noqa: E402
 from reticulum_bridge import alerts, messenger  # noqa: E402
 from reticulum_bridge.store import Store  # noqa: E402
-from bridgekit import FakeLauncher  # noqa: E402
+from bridgekit import FakeLauncher, write_board  # noqa: E402
 
 OWN = "0" * 32
 PEER = "ab" * 16
@@ -87,9 +89,17 @@ class LauncherAlert(unittest.TestCase):
         self.dir = tempfile.mkdtemp(prefix="rnsl-")
         self.path = os.path.join(self.dir, "launcher.sock")
         self.fake = FakeLauncher(self.path)
+        self.board = write_board(self.dir)
 
     def tearDown(self):
         self.fake.close()
+
+    def wait_lines(self, n, wait=5.0):
+        end = time.time() + wait
+        while len(self.fake.requests) < n and time.time() < end:
+            time.sleep(0.05)
+        time.sleep(0.3)                                                          # and nothing more comes
+        return list(self.fake.requests)
 
     def test_requests_are_the_contract_ones(self):
         self.assertEqual(alerts.request("toast hello", self.path), "ok queued")
@@ -97,12 +107,77 @@ class LauncherAlert(unittest.TestCase):
         self.assertEqual(self.fake.requests, ["toast hello", "beep notify"])
 
     def test_alert_sends_a_toast_and_a_beep_and_no_message_text(self):
-        a = alerts.Alerter(path=self.path)
+        a = alerts.Alerter(path=self.path, board=self.board)
         self.assertTrue(a.alert("Bea\nthe\x07 Great"))
-        deadline = time.time() + 5
-        while len(self.fake.requests) < 2 and time.time() < deadline:
-            time.sleep(0.05)
-        self.assertEqual(self.fake.requests, ["toast New message from Bea the  Great", "beep notify"])
+        self.assertEqual(self.wait_lines(2), ["toast New message from Bea the  Great", "beep notify"])
+
+    def test_no_beep_unless_board_state_offers_it(self):
+        gone = subprocess.Popen([sys.executable, "-c", "pass"])
+        gone.wait()
+        cases = {"no sound output": dict(sound="0"), "sound not set up": dict(sound="2"), "sound unknown": dict(sound=None),
+                 "no beep request": dict(requests="hello,caps,toast,beeper"), "no requests": dict(requests=None),
+                 "another version": dict(version="2"), "launcher gone": dict(pid=gone.pid), "no pid": dict(pid=0)}
+        for name, keys in cases.items():
+            del self.fake.requests[:]
+            write_board(self.dir, **keys)
+            self.assertFalse(alerts.beep_offered(self.board), name)
+            self.assertTrue(alerts.Alerter(path=self.path, board=self.board).alert("x"))
+            self.assertEqual(self.wait_lines(1), ["toast New message from x"], name)      # the toast still goes
+        os.unlink(self.board)                                                              # an older launcher
+        self.assertFalse(alerts.beep_offered(self.board))
+        write_board(self.dir)
+        self.assertTrue(alerts.beep_offered(self.board))
+
+    def test_board_state_is_read_before_each_alert(self):
+        write_board(self.dir, sound="0")
+        a = alerts.Alerter(path=self.path, board=self.board)
+        self.assertTrue(a.alert("x"))
+        self.assertEqual(self.wait_lines(1), ["toast New message from x"])
+        write_board(self.dir)                                                              # a speaker connected
+        a.last -= alerts.MIN_GAP + 0.1
+        self.assertTrue(a.alert("y"))
+        self.assertEqual(self.wait_lines(3)[1:], ["toast New message from y", "beep notify"])
+
+    def test_board_path_follows_the_contract(self):
+        old = {k: os.environ.pop(k, None) for k in ("APPLAUNCH_STATE_DIR", "XDG_RUNTIME_DIR")}
+        try:
+            self.assertEqual(alerts.board_path(), "/tmp/applaunch-board.state")
+            os.environ["XDG_RUNTIME_DIR"] = "/run/user/1000"
+            self.assertEqual(alerts.board_path(), "/run/user/1000/applaunch/board.state")
+            os.environ["APPLAUNCH_STATE_DIR"] = "/x"
+            self.assertEqual(alerts.board_path(), "/x/board.state")
+        finally:
+            for k, v in old.items():
+                os.environ.pop(k, None)
+                if v is not None:
+                    os.environ[k] = v
+
+    def test_a_silent_launcher_costs_a_fifth_of_a_second(self):
+        self.assertEqual(alerts.TIMEOUT, 0.2)
+        silent = FakeLauncher(os.path.join(self.dir, "silent.sock"), answer=False)
+        hang = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)               # listens, never accepts or answers
+        try:
+            hang.bind(os.path.join(self.dir, "hang.sock"))
+            hang.listen(1)
+            for path in (silent.path, os.path.join(self.dir, "hang.sock")):
+                t = time.monotonic()
+                self.assertIsNone(alerts.request("beep notify", path))
+                self.assertLess(time.monotonic() - t, 0.5, path)
+        finally:
+            hang.close()
+            silent.close()
+
+    def test_a_refused_request_is_silent_and_remembered(self):
+        logs = []
+        a = alerts.Alerter(log=logs.append, path=self.path, board=self.board)
+        real = alerts.request
+        alerts.request = lambda line, path=None: "err limit"
+        try:
+            a._run("x")
+        finally:
+            alerts.request = real
+        self.assertEqual(len(logs), 1)
+        self.assertFalse(a.alert("y"))
 
     def test_at_most_one_alert_per_two_seconds(self):
         a = alerts.Alerter(path=self.path)
@@ -165,7 +240,7 @@ class IncomingOnFakeRouter(unittest.TestCase):
             log=lambda m: self.events.append(("log", m, None)), refresh_state=lambda: None)
         self.db = Store(os.path.join(self.dir, "m.db"))
         self.settings = messenger.Settings(os.path.join(self.dir, "s.json"), lambda m: None)
-        self.alerter = alerts.Alerter(path=os.path.join(self.dir, "l.sock"))
+        self.alerter = alerts.Alerter(path=os.path.join(self.dir, "l.sock"), board=write_board(self.dir))
         self.m = messenger.Messenger(self.bridge, self.db, self.settings, self.alerter)
 
     def tearDown(self):

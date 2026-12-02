@@ -50,15 +50,15 @@ class StoreTest(unittest.TestCase):
         self.assertIsNone(self.s.contact(A))
 
     def test_history_paging_and_preview_order(self):
-        ids = [self.s.add_message(A, "out" if i % 2 else "in", "m%d" % i, "sending" if i % 2 else "received")["id"]
+        ids = [self.s.add_message(A, "out" if i % 2 else "in", "t%d" % i, "sending" if i % 2 else "received")["id"]
                for i in range(10)]
         rows, more = self.s.history(A, 4)
-        self.assertEqual([r["text"] for r in rows], ["m6", "m7", "m8", "m9"])    # the newest four, oldest first
+        self.assertEqual([r["text"] for r in rows], ["t6", "t7", "t8", "t9"])    # the newest four, oldest first
         self.assertTrue(more)
         rows, more = self.s.history(A, 4, before=rows[0]["id"])
-        self.assertEqual([r["text"] for r in rows], ["m2", "m3", "m4", "m5"])
+        self.assertEqual([r["text"] for r in rows], ["t2", "t3", "t4", "t5"])
         rows, more = self.s.history(A, 4, before=rows[0]["id"])
-        self.assertEqual([r["text"] for r in rows], ["m0", "m1"])
+        self.assertEqual([r["text"] for r in rows], ["t0", "t1"])
         self.assertFalse(more)
         self.assertEqual(self.s.history(B, 5), ([], False))
         self.assertEqual(ids, sorted(ids))

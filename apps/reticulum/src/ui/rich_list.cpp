@@ -80,6 +80,34 @@ std::string upper(std::string s)
 
 } // namespace
 
+lv_obj_t *add_chevron(lv_obj_t *row, const cp0_ui_list_layout_t &layout, int row_w, int row_h)
+{
+    const lv_font_t *font = font_px(cp0_ui_list_chevron_px(&layout), false);
+    const int box_w = cp0_ui_list_chevron_w(&layout);
+    const char *text = CP0_UI_LIST_CHEVRON_TEXT;
+    lv_font_glyph_dsc_t glyph{};
+    int line_h = row_h, ink_top = 0, ink_h = row_h;
+    if (font) {
+        if (!lv_font_get_glyph_dsc(font, &glyph, CP0_UI_LIST_CHEVRON_CODEPOINT, 0)) {
+            text = CP0_UI_LIST_CHEVRON_FALLBACK;
+            lv_font_get_glyph_dsc(font, &glyph, static_cast<uint32_t>(CP0_UI_LIST_CHEVRON_FALLBACK[0]), 0);
+        }
+        line_h = lv_font_get_line_height(font);
+        ink_top = (line_h - font->base_line) - glyph.box_h - glyph.ofs_y;
+        ink_h = glyph.box_h;
+    }
+    lv_obj_t *c = lv_label_create(row);
+    lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);
+    lv_label_set_long_mode(c, LV_LABEL_LONG_MODE_CLIP);
+    lv_label_set_text(c, text);
+    if (font) lv_obj_set_style_text_font(c, font, 0);
+    lv_obj_set_style_text_color(c, lv_color_hex(CP0_UI_LIST_CHEVRON_RGB), 0);
+    lv_obj_set_style_text_align(c, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_size(c, box_w, line_h);
+    lv_obj_set_pos(c, row_w - layout.inset - box_w, cp0_ui_list_chevron_y(row_h, ink_top, ink_h));
+    return c;
+}
+
 bool RichRow::same(const RichRow &o) const
 {
     return kind == o.kind && panel == o.panel && label == o.label && value == o.value && tone == o.tone && time == o.time && sub == o.sub &&
@@ -332,31 +360,7 @@ void RichList::build_row(int index, int top, int h)
         lv_obj_set_pos(sub, layout_.inset, y2);
     }
 
-    if (cp0_ui_list_has_chevron(aff)) {
-        const lv_font_t *font = font_px(cp0_ui_list_chevron_px(&layout_), false);
-        const int box_w = cp0_ui_list_chevron_w(&layout_);
-        const char *text = CP0_UI_LIST_CHEVRON_TEXT;
-        lv_font_glyph_dsc_t glyph{};
-        int line_h = h, ink_top = 0, ink_h = h;
-        if (font) {
-            if (!lv_font_get_glyph_dsc(font, &glyph, CP0_UI_LIST_CHEVRON_CODEPOINT, 0)) {
-                text = CP0_UI_LIST_CHEVRON_FALLBACK;
-                lv_font_get_glyph_dsc(font, &glyph, static_cast<uint32_t>(CP0_UI_LIST_CHEVRON_FALLBACK[0]), 0);
-            }
-            line_h = lv_font_get_line_height(font);
-            ink_top = (line_h - font->base_line) - glyph.box_h - glyph.ofs_y;
-            ink_h = glyph.box_h;
-        }
-        lv_obj_t *c = lv_label_create(row);
-        lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);
-        lv_label_set_long_mode(c, LV_LABEL_LONG_MODE_CLIP);
-        lv_label_set_text(c, text);
-        if (font) lv_obj_set_style_text_font(c, font, 0);
-        lv_obj_set_style_text_color(c, lv_color_hex(CP0_UI_LIST_CHEVRON_RGB), 0);
-        lv_obj_set_style_text_align(c, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_set_size(c, box_w, line_h);
-        lv_obj_set_pos(c, layout_.w - layout_.inset - box_w, cp0_ui_list_chevron_y(h, ink_top, ink_h));
-    }
+    if (cp0_ui_list_has_chevron(aff)) add_chevron(row, layout_, layout_.w, h);
     if (cp0_ui_list_has_dot(aff)) {
         const int d = cp0_ui_list_dot_px(&layout_);
         lv_obj_t *dot = lv_obj_create(row);

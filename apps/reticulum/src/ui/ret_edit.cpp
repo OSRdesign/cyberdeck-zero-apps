@@ -277,8 +277,8 @@ void App::open_choice(const ret::OptionDef &def)
     choices_.clear();
     if (def.device) {
         for (const ret::PortChoice &p : ret::list_ports()) choices_.push_back({p.label, p.path, p.path == cur, false});
-        if (choices_.empty()) choices_.push_back({"No port found: plug the device in", "", false, true});
-        choices_.push_back({"Type a path...", kTyped, false, false});
+        if (choices_.empty()) choices_.push_back({"Nothing plugged in", "", false, true});
+        choices_.push_back({"Type a path...", kTyped, false, false, true}); /* opens the text page */
     } else if (def.kind == ret::OptKind::Bool) {
         choices_.push_back({"Yes", "yes", cur == "yes", false});
         choices_.push_back({"No", "no", cur == "no", false});
@@ -395,7 +395,7 @@ void App::open_text(Edit what, const std::string &title, const std::string &labe
     form_status_ = lv_label_create(page_->body());
     const lv_font_t *cap = cp0_ui_font_px(layout_.caption_px);
     lv_label_set_long_mode(form_status_, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_style_text_font(form_status_, cap, 0);
+    lv_obj_set_style_text_font(form_status_, fonts_->label(layout_.caption_px), 0);
     lv_obj_set_width(form_status_, layout_.roller_w);
     lv_obj_set_height(form_status_, 2 * lv_font_get_line_height(cap));
     lv_obj_set_style_pad_top(page_->body(), 0, 0);

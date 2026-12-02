@@ -19,6 +19,7 @@ expect text "Wi-Fi LAN"
 key enter
 wait 400
 shot wifi-top
+expect esc
 expect text "connection: off"
 expect whole "This kind of connection is on or off. While it is on, it may send."
 # down through the options until the header "More options" is on the page

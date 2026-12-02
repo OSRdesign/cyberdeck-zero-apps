@@ -1,4 +1,4 @@
-# Reticulum: board tests (draft 0.3.0)
+# Reticulum: board tests
 
 For the Controller and the owner (controller-led testing: the Controller deploys and reads logs, the owner does the physical
 steps). Nothing here was run on a board when this was written: the PC runs are listed in [README.md](README.md). Commands run
@@ -70,7 +70,7 @@ in the `show` output only says it is configured).
 ## B5. Connections: Wi-Fi / LAN and Internet
 
 1. Connections lists `Wi-Fi LAN` (the first configuration's connection) as `off`. Add a connection, Internet: the form shows
-   Name (`Internet`), Server address and Server port as `not set` in amber; fill them with a server the owner trusts (or none: leave
+   Name (`Internet`), Server and Server port as `not set` in amber; fill them with a server the owner trusts (or none: leave
    them and Save). Save: the page of the new connection, `connection: off`, **Allow sending: no**.
 2. `python deck.py run 'cat ~/.reticulum/config | tail -12'`: the section is written with `enabled = no` and `outgoing = False`.
 3. Switch on: `connection: on, listen only` within a few seconds (or `on, not connected` when the server cannot be reached; a
@@ -106,10 +106,11 @@ in the `show` output only says it is configured).
 
 ## B7. Failures are plain
 
-1. `python deck.py run 'systemctl --user mask reticulum'`, open the app: `service: not running`, the reason from systemctl, `Try
-   again`. Unmask, tap Try again: it starts.
+1. `python deck.py run 'systemctl --user mask reticulum'`, open the app: `service: not running`, *The service is blocked by
+   the system. In a terminal: systemctl --user unmask reticulum* (whole, not cut), `Try again`. Unmask, tap Try again: it starts.
 2. With the app open and the service up, `python deck.py run 'systemctl --user kill -s KILL reticulum'`: within a few seconds
-   Home says `service: not running` / `The service stopped answering.` (systemd restarts it after 3 s: Try again then works).
+   Home says `service: not running` / `The service stopped answering. Press Try again.` (systemd restarts it after 3 s: Try
+   again then works).
 3. Over `ssh` without a user session: `python deck.py run '/usr/share/APPLaunch/bin/reticulum'` (no `XDG_RUNTIME_DIR`): the app
    starts and says so in plain words; it does not crash (a bare `ssh` has no display, so the harness-less start may stop at the
    display step: the log line tells).
@@ -120,14 +121,14 @@ in the `show` output only says it is configured).
 1. With the Bluetooth keyboard: every page by keys (Up/Down, Enter/Right, Esc/Left, Home/End); typing in the Name page needs no
    on-screen keyboard.
 2. Without a keyboard (asleep or removed): a text page (Name) shows the on-screen keyboard by itself and the field stays visible
-   above it; `Settings > On-screen keyboard` says `shows when you type`. Wake the keyboard: the on-screen keyboard goes within about
+   above it; `Settings > Keyboard` says `shows when you type`. Wake the keyboard: the on-screen keyboard goes within about
    a second.
 3. Touch only: a tap selects a row, a tap on the selected row does it; the header Esc goes back; nothing needs a long press.
    Judge the touch accuracy on the 2.8" panel: the rows are 7 mm.
 
 ## B9. Install and removal through Settings > Apps (after the package is published)
 
-The package is a draft, so Settings > Apps does not list it yet. After publishing: it is listed under Network with its icon and
+Since the publish of 0.3.7 Settings > Apps lists the package: it is listed under Network with its icon and
 screenshots, installs (sudo password) with its two Python libraries, shows the tile; removal stops the service first (`prerm`) and
 leaves `~/.reticulum`. **This flow, the tile-less case that the earlier service-only package assumed, is replaced by this one:
 check that Available lists the app and Installed shows it with the version.**
@@ -148,67 +149,72 @@ The pictures to compare with: [`../screenshots/`](../screenshots/) 45 on (render
 for the real exchange; a second deck needs a connection to the first (the same Wi-Fi with AutoInterface, or a TCP server and
 client, or two radios the owner configures: no radio numbers here).
 
-### M1. Nothing is sent by looking
+### C1. Nothing is sent by looking
 
-1. Open Messages, Contacts, one contact, Add a contact (do not save), Heard recently, My address, the conversation of a contact
+1. Open Messages, Contacts, one contact, Add a contact (do not save), Heard, My address, the conversation of a contact
    (do not type). With a connection on and **sending allowed**: `python deck.py run 'journalctl --user -u reticulum -n 60 --no-pager'`
    and the interface statistics (`rnstatus` of the bridge's environment, or Status in the app): no transmit counter moves because of
    the screens (a path request for an address you typed is the bridge asking the network, only after you press Send).
 2. Log of the app: no `message handed to the service`, no `sent by the user`.
 
-### M2. Add a contact, send, delivered
+### C2. Add a contact, send, delivered
 
 1. Add a contact with the other deck's address (My address on that deck, typed in groups of four; spaces are fine; a short one is
    refused with the digit count). Save: the contact is in the list, *not heard yet* or *heard N min ago*.
 2. Send a message: *Sending...* then *Delivered HH:MM* (the time the delivery was confirmed, a few seconds after Send). On the other deck: a new message, the
-   Messages row with a count, the toast and beep when New message alerts is on there.
+   Messages row with a count, and the alert when Alerts is on there (C7).
 3. Reply from the other deck while the conversation is open: it appears at once; the count never shows for the open conversation.
 4. **Write down the seconds** from Send to *Delivered* on the real link (Wi-Fi, TCP, radio).
 
-### M3. Offline contact, Retry
+### C3. Offline contact, Retry
 
-Switch the other deck's service off (or its connection). Send: *Sending...*, after LXMF's tries (about a minute) *Failed,
-contact may be offline* and a **Retry** button. Switch the other side on, wait a little. Nothing is sent again by itself (check the
-other deck). Press Retry: *Sending...* then *Delivered HH:MM*, and HH:MM is the time you pressed Retry (a few minutes after the first Send), not the first send time.
+Switch the other deck's service off (or its connection). Send: *Sending...*, after LXMF's tries (about a minute) *Failed, no
+answer* and a **Retry** button. Switch the other side on, wait a little. Nothing is sent again by itself (check the
+other deck). By keys: from the field Tab (or Down) reaches **Send**, the next Tab or Down the **Retry** button (Up goes back), Enter on it sends that message again. Press Retry: *Sending...* then *Delivered HH:MM*, and HH:MM is the time you pressed Retry (a few minutes after the first Send), not the first send time.
 
-### M4. Nothing may send
+### C4. Nothing may send
 
 With every connection off, or a radio on but **Allow sending: no**: Send is grey; the conversation says *No connection is allowed to
-send* with a row that opens Connections; the typed text is still there when you come back; My address > Announce myself shows the same
+send* with the row *Connections* that opens that page (its words and value never overlap) and the three-dots button still beside the field; the typed text is still there when you come back; My address > Announce myself shows the same
 and *Nothing was sent*. Allow sending on one connection: the note goes within 3 s, Send turns amber, Announce myself asks first and
-names the connection. A message that was cancelled because sending was switched off says *Failed, sending was off* in the
+names the connection. A message that was cancelled because sending was switched off says *Failed, sending off* in the
 Messages list and *Failed, no connection is allowed to send* in its conversation (the same reason, a shorter form for the list row).
 
-### M5. Announce myself
+### C5. Announce myself
 
 Set a name (My address > Name). Announce myself: the question names your name and the connection and opens with the focus on
 **Cancel**: Enter alone, Left then Enter and Esc send nothing (QA of 0.3.0: Left then Enter had announced); Right then Enter
 announces. Announce makes
-the other deck list you under Heard recently within a minute or so (LoRa: the airtime is the owner's). It never happens by itself:
+the other deck list you under Heard within a minute or so (LoRa: the airtime is the owner's). It never happens by itself:
 leave the app open for ten minutes with sending allowed and check the other deck.
 
-### M6. Delete and remove, only on this deck
+### C6. Delete and remove, only on this deck
 
 Delete a conversation: the question names the contact and opens on Cancel (Enter alone keeps it); Right then Enter deletes;
 afterwards the contact is still there, and the other deck still has its copy.
 Remove contact: the contact and the messages go (Right then Enter); the other deck is unchanged. Rename a contact: the page title
-changes at once and reads "Contacts > <Name>" (one name, also when the contact page was opened from a conversation's More). Stop the service: the same rules (Enter alone cancels).
+changes at once and reads "Contacts > <Name>" (one name, also when the contact page was opened from a conversation's options). Stop the service: the same rules (Enter alone cancels).
 
-### M7. Alerts, Keep running, memory
+### C7. Alerts, Keep running, memory
 
-1. Settings > New message alerts on, Keep running on, leave the app, send from the other deck: the toast reads *New message from
-   <name>* (never the text) and the beep sounds (launcher 0.10.x with the contract of section 14); with the app closed and Keep
-   running off nothing arrives until the app is opened again. **Whether the real launcher shows the toast is untested.**
+1. Settings > Alerts on, Keep running on, leave the app, send from the other deck: the toast reads *New message from
+   <name>* (never the text) when the launcher is in front, and the beep sounds at once where the board has sound (the hint
+   under Settings names the beep only there); with Reticulum in front no toast shows until you leave it; with the app closed and
+   Keep running off nothing arrives until the app is opened again. **Whether the real launcher shows the toast is untested.**
+2b. On a board with no sound output the Settings hint says *Alerts show a message.* (no beep).
 2. Memory with a few hundred stored messages on the Zero 2 W: `ps -o pid,rss,args -C reticulum` and `python3 -m reticulum_bridge`
    (budget 60 MB for the service), the app under 25 MB with the conversation open; `messages.db` size in `~/.local/share/reticulum`.
 
-### M8. Small screens and the keyboard
+### C8. Small screens and the keyboard
 
-On the 480x320 deck and in portrait: a conversation with the on-screen keyboard shows the compose row and the latest message on one
-line; Esc closes the keyboard and the history is back. A long message (past 287 bytes): the amber counter, and the warning *Long
+*Run on 2026-12-02 on the Orange Pi Zero 2 W at 480x320 and on the HackBerry at 720x720 (the deck at 800x480 was keyboard only): passed.*
+
+On the 480x320 deck and in portrait: a conversation with the on-screen keyboard shows the compose row (three-dots button, field,
+Send) and the latest message on one whole line (ending in dots when long, no second line cut in half); a tap on the three dots or
+Ctrl+O opens the options; Esc closes the keyboard and the history is back. A long message (past 287 bytes): the amber counter, and the warning *Long
 messages are slow over radio* where the room allows (at 480x320 with the keyboard up the warning takes the line of the latest message: the history is hidden until the keyboard closes, never a cut sliver). With a physical keyboard the field is ready the moment a conversation opens.
 
-### M9. The first message to a never-heard address (the announcement stamp), on the slowest board
+### C9. The first message to a never-heard address (the announcement stamp), on the slowest board
 
 RNS makes a proof of work once per identity before the first announcement. Measured: about 25 s to 45 s on a Pi 4B, **272 s** on
 a Pi 3A+ the first time (palmpi, 0.3.1 QA; the second warm-up took 9.9 s: the cost is random). Since 0.3.1 the service makes it in
@@ -223,14 +229,24 @@ then works**.
    within a few seconds, not fail after 50 s. Write down the seconds and the temperature.
 3. Send the same first message **during** the warm-up (right after switching on): it may fail and need a Retry, which then works; write that down.
 
-### M10. 0.3.5 fixes
+### C10. 0.3.5 fixes
 
 1. Contacts > a contact that was never heard (`not heard yet`); with the page open, let that device announce (My address > Announce myself on it): the line under the title becomes `heard just now` by itself, and later `heard 1 min ago`, `2 min ago` without a key. Back to Contacts: the row says the same.
 2. Connections > an Internet connection that is on, Allow sending no: the hint under the page reads, whole and in two or three lines, `Listen only still opens the link: a short hello, no messages, no name.`; no cut capital header under Allow sending. Allow sending on: the hint goes; off again: it is back. On the 480x320 board the hint is whole with black between it and the last row.
 
-### M11. 0.3.6 clipboard (needs a launcher with the clipboard: 0.10.12-clipboard-bubble-test3 or later)
+### C11. 0.3.6 clipboard (needs a launcher with the clipboard: 0.10.12-clipboard-bubble-test3 or later)
 
 1. My address > **Copy address**: the notice `Address copied` shows the address in groups. Open Add a contact > Address and press Ctrl+V on a keyboard (or double tap the field and use the bubble's Paste): the 32 letters appear. Or from a terminal on the board: `cyberdeckzero-ctl clipboard get` prints the address. Nothing else is shown, nothing is logged (`journalctl --user -u cyberdeckzero | grep clipboard` shows `clipboard set 32 bytes` and no text).
 2. Add a contact > **Paste address** with an address on the clipboard (copy it from another app, or `cyberdeckzero-ctl clipboard set 8f69 4d83 c5e1 b2a0 9f3d 7c6e 1a2b 3c4d`): the Address row fills in (`8f69...3c4d`). With anything else on the clipboard: `Nothing to paste`, Enter closes it, nothing changes. With the clipboard empty (`clipboard clear`) the same notice.
 3. Touch: in the Name field double tap a word, drag a selection: the bubble (Copy, Cut, Paste) appears over it and not before; the field and the list do not move. Type, send a message: the compose field works as before, Send is where it was.
 4. An older launcher (palmpi): My address has no Copy address row and Add a contact has no Paste address row; everything else is the same; no message anywhere about it.
+
+### C12. 0.3.7: changing a connection does not stop the service (Pi Zero 2 W first)
+
+Use an installation that has never been allowed to send, or stop the service and remove `~/.reticulum/storage/stamps`: the stamp then takes minutes on a small board, which is the window of the old fault. Add a connection > **Other kinds** > My server: listen address `0.0.0.0`, listen port `4242`; save, **Switch on**, **Allow sending**. Another device may connect to port 4242 (an example address: `192.0.2.10`).
+
+1. Within the first minute: Allow sending off, on (confirm), off; Switch on off, on; change the listen port to 4243 and back. Every change is answered, the page shows the state asked for, `systemctl --user status reticulum` shows the same process id (no restart), `journalctl --user -u reticulum | grep -c 'Errno 98'` prints 0.
+2. With the connection off, `ss -ltn | grep -E ':424[23]'` prints nothing (also while the stamp is still being made: `ps` shows the extra python processes).
+3. In a terminal hold the port: `python3 -m http.server 4242`. Switch the connection on: a notice says the port is already in use, to choose another one, and that the connection is switched off; the page shows it off; the service keeps running.
+4. With the port free again and Keep running on, leave the connection on and listening only, reboot: it comes up as stored.
+5. Note the time from the first Allow sending to `announcement stamp ready` and the memory of the service and its workers.

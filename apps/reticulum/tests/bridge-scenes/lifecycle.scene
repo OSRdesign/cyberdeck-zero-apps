@@ -7,6 +7,7 @@ sizes 640x480 1280x720
 
 wait 1500
 shot before
+expect esc
 expect visible
 expect text "Connections"
 hide

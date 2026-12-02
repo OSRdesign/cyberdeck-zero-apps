@@ -15,10 +15,13 @@ key down
 key enter
 wait 700
 shot settings
+expect esc
 expect text "Keep running"
 expect text "off"
-expect text "Alerts show a message and beep. They only work while Keep running is on."
-expect text "New message alerts"
+# started with no launcher: nothing says there is a beep (chat-alerts has a launcher with sound)
+expect text "Alerts show a message. They only work while Keep running is on."
+expect notext "Alerts show a message and beep. They only work while Keep running is on."
+expect text "Alerts"
 
 # Keep running on, then off
 key enter

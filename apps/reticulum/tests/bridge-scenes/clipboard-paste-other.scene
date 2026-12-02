@@ -20,6 +20,7 @@ key down
 key enter
 wait 600
 shot nothing-to-paste
+expect esc
 expect text "Nothing to paste"
 key enter
 wait 300

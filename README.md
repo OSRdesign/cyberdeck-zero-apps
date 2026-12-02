@@ -26,6 +26,7 @@ launcher). Each app page gives its screen size, features, keys, limits and test 
 | <img src="apps/mmwave-radar/icon.png" width="32" alt=""> | [**mmWave Radar**](apps/mmwave-radar/README.md) | 0.1.1 | Tools | Listen-only viewer for 24 GHz radar sensors |
 | <img src="apps/net-toolbox/icon.png" width="32" alt=""> | [**Net Toolbox**](apps/net-toolbox/README.md) | 0.5.2 | Tools | Network diagnosis and tools |
 | <img src="apps/net-walk/icon.png" width="32" alt=""> | [**Net Walk**](apps/net-walk/README.md) | 0.1.0 | Games | Network-wiring puzzle |
+| <img src="apps/reticulum/icon.png" width="32" alt=""> | [**Reticulum**](apps/reticulum/README.md) | 0.3.7 | Network | Contacts, messages and connections for the Reticulum network |
 | <img src="apps/rss-reader/icon.png" width="32" alt=""> | [**RSS Reader**](apps/rss-reader/README.md) | 0.2.1 | Internet | RSS and Atom text-feed reader |
 | <img src="apps/serial-console/icon.png" width="32" alt=""> | [**Serial Console**](apps/serial-console/README.md) | 0.6.2 | Tools | Identify and talk to serial devices |
 | <img src="apps/system-monitor/icon.png" width="32" alt=""> | [**System Monitor**](apps/system-monitor/README.md) | 0.3.1 | Tools | CPU, memory, storage, network and power at a glance |
@@ -33,7 +34,7 @@ launcher). Each app page gives its screen size, features, keys, limits and test 
 | <img src="apps/vinyl/icon.png" width="32" alt=""> | [**Vinyl**](apps/vinyl/README.md) | 0.8.3 | Tools | Music player, wired and Bluetooth |
 | <img src="apps/viz1090/icon.png" width="32" alt=""> | [**viz1090**](apps/viz1090/README.md) | 0.3.3 | Radio | ADS-B aircraft display with an RTL-SDR dongle |
 
-Not published: [Reticulum](apps/reticulum/README.md) (0.3.6, draft), the
+Not published: the
 [app template](apps/cyberdeck-app-template/README.md) (0.1.2, draft), and
 [LAN Scan](apps/lanscan/README.md) and [Wi-Fi Survey](apps/wifi-survey/README.md) (unpublished on 2026-11-02, replaced
 by Net Toolbox).

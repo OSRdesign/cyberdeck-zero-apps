@@ -19,6 +19,7 @@ key down
 key enter
 wait 300
 shot allow-dialog
+expect esc
 expect text "Allow sending?"
 expect text "Allow sending"
 # Cancel by touch: nothing is asked of the bridge

@@ -222,7 +222,24 @@ def missing_required(type_name, current):
     """Names of the required options not set in a section (current: {option: config value})."""
     if type_name not in TYPES or type_name in UNSUPPORTED:
         return []
-    return [o["name"] for o in TYPES[type_name] if o.get("required") and current.get(o["name"]) in (None, "")]
+    missing = [o["name"] for o in TYPES[type_name] if o.get("required") and current.get(o["name"]) in (None, "")]
+    # A listening connection needs a port and an address or a network device; either of two keys will do, so these are not
+    # `required` options. RNS ends the process without them.
+    for name, instead in _either(type_name, current):
+        if all(current.get(k) in (None, "") for k in (name,) + instead):
+            missing.append(name)
+    return missing
+
+
+def _either(type_name, current):
+    """[(option, the keys that do as well)] a section of this type needs."""
+    if type_name == "TCPServerInterface":
+        return [("listen_port", ("port",)), ("listen_ip", ("device",))]
+    if type_name == "BackboneInterface":
+        if any(current.get(k) not in (None, "") for k in ("remote", "target_host")):
+            return [("target_port", ("port",))]
+        return [("port", ("listen_port",)), ("listen_on", ("listen_ip", "device"))]
+    return []
 
 
 def check_pairs(type_name, current):

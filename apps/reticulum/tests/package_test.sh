@@ -41,7 +41,7 @@ none_found() { ! find "$@" | grep -q .; }
 only_expected_paths() { ! (cd "$root" && find . -type f) | sed 's|^\./||' | grep -Ev '^(opt/reticulum/|usr/lib/systemd/user/reticulum\.service$|usr/share/doc/reticulum/|usr/share/APPLaunch/bin/reticulum$|usr/share/APPLaunch/applications/reticulum\.desktop$|usr/share/APPLaunch/share/images/reticulum\.png$)' | grep -q .; }
 modes_ok() { ! awk '{print $1}' "$tmp/listing" | grep -Ev '^(-rw-r--r--|-rwxr-xr-x|drwxr-xr-x)$' | grep -q .; }
 scripts_exec() { for s in postinst prerm postrm; do [ -x "$tmp/ctl/$s" ] || return 1; done; }
-modules_present() { for m in __init__ __main__ client options portlock rnsconfig server service; do [ -f "$root/opt/reticulum/bridge/reticulum_bridge/$m.py" ] || return 1; done; }
+modules_present() { for m in __init__ __main__ client forkguard options portlock preflight rnsconfig server service; do [ -f "$root/opt/reticulum/bridge/reticulum_bridge/$m.py" ] || return 1; done; }
 first_run_config() { c=$home/.reticulum/config; [ "$(grep -c 'type = ' "$c")" = 1 ] && grep -q 'type = AutoInterface' "$c" && grep -q 'enabled = no' "$c" && grep -q 'outgoing = False' "$c"; }
 has_all() { f=$1; shift; for p in "$@"; do grep -qF -- "$p" "$f" || return 1; done; }
 
@@ -62,7 +62,11 @@ check "no build-info with a host path" sh -c '! grep -q "/home/\|/mnt/" "$1/usr/
 check "no symbolic link" none_found "$root" -type l
 check "no setuid, setgid or world-writable file" none_found "$root" '(' -perm -4000 -o -perm -2000 -o -perm -0002 ')'
 check "only opt/reticulum, the unit, usr/share/doc/reticulum and the app (binary, .desktop, icon)" only_expected_paths
-for f in LICENSE.rns LICENSE.lxmf copyright; do check "usr/share/doc/reticulum/$f" test -s "$root/usr/share/doc/reticulum/$f"; done
+parts="configobj validate umsgpack i2plib pure25519 aes128 aes256 sha2 netinfo rnsh x25519 python-hmac"
+parts="$parts cp0_lvgl lvgl thorvg rapidjson lodepng eventpp montserrat fontawesome"
+for f in LICENSE.rns LICENSE.lxmf $(for p in $parts; do echo "LICENSE.$p"; done) copyright; do
+    check "usr/share/doc/reticulum/$f" test -s "$root/usr/share/doc/reticulum/$f"
+done
 check "LICENSE.rns holds the Reticulum License" grep -q 'harm to human beings' "$root/usr/share/doc/reticulum/LICENSE.rns"
 check "LICENSE.lxmf holds the Reticulum License" grep -q 'language model training' "$root/usr/share/doc/reticulum/LICENSE.lxmf"
 check "modes: files 644 or 755, directories 755" modes_ok

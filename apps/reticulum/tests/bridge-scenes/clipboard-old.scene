@@ -17,6 +17,7 @@ key down
 key enter
 wait 500
 shot add-form-old
+expect esc
 expect text "Address"
 expect notext "Paste address"
 key esc

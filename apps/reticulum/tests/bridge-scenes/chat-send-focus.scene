@@ -1,0 +1,46 @@
+# After a send the focus is back on the message field, so the next letters are typed at once: Enter in the field, and Tab to
+# Send then Enter (the user's own keys; a physical keyboard). Each message is sent by a key the user pressed: two requests.
+# fake-scenario: chat
+# fake-deliver-after: 1
+# expect-verbs: messages.send
+# message-requests: 2
+title Reticulum: typing again after a send
+sizes 640x480 800x480 480x320 480x800 480x640
+
+keyboards 1
+wait 1500
+key enter
+wait 600
+key enter
+wait 900
+expect osk off
+# Enter in the field sends; the next text goes into the field
+type "first"
+wait 200
+key enter
+wait 900
+shot after-enter
+expect esc
+type "second"
+wait 300
+expect text "second"
+shot typed-again
+# Tab to Send, Enter on Send; the focus comes back to the field
+key tab
+wait 200
+expect focus "Send"
+key enter
+wait 900
+type "third"
+wait 300
+expect text "third"
+shot after-send-button
+expect osk off
+key esc
+wait 300
+key esc
+wait 300
+key esc
+wait 300
+key esc
+expect quit

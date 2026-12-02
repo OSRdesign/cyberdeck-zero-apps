@@ -17,6 +17,7 @@ sizes 480x320
 
 wait 1500
 shot home
+expect esc
 expect text "service: running  OK"
 expect whole "Settings"
 expect whole "A connection may send. Only what you send goes out."

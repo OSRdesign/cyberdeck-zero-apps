@@ -9,12 +9,12 @@ Four layers, all on a PC (WSL or Linux), none needs a radio or a board. The boar
 | Scenes against the fake bridge | `build.sh host`, or `sh tests/run_scenes.sh [--sizes WxH,..] [scene ...]` (`LAUNCHER_TREE`, `LAUNCHER_SRC` as in `build_app.sh`) | every page at 640x480, 480x320, 800x480, 720x720, 1280x720 (and 1024x600, portrait 480x800, 480x640, 800x1280 where the scene names them); layout checks after every shot; keys, touch, the on-screen keyboard rule, the PDA band, the multitasking lifecycle |
 | The real bridge | `sh tests/run_real.sh` | the headless app against the real bridge (RNS 1.6.1, LXMF 1.3.1 from the bridge tests' venv) and a plain Reticulum node on 127.0.0.1: add an Internet connection, switch it on (it connects), off again; the configuration file and the bridge log are checked afterwards. `sh tests/run_real_chat.sh` (phase P2): two real bridges linked over loopback, the app on one of them: add a contact, send, delivered, an offline contact fails and a manual retry delivers, delete a conversation |
 
-The service has its own suite: `sh apps/reticulum/bridge/tests/run_tests.sh` (about 100 tests since P2: store, messenger, and two real bridges exchanging messages), and the package test
+The service has its own suite: `sh apps/reticulum/bridge/tests/run_tests.sh` (about 140 tests: store, messenger, two real bridges exchanging messages, and since 0.3.7 the connection changes), and the package test
 `tests/package_test.sh DEB` (contents, unit, the bridge from the installed layout, maintainer scripts, the bridge tests again).
 
 ## Running the package test (and why it used to fail now and then)
 
-`package_test.sh` ends with the bridge's own suite (107 tests) from the installed layout, so one run takes **4 to 5 minutes**
+`package_test.sh` ends with the bridge's own suite (see above) from the installed layout, so one run takes **5 to 7 minutes**
 (`test_messaging` alone about 2.5 minutes: it waits for real LXMF tries and a proof-of-work stamp). Rules:
 
 - Run it on a **quiet machine**, one run at a time, in the foreground (under `flock /tmp/wsl-build.lock` in this repository's WSL).
@@ -37,15 +37,23 @@ product behaviour, not a test artefact: on the deck, the first message after a c
 need a manual retry. The tests wait for the link (`settle_after_reload`) but cannot see LXMF's stale link, so there is no state
 to poll.
 
-A second finding, not a cause of these failures: two `iface.outgoing` changes on a TCP server interface less than about a second apart, while
-the other side is still connecting, make RNS fail to bind the port again (`[Errno 98] Address already in use`) and the bridge process exits.
-The tests keep clear of it (a connection settles before the next change); it is reported for the bridge to handle.
+A second finding, not a cause of these failures, **fixed in 0.3.7**: a change of a listening connection could make RNS fail to bind the
+port again (`[Errno 98] Address already in use`) and end the bridge process. It was first seen as two `iface.outgoing` changes less than
+about a second apart; the real condition is a change **while RNS's stamp workers run** (forked processes that held a copy of the
+listening socket; about 3 s on a 12-core PC, minutes on a small board). See
+[the bridge document, section 12](../../../docs/dev/reticulum-bridge.md#12-changing-connections-while-the-service-runs-037).
+`bridge/tests/test_reload.py` (a real bridge; the stamp workers are held with SIGSTOP, so the window does not depend on the machine's
+speed) covers it and the other ways RNS ended the process; on the bridge of 0.3.6, 13 of its 14 tests fail (the one that passes guards
+Fast internet link and UDP). `bridge/tests/test_reload_unit.py` covers with a stand-in for RNS what a real one cannot be made to do on
+demand (a connection it does not take down, a client left behind, a failed start).
 
 ## The fake bridge
 
 [`fake_bridge.py`](fake_bridge.py) speaks protocol 1 (docs/dev/reticulum-bridge.md) from canned data: one independent world per
 socket, one socket per harness size (`DIR/<WxH>/bridge.sock`). It imports the real bridge's `reticulum_bridge.options`, so the connection
-types and the refusal of a bad value are the real ones; everything else is memory. Scenarios: `fresh` (the first configuration), `mixed`
+types and the refusal of a bad value are the real ones; everything else is memory. Scenarios: `errors` (what can go wrong, in the real bridge's words: a serial port without permission, a port in use, a
+missing program, a connection that is offline, one with a problem), `cjk` (the chat world with Chinese, Japanese and
+Korean names, messages and a connection name), `fresh` (the first configuration), `mixed`
 (a LoRa radio on and listening, a server with a problem, two people heard), `radio` (a radio with only its port set), `busyport`; since P2 `chat` (a radio that may send, three contacts, four people heard, conversations in every message state; the contact *Camp base* is offline: its messages fail and a retry delivers), `chatblocked` (the same, the radio listen-only: send, retry and announce are refused with `no_transmit`; the last message of *Marek* was cancelled for that reason) and `chatempty`; since 0.3.1 `notice` (Wi-Fi LAN was left on and listening only by an older version: `notices.take` returns it once). The fake enforces the bridge's rule for a kind with no listen-only state (`iface.enable` needs `allow_sending`, `iface.outgoing false` is refused). The fake keeps contacts, messages, the heard list and the alert setting in memory, sends the events of the real service and delivers a sent message after `--deliver-after` seconds. Every
 request goes to a log; `check_requests.py` reads it after each scene and fails the scene if the app asked for `lxmf.send` or
 `paths`, if any `iface.outgoing` (or `iface.enable` with `allow_sending`) allowed sending beyond what the scene's header says (`# transmit-requests: N`, default 0), if the number
@@ -59,13 +67,20 @@ band plan and not a recommendation.
 [`fake_systemctl.sh`](fake_systemctl.sh) stands in for `systemctl --user` (the app runs the program named by `RETICULUM_SYSTEMCTL`):
 it logs the calls, keeps an `enabled` / `disabled` state per size, and can fail `start` or `enable` on request (`# fake-start-rc:` ...).
 
-[`fake_launcher.py`](fake_launcher.py) stands in for the launcher's `launcher.sock` (clipboard verbs of contract section 14 and `hello`) and its `board.state`, in the scene's own temporary folder (`APPLAUNCH_SOCKET`; `run_scenes.sh` copies the `board.state` into the harness's own state folder of every size); a scene asks for it with `# fake-launcher: ok|old|oldquiet` (ok: the clipboard works; old: `board.state` without `clipboard`, every request `err unknown`; oldquiet: the same answers without `board.state`; no header: no launcher at all) and preloads the clipboard with `# fake-clipboard: TEXT` (`\n` is a newline). `check_requests.py` reads its log (`# clipboard-set: TEXT`, `# clipboard-sets: N`, `# clipboard-gets: N`, per size). The fake keeps the text in memory; its log holds the copied text for the check only (the real launcher never logs it). All sizes of a scene share the one fake clipboard, so the clipboard scenes copy and paste the same text at every size.
+[`fake_launcher.py`](fake_launcher.py) stands in for the launcher's `launcher.sock` (clipboard verbs of contract section 14 and `hello`) and its `board.state`, in the scene's own temporary folder (`APPLAUNCH_SOCKET`; `run_scenes.sh` copies the `board.state` into the harness's own state folder of every size); a scene asks for it with `# fake-launcher: ok|old|oldquiet|nosound` (nosound: as ok with `sound=0`; ok: the clipboard works; old: `board.state` without `clipboard`, every request `err unknown`; oldquiet: the same answers without `board.state`; no header: no launcher at all) and preloads the clipboard with `# fake-clipboard: TEXT` (`\n` is a newline). `check_requests.py` reads its log (`# clipboard-set: TEXT`, `# clipboard-sets: N`, `# clipboard-gets: N`, per size). The fake keeps the text in memory; its log holds the copied text for the check only (the real launcher never logs it). All sizes of a scene share the one fake clipboard, so the clipboard scenes copy and paste the same text at every size.
 
 ## Test hooks
 
 Two environment variables exist for the tests and are never set on a deck: `RETICULUM_BRIDGE_RUN` (the folder of the bridge's socket;
 `{canvas}` becomes the harness size, `$APPLAUNCH_CANVAS`, so every size of a scene has its own world) and `RETICULUM_SYSTEMCTL` (the
 program run in place of `systemctl`).
+
+## The design QA set
+
+`sh tests/run_scenes.sh --qa` renders every scene (and `scenes/nobridge`) twice into `$CDK_BUILD/host/out-qa`
+(`tests/qa_scenes.py`): `qa-<name>` at 640x480, 800x480, 480x480, 720x720, 480x800 and 480x640, `qa-small-<name>` at
+480x320 at the 3.5in panel's density (`ppmm 630`), with `expect esc` after each scene's first shot. The launcher
+repository's `docs/dev/checklists/app-design-scenes.md` says what is handed to the QA.
 
 ## The scenes
 
@@ -92,7 +107,10 @@ program run in place of `systemctl`).
 | `clipboard-old`, `clipboard-oldquiet`, `clipboard-none` | chatempty / chat | a launcher from before the clipboard (rows hidden at once, from board.state), one the app learns about by asking (the row goes after one press, no message), no launcher socket at all (Copy does nothing, says nothing) |
 | `compact320`, `compact320-wifi`, `compact320-blocked` | chat / notice / chatblocked | **the Orange Pi's 480x320** (`ppmm 633`, the compact shell: 40 px header, 44 px rows; the other scenes run 480x320 at the deck's density, a bigger look): Home whole with a one-line hint, the title of a contact and of Rename (long and short name), the Add a contact hint, the address count after a refusal, My address whole in two lines with the page scrolling to the rows under it, the long message with the keyboard up, the Wi-Fi LAN page where *More options* meets the hint, the blocked Announce page's title; `expect whole` and `expect gap` |
 | `chat-limit` | chat | the counter near the packet limit (*12 left*) and over it (*23 over*, the warning, Send still works) |
-| `chat-alerts` | chat | Settings > New message alerts on and off |
+| `chat-alerts`, `chat-alerts-quiet` | chat, fake launcher with and without sound | Settings > Alerts on and off; the hint names the beep only where the launcher offers it |
+| `errors` | errors | the failure messages (permission, port in use, missing program), offline and problem states |
+| `cjk` | cjk | Chinese, Japanese and Korean text in lists, titles, bubbles, a field and a dialog |
+| `chat-band` | chat | the handwriting band under the compose row |
 | `chat-keyboard`, `chat-touch` | chat | the same pages by a physical keyboard alone (the field is ready at once; Enter sends) and by touch alone (tap the field, Send, More, Cancel) |
 | `touch`, `keyboard`, `osk`, `lifecycle`, `band` | mixed / fresh / radio | every page by touch alone; every page by keys alone; the on-screen keyboard rule; hidden, shown, closed; the handwriting band in a text page |
 

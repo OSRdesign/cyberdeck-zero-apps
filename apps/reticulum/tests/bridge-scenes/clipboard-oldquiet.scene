@@ -20,6 +20,7 @@ key down
 key enter
 wait 600
 shot paste-unknown
+expect esc
 expect notext "Paste address"
 expect notext "Nothing to paste"
 key esc

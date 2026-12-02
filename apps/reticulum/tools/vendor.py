@@ -12,6 +12,12 @@
 * Writes root/usr/share/doc/reticulum/LICENSE.rns and LICENSE.lxmf: the Reticulum License text, taken from the leading
   comment block of RNS/__init__.py and LXMF/Utilities/lxmd.py of the wheels themselves (the wheels carry no separate
   licence file), the comment marks removed, nothing retyped.
+* Writes one LICENSE.<component> for every third-party part inside the rns wheel (PARTS below), from what the wheel's
+  own files say: their licence comment as it is where they carry the whole text; where they only name the licence (BSD-3
+  for ConfigObj, MIT for i2plib and rnsh), their copyright lines followed by that licence's standard text; the public
+  domain statement of X25519.py; and for HMAC.py, which says it is Python 3.10.4's but states no licence, its note and
+  Python's licence (tools/licenses/LICENSE.python, CPython's LICENSE file). A part that no longer says what is expected
+  stops the run.
 * Copies our bridge (bridge/reticulum_bridge/, without __pycache__) into root/opt/reticulum/bridge/reticulum_bridge/.
 
 --check writes nothing: it stages the same tree in a temporary folder and exits 1 when the committed root/ differs
@@ -37,7 +43,69 @@ BRIDGE = "opt/reticulum/bridge/reticulum_bridge"
 DOC = "usr/share/doc/reticulum"
 # the file of each wheel whose leading comment block is the licence text
 LICENCE_SOURCE = {"rns": ("RNS/__init__.py", "LICENSE.rns"), "lxmf": ("LXMF/Utilities/lxmd.py", "LICENSE.lxmf")}
-OWNED = (PY, BRIDGE, DOC + "/LICENSE.rns", DOC + "/LICENSE.lxmf")   # what this script writes; the rest of root/ is by hand
+# the parts inside the rns wheel: LICENSE.<name> <- (file of the wheel, how its text is made)
+PARTS = {
+    "configobj": ("RNS/vendor/configobj.py", "bsd"),
+    "validate": ("RNS/vendor/validate.py", "bsd"),
+    "umsgpack": ("RNS/vendor/umsgpack.py", "mit-block"),
+    "i2plib": ("RNS/vendor/i2plib/__version__.py", "i2plib"),
+    "pure25519": ("RNS/Cryptography/pure25519/basic.py", "mit-block"),
+    "aes128": ("RNS/Cryptography/aes/aes128.py", "mit-block"),
+    "aes256": ("RNS/Cryptography/aes/aes256.py", "mit-block"),
+    "sha2": ("RNS/Cryptography/SHA256.py", "mit-block"),
+    "netinfo": ("RNS/Interfaces/util/netinfo.py", "mit-block"),
+    "rnsh": ("RNS/Utilities/rnsh/rnsh.py", "rnsh"),
+    "x25519": ("RNS/Cryptography/X25519.py", "x25519"),
+    "python-hmac": ("RNS/Cryptography/HMAC.py", "python"),
+}
+PYTHON_LICENCE = os.path.join(APP, "tools", "licenses", "LICENSE.python")
+OWNED = (PY, BRIDGE, DOC + "/LICENSE.rns", DOC + "/LICENSE.lxmf") + tuple(DOC + "/LICENSE." + p for p in PARTS)
+# what this script writes; the rest of root/ is by hand
+
+MIT_TEXT = """Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"""
+
+BSD3_TEXT = """Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software without
+   specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+"""
 
 
 def norm(name):
@@ -132,6 +200,50 @@ def licence_text(py_dir, rel):
     return text
 
 
+def uncomment(lines):
+    return "\n".join(re.sub(r"^# ?", "", line) for line in lines).rstrip() + "\n"
+
+
+def part_text(py_dir, rel, how):
+    """The licence text of one part inside a wheel; exits when the file does not say what is expected."""
+    lines = open(os.path.join(py_dir, rel), encoding="utf-8").read().splitlines()
+
+    def at(test, start=0):
+        for i in range(start, len(lines)):
+            if test(lines[i]):
+                return i
+        sys.exit("%s: the licence statement expected there is gone" % rel)
+
+    head = "From %s of the rns wheel.\n\n" % rel
+    if how == "mit-block":
+        a = at(lambda s: s.strip() == "# MIT License")
+        b = at(lambda s: s.rstrip().endswith("SOFTWARE."), a)
+        return head + uncomment(lines[a:b + 1])
+    if how == "bsd":
+        a = at(lambda s: s.startswith("# Copyright (C)"))
+        b = at(lambda s: "licensed under the terms of the BSD license" in s, a)
+        at(lambda s: "BSD-3-Clause" in s, b)
+        return head + uncomment(lines[a:b + 2]) + "\n" + BSD3_TEXT
+    if how == "i2plib":
+        at(lambda s: s.strip() == "__license__ = 'MIT'")
+        c = lines[at(lambda s: s.startswith("__copyright__"))].split("=", 1)[1].strip().strip("'\"")
+        return head + "i2plib, MIT License\n\n" + c + "\n\n" + MIT_TEXT
+    if how == "rnsh":
+        s = lines[at(lambda s: "github.com/acehoss/rnsh - MIT License - Copyright" in s)]
+        url, _, c = [p.strip() for p in s.lstrip("# ").split(" - ")]
+        return head + "rnsh, %s, MIT License (the wheel's file adds: included in RNS under the Reticulum License)\n\n%s" \
+            "\n\n%s" % (url, c, MIT_TEXT)
+    if how == "x25519":
+        a = at(lambda s: "released into the public domain" in s)
+        return head + uncomment(lines[a:a + 3])
+    if how == "python":
+        a = at(lambda s: "included in Python 3.10.4" in s or "HMAC implementation" in s)
+        b = at(lambda s: not s.startswith("#"), a)
+        return head + uncomment(lines[a:b]) + "\nPython's licence (CPython's LICENSE file):\n\n" + \
+            open(PYTHON_LICENCE, encoding="utf-8").read()
+    sys.exit("unknown kind " + how)
+
+
 def stage(dest, cache):
     pins = read_pins(REQ)
     where = fetch(cache)
@@ -146,6 +258,9 @@ def stage(dest, cache):
         rel, out = LICENCE_SOURCE[name]
         with open(os.path.join(doc, out), "w", encoding="utf-8", newline="\n") as f:
             f.write(licence_text(py, rel))
+    for name, (rel, how) in PARTS.items():
+        with open(os.path.join(doc, "LICENSE." + name), "w", encoding="utf-8", newline="\n") as f:
+            f.write(part_text(py, rel, how))
     shutil.copytree(BRIDGE_SRC, os.path.join(dest, BRIDGE), ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     return where, [os.path.basename(w) for _, w in wheels]
 

@@ -69,7 +69,7 @@ that have `event` and no `id`.
 
 Error codes: `bad_request` (not JSON, no verb; `id` null), `unknown_verb`, `invalid` (with `field`), `not_found`,
 `exists`, `not_supported`, `incomplete` (with `missing`), `busy` (with `port`, `holders`), `permission`,
-`port_error`, `attach_failed`, `config_error`, `no_display_name`, `no_transmit` (**no connection is allowed to send**: the app
+`port_error`, `attach_failed`, `config_error`, `no_display_name`, `restarting` (0.3.7: the change needs a new process; the bridge ends right after this answer, section 12), `not_applied` (0.3.7: another program runs the connections and did not make the change), `no_transmit` (**no connection is allowed to send**: the app
 maps it to "No connection is allowed to send"), `lxmf_off`, `confirm` (a request needs the user's agreement: `identity.export` without `confirm`, `iface.enable` of a kind with no listen-only state without `allow_sending`), `identity`, `timeout`, `internal`.
 
 | Verb | Params | Result |
@@ -81,8 +81,9 @@ maps it to "No connection is allowed to send"), `lxmf_off`, `confirm` (a request
 | `iface.add` | `name`, `type`, `options` | the new interface (as in `ifaces`), written with `enabled = no`, `outgoing = False` |
 | `iface.edit` | `name`, `options` (`null` or `""` removes an option; absent = unchanged) | the interface, `reloaded` (bool, or null when it is off) |
 | `iface.remove` | `name` | `removed` |
-| `iface.enable` | `name`, `enabled` (default true), `allow_sending` (bool) | the interface. On: refuses `incomplete`; **for a kind with `listen_only` = `none` (Wi-Fi / LAN) refuses `confirm` unless `allow_sending` is true, and then writes `outgoing = True` with `enabled = yes`: such a kind is on (sending) or off, nothing else**; takes the port lock (`busy`); writes `enabled = yes`, then `attach_interface()`; on failure writes `enabled = no` again (`attach_failed`). Off: writes `enabled = no`, `detach_interface()`, lets the lock go |
-| `iface.outgoing` | `name`, `outgoing` (bool): **the transmit switch** | the interface, `reloaded` (`reload_interface()` when it is on). `outgoing: false` for a kind with `listen_only` = `none` is refused (`invalid`, field `outgoing`): switch it off with `iface.enable` instead |
+| `iface.edit`, `iface.enable`, `iface.outgoing` | | Since 0.3.7 a connection that cannot come up answers `busy`, `port_error`, `permission`, `not_found`, `incomplete` or `attach_failed` and is left switched off (section 12) |
+| `iface.enable` | `name`, `enabled` (default true), `allow_sending` (bool) | the interface. On: refuses `incomplete`; **for a kind with `listen_only` = `none` (Wi-Fi / LAN) refuses `confirm` unless `allow_sending` is true, and then writes `outgoing = True` with `enabled = yes`: such a kind is on (sending) or off, nothing else**; takes the port lock (`busy`); writes `enabled = yes`, then `attach_interface()`; on failure writes `enabled = no` again (`attach_failed` and the other codes of section 12). Off: writes `enabled = no`, `detach_interface()`, lets the lock go |
+| `iface.outgoing` | `name`, `outgoing` (bool): **the transmit switch** | the interface, `reloaded` (true when it was running and was taken down and brought up again, false when it is on but not running, null when off; section 12). `outgoing: false` for a kind with `listen_only` = `none` is refused (`invalid`, field `outgoing`): switch it off with `iface.enable` instead |
 | `notices.take` | - | `notices`: things the user is to be told once, then forgotten (kept in `<data>/notices.json` until taken): `{kind: "listen_only_removed", name, type, time}` = a connection that an older version left on and listen only, of a kind that cannot be, was switched off at start (section 4) |
 | `announces.subscribe` | `on` (default true) | `subscribed`, `recent` (the last 64 heard announces). Also switches on the `heard` events (section 10) |
 | `paths` | `max_hops` (optional) | `count`, `paths` (up to 256 rows of `get_path_table()`, bytes as hex) |
@@ -224,6 +225,8 @@ nothing touches `~/.reticulum` or the real `XDG_RUNTIME_DIR`.
 | `test_options.py` | the documented types only; RNode ranges of report 4.2, no defaults or examples on the radio fields; number, list, text and name validation; switches refused as options; required fields; the ID beacon pair |
 | `test_rnsconfig.py` | the first-run file (content, 0600) and never-overwrite; RNS's search order; add, edit, remove touching one section only (comments, other sections, sub-sections kept); multi-line values refused; backup and atomic write keeping the mode |
 | `test_portlock.py` | a pseudo terminal held by another process is refused; flock between two owners; missing device; the holder's name from a fake `/proc` ("used by mesh-hop") |
+| `test_reload.py` | (0.3.7) a real bridge: connections changed while RNS's stamp workers run (held with SIGSTOP): sending off and on while the other side connects, off / on / port edit / remove, Fast internet link and UDP, clients connecting meanwhile, the workers hold no socket; a port in use (on, edit, off and on again, UDP), a foreign address, a listener without port or address, a missing pipe program, an exit that cannot be foreseen (left off at the next start), starts with a busy or doubled port. About 60 s |
+| `test_reload_unit.py` | (0.3.7) the bridge's verbs against a stand-in for RNS: take-down before bring-up, a client left behind, a connection RNS does not take down (restart; `not_applied` as a client), a failed start leaves it off, both of RNS's on/off keys, the start mark, a configuration that cannot be written; what a forked process keeps; which ports are looked at |
 | `test_server.py` | socket and folder modes; one bridge per run folder; replies, errors, bad lines; request timeout with the second worker answering; events only to subscribers; stop answers first; stale socket |
 | `test_name.py` | `identity.name`: get, set (trimmed, 0600), clear, refusals (empty, control characters, over 64 characters), the destination follows; no RNS needed |
 | `test_store.py` | (P2, no RNS) the SQLite store: modes 0600, `delivered_at` set on delivery and cleared by a retry, a schema 1 database (0.3.0-0.3.3) migrated with its old rows kept, contacts, history paging and the text budget, conversations, unread and mark-read, states only move forward, `sending` at start becomes `failed`/`interrupted`, retention (per conversation and total, also after a reopen; the documented caps), batching (a new message is on disk at once, read marks and heard announces wait for `flush`), the heard list kept and capped, delete, reopen, a damaged file moved aside, Unicode |
@@ -254,11 +257,14 @@ retried by hand); an offline contact fails after 44-46 s.
   phase P1b (Connections, Status, Settings) is built and tested on the PC with a fake bridge and against the real one; the P2
   screens (Contacts, Messages) are built since package 0.3.0 (section 11) and tested on the PC with the fake bridge (scenes) and against two real bridges; not on a board.
 - Propagation nodes (`pn.*`) and NomadNet pages (`page.get`) of the report's protocol sketch: not built, not planned in P2.
+- **Not tested over the air:** the LoRa / RNode radio (no message has been carried by a radio in any test of this
+  package). **Not measured on a Pi Zero 2 W** (start time, memory, CPU, stamp time). The first message after a connection
+  was switched off and on again can arrive late or need Retry (section 10).
 - Stamps: the RNS defaults stay (on, section 4) and the announcement stamp is made in the background once sending is allowed; the board cost of that burst on a Zero 2 W and a Pi 3A+ is not measured after the change.
 
 ## 9. Package (P1a part 2)
 
-Source: [`apps/reticulum/`](../../apps/reticulum/): `app.json` (`reticulum` 0.3.3, **draft**; 0.3.3 = the 480x320 layout fixes of the Orange Pi QA (app only, bridge unchanged); 0.3.1 = the answers to the board QA; 0.3.0-bridge was the service with phase P2 and the app of 0.2.1; 0.3.0 adds the P2 screens, section 11), `root/` (the package tree),
+Source: [`apps/reticulum/`](../../apps/reticulum/): `app.json` (`reticulum` 0.3.7, **draft**, bridge 0.2.2; 0.3.7 = section 12; 0.3.3 = the 480x320 layout fixes of the Orange Pi QA (app only, bridge unchanged); 0.3.1 = the answers to the board QA; 0.3.0-bridge was the service with phase P2 and the app of 0.2.1; 0.3.0 adds the P2 screens, section 11), `root/` (the package tree),
 `DEBIAN/` (maintainer scripts), `tools/vendor.py`, `build.sh`, `tests/package_test.sh`. One tree serves arm64 and amd64
 (pure Python, no `root.amd64/`, no ELF file).
 
@@ -399,11 +405,13 @@ a conversation to free more. A database SQLite cannot open is moved to `messages
 **Alerts and the launcher.** The contract has what is needed (`docs/APP-CONTRACT.md` section 14): the bridge sends two
 requests to `$XDG_RUNTIME_DIR/applaunch/launcher.sock`, each on its own connection, one line, one reply:
 `toast New message from <name>` (the contact's or heard name, else `Anonymous <first 8 hex digits>`; control characters
-removed, 60 characters at most; the launcher shows it when it is in front) and `beep notify`. It uses no other request,
-never sends the text, sends at most one alert per 2 s, drops the alert silently when there is no launcher or it answers
-nothing (an older launcher, none running; the failure is remembered for 10 s), and runs on a thread of its own with a 0.5 s
-timeout. All of it is in `alerts.py`; the environment variable `RETICULUM_BRIDGE_LAUNCHER_SOCK` replaces the socket path
-(the tests use it with a fake launcher). The unit sets `XDG_RUNTIME_DIR=%t`, so the real path is found. Not verified: the real
+removed, 60 characters at most; the launcher shows it when it is in front) and `beep notify`. The beep is sent only when
+`board.state` (contract section 5c; found by `APPLAUNCH_STATE_DIR`, else `$XDG_RUNTIME_DIR/applaunch`) is a live
+launcher's, says `sound=1` and lists `beep` in `requests`; it is read before each alert. It uses no other request, never
+sends the text, sends at most one alert per 2 s, drops the alert silently when there is no launcher, it answers nothing or
+`err ...` (an older launcher, none running; the failure is remembered for 10 s), and runs on a thread of its own, a request
+waiting 0.2 s at most. All of it is in `alerts.py`; the environment variable `RETICULUM_BRIDGE_LAUNCHER_SOCK` replaces the
+socket path (the tests use it with a fake launcher). The unit sets `XDG_RUNTIME_DIR=%t`, so the real path is found. Not verified: the real
 launcher on a board (the PC tests use a fake socket that answers like the contract's examples).
 
 **Verbs.** JSON as in section 3. `address` is the contact's LXMF address everywhere (a stranger's conversation too). Without
@@ -494,3 +502,48 @@ README and screenshots next to it. What the app does with the verbs of section 1
   still use the announcement stream of phase P1 (every kind of announcement).
 - **Alerts:** Settings > New message alerts is `settings.set` `alerts`; the app never shows the toast itself (the service asks
   the launcher).
+
+## 12. Changing connections while the service runs (0.3.7)
+
+**RNS 1.6.1 ends the whole process (`RNS.panic()`, `os._exit(255)`) when it cannot create an interface**
+(`Reticulum._synthesize_interface`: any exception, at the start and in `attach_interface` / `reload_interface`). The
+bridge cannot catch that; it can only avoid asking when the creation would fail.
+
+**The exit seen in 0.3.6.** RNS makes proof-of-work stamps in worker processes made with `fork` (`RNS/Stamps.py`; the
+announcement stamp of section 4 and path request stamps). A forked process starts with a copy of every open descriptor.
+A listening socket the bridge closed while a worker lived stayed open there: the connection switched off still accepted
+TCP connections, the next bind failed with `[Errno 98] Address already in use`, and the process ended. The window is the
+whole stamp (about 3 s on a 12-core PC; section 4 gives minutes for small boards).
+
+What the bridge does (our code, public API of RNS only; the bundled RNS and LXMF are unchanged):
+
+1. **`forkguard.py`** (Python's `os.register_at_fork`): in a forked process every socket and terminal device above
+   stderr and the run folder's lock file are replaced by `/dev/null` (the parent's descriptors are untouched; the
+   workers talk over pipes). `fork()` returns in the parent only after that, and no fork happens while a connection is
+   being taken down and up.
+2. **Take down, check, bring up** instead of `reload_interface`: `detach_interface`, then `get_interface_stats()` until
+   neither the connection nor anything it spawned is left (a client that connected while a listening connection went away
+   could outlive it with the old permission to send; it is detached by name), then `attach_interface`.
+3. **Look first** (`preflight.py`): the ports of a TCP server, a listening Fast internet link and a UDP connection are
+   bound for a moment (the socket options RNS uses; 3 s for a port still being let go), the program of a pipe is
+   searched; `ifaces` reports a listener without port or address as `missing`.
+4. **A request that cannot bring a connection up** answers with the reason; the connection is left **switched off**
+   (`enabled = no`; also `outgoing = False` when the request was `iface.outgoing`). The other options of the request
+   stay stored.
+5. **At the start** a connection that is on and fails the look (also two on one port) is switched off in the file while
+   RNS reads it and put back afterwards: it stays down with the reason in `ifaces.error`, and the stored switches are
+   the user's. Switch it off and on to try again (`iface.outgoing` and `iface.edit` on it only store).
+6. **An exit that cannot be foreseen** (for example an AX.25 connection without a call sign): the connection being
+   created is written to `<data>/attaching` first; a start that finds that file switches that connection off. The request
+   that caused it gets no answer (the app says the service stopped answering) and systemd starts the bridge again.
+7. **A connection RNS does not take down** (`I2PInterface`: `detach_interface` returns False; every kind when a
+   configuration says `enable_interface_management = No`): the file already holds what was asked, the answer is
+   `restarting`, and the bridge ends with status 75 (without RNS's exit handler, which would say 0), so
+   `Restart=on-failure` starts it with the new settings. As a client of another program's shared instance it cannot do
+   that and answers `not_applied`: **that program's connection is then still as before**.
+
+**Remaining limits.** An error of a kind the look does not cover, in a connection already stored as on when the service
+starts (a hand edit; a Wi-Fi / LAN data port taken by another program), still ends the start: nothing is sent, systemd
+gives up after five tries a minute, and the configuration has to be edited by hand. Between the look and RNS's own bind
+another program could take the port (the start mark then applies). The restart of point 7 relies on systemd and was not
+tried under a real user manager; I2P was not run at all (stand-in tests only). Not tested on a board.

@@ -8,6 +8,7 @@ sizes 640x480 480x320 800x480 720x720
 
 wait 1000
 shot starting
+expect esc
 expect text "service: starting..."
 expect text "Starting the service"
 wait 4500

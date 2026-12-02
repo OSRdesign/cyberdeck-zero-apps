@@ -6,8 +6,10 @@
  * and a compose row at the bottom: the shared cp0::ui::TextField (it owns the keyboard rule and the on-screen keyboard),
  * the remaining-bytes counter inside it, and Send. The row follows the on-screen keyboard (osk inset listener).
  *
+ * The round "more" button (three dots) left of the field opens the conversation's options; so does Ctrl+O.
+ *
  * Keys: in the bubbles Up / Down / Page Up / Page Down / Home / End scroll (Down at the end moves on to the next
- * control), Enter starts typing, Right opens More, Left and Esc go back. In the field the shared TextField rules apply
+ * control), Enter starts typing, Right opens the options, Left and Esc go back. In the field the shared TextField rules apply
  * (Enter sends, Esc stops typing, Esc again goes back, Up / Down move to the next control). With a physical keyboard the
  * field is ready for typing as soon as the page opens; without one it waits for a tap or Enter, so that the on-screen
  * keyboard does not hide the history before the user asks for it.
@@ -35,6 +37,7 @@ using ret::json::Value;
 
 constexpr uint32_t kBubbleIn = 0x262626, kBubbleOut = 0x4A3A0A;
 constexpr uint32_t kAmber = 0xF0B400, kGreen = 0x2ECC71, kRed = 0xFF6B5E, kGrey = 0x9A9A9A;
+constexpr uint32_t kKeyTab = 15; /* KEY_TAB: the keyboard bridge hands a control the evdev code of Tab as it is */
 constexpr uint32_t kSendOffBg = 0x262626, kSendOffText = 0x6A6A6A;
 
 const lv_font_t *font_px(int px, bool bold)
@@ -68,11 +71,10 @@ void focus_ring(lv_obj_t *obj)
     lv_obj_set_style_outline_opa(obj, LV_OPA_COVER, LV_STATE_FOCUSED);
 }
 
-/* The header's More pill: as wide as its word needs, with the room the title may use computed from the same number
- * (it was capped at the Esc button's width, and the word overflowed the pill at 800x480). */
-int more_pill_w(const cp0_ui_roller_page_t &layout)
+/* The round "more" button: as high as the compose row, and at least 7 mm wide. */
+int more_button_w(const cp0_ui_roller_page_t &layout)
 {
-    return text_w("More", cp0_ui_font_px(layout.esc_text_px)) + 2 * layout.gap + layout.gap / 2;
+    return std::max(layout.row_h, cp0_ui_mm_px(cp0_ui_metrics_get()->ppmm_x100, CP0_UI_TARGET_MM_X10, CP0_UI_TARGET_FLOOR_PX));
 }
 
 void no_scroll(lv_obj_t *obj)
@@ -83,14 +85,13 @@ void no_scroll(lv_obj_t *obj)
 
 } // namespace
 
-/* ------------------------------------------------------------------ the header and the title */
+/* ------------------------------------------------------------------ the title */
 
 std::string App::clip_conv_title(const std::string &name) const
 {
     if (layout_.title_hidden || layout_.title_px <= 0) return name;
-    const lv_font_t *f = cp0_ui_font_px(layout_.title_px);
-    const int more_w = more_pill_w(layout_);
-    const int room = layout_.esc_x - layout_.gap - more_w - layout_.title_x - layout_.gap;
+    const lv_font_t *f = fonts_->label(layout_.title_px);
+    const int room = layout_.title_max_w; /* the header holds the title, Esc and the strip only */
     if (room <= 0 || text_w(name, f) <= room) return name;
     std::string s = name;
     while (!s.empty()) {
@@ -106,7 +107,7 @@ std::string App::clip_conv_title(const std::string &name) const
 bool App::title_fits(const std::string &text) const
 {
     if (layout_.title_hidden || layout_.title_px <= 0) return true;
-    return text_w(text, cp0_ui_font_px(layout_.title_px)) <= layout_.title_max_w;
+    return text_w(text, fonts_->label(layout_.title_px)) <= layout_.title_max_w;
 }
 
 bool App::fire_ok()
@@ -122,7 +123,7 @@ bool App::compose_blocked() const
     return send_blocked_ || ret::nothing_may_send(ifaces_);
 }
 
-/* More, left of Esc: a toolbar key of the header. It is made again with every refresh of the bubbles, so that it is the
+/* The "more" button, left of the message field. It is made again with every refresh of the bubbles, so that it is the
  * last control of the input group (the Retry buttons, which are made with the bubbles, come before it). */
 void App::make_more()
 {
@@ -130,21 +131,21 @@ void App::make_more()
     const bool had_focus = convo_.more && grp && lv_group_get_focused(grp) == convo_.more;
     if (convo_.more) lv_obj_delete(convo_.more);
     convo_.more = nullptr;
-    convo_.more = lv_obj_create(page_->header());
+    convo_.more = lv_obj_create(convo_.root);
     lv_obj_remove_style_all(convo_.more);
     no_scroll(convo_.more);
-    const int more_w = more_pill_w(layout_);
-    lv_obj_set_pos(convo_.more, layout_.esc_x - layout_.gap - more_w, layout_.esc_y);
-    lv_obj_set_size(convo_.more, more_w, layout_.esc_h);
+    lv_obj_set_pos(convo_.more, layout_.gap, convo_.row_y);
+    lv_obj_set_size(convo_.more, convo_.more_w, layout_.row_h);
     lv_obj_set_style_bg_color(convo_.more, lv_color_hex(0x262626), 0);
     lv_obj_set_style_bg_opa(convo_.more, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(convo_.more, layout_.esc_radius, 0);
+    lv_obj_set_style_radius(convo_.more, LV_RADIUS_CIRCLE, 0);
     lv_obj_add_flag(convo_.more, LV_OBJ_FLAG_CLICKABLE);
     focus_ring(convo_.more);
-    lv_obj_t *ml = lv_label_create(convo_.more);
-    lv_obj_set_style_text_font(ml, cp0_ui_font_px(layout_.esc_text_px), 0);
+    lv_obj_t *ml = lv_label_create(convo_.more); /* three dots: the builtin face has the bullet */
+    lv_obj_set_style_text_font(ml, cp0_ui_font_px(layout_.text_px), 0);
     lv_obj_set_style_text_color(ml, lv_color_hex(0xFFFFFF), 0);
-    lv_label_set_text(ml, "More");
+    lv_obj_set_style_text_letter_space(ml, 1, 0);
+    lv_label_set_text(ml, LV_SYMBOL_BULLET LV_SYMBOL_BULLET LV_SYMBOL_BULLET);
     lv_obj_center(ml);
     auto press_cb = [](lv_event_t *e) {
         auto *self = static_cast<App *>(lv_event_get_user_data(e));
@@ -159,7 +160,7 @@ void App::make_more()
             }
             else if (key == LV_KEY_ESC || key == LV_KEY_LEFT) self->post([self] { self->back(); });
             else if (key == LV_KEY_UP) lv_group_focus_prev(lv_obj_get_group(lv_event_get_current_target_obj(e)));
-            else if (key == LV_KEY_DOWN) lv_group_focus_next(lv_obj_get_group(lv_event_get_current_target_obj(e)));
+            else if (key == LV_KEY_DOWN || key == kKeyTab) lv_group_focus_next(lv_obj_get_group(lv_event_get_current_target_obj(e)));
         }
     };
     lv_obj_add_event_cb(convo_.more, press_cb, LV_EVENT_ALL, this);
@@ -180,8 +181,7 @@ void App::teardown_conversation()
     }
     convo_.field.reset(); /* stops editing, releases the keyboard, deletes its objects */
     if (convo_.root) lv_obj_delete(convo_.root);
-    if (convo_.more) lv_obj_delete(convo_.more);
-    convo_ = Convo();
+    convo_ = Convo(); /* the "more" button went with the root */
 }
 
 void App::focus_compose()
@@ -235,6 +235,7 @@ void App::build_conversation()
             case LV_KEY_NEXT: lv_obj_scroll_by(box, 0, -page, LV_ANIM_OFF); break;
             case LV_KEY_HOME: lv_obj_scroll_to_y(box, 0, LV_ANIM_OFF); break;
             case LV_KEY_END: lv_obj_scroll_to_y(box, LV_COORD_MAX, LV_ANIM_OFF); break;
+            case kKeyTab: lv_group_focus_next(lv_obj_get_group(box)); break;
             case LV_KEY_ENTER: self->focus_compose(); break;
             case LV_KEY_RIGHT: self->post([self] { if (!self->dialog_) self->open_conv_options(); }); break;
             case LV_KEY_LEFT:
@@ -247,9 +248,11 @@ void App::build_conversation()
     /* the compose row */
     cp0_ui_roller_page_t lay = layout_;
     const lv_font_t *bold = font_px(layout_.text_px, true);
-    const int send_w = std::max(static_cast<int>(layout_.row_h * 12 / 10), text_w("Send", bold) + 2 * layout_.inset);
+    /* as wide as its word needs: the field beside it also shares the row with the options button */
+    const int send_w = std::max(layout_.row_h, text_w("Send", bold) + 2 * layout_.gap);
     const int margin = layout_.gap;
-    lay.roller_w = std::max(layout_.row_h, w - 2 * margin - send_w - layout_.gap);
+    convo_.more_w = more_button_w(layout_);
+    lay.roller_w = std::max(layout_.row_h, w - 2 * margin - convo_.more_w - send_w - 2 * layout_.gap);
     cp0::ui::TextFieldSpec spec;
     spec.placeholder = "Message";
     spec.max_bytes = static_cast<std::size_t>(limits_.max_text);
@@ -295,7 +298,7 @@ void App::build_conversation()
                 }
                 else if (key == LV_KEY_ESC || key == LV_KEY_LEFT) self->post([self] { self->back(); });
                 else if (key == LV_KEY_UP) lv_group_focus_prev(lv_obj_get_group(lv_event_get_current_target_obj(e)));
-                else if (key == LV_KEY_DOWN) lv_group_focus_next(lv_obj_get_group(lv_event_get_current_target_obj(e)));
+                else if (key == LV_KEY_DOWN || key == kKeyTab) lv_group_focus_next(lv_obj_get_group(lv_event_get_current_target_obj(e)));
             }
         },
         LV_EVENT_ALL, this);
@@ -350,21 +353,42 @@ void App::build_conversation()
     lv_obj_set_style_bg_opa(convo_.goto_conn, LV_OPA_COVER, 0);
     lv_obj_add_flag(convo_.goto_conn, LV_OBJ_FLAG_CLICKABLE);
     focus_ring(convo_.goto_conn);
+    /* a row like the lists': the label whole, the value in what is left beside it, the toolkit's chevron */
+    cp0_ui_list_layout_t gll{};
+    cp0_ui_list_layout(cp0_ui_metrics_get(), CP0_UI_LIST_COMFORTABLE, 0, 0, w, layout_.row_h, &gll);
+    const lv_font_t *gf = font_px(gll.text_px, false), *gvf = font_px(gll.value_px, false);
+    const int trail = cp0_ui_list_trail_w(&gll, CP0_UI_LIST_AFFORDANCE_OPEN);
+    const int label_w = text_w("Connections", gf) + 1;
     lv_obj_t *gl = lv_label_create(convo_.goto_conn);
-    lv_obj_set_style_text_font(gl, font_px(layout_.text_px, true), 0);
-    lv_obj_set_style_text_color(gl, lv_color_hex(0xFFFFFF), 0);
-    lv_label_set_text(gl, "Open Connections");
-    lv_obj_align(gl, LV_ALIGN_LEFT_MID, layout_.inset, 0);
-    lv_obj_t *gv = lv_label_create(convo_.goto_conn);
-    lv_obj_set_style_text_font(gv, font_px(layout_.value_px, false), 0);
-    lv_obj_set_style_text_color(gv, lv_color_hex(CP0_UI_LIST_MUTED_RGB), 0);
-    lv_label_set_text(gv, ret::connections_value(ifaces_).c_str());
-    lv_obj_align(gv, LV_ALIGN_RIGHT_MID, -(layout_.inset + layout_.chevron_px), 0);
-    lv_obj_t *gc = lv_label_create(convo_.goto_conn);
-    lv_obj_set_style_text_font(gc, font_px(layout_.value_px, false), 0);
-    lv_obj_set_style_text_color(gc, lv_color_hex(CP0_UI_LIST_CHEVRON_RGB), 0);
-    lv_label_set_text(gc, ">");
-    lv_obj_align(gc, LV_ALIGN_RIGHT_MID, -layout_.inset, 0);
+    lv_obj_set_style_text_font(gl, gf, 0);
+    lv_obj_set_style_text_color(gl, lv_color_hex(cp0_ui_list_label_rgb(CP0_UI_LIST_AFFORDANCE_OPEN)), 0);
+    lv_label_set_text(gl, "Connections");
+    lv_obj_align(gl, LV_ALIGN_LEFT_MID, gll.inset, 0);
+    const int value_room = w - 2 * gll.inset - trail - label_w - gll.gap;
+    std::string value; /* the first word that fits; none: the short word anyway and the label gives way (never no word) */
+    for (const std::string &word : ret::connections_words(ifaces_))
+        if (value_room > 0 && gvf && text_w(word, gvf) <= value_room) {
+            value = word;
+            break;
+        }
+    int shown_room = value_room;
+    if (value.empty()) {
+        value = ret::connections_words(ifaces_).back();
+        const int vw = gvf ? text_w(value, gvf) + 1 : 0;
+        shown_room = vw;
+        lv_label_set_long_mode(gl, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_size(gl, std::max(1, w - 2 * gll.inset - trail - vw - gll.gap), lv_font_get_line_height(gf));
+    }
+    if (!value.empty() && gvf) {
+        lv_obj_t *gv = lv_label_create(convo_.goto_conn);
+        lv_label_set_long_mode(gv, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_style_text_font(gv, gvf, 0);
+        lv_obj_set_style_text_color(gv, lv_color_hex(cp0_ui_list_value_rgb(CP0_UI_LIST_TONE_MUTED, CP0_UI_LIST_AFFORDANCE_OPEN)), 0);
+        lv_label_set_text(gv, value.c_str());
+        lv_obj_set_size(gv, std::min(shown_room, text_w(value, gvf) + 1), lv_font_get_line_height(gvf));
+        lv_obj_align(gv, LV_ALIGN_RIGHT_MID, -(gll.inset + trail), 0);
+    }
+    add_chevron(convo_.goto_conn, gll, w, layout_.row_h);
     lv_obj_add_flag(convo_.goto_conn, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_event_cb(
         convo_.goto_conn,
@@ -387,7 +411,7 @@ void App::build_conversation()
                 }
                 else if (key == LV_KEY_ESC || key == LV_KEY_LEFT) self->post([self] { self->back(); });
                 else if (key == LV_KEY_UP) lv_group_focus_prev(lv_obj_get_group(lv_event_get_current_target_obj(e)));
-                else if (key == LV_KEY_DOWN) lv_group_focus_next(lv_obj_get_group(lv_event_get_current_target_obj(e)));
+                else if (key == LV_KEY_DOWN || key == kKeyTab) lv_group_focus_next(lv_obj_get_group(lv_event_get_current_target_obj(e)));
             }
         },
         LV_EVENT_ALL, this);
@@ -436,7 +460,9 @@ void App::layout_conversation()
     int y = area_h - convo_.osk_inset - pad - fh; /* the compose row's top, relative to the area under the header */
     const int margin = layout_.gap;
     lv_obj_set_pos(convo_.send, w - margin - lv_obj_get_width(convo_.send), y);
-    lv_obj_set_pos(convo_.field->row(), margin, y);
+    lv_obj_set_pos(convo_.field->row(), margin + convo_.more_w + layout_.gap, y);
+    convo_.row_y = y;
+    if (convo_.more) lv_obj_set_pos(convo_.more, margin, y);
     int top_free = y - pad; /* what is above is stacked from here upwards */
 
     auto hide = [](lv_obj_t *o) { lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); };
@@ -514,6 +540,8 @@ void App::update_strip()
     if (!msgs_.empty()) {
         const ret::Message &m = msgs_.back();
         text = (m.out() ? "You: " : "") + m.text;
+        for (char &c : text)
+            if (c == '\n' || c == '\r') c = ' '; /* one line */
         const ret::MsgStatus st = ret::message_status(m);
         status = st.text;
         tone = st.tone;
@@ -523,11 +551,13 @@ void App::update_strip()
     const int sw = status.empty() ? 0 : std::min(w / 2, text_w(status, cp0_ui_font_px(layout_.caption_px)) + 1);
     lv_label_set_text(convo_.strip_text, text.c_str());
     lv_obj_set_style_text_font(convo_.strip_text, f, 0);
-    lv_obj_set_width(convo_.strip_text, std::max(1, w - 2 * margin - (sw ? sw + layout_.gap : 0)));
+    /* a height of one line: the dots end it, never a second line cut in half */
+    lv_obj_set_size(convo_.strip_text, std::max(1, w - 2 * margin - (sw ? sw + layout_.gap : 0)),
+                    f ? lv_font_get_line_height(f) : LV_SIZE_CONTENT);
     lv_obj_set_pos(convo_.strip_text, margin, 0);
     lv_label_set_text(convo_.strip_status, status.c_str());
     lv_obj_set_style_text_color(convo_.strip_status, lv_color_hex(tone_rgb(tone)), 0);
-    lv_obj_set_width(convo_.strip_status, std::max(1, sw));
+    lv_obj_set_size(convo_.strip_status, std::max(1, sw), lv_font_get_line_height(cp0_ui_font_px(layout_.caption_px)));
     lv_obj_align(convo_.strip_status, LV_ALIGN_TOP_RIGHT, -margin, 0);
 }
 
@@ -646,7 +676,7 @@ void App::show_messages(bool force)
                         }
                         else if (key == LV_KEY_ESC || key == LV_KEY_LEFT) self->post([self] { self->back(); });
                         else if (key == LV_KEY_UP) lv_group_focus_prev(lv_obj_get_group(target));
-                        else if (key == LV_KEY_DOWN) lv_group_focus_next(lv_obj_get_group(target));
+                        else if (key == LV_KEY_DOWN || key == kKeyTab) lv_group_focus_next(lv_obj_get_group(target));
                     }
                 },
                 LV_EVENT_ALL, this);
@@ -674,7 +704,7 @@ void App::show_messages(bool force)
 }
 
 /* The input group: the bubbles, the field and Send are added once, in that order; the Retry buttons (made with the
- * bubbles), the open-Connections row (only while it shows) and More follow. Nothing that is focused is ever removed and
+ * bubbles), the Connections row (only while it shows) and the "more" button follow. Nothing that is focused is ever removed and
  * added again: that would move the focus, and stop typing in the field. Up and Down in the field, and Down at the end of
  * the bubbles, move along it. */
 void App::regroup()
@@ -716,8 +746,15 @@ void App::update_compose()
     const int fh = layout_.row_h;
     const int inset = std::max(layout_.gap, fh / 5);
     const lv_font_t *cf = font_px(layout_.caption_px, true);
-    const int cw = std::max(text_w("9999 over", cf), text_w(c.text, cf)) + 2;
-    lv_obj_set_width(convo_.counter, cw);
+    int cw = std::max(text_w("999 over", cf), text_w(c.text, cf)) + 2;
+    /* an empty field shows its placeholder whole or the counter not at all (the counter sits over the field's text area) */
+    const int field_w0 = lv_obj_get_width(box);
+    const bool hide_counter = c.empty && field_w0 - 3 * inset - cw < text_w("Message", font_px(layout_.value_px, false)) + 4;
+    if (hide_counter) {
+        lv_label_set_text(convo_.counter, "");
+        cw = 0;
+    }
+    lv_obj_set_width(convo_.counter, std::max(1, cw));
     lv_obj_set_style_text_align(convo_.counter, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_align(convo_.counter, LV_ALIGN_RIGHT_MID, -inset, 0);
     lv_obj_t *area = lv_obj_get_child(box, 0);
@@ -766,6 +803,9 @@ void App::load_history()
 void App::send_message()
 {
     if (!convo_.built || !convo_.field || convo_.sending) return;
+    /* a send, by Enter in the field, Enter on Send or a tap: the focus is on the field again, so the next letters are typed at
+     * once (a Send that had the focus kept it, and the letters went nowhere). The keyboard's state is the field's own rule. */
+    focus_compose();
     const std::string text = ret::trim_text(convo_.field->text());
     const ret::Counter c = ret::counter_for(ret::text_bytes(text), limits_);
     if (c.empty || c.too_long) return;

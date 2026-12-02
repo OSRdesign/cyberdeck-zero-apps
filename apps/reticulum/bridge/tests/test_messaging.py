@@ -19,7 +19,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from bridgekit import (RNS, FakeLauncher, Node, free_port, rd, rss_mb, wait_for)  # noqa: E402
+from bridgekit import (RNS, FakeLauncher, Node, free_port, rd, rss_mb, wait_for, write_board)  # noqa: E402
 
 DELIVER_WAIT = 90
 HEARD_WAIT = 60
@@ -86,7 +86,8 @@ class Messaging(unittest.TestCase):
         cls.dir = tempfile.mkdtemp(prefix="rnsmsg-")
         cls.launcher = FakeLauncher(os.path.join(cls.dir, "launcher.sock"))
         cls.A = Node("alice")
-        cls.B = Node("bob", env={"RETICULUM_BRIDGE_LAUNCHER_SOCK": cls.launcher.path})
+        write_board(cls.dir)                                  # a launcher with a sound output: the beep is offered
+        cls.B = Node("bob", env={"RETICULUM_BRIDGE_LAUNCHER_SOCK": cls.launcher.path, "APPLAUNCH_STATE_DIR": cls.dir})
         cls.A.start()
         cls.B.start()
         cls.port = free_port()

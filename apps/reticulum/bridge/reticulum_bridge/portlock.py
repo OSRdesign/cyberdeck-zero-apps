@@ -45,6 +45,11 @@ def holders(path, proc="/proc", self_pid=None):
     return found
 
 
+def permission_error(path):
+    return BridgeError("permission", "Cannot open %s: your user is not in the dialout group. Run: sudo usermod -aG "
+                       "dialout $USER, then log out and in." % path, port=path)
+
+
 def busy_error(path, who):
     name = ", ".join(sorted({c or "another program" for _, c in who})) or "another program"
     return BridgeError("busy", "%s is used by %s. Close that program first." % (path, name), port=path,
@@ -74,20 +79,20 @@ class PortLocks:
             fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK | os.O_CLOEXEC)
         except OSError as e:
             if e.errno in (errno.EACCES, errno.EPERM):
-                raise BridgeError("permission", "Cannot open %s: your user is not in the dialout group. Run: sudo "
-                                  "usermod -aG dialout $USER, then log out and in." % path, port=path)
+                raise permission_error(path)
             if e.errno == errno.EBUSY:
                 raise busy_error(path, [])
             if e.errno in (errno.ENOENT, errno.ENODEV, errno.ENXIO):
-                raise BridgeError("not_found", "%s: no such device (is it plugged in?)" % path, port=path)
-            raise BridgeError("port_error", "%s: %s" % (path, e.strerror), port=path)
+                raise BridgeError("not_found", "%s was not found. Plug the device in, or choose another port." % path, port=path)
+            raise BridgeError("port_error", "%s cannot be opened (%s). Unplug the device and plug it in again."
+                              % (path, e.strerror), port=path)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as e:
             os.close(fd)
             if e.errno in (errno.EWOULDBLOCK, errno.EAGAIN):
                 raise busy_error(path, [])
-            raise BridgeError("port_error", "%s: cannot lock (%s)" % (path, e.strerror), port=path)
+            raise BridgeError("port_error", "%s cannot be used (%s). Unplug the device and plug it in again." % (path, e.strerror), port=path)
         return fd
 
     def release(self, name):

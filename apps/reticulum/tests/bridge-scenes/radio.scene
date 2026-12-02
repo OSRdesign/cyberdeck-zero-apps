@@ -18,6 +18,7 @@ key down
 key enter
 wait 400
 shot lora-off
+expect esc
 expect text "connection: off"
 expect text "Switch on"
 expect text "no"
@@ -27,10 +28,10 @@ expect text "Allow sending"
 key enter
 wait 700
 shot not-ready
-expect text "Not ready to switch on. Still to set: Frequency, Bandwidth, Transmit power, Spreading factor, Coding rate."
+expect text "Not ready to switch on. Still to set: Frequency, Bandwidth, Power, Spreading factor, Coding rate."
 key enter
 wait 300
-expect notext "Not ready to switch on. Still to set: Frequency, Bandwidth, Transmit power, Spreading factor, Coding rate."
+expect notext "Not ready to switch on. Still to set: Frequency, Bandwidth, Power, Spreading factor, Coding rate."
 
 # the port: a list (with a way to type a path), then typed
 key down

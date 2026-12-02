@@ -21,6 +21,8 @@ key end
 key enter
 wait 400
 shot remove-ring-cancel
+expect focus "Cancel"
+expect esc
 expect text "Remove Anna?"
 key enter
 wait 300
@@ -36,6 +38,7 @@ wait 300
 key right
 wait 200
 shot remove-ring-main
+expect focus "Remove"
 expect text "Remove Anna?"
 key left
 key enter
@@ -77,6 +80,7 @@ key end
 key enter
 wait 400
 shot announce-ring-cancel
+expect focus "Cancel"
 expect text "Announce myself?"
 key enter
 wait 300
@@ -92,6 +96,7 @@ wait 300
 key right
 wait 200
 shot announce-ring-main
+expect focus "Announce"
 key tab
 key enter
 wait 300
@@ -112,6 +117,7 @@ key down
 key enter
 wait 400
 shot stop-ring-cancel
+expect focus "Cancel"
 expect text "Stop the service?"
 key enter
 wait 300
@@ -143,6 +149,7 @@ key end
 key enter
 wait 400
 shot delete-ring-cancel
+expect focus "Cancel"
 expect text "Delete conversation?"
 key enter
 wait 300
@@ -158,6 +165,7 @@ wait 300
 key right
 wait 200
 shot delete-ring-main
+expect focus "Delete"
 key left
 key esc
 wait 300

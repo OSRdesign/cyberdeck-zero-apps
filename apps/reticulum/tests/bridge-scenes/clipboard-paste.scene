@@ -18,6 +18,7 @@ key down
 key enter
 wait 500
 shot add-form
+expect esc
 @640x480 expect text "Paste address"
 key down
 key down

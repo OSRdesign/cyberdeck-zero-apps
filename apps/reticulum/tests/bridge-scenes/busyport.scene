@@ -15,6 +15,7 @@ wait 400
 key enter
 wait 700
 shot busy
+expect esc
 expect text "/dev/ttyBUSY0 is used by mesh-hop. Close that program first."
 expect text "Could not switch it on"
 key enter

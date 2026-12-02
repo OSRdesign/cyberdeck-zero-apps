@@ -117,7 +117,7 @@ def serve(conn, state, mode, log):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", required=True)
-    ap.add_argument("--mode", default="ok", choices=["ok", "old", "oldquiet"])
+    ap.add_argument("--mode", default="ok", choices=["ok", "old", "oldquiet", "nosound"])
     ap.add_argument("--clip", default="")
     a = ap.parse_args()
     os.makedirs(a.dir, exist_ok=True)
@@ -131,10 +131,11 @@ def main():
 
     state = {"text": a.clip.replace("\\n", "\n").encode("utf-8")}
     if a.mode != "oldquiet":
-        requests = "hello,caps,toast,beep,volume,brightness,dim,screen" + (",clipboard" if a.mode == "ok" else "")
+        requests = "hello,caps,toast,beep,volume,brightness,dim,screen" + (",clipboard" if a.mode != "old" else "")
+        sound = 0 if a.mode == "nosound" else 1
         tmp = os.path.join(a.dir, "board.state.tmp")
         with open(tmp, "w", encoding="utf-8") as bs:
-            bs.write("v=1\ngen=1\npid=%d\nlauncher=0.10.12-fake\nrequests=%s\n" % (os.getpid(), requests))
+            bs.write("v=1\ngen=1\npid=%d\nlauncher=0.10.12-fake\nsound=%d\nrequests=%s\n" % (os.getpid(), sound, requests))
         os.replace(tmp, os.path.join(a.dir, "board.state"))
     if os.path.exists(sock_path):
         os.unlink(sock_path)

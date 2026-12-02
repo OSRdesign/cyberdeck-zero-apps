@@ -15,6 +15,7 @@ key down
 key enter
 wait 600
 shot contacts-before
+expect esc
 key home
 key down
 key enter
@@ -31,7 +32,10 @@ expect notext "not heard yet"
 key esc
 wait 400
 shot contacts-after
-expect text "heard just now"
+# a narrow row keeps the name readable: the state is shorter there
+@640x480,800x480,480x800 expect text "heard just now"
+@480x320,480x480,480x640 expect textpart "just now"
+@480x320,480x480,480x640 expect whole "Camp base"
 # a contact opened after the announce shows it at once (the page asks again): the list is Anna, Camp base, Marek (by name)
 key home
 key down

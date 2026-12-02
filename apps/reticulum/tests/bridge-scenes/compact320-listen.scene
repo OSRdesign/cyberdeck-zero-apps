@@ -17,6 +17,7 @@ key down
 key enter
 wait 500
 shot listen-top
+expect esc
 expect text "connection: on, listen only"
 expect whole "Listen only still opens the link: a short hello, no messages, no name."
 expect notext "LISTEN ONLY STILL"

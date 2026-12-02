@@ -1,0 +1,55 @@
+# D-28/D-29: the Retry button of a failed message is reachable by keys alone (a physical keyboard: the field is ready at once).
+# Marek's last message failed ("Failed, no answer"). The key chain of a conversation is: the bubbles, the field, Send, a Retry
+# button for every failed message, the three-dots button. Down and Tab go forward, Up and Shift+Tab back. Enter on Retry sends
+# that one message again (one request, by the user's key); nothing else asks to send.
+# fake-scenario: chat
+# fake-deliver-after: 1
+# expect-verbs: messages.retry, messages.history
+# message-requests: 1
+title Reticulum: reaching Retry by keys
+sizes 640x480 800x480 480x800 480x640
+
+keyboards 1
+wait 1500
+key enter
+wait 600
+key down
+key down
+key enter
+wait 1000
+shot marek
+expect esc
+@640x480,800x480,480x800,480x640 expect text "Failed, no answer"
+expect text "Retry"
+# from the field: Tab (or Down) is Send, the second is Retry
+key tab
+wait 200
+key tab
+wait 300
+shot retry-focused
+expect focus "Retry"
+# Up goes back to Send, Down to Retry again, Down on to the three dots, Up back to Retry
+key up
+wait 200
+expect focus "Send"
+key down
+wait 200
+expect focus "Retry"
+key down
+wait 200
+expect focus "•••"
+key up
+wait 200
+expect focus "Retry"
+# Enter sends that message again
+key enter
+wait 900
+expect text "Sending..."
+shot retry-sent
+wait 2500
+key esc
+wait 300
+key esc
+wait 300
+key esc
+expect quit

@@ -598,6 +598,30 @@ void play(Run &run, const Scene &scene)
                     const std::string why = headless::label_not_whole(label);
                     if (!why.empty()) fail(run, line, "text \"" + arg(2) + "\" is not whole: " + why);
                 }
+            } else if (what == "focus") {
+                /* expect focus "T": the control that has the keyboard focus (the app's input group) is, or holds, a label with
+                 * exactly that text: the way to check that a key chain reaches a control */
+                /* the keyboard's own group (a question that is open has one of its own), else the app's */
+                lv_group_t *group = cdk::input_group();
+                for (lv_indev_t *dev = lv_indev_get_next(nullptr); dev; dev = lv_indev_get_next(dev))
+                    if (lv_indev_get_type(dev) == LV_INDEV_TYPE_KEYPAD && lv_indev_get_group(dev)) group = lv_indev_get_group(dev);
+                lv_obj_t *focused = group ? lv_group_get_focused(group) : nullptr;
+                bool found = false;
+                std::string seen;
+                std::vector<lv_obj_t *> todo;
+                if (focused) todo.push_back(focused);
+                while (!todo.empty() && !found) {
+                    lv_obj_t *o = todo.back();
+                    todo.pop_back();
+                    if (lv_obj_check_type(o, &lv_label_class)) {
+                        const char *t = lv_label_get_text(o);
+                        if (t && t[0]) seen += std::string(seen.empty() ? "" : ", ") + "\"" + t + "\"";
+                        if (t && arg(2) == t) found = true;
+                    }
+                    for (uint32_t i = 0; i < lv_obj_get_child_count(o); ++i) todo.push_back(lv_obj_get_child(o, static_cast<int32_t>(i)));
+                }
+                if (!found)
+                    fail(run, line, "expected the focus on \"" + arg(2) + "\", it is on " + (focused ? "a control with " + (seen.empty() ? std::string("no text") : seen) : std::string("nothing")));
             } else if (what == "scrolled" || what == "notscrolled") {
                 /* expect scrolled|notscrolled: some scroll offset of the screen changed / none changed since scrollmark */
                 const long now = scroll_sum(lv_screen_active());

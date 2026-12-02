@@ -1,0 +1,121 @@
+# Chinese, Japanese and Korean text everywhere text from outside shows (design QA, D-55): contact names in lists, titles,
+# a dialog and a text field, messages, heard people, a connection name and the deck's own name (the fake bridge's
+# scenario "cjk", invented). The shots are what shows that no box is drawn. Nothing is sent.
+# fake-scenario: cjk
+# forbid-verbs: messages.send, announce, contacts.remove
+title Reticulum: Chinese, Japanese and Korean text
+sizes 640x480 480x320 800x480 720x720 480x800 480x640
+
+wait 1500
+shot home
+expect esc
+
+# Messages and a conversation
+key enter
+wait 600
+shot messages
+expect text "山田花子"
+key enter
+wait 900
+shot conversation
+expect textpart "山田花子"
+
+# the options, the contact, Rename (the field holds the name), the remove question
+key right
+wait 600
+shot options
+key enter
+wait 600
+shot contact
+expect textpart "山田花子"
+key end
+key up
+key enter
+wait 600
+shot rename
+expect textpart "山田花子"
+# Esc stops typing, a second Esc leaves the page
+key esc
+wait 400
+key esc
+wait 400
+key end
+key enter
+wait 500
+shot remove-confirm
+expect textpart "Remove 山田花子?"
+key esc
+wait 300
+# the contact, the options, the conversation, Messages, Home
+key esc
+wait 400
+key esc
+wait 400
+key esc
+wait 400
+key esc
+wait 400
+
+# Contacts, Heard
+key down
+key enter
+wait 600
+shot contacts
+expect text "王小明"
+key end
+key up
+key enter
+wait 600
+shot heard
+expect text "無線の太郎"
+key esc
+wait 300
+key esc
+wait 300
+
+# Connections and the page of the one with a CJK name
+key down
+key enter
+wait 500
+shot connections
+expect text "山の無線"
+key down
+key enter
+wait 500
+shot connection
+expect textpart "山の無線"
+key esc
+wait 300
+key esc
+wait 300
+
+# Status
+key down
+key enter
+wait 600
+shot status
+key end
+wait 300
+shot status-heard
+key esc
+wait 300
+
+# Settings and My address: the deck's own name
+key down
+key enter
+wait 600
+shot settings
+@640x480,800x480,720x720,480x800,480x640 expect textpart "佐藤"
+key down
+key down
+key down
+key enter
+wait 600
+shot address
+expect textpart "佐藤"
+key esc
+wait 300
+key esc
+wait 300
+key esc
+expect quit
