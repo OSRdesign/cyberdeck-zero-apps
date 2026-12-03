@@ -48,6 +48,8 @@ public:
     /* The first picture after open (n = 0) or after seek n is in the presenter (the clock waits for it). */
     bool picture_ready(std::uint64_t n) const { return ready_gen_.load() >= static_cast<std::int64_t>(n); }
     void close();
+    /* 0.3.0: fit the next pictures to another box (any thread); the pictures queued keep the old one (see Picture::box_w). */
+    void set_box(int box_w, int box_h) { dec_.set_box(box_w, box_h); }
     Presenter &presenter() { return pres_; }
     MovieStatus status() const;
     /* True once when the drop notice fires. */

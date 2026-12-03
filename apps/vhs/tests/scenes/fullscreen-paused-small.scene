@@ -1,0 +1,70 @@
+# VHS P2b (0.3.0): a movie PAUSED or ENDED in the windowed player and F pressed: the full-screen picture is the fit of the movie in the panel (the board test of 0.3.0~draft.1 kept the windowed size for an MJPEG scene). The hook label `pic WxH` (VHS_DEBUG_PICTURE) says what size the layer draws; every step asserts it.
+title VHS P2b: a movie PAUSED or ENDED in the windowed player and F pressed at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+# MJPEG copy, the format of a user of 0.1.3: the demo folder's movies are MJPEG in MKV
+env VHS_SOC bcm2837
+env VHS_SET format=mjpeg:1280x720
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+env VHS_DEBUG_PICTURE 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+expect text "Trip"
+key enter
+wait 2000
+key space
+wait 700
+expect text "Play"
+key f
+wait 900
+shot 01-paused-then-full
+expect text "Window"
+@480x320 expect text "pic 480x270"
+key esc
+wait 600
+expect esc
+expect text "Full screen"
+key f
+wait 900
+@480x320 expect text "pic 480x270"
+key esc
+wait 600
+expect esc
+# a key seek past the end: the last frame, paused
+key shift+right
+wait 700
+key f
+wait 900
+shot 02-past-the-end-full
+@480x320 expect text "pic 480x270"
+key esc
+wait 600
+expect esc
+# played to the end: paused there
+key shift+left
+wait 600
+key space
+wait 10800
+expect text "Play"
+key f
+wait 900
+shot 03-ended-full
+@480x320 expect text "pic 480x270"
+key esc
+wait 600
+expect esc
+expect text "Full screen"
+key esc
+wait 2000
+expect text "Trip"
+key esc
+wait 1800
+expect text "Photo | Video"
+key esc
+expect quit

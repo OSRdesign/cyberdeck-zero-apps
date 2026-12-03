@@ -107,3 +107,4 @@ void test_exposure();
 void test_formats();
 void test_h264();
 void test_p2a();
+void test_fullscreen();

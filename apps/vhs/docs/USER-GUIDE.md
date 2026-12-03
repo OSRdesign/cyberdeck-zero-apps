@@ -17,7 +17,7 @@ How the app behaves in detail. [Back to the README](../README.md).
 | **Options sheet** | **Play** (Enter: a movie opens playback, a photo the review), **Rename** (N: the prefix of a movie, `scene` by default; a photo keeps the name `photo`), **Lock** (L; "Unlock" on a locked file), **Copy to a USB drive** (U), **Delete** (Del: asks first, "Y = Delete, Enter or Esc = Cancel"; refused on a locked file; removes the thumbnail, the journal and the lock entry with it). |
 | **Copy to a USB drive** | One drive: the copy starts at once; several: a list ("Copy to which drive?"); a drive that is not mounted is mounted on request through udisks2 (see [Requirements](#requirements); unmounted at exit when VHS mounted it, never one the system mounted). The file is written as `.<name>.part` in `<drive>/VHS/`, flushed and renamed, so it appears on the drive only when the copy is complete; the dialog shows the bytes and the time left; Cancel deletes the `.part` and, when the copy made the `VHS/` folder and it is still empty, that folder too. Refused: not enough room, a file of 4 GiB or more to a FAT drive, a name already on the drive ("Not copied: a file of that name is on the drive."). The copy goes on while VHS is hidden. |
 | **Photo review** | the photo fitted whole in the box, "n of N" (the photos of the filter), Previous and Next (Left / Right), Delete (asks first), Esc back to Scenes. |
-| **Playback** (windowed) | the movie in its box, **Pause / Play**, the seek bar (a tap seeks, a drag scrubs and seeks once on release), the times, "-" and "+" with "Volume N%", and the scene's name. The sound is Vinyl's output stack: Settings > Playback output (Automatic, Bluetooth with a sound server, the wired cards), a volume per output, the first use of an output found silent starting near 50 % ("Volume 50% (was off)"). The picture follows the sound: its clock is steered toward the heard position, and a picture at most two frame periods late is still shown. MJPEG scenes (VHS's own) decode through TurboJPEG at the box scale; other codecs through FFmpeg in software, with the picture's colours converted by VHS's own code. A movie pauses on its last frame. "This video cannot be played." for a file that does not open or has no usable decoder or pixel format. After 2 s of dropped frames: "This board drops frames at this size.". Esc stops playback and goes back to Scenes. Where the launcher takes `dim`, the screen is kept lit while playing or recording. |
+| **Playback** (windowed; since 0.3.0 also full screen, below) | the movie in its box, **Pause / Play**, the seek bar (a tap seeks, a drag scrubs and seeks once on release), the times, "-" and "+" with "Volume N%", and the scene's name. The sound is Vinyl's output stack: Settings > Playback output (Automatic, Bluetooth with a sound server, the wired cards), a volume per output, the first use of an output found silent starting near 50 % ("Volume 50% (was off)"). The picture follows the sound: its clock is steered toward the heard position, and a picture at most two frame periods late is still shown. MJPEG scenes (VHS's own) decode through TurboJPEG at the box scale; other codecs through FFmpeg in software, with the picture's colours converted by VHS's own code. A movie pauses on its last frame. "This video cannot be played." for a file that does not open or has no usable decoder or pixel format. After 2 s of dropped frames: "This board drops frames at this size.". Esc stops playback and goes back to Scenes (in full screen it goes back to this page first). The **Full screen** button (the double tap on the picture and F do the same) opens full screen; in the Square class the button is a chip over the picture's top right. Where the launcher takes `dim`, the screen is kept lit while playing or recording. |
 | **Settings** | the toolkit's list: **Camera** (0.1.2), Folder (the current folder or `~/VHS`), Name prefix, **Photo** (Instant / Light), Photo size, **Format** (0.2.0: the codec and the size in one row, "H.264 720p"; it replaces Video size, and the camera's mode follows from it), Self-timer, Split long scenes, **Sound input** (0.1.2), Playback output. A user of 0.1.3 sees one more row at the top, **Smaller files available** (value H.264, a chevron): it goes when the Format page has been opened or a format picked (no separate dismiss). Rows that change the stream apply when the camera opens again: opening Settings releases the camera and leaving it reopens it. Every key is in [`docs/SETTINGS.md`](SETTINGS.md). |
 
 ### Keys and touch
@@ -40,7 +40,11 @@ How the app behaves in detail. [Back to the README](../README.md).
 | Photo review | Left / Right previous / next, Del deletes | the Previous, Next and Delete buttons |
 | Playback: pause / play | Space; a headset's, speaker's or keyboard's play, pause and stop keys | Pause / Play |
 | Playback: seek | Left / Right 5 s, Shift+Left / Shift+Right 30 s | tap the seek bar, or press and drag |
-| Playback: volume | | "-" and "+" (the launcher's own volume keys stay the launcher's) |
+| Playback: volume | Up / Down or `+` / `-` (the same step as the buttons; the launcher's own volume keys stay the launcher's) | "-" and "+" |
+| Playback: full screen (0.3.0) | F | the **Full screen** button, or a double tap on the picture |
+| Full screen: back to the windowed player | Esc, or F | the cross at the top right (Close), or **Window** |
+| Full screen: show the overlay | any key (the launcher's volume keys too) | any tap (a tap on the hidden overlay only shows it) |
+| Full screen: play / pause, seek, volume | Space or Enter; Left / Right 5 s, Shift 30 s; Up / Down or `+` / `-` | Pause / Play; -5 s and +5 s, the seek bar (tap or drag); "-" and "+" |
 | Settings | the toolkit's list takes its keys itself; Esc closes a pick list, then the page | a tap selects a row, a tap on the selected row opens it; a choice in a pick list applies and closes it |
 | Back; at the root, quit | Esc | the header's Esc |
 
@@ -80,6 +84,26 @@ board tested). On a 480x320 screen with the on-screen keyboard up the bubble cov
 Copy, Cut and Paste use the launcher's clipboard (launcher 0.10.12 or later; on an older one they do nothing), which
 forgets its text after 10 minutes. VHS has no other copy and paste: "Copy to a USB drive" copies files and does not touch
 the clipboard.
+
+## Full-screen playback (0.3.0)
+
+![Full-screen playback, overlay shown](img/fullscreen-720x720.png)
+
+Full-screen playback with the overlay shown, 720x720 (a PC render with the fake camera's colour bars; the windowed player with its Full screen chip is [`img/playback-720x720.png`](img/playback-720x720.png)).
+
+Tested on one Pi 4B (800x480) by key; the touch controls are not yet tested on a board (see the known limits). **Enter**: F, the Full screen button
+or a double tap on the windowed player's picture (one tap does nothing). **The picture** fills the panel with its aspect kept and
+black bars (a 16:9 movie on a portrait panel is a strip across it; nothing is turned), and nothing else is drawn while the
+overlay is hidden. **The overlay** (two shaded bands over the picture) shows on any tap or key, and hides 3 s after the last one
+while the movie plays; while it is paused (or ended) it stays. Top: the scene's name and the cross (Close). Bottom: the seek bar
+(tap or drag; one seek when the finger lifts) with the elapsed and total time, **-5 s**, **Pause / Play**, **+5 s**, **"-"**, the
+level (the output's % and its name), **"+"** and **Window**. **Leave**: Esc, Close, Window or F go back to the windowed player at
+the same place; a second Esc goes to Scenes; holding Esc for 3 s ends the app, as everywhere. **Volume**: when the launcher's own
+volume changes (a volume key it handled), the overlay shows and the level reads the launcher's for 2 s; VHS never acts on those
+keys. **Sound and position** are not touched by entering or leaving; on a pause the frame on show is decoded again at the new size.
+A hide (Super, three fingers) pauses the movie as in the windowed player; it comes back paused with the overlay shown. A
+notice (for example "This board drops frames at this size.") keeps the overlay up while it shows. On the slow boards a 1080p
+H.264 scene still decodes at its own size (the picture is then fitted, never scaled by the display); convert or record at 720p.
 
 ## Requirements
 
@@ -173,7 +197,11 @@ rows, **the Default and the smallest files first**:
 - If the hardware encoder's node is missing on a board that should have it, the page and the recording use the next entry of
   the table (x264) and the journal says so (`format: the hardware H.264 encoder is missing ...`).
 
-## Known limits (0.2.0)
+## Known limits (0.3.0)
+- **Full-screen playback (0.3.0) was tested on a board on one Pi 4B (800x480) only, by key.** Not tested on a board: all touch (the
+  double tap on the picture, the seek bar by tap and by drag, the Close cross, the Full screen button), a 2 minute run of sound across
+  many switches (the scenes ran 21 to 30 s), the overlay's output-name line under the level, the Pi 3A+, Zero 2 W, Pi 5, HackBerry and
+  every other board and screen, and ASan / TSan after the final seek fix. The owner's touch tests are pending.
 
 - Settings rows take two taps: a tap selects a row and a tap on the selected row opens it (the toolkit's list rule; the
   owner's ruling, 2026-11-16).
@@ -187,7 +215,7 @@ rows, **the Default and the smallest files first**:
   scene), 12.6 GB on zero8, 7.2 GB on the Pi 3A+ and 5.7 GB on the HackBerry; 1080p about 14.3 GB per hour (RPI52, moving
   scene). A quiet scene is far smaller, real footage varies by several times, and VHS shows the size it writes and the
   time left. A scene is cut at 4 GiB by default (about 17 minutes of 1080p, 20-34 minutes of 720p in a moving scene).
-  There is no full-screen playback, no camera controls but the exposure row (no focus, white balance or gain), no
+  The live view does not go full screen (only movies do). There are no camera controls but the exposure row (no focus, white balance or gain), no
   microphone controls, no zoom and no Bluetooth microphone (the sound input chooser lists ALSA capture cards only); H.265,
   AV1, converting a scene and Edit / Merge are later phases.
 - The **Format page has no separate Hardware / Software choice and no third "Smallest" level** (owner, 2026-12-02): the board

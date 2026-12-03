@@ -18,13 +18,21 @@
  * opens (a photo: the review; a movie: playback, milestone 5), Ctrl+O the options sheet, N rename, L lock, U copy (M6), Del
  * delete (asks first), Tab the next filter (provisional), Esc back to Capture. The sheet: Up / Down, Enter, its keys, Esc.
  * Photo mode, a camera with manual exposure: - and + move the exposure one stop, 0 brings Auto back (0.1.2).
- * Review: Left / Right, Del asks, Esc back to where it came from. S does nothing yet (settings M6). LVGL thread only.
+ * Review: Left / Right, Del asks, Esc back to where it came from. S does nothing yet (settings M6).
+ * Playback (windowed or full screen, 0.3.0): Space and Enter (full screen) play / pause, Left / Right seek 5 s (Shift 30 s), Up /
+ * Down and + / - the volume, F goes full screen and back, Esc leaves full screen (the windowed page), then closes the movie (the
+ * scenes list). A double tap on the windowed picture, the "Full screen" button and F enter; Close, "Window", F and Esc leave. In
+ * full screen the picture fills the panel and nothing else is drawn until a tap or a key shows the overlay (FullscreenPage), which
+ * hides again 3 s after the last input while playing and stays while paused (core/play/overlay/overlay.hpp). LVGL thread only.
  */
 #pragma once
 
 #include "capture_page.hpp"
 #include "core/layout/playback_layout.hpp"
 #include "playback_page.hpp"
+#include "fullscreen_page.hpp"
+#include "core/play/overlay/overlay.hpp"
+#include "core/layout/fullscreen_layout.hpp"
 #include "core/app/controller.hpp"
 #include "core/layout/capture_layout.hpp"
 #include "core/layout/format_layout.hpp"
@@ -76,6 +84,10 @@ private:
                   std::function<void(const std::string &)> done);
     void open_playback(const std::string &name);
     void close_playback();
+    void enter_fullscreen();
+    void leave_fullscreen();
+    void apply_overlay();
+    void playback_key(std::uint32_t code, char ch, bool shift);
     void on_frame_timer();
     void on_status_timer();
     void on_key(const key_item &item);
@@ -112,6 +124,12 @@ private:
     ScenesLayout sgeo_;
     PlaybackLayout pgeo_;
     std::unique_ptr<PlaybackPage> playback_;
+    FullscreenLayout fsgeo_;
+    std::unique_ptr<FullscreenPage> full_;
+    FormState form_;           /* windowed or full screen (while the Playback view shows) */
+    OverlayTimer overlay_;
+    DoubleTap dtap_;
+    std::uint64_t sysvol_seen_ = 0; /* the launcher's volume changes already shown (PlaybackView::sys_volume_seq) */
     std::unique_ptr<SettingsPage> settings_;
     bool format_opening_ = false; /* the key that opened the page is still being delivered: it chooses nothing */
     bool format_closing_ = false; /* the page closes on the next LVGL cycle: the key that chose a row must not also press the Settings row under it */

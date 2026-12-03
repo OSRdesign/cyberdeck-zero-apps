@@ -1,0 +1,63 @@
+# VHS P2b (0.3.0): Esc in full screen leaves it for the windowed page, never for the scenes list; the next Esc closes the movie (the scenes list), then the live picture; the overlay's Close does the same as Esc.
+title VHS P2b: Esc in full screen leaves it for the windowed page, never for the scenes list; the next Esc closes the movie (the scenes list), then the live picture; the overlay's Close does the same as Esc. at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+# MJPEG copy, the format of a user of 0.1.3: the demo folder's movies are MJPEG in MKV
+env VHS_SOC bcm2837
+env VHS_SET format=mjpeg:1280x720
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+expect text "Trip"
+key enter
+wait 2000
+expect esc
+key f
+wait 600
+shot 01-full
+expect notext "Esc"
+expect text "Window"
+key esc
+wait 700
+shot 02-esc-windowed
+expect esc
+expect text "Full screen"
+expect text "Pause"
+expect noquit
+expect notext "Window"
+expect text "Trip_013_20261114-190500"
+tap "Full screen"
+wait 600
+expect text "Window"
+tapxy 0.96 0.04
+wait 700
+shot 03-close-windowed
+expect esc
+expect text "Full screen"
+expect notext "Window"
+expect text "Trip_013_20261114-190500"
+key f
+wait 600
+expect text "Window"
+tap "Window"
+wait 700
+expect esc
+expect text "Full screen"
+key esc
+wait 1800
+shot 04-second-esc-scenes
+expect esc
+expect text "Trip"
+expect notext "Full screen"
+expect notext "Trip_013_20261114-190500"
+key esc
+wait 1800
+expect text "Photo | Video"
+key esc
+expect quit

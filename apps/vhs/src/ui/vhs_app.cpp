@@ -79,6 +79,19 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     sgeo_ = scenes_layout(sin);
     fgeo_ = format_layout(sin);
     pgeo_ = playback_layout(in, m->tok[CP0_TOK_ROW_H]);
+    {
+        FullscreenIn fin;
+        fin.w = layout_.w;
+        fin.h = layout_.h;
+        fin.target = in.target;
+        fin.row = m->tok[CP0_TOK_ROW_H];
+        fin.header_h = layout_.header_h;
+        fin.status_top = m->shell.status_top;
+        fin.key_w = layout_.esc_w;
+        fin.u = geo_.u;
+        fsgeo_ = fullscreen_layout(fin);
+        dtap_.set_slop(in.target);
+    }
 
     ControllerConfig cc = controller_config(opt);
     cc.box_w = geo_.picture.w;
@@ -150,7 +163,42 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
         ctl_->playback_seek_to(ms);
         on_status_timer();
     };
+    pa.full = [this] { enter_fullscreen(); };
+    pa.picture_tap = [this](int x, int y) {
+        if (dtap_.tap(now_ms(), x, y)) enter_fullscreen(); /* the double tap on the picture */
+    };
     playback_ = std::make_unique<PlaybackPage>(page_->root(), pgeo_, pa);
+    FullscreenActions fa;
+    fa.toggle = [this] {
+        ctl_->playback_toggle();
+        on_status_timer();
+    };
+    fa.back = [this] {
+        ctl_->playback_seek_by(-5000);
+        on_status_timer();
+    };
+    fa.fwd = [this] {
+        ctl_->playback_seek_by(5000);
+        on_status_timer();
+    };
+    fa.minus = [this] {
+        ctl_->playback_volume(-1);
+        on_status_timer();
+    };
+    fa.plus = [this] {
+        ctl_->playback_volume(1);
+        on_status_timer();
+    };
+    fa.seek = [this](std::int64_t ms) {
+        ctl_->playback_seek_to(ms);
+        on_status_timer();
+    };
+    fa.close = [this] { leave_fullscreen(); };
+    fa.input = [this] {
+        overlay_.input(now_ms());
+        apply_overlay();
+    };
+    full_ = std::make_unique<FullscreenPage>(screen_, fsgeo_, fa); /* over the toolkit's page: last child of the screen */
     settings_ = std::make_unique<SettingsPage>(page_->root(), geo_, sgeo_.toast, sgeo_.toast_px,
                                                [this](const std::string &id) { settings_activate(id); }, [this] { close_settings(); });
     format_ = std::make_unique<FormatPage>(page_->root(), fgeo_, [this](int i) { format_choose(i); });
@@ -194,6 +242,7 @@ VhsApp::~VhsApp()
     sheet_.reset();
     copy_.reset();
     review_.reset();
+    full_.reset();
     playback_.reset();
     behind_.reset();
     format_.reset();
@@ -248,7 +297,11 @@ void VhsApp::on_frame_timer()
         return;
     }
     if (view_ == View::Playback) {
-        if (auto pic = ctl_->playback_picture()) playback_->show_picture(*pic); /* the presenter's picture due now */
+        if (auto pic = ctl_->playback_picture()) { /* the presenter's picture due now */
+            if (form_.full()) full_->show_picture(*pic);
+            else playback_->show_picture(*pic);
+        }
+        if (form_.full()) apply_overlay(); /* the 3 s are up: the overlay goes */
         return;
     }
     if (view_ != View::Capture || !ctl_->running()) return;
@@ -286,7 +339,21 @@ void VhsApp::on_status_timer()
         scenes_->update(ctl_->scenes(), s.notice);
         update_copy();
     }
-    else if (view_ == View::Playback) playback_->update(ctl_->playback(), s.notice);
+    else if (view_ == View::Playback) {
+        const PlaybackView &pv = ctl_->playback();
+        if (form_.full()) {
+            const std::int64_t now = now_ms();
+            if (pv.sys_volume_seq != sysvol_seen_) { /* the launcher acted on a volume key: the overlay shows its level */
+                sysvol_seen_ = pv.sys_volume_seq;
+                overlay_.volume_event(now);
+            }
+            overlay_.set_hold(!pv.playing || !s.notice.text.empty(), now); /* paused, ended or a notice: always shown */
+            apply_overlay();
+            full_->update(pv, s.notice, overlay_.volume_flash(now));
+        } else {
+            playback_->update(pv, s.notice);
+        }
+    }
     else if (view_ == View::Settings) settings_->set_notice(s.notice);
     else if (view_ == View::Capture) capture_->update(s);
     update_behind(s);
@@ -728,6 +795,8 @@ void VhsApp::open_playback(const std::string &name)
     sheet_->close();
     scenes_->show(false);
     view_ = View::Playback;
+    form_.reset(); /* it always opens in the windowed page */
+    dtap_.reset();
     playback_->show(true);
     page_->set_title({"Scene"});
     ctl_->playback_open(name, pgeo_.picture.w, pgeo_.picture.h);
@@ -739,12 +808,58 @@ void VhsApp::open_playback(const std::string &name)
 void VhsApp::close_playback()
 {
     if (view_ != View::Playback) return;
+    if (form_.full()) leave_fullscreen(); /* the toolkit's page is back before the movie closes */
     ctl_->playback_close();
     playback_->show(false);
     view_ = View::Scenes;
     scenes_->show(true);
     page_->set_title({"Scenes"});
     on_status_timer();
+}
+
+/* Full screen (0.3.0, ruling R-7): the toolkit's page (header band, strip, windowed page) is hidden and the layer of FullscreenPage
+ * shows. The movie, its clock and the sound are not touched; the movie thread fits its next pictures to the panel. */
+void VhsApp::enter_fullscreen()
+{
+    if (view_ != View::Playback || form_.full()) return;
+    const PlaybackView &v = ctl_->playback();
+    if (!form_.enter(v.open && v.error.empty())) return;
+    const std::int64_t now = now_ms();
+    playback_->show(false); /* out of the keyboard group too: Enter must not press a hidden button */
+    lv_obj_add_flag(page_->root(), LV_OBJ_FLAG_HIDDEN);
+    full_->show(true);
+    ctl_->playback_set_box(fsgeo_.picture.w, fsgeo_.picture.h);
+    sysvol_seen_ = v.sys_volume_seq;
+    overlay_.reset(now);
+    dtap_.reset();
+    full_->update(v, Notice(), false);
+    apply_overlay();
+    /* the picture on the screen stays until the first one of the panel's size comes (a few frames at most) */
+    if (auto last = ctl_->playback_last_picture()) full_->show_picture(*last);
+    std::fprintf(stderr, "[vhs] playback: full screen %dx%d, seek bar at y %d (touch box %d high), %s\n", fsgeo_.picture.w,
+                 fsgeo_.picture.h, fsgeo_.bar_hit.y + fsgeo_.bar_hit.h / 2, fsgeo_.bar_hit.h,
+                 fsgeo_.two_rows ? "two rows of controls" : "one row of controls");
+    on_status_timer();
+}
+
+void VhsApp::leave_fullscreen()
+{
+    if (!form_.leave()) return;
+    full_->show(false);
+    lv_obj_remove_flag(page_->root(), LV_OBJ_FLAG_HIDDEN);
+    playback_->show(true);
+    ctl_->playback_set_box(pgeo_.picture.w, pgeo_.picture.h);
+    playback_->focus_first();
+    dtap_.reset();
+    if (auto last = ctl_->playback_last_picture())
+        if (last->w <= pgeo_.picture.w && last->h <= pgeo_.picture.h) playback_->show_picture(*last); /* a larger one would be cut: black until the new one */
+    std::fprintf(stderr, "[vhs] playback: windowed again\n");
+    on_status_timer();
+}
+
+void VhsApp::apply_overlay()
+{
+    if (form_.full()) full_->set_overlay(overlay_.visible(now_ms()));
 }
 
 /* ------------------------------------------------------------------------------------------------ the review */
@@ -936,7 +1051,9 @@ void VhsApp::on_back()
         if (settings_->in_picker()) settings_->close_picker(); /* Esc closes a pick list unchanged */
         else close_settings();
     } else if (view_ == View::Playback) {
-        close_playback(); /* brief 10: Esc returns to Scenes and stops playback */
+        /* R-7: in full screen Esc returns to the windowed page; the next Esc is brief 10's: back to Scenes, playback stops */
+        if (form_.esc() == EscAction::LeaveFull) leave_fullscreen();
+        else close_playback();
     } else if (view_ == View::Scenes) {
         if (copy_->shown() && copy_->picking()) ctl_->copy_dismiss(); /* the drive list closes, no copy */
         else if (copy_->shown()) ctl_->copy_cancel();                 /* Esc presses Cancel (the toolkit's Dialog) */
@@ -960,6 +1077,34 @@ void VhsApp::demo_next_notice()
     demo_index_ = (demo_index_ + 1) % static_cast<int>(sizeof kDemoNotices / sizeof kDemoNotices[0]);
     ctl_->dismiss_notice(now_ms());
     ctl_->push_notice(kDemoNotices[demo_index_]);
+    on_status_timer();
+}
+
+/* Playback's keys, windowed or full screen (0.3.0): every overlay control has one (R-7). Space (and Enter in full screen, where no
+ * button has the focus) plays / pauses, Left / Right seek 5 s (Shift 30 s), Up / Down and + / - step the volume (the same step as
+ * the "-" and "+" buttons), F goes full screen and back. Any key shows the overlay; the launcher's volume keys are not named here
+ * (they are the launcher's, D-70): they show it like any other key. */
+void VhsApp::playback_key(std::uint32_t code, char ch, bool shift)
+{
+    auto is = [code, ch](std::uint32_t k, char c) { return code == k || (code == 0 && ch == c); };
+    const bool full = form_.full();
+    if (full) {
+        overlay_.input(now_ms());
+        apply_overlay();
+    }
+    if (code == KEY_LEFT || code == KEY_RIGHT) {
+        const std::int64_t step = shift ? 30000 : 5000;
+        ctl_->playback_seek_by(code == KEY_RIGHT ? step : -step);
+    } else if (is(KEY_SPACE, ' ') || code == KEY_PLAYPAUSE || (full && (code == KEY_ENTER || code == KEY_KPENTER))) {
+        ctl_->playback_toggle();
+    } else if (is(KEY_F, 'f')) {
+        if (full) leave_fullscreen();
+        else enter_fullscreen();
+    } else if (code == KEY_UP || code == KEY_KPPLUS || code == KEY_EQUAL || (code == 0 && (ch == '+' || ch == '='))) {
+        ctl_->playback_volume(1);
+    } else if (code == KEY_DOWN || code == KEY_KPMINUS || code == KEY_MINUS || (code == 0 && ch == '-')) {
+        ctl_->playback_volume(-1);
+    }
     on_status_timer();
 }
 
@@ -1003,15 +1148,7 @@ void VhsApp::on_key(const key_item &item)
     }
     if (view_ == View::Settings) return; /* the list takes its keys itself (its focus object) */
     if (view_ == View::Playback) {
-        /* brief 10: Left / Right seek 5 s, Shift 30 s; Space pauses / plays (provisional) */
-        const bool shift = (item.mods & KBD_MOD_SHIFT) != 0;
-        if (code == KEY_LEFT || code == KEY_RIGHT) {
-            const std::int64_t step = shift ? 30000 : 5000;
-            ctl_->playback_seek_by(code == KEY_RIGHT ? step : -step);
-        } else if (is(KEY_SPACE, ' ') || code == KEY_PLAYPAUSE) {
-            ctl_->playback_toggle();
-        }
-        on_status_timer();
+        playback_key(code, ch, (item.mods & KBD_MOD_SHIFT) != 0);
         return;
     }
     if (ctrl) return;

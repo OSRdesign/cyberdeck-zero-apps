@@ -1,4 +1,4 @@
-# VHS: board tests (0.2.0; about 25 minutes per board; B39-B44 are the 0.1.2 choosers, B49-B51 the 0.1.3 text boxes, B13-B16 and B52-B54 the 0.2.0 H.264 recording)
+# VHS: board tests (0.3.0; about 25 minutes per board; B39-B44 are the 0.1.2 choosers, B49-B51 the 0.1.3 text boxes, B13-B16 and B52-B54 the 0.2.0 H.264 recording, B18 and B55-B60 the 0.3.0 full-screen playback)
 
 Controller-led: the Controller installs the draft `.deb` and reads the launcher's journal (the `[vhs]` lines); the owner
 runs the steps and says what was seen. What the PC cannot tell: the real camera, the real microphone, the sound outputs,
@@ -8,7 +8,7 @@ a fake camera (`wsl -e sh apps/vhs/build.sh host`, the scenes of `tests/scenes`)
 
 Numbers: B1-B12 keep the plan's P1 numbers (report 062, section 13), adjusted to the P0 probes and the spike. B13-B24 are
 reserved for P2 and P3 (plan 13.4 and 13.5): P2a (0.2.0, H.264 recording and the Format page) uses B13-B16 as the plan
-words them, B17-B19 stay for the later P2 parts (sound input, full-screen playback, camera controls). The tests new in P1
+words them, B18 (full-screen playback, 0.3.0) is used and B17 and B19 stay for the later P2 parts (sound input, camera controls). The tests new in P1
 start at B25; the P2a tests that are not in the plan are B52-B54.
 
 ## Boards
@@ -129,6 +129,26 @@ On a PC play the result with mpv or VLC and read the frames with `ffprobe`. The 
 | B53 | Pick the Borderline format (Z8: H.264 720p, PP: 1080p) and record 5 minutes of a busy scene (move the camera). If **Recording is falling behind** comes up: Cancel (Enter alone cancels) and keep going; if it comes back about a minute later, press **Switch** | the scene keeps recording behind the dialog; Cancel changes nothing and the format chip stays; Switch ends the scene (it plays) and a new one starts in MJPEG, chip **MJPEG 720p**, with the notice **Fell behind: new scene now in full quality** for 5 s; the Format setting is still H.264. If it never comes up the board keeps up: say so | Z8, PP | not run |
 | B54 | A touch-only board (PP): Settings > Format by touch only; the Esc button; the dialog's buttons if it shows | every row and button takes a finger (a row 7 mm high at least, the buttons 7 mm); the page scrolls where the rows do not fit; nothing is cut (the longest name **Full quality (MJPEG) 1080p** is whole or a little smaller, never cut with dots) | PP | not run |
 
+### 0.3.0 (P2b): full-screen playback (owner, a Pi 4B first; the touch steps by hand)
+
+Nothing below has run on a board yet; the PC ran the unit tests and the headless scenes `fullscreen*` (a fake camera, a fake sound
+output). A Pi 4B (4F: 800x480, ALSA or PipeWire) with one MJPEG scene (MKV) and one H.264 scene (MP4) of 2 minutes or more, with a
+clap and a voice in them, recorded by 0.2.0 or this build. Full screen is entered from the windowed player by **F**, the **Full
+screen** button or a **double tap on the picture**; **Esc** or **Close** (the cross) or **Window** or **F** go back to the windowed
+player; a second Esc goes to Scenes. The overlay shows on any tap or key, hides after 3 s while playing, stays while paused.
+Read `[vhs] playback:` lines in the journal (`full screen WxH`, `picture box`, one stats line a second: shown, not shown, dropped
+late, decode ms, the clock's mode and rate).
+
+| # | Do | Pass | Boards | Result |
+|---|---|---|---|---|
+| B18 | Scenes > the MJPEG scene: play it, press **F**. Do not touch anything for 4 s; tap the picture; press Space; press Esc; press **F**, then **Esc** twice. Then the H.264 scene: the same | the picture fills the screen (800x480: 800x450 with a thin black bar above and below), nothing else is drawn when the overlay is hidden; the overlay shows on the tap and hides 3 s after; paused it stays; **Esc leaves to the windowed player (its header and Esc are back, the picture goes on from the same place)**, the second Esc goes to Scenes; the sound never stops or jumps at any of these; `[vhs] playback: full screen 800x480` then `windowed again` in the journal | 4F, R5, PP, Z8 | not run |
+| B55 | Full screen on a 2 minute scene, playing: **scrub test, 30 s**: drag the knob of the seek bar from the start to the end and back several times for 30 s, then tap three places on the bar; then Left / Right and Shift+Left / Shift+Right | the picture follows the finger only as the knob moves (no seek until the finger lifts: one seek per drag or tap); no crash, no stuck overlay, no picture of the wrong size; the position after each tap is where the finger was; no "frames late" notice after the last seek; the sound is at the picture's place after every seek | 4F, PP | not run |
+| B56 | (first run 2026-12-03, seveninch: all passed but an MJPEG scene paused or ended in the windowed player and then F kept the windowed picture; fixed, repeat it: pause, F; play to the end, F; Shift+Right past the end, F; also Esc back in each case) Play an MJPEG scene full screen for 2 minutes with the output you use (the jack, a USB card, a Bluetooth headset); every 20 s enter and leave full screen (F, then Esc) and once with the Full screen button and Close; pause in full screen and leave, play in windowed and enter | the sound goes on without a gap or a repeat at every switch; the picture's position is the sound's (clap in sync before and after); the output name under the level is the output you use; the level shows the same % in both forms; a paused movie shows its frame again at the new size at once; **no `dropped late` jump** in the stats line at a switch (a few frames at most) | 4F, PP | not run |
+| B57 | **The hold-Esc watchdog is unchanged**: in full screen with the overlay hidden, hold Esc for 3 s; then in the windowed player; then with a short Esc in between | a short Esc leaves full screen (the windowed player); holding Esc 3 s ends VHS in both forms (the launcher's watchdog, nothing of VHS's); the screen returns to the launcher | 4F | not run |
+| B58 | Touch only (no keyboard): the windowed player: tap the picture once (nothing), **double-tap** it (full screen); the overlay's buttons: -5 s, Pause, +5 s, "-", "+", the seek bar by a tap and by a drag, Window, Close (the cross at the top right: the tap area reaches 7 mm, the drawn button is the header's height); tap the picture while it is hidden (the overlay comes, no button runs) | every control takes a finger; a tap while the overlay is hidden only shows it; the cross and Window both go back to the windowed player; the double tap does not leave full screen; nothing is cut or overlapped at 800x480 | 4F, PP | not run |
+| B59 | In full screen with the overlay hidden, press the launcher's volume keys (the keyboard's, or the volume strip of Quick controls if the board has it) | the overlay appears at once (a key), and the level reads the launcher's % for 2 s (from `status.state`, up to a second late), then the output's again; VHS does not change the volume itself on those keys | 4F, R5 | not run |
+| B60 | Play a 720p scene full screen on the slowest boards: PP (MJPEG 720p and H.264 720p hardware or x264), Z8 (320x480: the picture is 320x180 letterboxed, the portrait upright, no turning) and watch `top` / the stats line for a minute | no frame dropped for a minute on PP; on Z8 either no drops or the notice "This board drops frames at this size." and a core share you can read in the stats line (one core of four is fine: write it down); the CPU at full screen is not more than about 1.5 times the windowed player's | PP, Z8 | not run |
+
 ### 0.1.3 (published 2026-11-30): the text boxes and the clipboard (owner, about 4 minutes)
 
 **Result: OK, reported by the owner on 2026-11-29 (board not named per test); steps not reported one by one.**
@@ -203,6 +223,13 @@ Only what was measured or seen on a board; the numbers are from the builds named
   scene cut by a power pull repaired. The Controller recorded this as the board test passed. **Not run on any board:** B16 (the
   Borderline and Too slow rows on a Pi 3A+ and a Zero 2 W), B53 (the falling-behind dialog), B54 (touch on the Format page), the
   clap and sound sync of B13, the x264 path on a Pi 5 and a HackBerry, the YUYV path (Zero 2 W), FFmpeg 7.x headers.
+- **0.3.0 (P2b)**: unit tests (overlay timer, form state machine, double tap, seek maths, the overlay's layout in 16 screen
+  sizes, the controller's switch of the picture box through MJPEG and H.264 at paused, ended and past-the-end positions, the
+  launcher's volume) and the scenes `fullscreen*` on the PC with a fake camera and a fake output. On the 7-inch Pi 4B (800x480,
+  "seveninch", 2026-12-03, by key): all steps passed but B56's paused frame (MJPEG paused or ended, then F, kept the windowed picture);
+  fixed and retested, passed (paused and ended with F for MJPEG and H.264, the scrub test, the Esc hold, Alt+Tab, the CPU). **Not run
+  on any board:** B58 and every touch step (the owner's), a 2 minute sound run across switches, the overlay's output-name line, the
+  Pi 3A+, Zero 2 W, Pi 5, HackBerry; ASan / TSan after the final seek fix.
 - Everything else: not run yet.
 
 ## Cleanup

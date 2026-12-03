@@ -1,8 +1,8 @@
 # VHS (`vhs`)
 
 A camcorder for CyberdeckZero Launcher boards and USB cameras: live view of the whole frame, photos, movies with sound,
-playback and copy to a USB drive. Version **0.2.0** (H.264 recording and the Format page; the previous release was **0.1.3**,
-2026-11-30), category Tools, MIT, arm64 and amd64. Any
+playback and copy to a USB drive. Version **0.3.0** (full-screen playback; the previous release was **0.2.0**, 2026-12-03), category
+Tools, MIT, arm64 and amd64. Any
 screen size (portrait layout from 320x480); needs a UVC camera that sends MJPEG. Made for the UGREEN FineCam; the
 Logitech C270 is tested too. The board test of 0.1.3 was OK on the `ee524a5` build (owner, 2026-11-29); the published
 `a19b03ee` packages have no recorded board test.
@@ -10,7 +10,7 @@ Logitech C270 is tested too. The board test of 0.1.3 was OK on the `ee524a5` bui
 ## Screenshots
 
 Rendered on a PC by the headless harness with a fake camera (a synthetic test picture); not board screenshots. The recording,
-Format, Scenes and Settings frames are from 0.2.0, the others from 0.1.1 and 0.1.2 builds.
+Format, Scenes and Settings frames are from 0.2.0, the two playback frames from 0.3.0, the others from 0.1.1 and 0.1.2 builds.
 
 | | |
 |---|---|
@@ -19,9 +19,9 @@ Format, Scenes and Settings frames are from 0.2.0, the others from 0.1.1 and 0.1
 | ![Capture, square layout](docs/img/capture-square-720x720.png) | ![Scenes, square](docs/img/scenes-720x720.png) |
 | The square layout, 720x720 | Scenes with H.264 and MJPEG rows, 720x720 |
 | ![Options of a scene](docs/img/options-720x720.png) | ![Playback](docs/img/playback-720x720.png) |
-| The options of a scene | Playback |
-| ![Format page, 640x480](docs/img/format-640x480.png) | |
-| Settings > Format on a Pi 4B profile, 640x480 | |
+| The options of a scene | Windowed playback with its **Full screen** chip (0.3.0), 720x720 |
+| ![Format page, 640x480](docs/img/format-640x480.png) | ![Full-screen playback](docs/img/fullscreen-720x720.png) |
+| Settings > Format on a Pi 4B profile, 640x480 | Full-screen playback with the overlay shown (0.3.0), 720x720 |
 
 ![Settings, portrait 480x640](docs/img/settings-480x640.png)
 
@@ -42,7 +42,7 @@ Settings, portrait 480x640.
 
 ## Install
 
-Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.2.0_arm64.deb` (amd64: `vhs_0.2.0_amd64.deb`;
+Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.3.0_arm64.deb` (amd64: `vhs_0.3.0_amd64.deb`;
 apt installs the dependencies), `sudo dpkg -r vhs` to remove it. Your user needs the `video` group. Copy and paste need
 launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
 
@@ -58,6 +58,11 @@ launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
 | Settings | S | Settings |
 | Scenes: options of a row | Ctrl+O | hold the row 1.5 s |
 | Playback: pause, seek | Space, Left / Right (Shift: 30 s) | Pause / Play, the seek bar |
+| Playback: volume | Up / Down or `+` / `-` | "-" and "+" |
+| Playback: full screen (0.3.0) | F | Full screen, or a double tap on the picture |
+| Full screen: back to the windowed player | Esc, or F | Close (the cross) or Window |
+| Full screen: show the overlay (it hides 3 s after the last input while playing, stays while paused) | any key | any tap |
+| Full screen: play / pause, seek 5 s, volume | Space or Enter, Left / Right, Up / Down | Pause / Play, -5 s / +5 s, the seek bar, "-" / "+" |
 | Format page (Settings > Format): move, set the format and go back | Up / Down, Enter or Right (a Too slow row does nothing) | one tap on a row |
 | "Recording is falling behind" (H.264 scenes): Cancel keeps the format, Switch goes on in MJPEG | Left / Right / Tab move the ring, Enter presses the focused button (Cancel is focused first), Esc = Cancel | Cancel / Switch |
 | Back; at the root, quit | Esc | the header's Esc |
@@ -69,12 +74,12 @@ launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
 - **H.264 recording (0.2.0) was tested on a board on one Pi 4B only** (hardware encoder, 720p; the 30 minute run and the
   repair of a scene cut by a power pull). **Not tested on a board:** touch on the Format page, the "Recording is falling
   behind" dialog, the Borderline and Too slow rows (B16: Pi 3A+, Zero 2 W), the clap and sound sync, the x264 path on a
-  Pi 5 or a HackBerry, the YUYV path (the Zero 2 W's 640x480 default), and builds against FFmpeg 7.x headers. MJPEG copy is large (720p measured at about 5.7 to 12.6 GB per hour). No full-screen playback, no zoom, no
-  Bluetooth microphone, no converting a scene.
+  Pi 5 or a HackBerry, the YUYV path (the Zero 2 W's 640x480 default), and builds against FFmpeg 7.x headers. MJPEG copy is large (720p measured at about 5.7 to 12.6 GB per hour). **Full-screen playback (0.3.0) was tested on a board on one Pi 4B (800x480) only, by key. Not tested on a board:** all touch (double tap, seek drag, the Close cross, the Full screen button), a 2 minute sound run across many switches, the overlay's output-name line, any other board (Pi 3A+, Zero 2 W, Pi 5, HackBerry), and the sanitizers after the last seek fix; the owner's touch tests are pending. No zoom, no
+  Bluetooth microphone, no converting a scene. Full screen is for movies only: the live view does not go full screen.
 - A camera that sends YUYV only gives a live view and nothing else. Raspberry Pi CSI cameras are not listed.
 - On the Pi 3A+ and Zero 2 W, moving the FineCam's switch needs a replug or a restart.
 - Several board tests have not been run ([status](docs/USER-GUIDE.md#requirements)).
-- [Full list](docs/USER-GUIDE.md#known-limits-020).
+- [Full list](docs/USER-GUIDE.md#known-limits-030).
 
 ## Links
 

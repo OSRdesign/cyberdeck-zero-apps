@@ -16,6 +16,7 @@
 #include "live/pipeline.hpp"
 #include "record/av_libs.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 
@@ -39,6 +40,15 @@ public:
      * frames before `ms` are then skipped by next() until it is reached (the exact target). */
     bool seek(std::int64_t ms);
 
+    /* 0.3.0 (full screen): the box the next pictures are fitted to (any thread; each picture reads the pair once). The decode
+     * scale follows the fit rule, so a change costs nothing but the next pictures' size. */
+    void set_box(int box_w, int box_h)
+    {
+        box_.store((static_cast<std::uint64_t>(static_cast<std::uint32_t>(box_w)) << 32) | static_cast<std::uint32_t>(box_h));
+    }
+    int box_w() const { return static_cast<int>(box_.load() >> 32); }
+    int box_h() const { return static_cast<int>(box_.load() & 0xFFFFFFFFu); }
+
     bool mjpeg() const { return mjpeg_; }
     int codec_id() const { return codec_; }
     int width() const { return w_; }
@@ -50,7 +60,9 @@ public:
     std::uint64_t dropped() const { return dropped_; }
 
 private:
-    int convert(av::Frame *f, Picture &out, std::string *why);
+    int convert(av::Frame *f, Picture &out, int box_w, int box_h, std::string *why);
+    bool seek_impl(std::int64_t ms);
+    bool retry_at_last_frame(); /* the end came while a seek was still skipping: a seek past the last frame shows the last frame */
     const AvLibs *av_ = nullptr;
     av::FormatContext *ic_ = nullptr;
     av::CodecContext *dec_ = nullptr;
@@ -59,11 +71,13 @@ private:
     int vs_ = -1, codec_ = -1, w_ = 0, h_ = 0;
     av::Rational tb_{1, 1000};
     bool mjpeg_ = false;
-    int box_w_ = 0, box_h_ = 0;
+    std::atomic<std::uint64_t> box_{0}; /* the box: width in the high half, height in the low */
     PixFmt fmt_ = PixFmt::RGB565;
     std::int64_t duration_ms_ = -1;
     double frame_ms_ = 1000.0 / 30;
     std::int64_t skip_before_ms_ = -1; /* after a seek: frames before it are not shown */
+    std::int64_t last_seen_pts_ = -1;  /* the pts of the last frame read since the seek */
+    bool end_retry_ = false;           /* the seek may still go back to the last frame once */
     bool skipping_nonref_ = false;
     bool eof_sent_ = false;
     std::uint64_t decoded_ = 0, dropped_ = 0;

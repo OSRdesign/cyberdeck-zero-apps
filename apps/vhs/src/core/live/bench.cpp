@@ -96,6 +96,7 @@ ControllerConfig controller_config(const Options &o)
     c.soc_override = o.soc;
     c.fake_hw_h264 = o.fake_hw;
     c.fake_behind_ms = o.fake_behind_ms;
+    c.fake_sysvol = o.fake_sysvol;
     c.settings_overrides = o.settings_overrides;
     c.folder = o.folder;
     c.clock_synced = o.clock_synced;
@@ -278,6 +279,7 @@ Options options_from_env(std::string *warnings)
     o.sys_root = getenv_s("VHS_SYS_ROOT");
     o.soc = getenv_s("VHS_SOC");
     o.fake_hw = getenv_s("VHS_FAKE_HW") == "1";
+    o.fake_sysvol = getenv_s("VHS_FAKE_SYSVOL");
     if (!getenv_s("VHS_FAKE_BEHIND").empty()) o.fake_behind_ms = std::atoi(getenv_s("VHS_FAKE_BEHIND").c_str());
     o.settings_overrides = getenv_s("VHS_SET");
     o.folder = getenv_s("VHS_FOLDER");

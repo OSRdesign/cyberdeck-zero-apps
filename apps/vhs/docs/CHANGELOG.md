@@ -2,6 +2,32 @@
 
 Version history, newest first. [Back to the README](../README.md).
 
+- **0.3.0** (release prepared 2026-12-03; P2b of report 062: full-screen playback; board-tested on one Pi 4B, 800x480, see Known
+  limitations below): **full-screen playback** of any scene, MJPEG (MKV) or H.264 (MP4), from the windowed player by the **F** key,
+  the new **Full screen** button, or a **double tap on the picture**. The picture fills the panel (aspect kept, black bars; a
+  portrait panel letterboxes, nothing is turned) and nothing else is drawn until a tap or a key shows the **overlay**: the scene's
+  name and a **Close** cross at the top, the seek bar (tap or drag, one seek on release) with the elapsed and total time, **-5 s**,
+  **Pause / Play**, **+5 s**, **"-"**, the level with the output's name, **"+"** and **Window** at the bottom, each button with a
+  faint outline. It hides 3 s after the last input while playing and stays while paused. **Esc, Close, Window or F** go back to the
+  windowed player (never straight to Scenes); a second Esc goes to Scenes; holding Esc 3 s still ends the app (the launcher's
+  watchdog). Keys: Space or Enter plays / pauses, Left / Right seek 5 s (Shift 30 s), **Up / Down and `+` / `-` set the volume in the
+  windowed player as well as in full screen** (the owner accepted this), F toggles. A change of the launcher's own volume
+  (`status.state`, after a volume key) shows the overlay and reads the launcher's level for 2 s. The movie, its clock and the sound
+  are not touched by the switch; the picture is fitted to the panel at decode (the JPEG scale or the YUV conversion, never LVGL),
+  pictures queued for the old size are skipped (a few frames at most). **Fixed after the first board test:** an MJPEG scene paused
+  or ended in the windowed player and then F kept the windowed-size picture on the full screen, because a seek to a position between
+  two frames showed no picture while the clock stood still (the same hole made a tap on the seek bar between two frames show
+  nothing new); the movie now starts one frame period before the position and a seek past the last frame shows the last frame
+  (decisions.md has the cause). Ruling R-7 (the header band's rules do not apply to full-screen playback) is recorded in
+  `docs/decisions.md` with how each of its five conditions is met. A photo's EXIF Software tag reads "VHS 0.3.0". The live view does
+  not go full screen. The Playback page's Full screen button is new in the windowed player too.
+
+  **Known limitations of 0.3.0 (not tested on a board).** Tested on a **Pi 4B (800x480) only**, by key, in the Controller-led run of
+  2026-12-03 (the full-screen steps passed after the fix above; one B56 failure was found and fixed). Not run on any board: **all
+  touch** (the double tap, the seek-bar drag and tap, the Close cross, the Full screen button, B58), a 2 minute run of sound across
+  many switches (the scenes ran 21 to 30 s), the overlay's output-name line (the second line under the level), the Pi 3A+, Zero 2 W,
+  Pi 5, HackBerry and every other board and screen, and the sanitizers (ASan and TSan) after the final seek fix. The owner's touch
+  tests are pending. The 0.2.0 limits below still stand.
 - **0.2.0** (published 2026-12-03; P2a of report 062: H.264 recording and the recording-format picker; board-tested on one
   Pi 4B, see Known limitations below): **H.264 recording** in a fragmented MP4 with AAC (MJPEG copy stays MKV with AAC): the
   hardware encoder by capability (the V4L2 codec node of the Zero 2 W, the Pi 3A+ and the Pi 4B, through libavcodec's

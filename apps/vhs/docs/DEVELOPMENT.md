@@ -56,6 +56,22 @@ targets are 56 px at 720 and never under the launcher's TARGET. Below 720 the si
   (the controller: first start, Format rows, an H.264 scene, the fall-back, Cancel and Switch); scenes `format-*`, `rec-h264`,
   `rec-behind`, `rec-behind-switch`, `scenes-h264` (each also `-small` at 480x320, 6.3 px/mm).
 
+## Full-screen playback (0.3.0, P2b)
+
+- **Pure rules** (`src/core/play/overlay/overlay.*`): `OverlayTimer` (3 s while playing, held while paused or a notice shows, the 2 s
+  volume flash), `FormState` (windowed / full, what Esc does), `DoubleTap`, `seek_clamped`. **Geometry**
+  (`src/core/layout/fullscreen_layout.*`): the overlay's two bands in canvas units, one or two rows of controls, every control TARGET
+  high, no touch boxes overlapping; the windowed page's Full screen button is in `playback_layout.*`.
+- **UI**: `src/ui/fullscreen_page.*` is one layer on the screen over the toolkit's page (which `VhsApp` hides while it shows): picture
+  on black, an overlay container the app shows and hides, touch only (the keys are `VhsApp::playback_key`). The seek bar is
+  `SeekScrub`. The layer listens to `LV_EVENT_PRESSING`, so that the harness does not count the picture as a control under the header.
+- **Switch**: `Controller::playback_set_box` (see decisions.md, "Decode path"). Nothing is reopened.
+- **Test hooks** (the fake camera only): `VHS_FAKE_SYSVOL=50@0,70@6000` (the launcher's volume at each time, ms after a movie opens);
+  `ControllerConfig::facts_io` injects the status file reader in unit tests.
+- Tests: `tests/test_fullscreen.cpp` (group `fullscreen`); scenes `fullscreen*` (the walk by touch, `-h264`, `-esc`, `-enter`, `-keys`,
+  `-volume`, each in the QA sizes, `-small` at 480x320 and `-narrow` at 320x480). Scenes assert `expect notext "Esc"` in full screen (the
+  header is hidden) and `expect esc` in the windowed states around it.
+
 ## Build and test
 
 ```sh
@@ -75,5 +91,6 @@ capture benchmark); `VHS_STATS=1` makes the stats line come every second instead
 ## Screenshots
 
 `docs/img/` holds frames cut out of the headless harness's renders (fake camera); recording, format, scenes and settings are from the 0.2.0 scenes (rec-h264, format-pi4, scenes-h264, settings-qa); the older frames: the capture, recording and
-settings frames from the 0.1.2 camera chooser sheets; the Scenes, options and playback frames from the 0.1.1 square
-layout sheets. The app has no `screenshots/` folder, so the Store lists none.
+settings frames from the 0.1.2 camera chooser sheets; the Scenes and options frames from the 0.1.1 square
+layout sheets; `playback-720x720.png` (the windowed page with its Full screen chip) and `fullscreen-720x720.png` (the overlay shown)
+are the 0.3.0 scenes `playback-square` (720x720 at 6.68 px/mm, shot 02) and `fullscreen` (720x720 at 10.0 px/mm, shot 02). The app has no `screenshots/` folder, so the Store lists none.
