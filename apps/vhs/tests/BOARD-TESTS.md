@@ -1,4 +1,4 @@
-# VHS: board tests (0.1.3; about 25 minutes per board; B39-B44 are the 0.1.2 choosers, B49-B51 the 0.1.3 text boxes)
+# VHS: board tests (0.2.0; about 25 minutes per board; B39-B44 are the 0.1.2 choosers, B49-B51 the 0.1.3 text boxes, B13-B16 and B52-B54 the 0.2.0 H.264 recording)
 
 Controller-led: the Controller installs the draft `.deb` and reads the launcher's journal (the `[vhs]` lines); the owner
 runs the steps and says what was seen. What the PC cannot tell: the real camera, the real microphone, the sound outputs,
@@ -7,7 +7,9 @@ recorder, the journal and repair, the scenes, the copy job, the presenter and th
 a fake camera (`wsl -e sh apps/vhs/build.sh host`, the scenes of `tests/scenes`).
 
 Numbers: B1-B12 keep the plan's P1 numbers (report 062, section 13), adjusted to the P0 probes and the spike. B13-B24 are
-reserved for P2 and P3 (plan 13.4 and 13.5). The tests new in P1 start at B25.
+reserved for P2 and P3 (plan 13.4 and 13.5): P2a (0.2.0, H.264 recording and the Format page) uses B13-B16 as the plan
+words them, B17-B19 stay for the later P2 parts (sound input, full-screen playback, camera controls). The tests new in P1
+start at B25; the P2a tests that are not in the plan are B52-B54.
 
 ## Boards
 
@@ -107,6 +109,26 @@ Measured with the spike's page statistics (MJPEG, 30 fps); the Pi 4B's numbers w
 | B47 | A camera with continuous autofocus (a phone-sensor UVC camera; the FineCam is fixed-focus, so any other camera with `v4l2-ctl --list-ctrls` showing `focus_automatic_continuous`): Photo mode, aim at something near, then at something far, and press Space at once; also hold a hand in front of the lens, take it away and press Space | the photo is sharp (not the hunting frame): the journal line `[vhs] photo: ... frame N taken ... ms after the press, focus settled after M ms` (M up to about 1500; `focus still moving after the wait` only when the autofocus never settled, the photo is taken anyway); with the focus already steady (Instant) M is near 0; on the FineCam and the FZ's two cameras (fixed focus) the line has no focus text and there is no wait; there is no focus control in the UI | any AF camera | not run |
 | B48 | FZ: back camera in a dim room, Photo mode; leave Auto with **+** once, then again; watch the picture's smoothness (move your hand in front of the lens) and `v4l2-ctl -d /dev/video2 -C exposure_time_absolute,gain,auto_exposure` while it runs; take a photo at +2; compare it with the preview; then **-** to Auto | the preview stays smooth (about 15 frames a second, never the 2-5 of a 200-400 ms shutter), its shutter never over 660 and the gain goes above 64 (the journal: `exposure: luma L of T at 660 gain G ...; photo shutter V (gain calibrated)`); it gets brighter with each + but may stay dimmer than the photo will be at +2 (`at the end of the shutter cap and the gain`); the photo takes 1-2 s longer than at Auto, its brightness is about the target (a little darker than the target is the known limit), `exposure_time_absolute` shows the long value only around the shot and 660 or less again after it; at Auto the gain is back to its own value (64) and auto_exposure 3 | FZ | passed on FZ, 2026-11-21 |
 
+### 0.2.0 (P2a): H.264 recording and the Format page (owner, a Pi 4B with the camera plugged in)
+
+The hardware encoder cannot run on the PC: nothing below has run on a board yet. A Pi 4B (4F: the FineCam, 800x480) uses
+the VideoCore encoder at 720p, 4 Mbit/s; the file is a fragmented MP4 (`scene_NNN_<date>.mp4`), the old scenes stay MKV.
+On a PC play the result with mpv or VLC and read the frames with `ffprobe`. The camera mode follows from the format: H.264
+720p streams the camera's MJPEG 1280x720 and VHS decodes it; the Zero 2 W's 640x480 streams YUYV and VHS never decodes.
+
+| # | Do | Pass | Boards | Result |
+|---|---|---|---|---|
+| B13 | (first run 2026-12-03 on a Pi 4B: FAIL, the MP4 had no SPS and PPS; the fix is in the next draft: repeat it, and read `encoder: h264_v4l2m2m: SPS and PPS ...` in the journal) Settings: look at the Format row (a new install: **H.264 720p**; a user of 0.1.3: **MJPEG 720p** and the hint row **Smaller files available**). Record 1 minute with the default, clap at the start | plays in VHS and on a PC; the clap in sync (video and sound within about a frame); the chip beside the timer says **H.264 720p**; the file is `.mp4` and about 30 MB (1.8 GB per hour at the set 4 Mbit/s, a still room less) | 4F; then R5 (x264 1080p) and Z8 (640x480) | not run |
+| B14 | Record 30 minutes in the default format, a clap at the start and another at the end; note the temperature (`vcgencmd measure_temp`) before and after | no "falling behind" question; no `the camera delivers N fps` line; the claps in sync at both ends; no throttling (`vcgencmd get_throttled` 0x0 or the idle value); the file about 0.9 GB (Pi 4B), plays to the end | 4F (hardware), R5 (x264), Z8 (MJPEG copy for 30 min as the plan says) | not run |
+| B15 | Owner's word only: pull the power during a recording (not during a 4 minute test: let it run 2 minutes first). Boot, start VHS | the log has `repair: scene_NNN...mp4: N fragment(s), N bytes cut off the end` then `repaired`; the scene is in Scenes (marked "repaired") and plays to within about 5 s of the cut | 4F | not run |
+| B16 | Settings > Format on a board that shows more than the OK rows: Pi 3A+ (1080p Borderline) or Zero 2 W (720p Borderline, 1080p Too slow). Tap the Too slow row; tap the Borderline row | the Too slow row (dim circle, the line "Too slow for this board", the word **Too slow**) cannot be chosen: the page stays and the format is unchanged; the Borderline row shows "May drop frames on this board" and can be chosen (one tap sets it and goes back; Enter does the same). Every row you can choose has a white action dot at the right edge, the Too slow row none. A Pi 4B shows neither: only OK rows, one row per codec and size (no Hardware or Software word) | PP, Z8 (4F: only the OK rows) | not run |
+
+| # | Do | Pass | Boards | Result |
+|---|---|---|---|---|
+| B52 | A board that has VHS 0.1.3's settings file (upgrade in place): open VHS, Settings | the Format row says **MJPEG 720p** (their size), no Default mark on it; the first row is **Smaller files available** (value H.264) with a chevron; tap it twice: the Format page opens with the default on top; Esc and Esc: the hint row is gone and stays gone after a restart; the next recording is still MJPEG (`.mkv`) | any board with an old file | not run |
+| B53 | Pick the Borderline format (Z8: H.264 720p, PP: 1080p) and record 5 minutes of a busy scene (move the camera). If **Recording is falling behind** comes up: Cancel (Enter alone cancels) and keep going; if it comes back about a minute later, press **Switch** | the scene keeps recording behind the dialog; Cancel changes nothing and the format chip stays; Switch ends the scene (it plays) and a new one starts in MJPEG, chip **MJPEG 720p**, with the notice **Fell behind: new scene now in full quality** for 5 s; the Format setting is still H.264. If it never comes up the board keeps up: say so | Z8, PP | not run |
+| B54 | A touch-only board (PP): Settings > Format by touch only; the Esc button; the dialog's buttons if it shows | every row and button takes a finger (a row 7 mm high at least, the buttons 7 mm); the page scrolls where the rows do not fit; nothing is cut (the longest name **Full quality (MJPEG) 1080p** is whole or a little smaller, never cut with dots) | PP | not run |
+
 ### 0.1.3 (published 2026-11-30): the text boxes and the clipboard (owner, about 4 minutes)
 
 **Result: OK, reported by the owner on 2026-11-29 (board not named per test); steps not reported one by one.**
@@ -141,6 +163,10 @@ The lines VHS writes, by test. A frame count, a duration or a sync check on the 
 | B47 | `[vhs] photo: ... taken N ms after the press, focus settled after M ms` / `focus still moving after the wait`; the `controls:` line ends with `continuous autofocus` or `fixed focus` |
 | B48 | `[vhs] exposure: +2 (base luma L0, target T), first try V, preview shutter cap 660`; `exposure: luma L of T at 660 gain G -> 660 gain G2` ...; `, done; photo shutter V (gain calibrated)` or `, at the end of the shutter cap and the gain: the preview is dimmer than the photo will be; photo shutter V` |
 | B41, B42 | `[vhs] recording: REC <mode>, sound <card> [via the sound server ]<rate> Hz <n> ch (<device>), ...` or `no sound`; `the sound input <device>: <reason>: not recording` (a chosen card) or `video only` (Automatic); `sound input is No sound (chosen): video only` |
+| B13, B14 | `[vhs] board: soc ... (class pi4), ...; codecs: h264 encode /dev/video11 ...` (no hardware node on a board that should have one: `(no hardware H.264 encoder: x264 in its place)` and `format: the hardware H.264 encoder is missing on this ... board: ... falls back to x264 ...`); `[vhs] format: H.264 720p (hardware, h264_v4l2m2m) records from MJPG 1280x720 30 fps` (Z8: `from YUYV 640x480 30 fps`); `[vhs] recording: REC H.264 720p from ..., encoder h264_v4l2m2m, ...`; `[vhs] recorder: part 1 ....mp4 (H.264 1280x720, h264_v4l2m2m, AAC)`; at the end `recording: encoder h264_v4l2m2m, N frame(s) skipped (no decode or another size), queue N of M at the end` (skipped must be 0 or a handful) |
+| B15 | `[vhs] repair: <name>.mp4: N fragment(s), N bytes cut off the end` and `repaired`; `[vhs] repair at start: N open journal(s): N part(s) repaired, N damaged` |
+| B16 | `[vhs] format: page opened (N rows)`, `format: chosen H.264 720p` |
+| B53 | `[vhs] recording: falling behind: the encoder's queue holds N of M frames, N dropped: asking`, then `falling behind: Cancel, the scene goes on in H.264 720p` or `Switch, H.264 720p finished and a new scene in MJPEG copy`; if the encoder dies: `the H.264 encoder failed (...): a new scene in MJPEG copy` |
 | B7 | `[vhs] camera: gone`, `[vhs] recording: stop (<reason>)`, `[vhs] recording: finished ...` |
 | B8 | `[vhs] scenes: N file(s) listed (N in the metadata cache)`; `[vhs] scenes: rename ...`, `lock` / `unlock`, `delete <name>: done`; the toast "Not deleted: the file is locked." |
 | B9 | `[vhs] playback: opened <name>`; `<name>: <codec> WxH, <duration>, N fps`; `sound on <output>` or `no sound (<reason>): the picture keeps the monotonic clock`; once a second `[vhs] playback: clock N ms (sound N, delay N ms; <mode>, rate R), shown pts N; last second: N shown, N not shown, N dropped late (before decoding); decode X ms, queue N`; `frames late for 2 s at ...` when the drops toast fires; `[vhs] playback: closed after S s: N frames decoded (X ms each), N shown, N dropped late, N not shown, C core; clock <mode>, N jump(s)`; the volume lines `[vhs] volume: ...` (the output found, `first use of <output>: it was ...; set to N % (step i/N)`, every set with its read-back) |
@@ -171,6 +197,12 @@ Only what was measured or seen on a board; the numbers are from the builds named
 - **The 0.1.2 choosers, exposure and photo size** (0.1.2~draft.3 build, FZ, two built-in USB cameras): B39-B42, B45,
   B46 and B48 passed on the FZ-M1, 2026-11-21 (the owner's run). B43 and B44 passed on a Pi 5 and on the 7-inch Pi 4B, 2026-11-22 (the owner's run); B47 (an autofocus camera) not
   run yet.
+- **0.2.0 (P2a)**: unit tests on the build box's libavcodec with x264, the scenes of `tests/scenes/format-*`, `rec-h264`,
+  `rec-behind*`, `scenes-h264`; on the 7-inch Pi 4B ("seveninch", 2026-12-03, two runs; the first failed on the missing SPS and
+  PPS and was fixed): hardware H.264 720p recorded, played in VHS and on a PC, a 30 minute recording without throttling, and a
+  scene cut by a power pull repaired. The Controller recorded this as the board test passed. **Not run on any board:** B16 (the
+  Borderline and Too slow rows on a Pi 3A+ and a Zero 2 W), B53 (the falling-behind dialog), B54 (touch on the Format page), the
+  clap and sound sync of B13, the x264 path on a Pi 5 and a HackBerry, the YUYV path (Zero 2 W), FFmpeg 7.x headers.
 - Everything else: not run yet.
 
 ## Cleanup

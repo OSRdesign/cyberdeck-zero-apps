@@ -34,7 +34,7 @@ void NoticeQueue::dismiss(std::int64_t now_ms)
 
 Notice NoticeQueue::current(std::int64_t now_ms)
 {
-    if (!shown_.text.empty() && now_ms - since_ >= show_ms_) shown_ = Notice();
+    if (!shown_.text.empty() && now_ms - since_ >= (shown_.ms > 0 ? shown_.ms : show_ms_)) shown_ = Notice();
     if (shown_.text.empty() && !queue_.empty()) {
         shown_ = queue_.front();
         queue_.pop_front();

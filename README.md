@@ -30,7 +30,7 @@ launcher). Each app page gives its screen size, features, keys, limits and test 
 | <img src="apps/rss-reader/icon.png" width="32" alt=""> | [**RSS Reader**](apps/rss-reader/README.md) | 0.2.1 | Internet | RSS and Atom text-feed reader |
 | <img src="apps/serial-console/icon.png" width="32" alt=""> | [**Serial Console**](apps/serial-console/README.md) | 0.6.2 | Tools | Identify and talk to serial devices |
 | <img src="apps/system-monitor/icon.png" width="32" alt=""> | [**System Monitor**](apps/system-monitor/README.md) | 0.3.1 | Tools | CPU, memory, storage, network and power at a glance |
-| <img src="apps/vhs/icon.png" width="32" alt=""> | [**VHS**](apps/vhs/README.md) | 0.1.3 | Tools | Camcorder for USB cameras |
+| <img src="apps/vhs/icon.png" width="32" alt=""> | [**VHS**](apps/vhs/README.md) | 0.2.0 | Tools | Camcorder for USB cameras: H.264 or MJPEG movies |
 | <img src="apps/vinyl/icon.png" width="32" alt=""> | [**Vinyl**](apps/vinyl/README.md) | 0.8.3 | Tools | Music player, wired and Bluetooth |
 | <img src="apps/viz1090/icon.png" width="32" alt=""> | [**viz1090**](apps/viz1090/README.md) | 0.3.3 | Radio | ADS-B aircraft display with an RTL-SDR dongle |
 

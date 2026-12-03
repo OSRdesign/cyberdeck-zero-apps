@@ -5,8 +5,10 @@
  */
 #include "journal.hpp"
 
+#include "fmp4_repair.hpp"
 #include "mkv_writer.hpp"
 #include "scenes/atomic_file.hpp"
+#include "scenes/index.hpp"
 #include "scenes/fileops.hpp"
 #include "scenes/json.hpp"
 
@@ -75,6 +77,27 @@ RepairItem repair_part(FileOps &ops, const AvLibs &av, const std::string &folder
         return it;
     }
     const std::size_t dot = part.find_last_of('.');
+    if (dot != std::string::npos && part.compare(dot, std::string::npos, ".mp4") == 0) {
+        /* 0.2.0: a fragmented MP4 is trimmed to its last complete fragment (no remux: nothing before it is touched) */
+        const Fmp4Scan t = fmp4_trim(ops, path);
+        if (!t.ok) {
+            it.damaged = true;
+            it.error = t.error;
+            return it;
+        }
+        ops.fsync_dir(folder);
+        if (!fmp4_has_avcc(ops, path)) { /* trimmed, but the header has no SPS and PPS: there is nothing to play */
+            it.damaged = true;
+            it.error = "no avcC (the encoder gave no SPS and PPS)";
+            return it;
+        }
+        it.repaired = true;
+        const SceneMeta m = probe_movie(av, path);
+        it.duration_ms = m.ok ? m.duration_ms : 0;
+        std::fprintf(stderr, "[vhs] repair: %s: %d fragment(s), %llu bytes cut off the end\n", part.c_str(), t.fragments,
+                     static_cast<unsigned long long>(t.size - t.good_end));
+        return it;
+    }
     const std::string tmp = folder + "/." + (dot == std::string::npos ? part : part.substr(0, dot)) + ".repair.mkv";
     ops.unlink(tmp);
     const RemuxResult r = remux_mkv(av, path, tmp);

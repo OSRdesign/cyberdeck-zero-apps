@@ -6,6 +6,80 @@ owner's words are quoted exactly; everything else says who decided. The study be
 section of the P1 build brief of 2026-11-15. The settings and the files the app keeps are in
 [`SETTINGS.md`](SETTINGS.md).
 
+## P2a: H.264 recording and the Format page (2026-12-02)
+
+The owner's rulings of 2026-12-02 on the P2a draft screens (canvas boards 1a to 5, published as the artifact "VHS P2a format
+screens") and on report 16.3. Where a line says "the build", it is not a ruling.
+
+- **Build order.** P2a first: H.264 recording and the recording-format picker. Not in it: full-screen playback, white balance, zoom
+  and power-line, the microphone controls, the Bluetooth microphone, the convert queue, Edit and Merge (later parts of P2 and P3).
+- **Defaults accepted (report 16.3).** Zero 2 W hardware H.264 640x480 from YUYV (position B; position A has no YUYV: hardware from
+  MJPEG 480x640), Pi 3A+ and Pi 4B hardware H.264 720p at 4 Mbit/s, Pi 5 and HackBerry x264 veryfast 1080p. The Zero 2 W's default is
+  shown as 640x480, not 480p. The badge table is data per board class, seeded with the measured numbers of 16.3; Unknown formats
+  are hidden, Too slow ones are not selectable, Borderline ones say "May drop frames on this board".
+- **Existing users keep their format.** A user with a 0.1.3 settings file keeps MJPEG copy (shown as their current format, no
+  Default mark) and gets the one-time hint row "Smaller files available" (a chevron to the picker), which goes once they open
+  the picker or pick a format; no separate dismiss. New installs start on the board default.
+- **Video size is replaced by Format.** One row decides the codec and the size; the camera's mode follows from the format.
+- **Where two rows differ only by the encoder (hardware or software), the picker shows the one the board will use.** No
+  "Hardware" or "Software" words in the rows, no third "Smallest" level. MJPEG shows "up to 12 GB per hour".
+- **The recording screen** has the format chip beside the timer (variant A of the boards); the status line drops the format word.
+- **One tap on a Format row sets the format and goes back** (as originally approved; the Enter key does the same). A first build
+  used the toolkit's two-tap rule; the owner ruled on 2026-12-02 that one tap is right.
+- **Design QA rulings, 2026-12-02.** D-61 (the dialog's focus): the owner WAIVES it: "Keep Cancel focused, waive". Cancel is
+  focused when the dialog opens, so Enter alone is Cancel, and Switch is the gold primary. D-45: every selectable Format row
+  shows the toolkit's white action dot at the right edge (the markers and the trailing width come from the cp0_ui_list
+  helpers), and keeps its radio circle. D-81: the Too slow rows (dimmed, a dim ring, the word "Too slow", the line "Too slow for
+  this board", a tap or Enter does nothing, no action dot) are the owner-approved design: the owner approved the drawn canvas.
+  D-18: the Settings value is cut with dots so that its label stays whole (the Camera row's "UGREEN FineCam 1080P CM969" had
+  cut the label to "C..."); no wording was changed.
+- **The "falling behind" dialog never switches by itself.** Cancel (focused when the dialog opens) keeps recording in the same
+  format; after Cancel the dialog may come back once, after a minute. Switch (the primary) finishes the scene and continues in
+  full quality (MJPEG copy) as a new scene; the notice "Fell behind: new scene now in full quality" shows 5 s, the same line
+  whoever switched, and the chip then reads MJPEG.
+- **Scenes rows** show time, size and format, in today's order; old MJPEG scenes show their format too.
+
+### The first board test of H.264 (seveninch, Pi 4B, 2026-12-03): the header
+
+The hardware encoder ran well (5 min, no frame dropped, 0.75 core, 16 MB a minute) but its MP4 did not play: the moov's avcC was an
+empty 8-byte box, the first sample was a bare IDR slice (length-prefixed, NAL type 5, no SPS or PPS before it), and no SPS or PPS
+is anywhere in the file. Reading of the sample (`tests/fixtures_seveninch.hpp` holds its real bytes): with the global-header flag
+FFmpeg's `h264_v4l2m2m` takes the SPS and PPS out of the packets and puts them in the codec context, lazily, after the first packet;
+the MP4 header had been written before that, and the probe (which looked in the packets) found none. The sample cannot show the
+context's extradata, so the fix reads it where it is expected and has a second way:
+
+- the probe encoder (a second context, opened and closed before the real one) is fed grey frames and, after each packet, the
+  context's extradata is read through a scratch `AVCodecParameters`; failing that, a second probe without the flag takes the SPS and PPS
+  from the NAL units before the first slice of a packet (Annex B, 3- or 4-byte start codes); the real encoder then runs the same way;
+- an encoder that gives neither is treated as an encoder failure at the start: no MP4 is begun, the scene goes on as MJPEG copy at
+  once, the log says why (`encoder: ... gave no SPS and PPS` or `the H.264 encoder gave no SPS and PPS for the MP4 header`);
+- the muxer refuses any MP4 whose stream has no extradata, the finished file's avcC is checked (`recorder: ... has no avcC ...: it
+  will not play`, the scene's journal says "damaged", so the Scenes list does too), and a repair that cannot give a header says
+  "damaged" instead of "repaired".
+
+Which of the two ways the Pi 4B's encoder takes is for the next board run to say: the log line `encoder: h264_v4l2m2m: SPS and PPS from
+the encoder's extradata, N bytes` (or `from the first keyframe`), and a playable file.
+
+What the build chose where the boards and the rulings are silent (for the owner to confirm):
+
+| Point | What the build does | Basis |
+|---|---|---|
+| Board classes | Zero 2 W and Pi 3A+ share the BCM2837 id; the device tree's first matching `compatible` entry splits them (a table in `soc.cpp`); other boards and the tablet are class "other" | rule 4.1: data per SoC class |
+| The tablet and other boards | MJPEG copy is listed there (OK: a copy needs no encoder), H.264 is not (Unknown: not measured, P0-l not done) | 16.3 says Unknown for the tablet; hiding MJPEG too would leave no format and break 0.1.3's recording |
+| 640x480 rows | listed on the Zero 2 W and the Pi 3A+ only (the approved screens show no 480p on the Pi 4B and Pi 5, although x264 480p is measured OK there) | the boards 2a to 2d |
+| Which software row | x264 veryfast on the Pi 5 and CM5, ultrafast where veryfast is too slow (the best badge of the software rows, veryfast at a tie); used when a board has no hardware encoder node | plan 16.3 table |
+| Disk per hour | hardware 640x480 0.9, 720p 1.8, 1080p 3.6 (the set rates); x264 480p 0.5, 720p 1, 1080p 2 (plan 3.4's range); MJPEG up to 12 (720p) and 13 (1080p), 3.4's highest; rounded, shown as "About" or "Up to" | plan 3.4 |
+| Timeline and GOP | one keyframe a second, no B-frames, fragments of 2 s at least cut at a keyframe, `delay_moov` so the hardware encoder needs no extradata at the header; the encoder's time base is 1 / fps and the frame's slot is its time times fps, strictly increasing | plan 3.3 |
+| Range and chroma | the camera's full-range MJPEG is squeezed to the video range in the conversion (no libswscale); 4:2:2 chroma is averaged to 4:2:0 | the encoders take I420 |
+| Watchdog rule | the encoder's input queue (ring plus writer list) at a third of its capacity or more and grown by 3 frames or more over 6 s without ever shrinking by more than 2 between samples, or 8 frames dropped in 6 s; asks once, once more a minute after Cancel | "keeps growing"; tuned on a board in B53 |
+| Switch | the same size, MJPEG copy (the camera streams its MJPEG at that size; the Zero 2 W's YUYV 640x480 default goes to MJPEG 640x480); the setting is not changed, the next scene is the format's again | "continues in full quality" |
+| The encoder fails | at the start (libx264 missing, no V4L2 device) or in the middle: a new scene in MJPEG copy at once, in the log; the notice only when a scene was cut | plan 4.1 "fall back" |
+| Photo now | dimmed in a scene recorded from YUYV (no JPEG to keep); the Zero 2 W's 640x480 default has that | the camera's own JPEG is the photo |
+| Group labels | Settings stays one list: no Video and Sound labels (the owner's rulings do not mention them) | board 1a, open question 3 |
+| The hint row's look | a chevron row with the value "H.264" in the warning tone (no gold dot, no tinted row: the list widget has neither) | board 1a |
+| Dashed circle | a Too slow row's circle is a dim ring (no dashed border in the toolkit); owner-approved (D-81) | board 2a |
+| Names that do not fit | a name that does not fit its row is made smaller (down to three quarters, never under 12 px) before it is cut with dots | boards 2a to 2d |
+
 ## Name
 
 - **2026-11-14: the name and id `vhs` ("VHS").** Plan D1 ("Name and id: VHS, id `vhs`", not in the launcher's built-in
@@ -423,3 +497,17 @@ lag is inherent to a long shutter, and the loop made it last longer. Draft 3 spl
   Controller's question about the publish gate the owner chose the option "Quick checks, waive QA", described to them
   as: "You run the 5 short checks on seveninch (installed already) while the launcher builds, and waive design QA for
   this publish since no screen design changed. I record your waiver in the publish PR."
+
+## Not tested on a board at the 0.2.0 publish (2026-12-03)
+
+0.2.0 was published after a board test on one Pi 4B (seveninch: hardware H.264 720p at 4 Mbit/s, a playable MP4, a 30 minute
+recording without throttling, a scene cut by a power pull repaired). Hardware H.264 was verified on that Pi 4B only. These were
+**not tested on any board**, and the publish goes out with that gap:
+
+- touch on the Format page (B54);
+- the "Recording is falling behind" dialog, Cancel and Switch (B53);
+- the Borderline and Too slow rows (B16, on a Pi 3A+ and a Zero 2 W): their badges are the measured numbers of the plan (16.3);
+- the clap and sound sync of B13 (video and sound within about a frame);
+- the x264 path on a Pi 5 and a HackBerry;
+- the YUYV path (the Zero 2 W's 640x480 default, recorded without decoding);
+- builds against FFmpeg 7.x headers.

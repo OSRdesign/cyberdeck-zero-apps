@@ -15,7 +15,7 @@
  * every second instead of every 10 s). The app reads them as environment variables (main() sets them, the scenes use
  * them): VHS_MODE, VHS_SCALE, VHS_DEVICE, VHS_DEV_ROOT, VHS_SYS_ROOT, VHS_FORMAT, VHS_ACCURATE, VHS_FAKE, VHS_FAKE_FILE,
  * VHS_STATS; the scenes' fake-camera fixtures VHS_FAKE_SCRIPT, VHS_FAKE_RESTART_MS, VHS_FAKE_BUS, VHS_FAKE_CTRL,
- * VHS_FAKE_UNDERVOLT, VHS_SOC (the SoC class instead of the detected one), VHS_SET (settings for the fake camera),
+ * VHS_FAKE_UNDERVOLT, VHS_SOC (the SoC or board class instead of the detected one), VHS_FAKE_HW (the hardware H.264 encoder is there), VHS_SET (settings for the fake camera),
  * VHS_FOLDER, VHS_CLOCK_SYNCED; the scenes' VHS_DEMO_NOTICES; VHS_TURBOJPEG (a library path, turbojpeg.hpp); VHS_SETTINGS (settings.hpp).
  */
 #pragma once
@@ -40,7 +40,9 @@ struct Options {
     std::string device;          /* "" = discovery */
     std::string dev_root = "/dev";
     std::string sys_root;        /* "" = the real system */
-    std::string soc;             /* VHS_SOC (scenes): "bcm2712", "bcm2711", "bcm2837", "other"; "" = detected */
+    std::string soc;             /* VHS_SOC (scenes): "bcm2712", "bcm2711", "bcm2837", "other", or a board class: "zero2", "pi3", "pi4", "pi5"; "" = detected */
+    int fake_behind_ms = -1;     /* VHS_FAKE_BEHIND=ms (scenes): the "falling behind" question opens this long after REC (the watchdog is tested with a fake clock) */
+    bool fake_hw = false;        /* VHS_FAKE_HW=1 (scenes): the fake camera's board has the hardware H.264 encoder */
     std::string settings_overrides; /* VHS_SET (the fake camera's scenes): "photo_mode=light,self_timer_s=3" */
     std::string folder;          /* VHS_FOLDER: the folder instead of Settings > Folder */
     int clock_synced = -1;       /* VHS_CLOCK_SYNCED: 0 / 1 instead of systemd-timesyncd's marker */

@@ -98,6 +98,8 @@ private:
     std::string cam_label_;
     int cam_w_ = 0;
     lv_obj_t *rec_tag_ = nullptr, *rec_text_ = nullptr, *lamp_tag_ = nullptr;
+    lv_obj_t *rec_chip_ = nullptr, *rec_chip_text_ = nullptr; /* 0.2.0: the format chip beside the timer */
+    int rec_chip_h_ = 0, rec_chip_gap_ = 0;
     lv_obj_t *make_tag(int x, int y, int h, int pad_l, int pad_r, int gap, int dot_d, int px, int radius,
                        std::uint32_t dot, lv_obj_t **text, lv_obj_t **dot_obj = nullptr);
     void set_status(const std::vector<std::string> &lefts, const std::vector<std::string> &rights);

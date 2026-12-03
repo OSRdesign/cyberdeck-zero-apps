@@ -197,7 +197,7 @@ void listing()
     m.meta.w = 1280;
     m.meta.h = 720;
     CHECK_EQ(scene_meta_text(m, false, true), std::string("12:34 - 1.4 GB - MJPEG 720p"));
-    CHECK_EQ(scene_meta_text(m, true, true), std::string("12:34 - 1.4 GB - 720p - Nov 14"));
+    CHECK_EQ(scene_meta_text(m, true, true), std::string("12:34 - 1.4 GB - MJPEG 720p - Nov 14"));
     m.repaired = true;
     CHECK_EQ(scene_meta_text(m, false, true), std::string("12:34 - 1.4 GB - MJPEG 720p - repaired"));
     SceneEntry p;

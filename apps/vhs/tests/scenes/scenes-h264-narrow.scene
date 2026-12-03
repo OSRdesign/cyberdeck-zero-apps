@@ -1,0 +1,40 @@
+# VHS P2a: the Scenes list with the format in every row (the owner's board 4): "time - size - format" in today's order
+# ("05:00 - 1.2 MB - H.264 720p", "00:48 - 110 MB - MJPEG 720p"); a demo folder whose newest scenes are H.264 in fragmented
+# MP4 and the older ones MJPEG in MKV. A row keeps its chevron (the Square class has none: its rows are drawn without).
+title VHS P2a Scenes list with H.264 and MJPEG rows at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC pi4
+env VHS_FAKE_HW 1
+env VHS_SET format=mjpeg:1280x720
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES h264
+
+wait 20000
+shot 01-live
+expect text "Scenes"
+tap "Scenes"
+wait 3000
+shot 02-scenes
+expect esc
+expect textpart "H.264 720p"
+expect text "Trip"
+expect text "Sunset"
+# the older movies are further down: the Movies filter, then the keys
+tap "Movies"
+wait 500
+key down
+key down
+key down
+key down
+key down
+wait 300
+shot 03-older-rows
+expect textpart "MJPEG 720p"
+key esc
+wait 1800
+key esc
+expect quit

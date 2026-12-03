@@ -91,6 +91,8 @@ int main()
     OFF(par_codec_id, AVCodecParameters, codec_id);
     OFF(par_width, AVCodecParameters, width);
     OFF(par_height, AVCodecParameters, height);
+    OFF(par_extradata, AVCodecParameters, extradata);
+    OFF(par_extradata_size, AVCodecParameters, extradata_size);
     OFF(ctx_time_base, AVCodecContext, time_base);
     OFF(ctx_sample_fmt, AVCodecContext, sample_fmt);
     OFF(frame_data, AVFrame, data);
@@ -120,6 +122,7 @@ int main()
     SIZE(AVCodecParameters, codec_type, int);
     SIZE(AVCodecParameters, codec_id, int);
     SIZE(AVCodecParameters, width, int);
+    SIZE(AVCodecParameters, extradata_size, int);
     SIZE(AVCodecContext, time_base, av::Rational);
     SIZE(AVCodecContext, sample_fmt, int);
     SIZE(AVFrame, data, std::uint8_t * [8]);
@@ -192,6 +195,9 @@ int main()
     SIG(avformat_alloc_output_context2, int (*)(AVFormatContext **, const AVOutputFormat *, const char *, const char *));
     SIG(avformat_free_context, void (*)(AVFormatContext *));
     SIG(avformat_new_stream, AVStream *(*)(AVFormatContext *, const AVCodec *));
+    SIG(av_mallocz, void *(*)(size_t));
+    SIG(avcodec_parameters_alloc, AVCodecParameters *(*)());
+    SIG(avcodec_parameters_free, void (*)(AVCodecParameters **));
     SIG(avio_open, int (*)(AVIOContext **, const char *, int));
     SIG(avio_closep, int (*)(AVIOContext **));
     SIG(avio_flush, void (*)(AVIOContext *));

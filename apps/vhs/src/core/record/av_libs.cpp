@@ -59,12 +59,12 @@ template <typename Fn> void sym(void *h, Fn &fn, const char *name, bool &ok, std
 
 bool AvLibs::complete() const
 {
-    return log_set_level && frame_alloc && frame_free && frame_get_buffer && frame_make_writable && opt_set &&
+    return log_set_level && mallocz && frame_alloc && frame_free && frame_get_buffer && frame_make_writable && opt_set &&
            opt_set_int && opt_get_int && opt_set_chlayout && chlayout_default && chlayout_copy && chlayout_uninit &&
            dict_set && dict_free && strerror && alloc_output_context2 && free_context && new_stream && avio_open &&
            avio_closep && avio_flush && write_header && interleaved_write_frame && write_trailer && open_input &&
            find_stream_info && read_frame && close_input && find_encoder_by_name && alloc_context &&
-           free_codec_context && open2 && send_frame && receive_packet && parameters_from_context && parameters_copy &&
+           free_codec_context && open2 && send_frame && receive_packet && parameters_from_context && parameters_copy && parameters_alloc && parameters_free &&
            packet_alloc && packet_free && packet_unref && find_decoder && parameters_to_context && send_packet &&
            receive_frame && flush_buffers && seek_frame;
 }
@@ -101,6 +101,7 @@ const AvLibs *real_av_libs(std::string *why_out)
             lib.lavf_major = s.major;
             lib.off = av::offsets_for(s.major);
             sym(uh, lib.log_set_level, "av_log_set_level", all, w);
+            sym(uh, lib.mallocz, "av_mallocz", all, w);
             sym(uh, lib.frame_alloc, "av_frame_alloc", all, w);
             sym(uh, lib.frame_free, "av_frame_free", all, w);
             sym(uh, lib.frame_get_buffer, "av_frame_get_buffer", all, w);
@@ -142,6 +143,8 @@ const AvLibs *real_av_libs(std::string *why_out)
             sym(ch, lib.receive_packet, "avcodec_receive_packet", all, w);
             sym(ch, lib.parameters_from_context, "avcodec_parameters_from_context", all, w);
             sym(ch, lib.parameters_copy, "avcodec_parameters_copy", all, w);
+            sym(ch, lib.parameters_alloc, "avcodec_parameters_alloc", all, w);
+            sym(ch, lib.parameters_free, "avcodec_parameters_free", all, w);
             sym(ch, lib.packet_alloc, "av_packet_alloc", all, w);
             sym(ch, lib.packet_free, "av_packet_free", all, w);
             sym(ch, lib.packet_unref, "av_packet_unref", all, w);

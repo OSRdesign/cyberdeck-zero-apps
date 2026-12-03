@@ -94,12 +94,39 @@ std::vector<cp0::ui::ListRow> SettingsPage::to_rows(const std::string &head, con
         /* the canvas: a row's value grey, then the chevron (Edit: changed through a pick list or the text box); the
          * Playback output row without one (Info's look); a pick list's choices: Vinyl's dots (the chosen one blue) */
         cp0::ui::RowAffordance a = it.chevron ? cp0::ui::RowAffordance::Edit : cp0::ui::RowAffordance::Info;
-        cp0::ui::ValueTone tone = cp0::ui::ValueTone::Muted;
+        cp0::ui::ValueTone tone = it.warn ? cp0::ui::ValueTone::Warn : cp0::ui::ValueTone::Muted;
         if (picker) {
             a = it.chosen ? cp0::ui::RowAffordance::ActionRunning : cp0::ui::RowAffordance::Action;
             tone = it.dimmed ? cp0::ui::ValueTone::Muted : cp0::ui::ValueTone::Normal;
         }
-        out.push_back(cp0::ui::ListRow::item(it.label, it.value, tone, 0, a));
+        std::string value = it.value;
+        if (!picker) {
+            /* the toolkit never cuts a value, so a long one (the camera's "UGREEN FineCam 1080P CM969") took the whole row and
+             * cut its label to "C...": the value is cut with dots to leave the label whole (D-18) */
+            const cp0_ui_list_layout_t &lay = list_->layout();
+            const lv_font_t *lf = cp0_ui_font_px(lay.text_px), *vf = cp0_ui_font_px(lay.value_px);
+            auto width = [](const lv_font_t *f, const std::string &t) {
+                lv_point_t sz{0, 0};
+                lv_text_get_size(&sz, t.c_str(), f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+                return sz.x;
+            };
+            const int trail = cp0_ui_list_trail_w(&lay, static_cast<cp0_ui_list_affordance_t>(a));
+            const int avail = lay.w - 2 * lay.inset - trail - lay.gap - (width(lf, it.label) + lay.text_px / 2);
+            const int lw = width(lf, it.label) * 104 / 100; /* the selected row's label is bold: a little wider */
+            if (it.warn && !value.empty() && lw + lay.gap + width(vf, value) > lay.w - 2 * lay.inset - trail) {
+                value.clear(); /* the hint row's "H.264" gives way to its own label on a narrow panel (320x480) */
+            }
+            if (!value.empty() && width(vf, value) > std::max(avail, lay.value_px * 6)) {
+                const int room = std::max(avail, lay.value_px * 6);
+                while (value.size() > 1 && width(vf, value + "...") > room) {
+                    std::size_t cut = value.size() - 1;
+                    while (cut > 0 && (static_cast<unsigned char>(value[cut]) & 0xC0) == 0x80) --cut; /* a whole UTF-8 character */
+                    value.resize(cut);
+                }
+                value += "...";
+            }
+        }
+        out.push_back(cp0::ui::ListRow::item(it.label, value, tone, 0, a));
     }
     return out;
 }

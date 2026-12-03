@@ -4,6 +4,8 @@ title VHS M1 on a board of the Other SoC class (the amd64 tablet): Light, the pr
 sizes 800x480
 env VHS_FORMAT rgb565
 env VHS_FAKE 1
+# 0.2.0: these scenes show the format of a user of 0.1.3 (MJPEG copy); the P2a scenes are format-*, rec-h264-*
+env VHS_SET format=mjpeg:1280x720
 env VHS_SOC other
 
 wait 1500

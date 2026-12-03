@@ -32,6 +32,17 @@ constexpr std::uint32_t kThumb = 0x1A2328;     /* a row's thumbnail box before (
 constexpr std::uint32_t kSheetKey = 0x6B6552;  /* the sheet's header, keys and note (canvas SceneOptions-480x320) */
 constexpr std::uint32_t kSheetSel = 0xC9C0A5;  /* the sheet's highlighted row */
 constexpr std::uint32_t kPicture = 0x000000;   /* the picture box's border (letterbox / pillarbox) */
+/* P2a (0.2.0), the Format page and the falling-behind dialog (canvas boards 2a to 3f) */
+constexpr std::uint32_t kOk = 0x35C46B;        /* the OK badge */
+constexpr std::uint32_t kWarn = 0xF0A030;      /* the Borderline badge and its line */
+constexpr std::uint32_t kBand = 0x2C2F30;      /* the selected row */
+constexpr std::uint32_t kDivider = 0x222627;   /* between rows */
+constexpr std::uint32_t kRadio = 0x7A8082;     /* an empty radio circle */
+constexpr std::uint32_t kDialog = 0x26292A;    /* the dialog's box */
+constexpr std::uint32_t kDialogText = 0xC4C8CA;
+constexpr std::uint32_t kGold = 0xF5B60F;      /* the format in use, the Default mark, the Switch button */
+constexpr std::uint32_t kGoldInk = 0x1A1400;   /* the Switch button's text */
+constexpr std::uint32_t kCancelBg = 0x3A3E3F;  /* the dialog's Cancel button */
 
 } // namespace col
 } // namespace ui

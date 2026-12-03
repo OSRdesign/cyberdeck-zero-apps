@@ -1,0 +1,79 @@
+# VHS P2a: the Format page on a Zero 2 W (the deck): the default is H.264 640x480 (shown as 640x480, from YUYV), 720p is
+# Borderline (selectable, with the line "May drop frames on this board"), 1080p is Too slow (listed, a dim circle, not
+# selectable: a tap or Enter does nothing, the format stays). At 480x320 the list scrolls: the Borderline and Too slow rows sit
+# below the first screen (the owner's board 2d).
+title VHS P2a Format page on a Zero 2 W (Borderline and Too slow rows) at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_HW 1
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1500
+tap "Settings"
+wait 800
+shot 01-settings
+expect esc
+key down
+key down
+key down
+key down
+key down
+wait 300
+expect text "H.264 640x480"
+key enter
+wait 500
+shot 02-format-page
+expect esc
+expect text "Small (H.264) 640x480"
+expect text "Default"
+expect text "About 0.9 GB per hour"
+expect text "Full quality (MJPEG) 720p"
+expect notext "480p"
+expect whole "Small (H.264) 640x480"
+expect whole "Default"
+expect whole "Full quality (MJPEG) 720p"
+
+# Down to the Borderline row (the first screen holds the OK rows)
+key down
+key down
+key down
+wait 300
+shot 03-borderline
+expect text "Small (H.264) 720p"
+expect text "Borderline"
+expect text "May drop frames on this board"
+expect whole "May drop frames on this board"
+expect whole "Borderline"
+key down
+wait 300
+shot 04-too-slow
+expect text "Small (H.264) 1080p"
+expect text "Too slow"
+expect text "Too slow for this board"
+expect whole "Too slow for this board"
+expect whole "Too slow"
+# Enter on a Too slow row does nothing: the page stays, the format is unchanged
+key enter
+wait 400
+expect text "Too slow for this board"
+tap "Small (H.264) 1080p"
+wait 400
+expect text "Too slow for this board"
+shot 05-too-slow-refused
+
+# the Borderline row is selectable: it sets the format and goes back
+key up
+key enter
+wait 600
+shot 06-settings-720p
+expect text "Format"
+expect text "H.264 720p"
+expect notext "Too slow"
+key esc
+wait 1800
+key esc
+expect quit

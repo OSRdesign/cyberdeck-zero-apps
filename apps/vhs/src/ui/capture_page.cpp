@@ -101,10 +101,8 @@ void fit_label(lv_obj_t *l, int px, int room)
  * provisional (brief 12.4 item 3) */
 std::string recording_note(const Snapshot &s)
 {
-    const ModeReq &m = s.rec_mode;
-    std::string size = std::to_string(m.w) + "x" + std::to_string(m.h);
-    if (m.w * 9 == m.h * 16 && (m.h == 720 || m.h == 1080 || m.h == 480 || m.h == 360)) size = std::to_string(m.h) + "p";
-    return "MJPEG " + size + (s.rec_audio ? (s.rec_sound_other ? " with sound" : " with the camera microphone") : " without sound") +
+    /* 0.2.0 (the owner's board 3a, variant A): the format word is dropped, the chip beside the timer says it */
+    return std::string(s.rec_audio ? (s.rec_sound_other ? "With sound" : "With the camera microphone") : "Without sound") +
            ". Stop with R, Space or the red button; it asks nothing and saves the scene.";
 }
 
@@ -303,6 +301,29 @@ CapturePage::CapturePage(lv_obj_t *root, const CaptureLayout &geo, CaptureAction
                          geo_.tag_px, geo_.tag_radius, col::kLamp, &lamp_text);
     if (geo_.lamp_inset >= 0) lv_obj_align(lamp_tag_, LV_ALIGN_TOP_RIGHT, -geo_.lamp_inset, geo_.lamp_y);
     lv_label_set_text(lamp_text, "Sound on");
+    {
+        /* 0.2.0: the format chip beside the timer ("H.264 720p", "MJPEG 1080p"; the owner's boards 3a, 3c, 3d): a pill as high as
+         * the REC tag, to its right; 18 px at 640x480 (22 px tag), 13 px at 480x320 (15 px tag) */
+        const int th = geo_.square ? geo_.rec_tag_h : geo_.tag_h;
+        const int tpx = geo_.square ? geo_.rec_tag_px : geo_.tag_px;
+        const int pad = geo_.square ? geo_.rec_tag_pad_l : geo_.tag_pad;
+        rec_chip_h_ = th;
+        /* the canvas's gaps: 6 px at a 28 px pill, 20 px at 40, between in proportion; never under 6 */
+        rec_chip_gap_ = std::max(6, 6 + (th - 28) * 14 / 12);
+        rec_chip_ = lv_obj_create(box_);
+        plain(rec_chip_);
+        lv_obj_set_pos(rec_chip_, geo_.chip_x, geo_.chip_y);
+        lv_obj_set_size(rec_chip_, LV_SIZE_CONTENT, th);
+        lv_obj_set_style_bg_color(rec_chip_, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(rec_chip_, 140, 0); /* as the REC tag */
+        lv_obj_set_style_radius(rec_chip_, geo_.square ? th / 2 : geo_.tag_radius, 0);
+        lv_obj_set_style_pad_left(rec_chip_, pad, 0);
+        lv_obj_set_style_pad_right(rec_chip_, pad, 0);
+        lv_obj_set_flex_flow(rec_chip_, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(rec_chip_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        rec_chip_text_ = label(rec_chip_, std::max(12, (tpx * 84 + 50) / 100), col::kWhite);
+        show(rec_chip_, false);
+    }
 
     /* 0.1.2: the camera chip, over the picture's top right (the button is as wide as the name; the layout gives its room) */
     cam_ = make_button(root_, geo_.cam_chip, "", geo_.cam_chip_px, nullptr);
@@ -588,6 +609,25 @@ void CapturePage::update(const Snapshot &s)
     since_ms_ = s.rec_since_ms;
     if (rec) set_text(rec_text_, "REC " + clock_text(starting_ ? 0 : s.rec_ms));
     show(rec_tag_, rec);
+    if (rec_chip_) {
+        if (rec) {
+            set_text(rec_chip_text_, s.rec_format);
+            lv_obj_update_layout(rec_tag_);
+            int cx = geo_.chip_x + lv_obj_get_width(rec_tag_) + rec_chip_gap_, cy = geo_.chip_y;
+            if (geo_.lamp_inset >= 0 && lamp_tag_) {
+                /* the Square class keeps the Sound-on lamp at the picture's top right: where the chip would run into it (480x480,
+                 * 720x720), it goes under the timer instead */
+                lv_obj_update_layout(lamp_tag_);
+                lv_obj_update_layout(rec_chip_);
+                if (cx + lv_obj_get_width(rec_chip_) + rec_chip_gap_ > lv_obj_get_x(lamp_tag_)) {
+                    cx = geo_.chip_x;
+                    cy = geo_.chip_y + rec_chip_h_ + std::max(4, rec_chip_gap_ / 2);
+                }
+            }
+            lv_obj_set_pos(rec_chip_, cx, cy);
+        }
+        show(rec_chip_, rec && !s.rec_format.empty());
+    }
     show(lamp_tag_, rec && !starting_ && s.rec_audio && s.lamp);
     /* the Scenes button's number (canvas "Scenes 14"; none while the folder is empty) */
     if (scenes_sub_) {
@@ -647,11 +687,8 @@ void CapturePage::update(const Snapshot &s)
             left = {title};
             right = {"A tap, Esc or Stop cancels", "Tap or Esc cancels"};
         } else if (rec) {
-            const ModeReq &m = s.rec_mode;
-            std::string size = std::to_string(m.w) + "x" + std::to_string(m.h);
-            if (m.w * 9 == m.h * 16 && (m.h == 720 || m.h == 1080 || m.h == 480 || m.h == 360)) size = std::to_string(m.h) + "p";
-            left = {"MJPEG " + size + (s.rec_audio ? "" : " - no sound") + " - " + bytes_text(s.rec_bytes) + " written",
-                    bytes_text(s.rec_bytes) + " written"};
+            left = {std::string(s.rec_audio ? "" : "No sound - ") + bytes_text(s.rec_bytes) + " written",
+                    bytes_text(s.rec_bytes) + " written"}; /* 0.2.0: the chip beside the timer names the format */
             right = {s.rec_left_s >= 0 ? time_left_text(s.rec_left_s) + " on disk" : std::string(),
                      s.rec_left_s >= 0 ? time_left_text(s.rec_left_s) : std::string()};
         } else if (!s.camera.empty()) {
@@ -680,7 +717,8 @@ void CapturePage::update(const Snapshot &s)
 
     const std::string key = std::string(state_name(s.state)) + "|" + (s.replug_hint ? "hint" : "") + "|" + s.detail +
                             "|" + (toast ? "toast" : "") + "|" + (note.empty() ? "" : "note") + "|" +
-                            (counting ? "count" : "") + "|" + (rec ? "rec" : "") + (starting_ ? "start" : "");
+                            (counting ? "count" : "") + "|" + (rec ? "rec" : "") + (starting_ ? "start" : "") +
+                            (rec && !s.rec_photo_ok ? "nophoto" : "");
     if (key == last_key_) return;
     last_key_ = key;
     counting_ = counting;
@@ -701,7 +739,7 @@ void CapturePage::update(const Snapshot &s)
     }
     show(scenes_, !nocam && !counting);
     show(cancel_, !nocam && counting);
-    dim(toggle_, counting || starting_); /* Photo now waits for the first written frame */
+    dim(toggle_, counting || starting_ || (rec && !s.rec_photo_ok)); /* Photo now waits for the first written frame; a YUYV scene has no JPEG */
     /* recording: the red shutter, "Photo now" in the toggle's place, Scenes and Settings dimmed (canvas) */
     show(face_, !rec);
     show(rec_face_, rec);

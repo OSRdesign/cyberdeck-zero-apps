@@ -77,6 +77,7 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     sin.row = m->tok[CP0_TOK_ROW_H];
     sin.list_row = m->tok[CP0_TOK_LIST_ROW_H];
     sgeo_ = scenes_layout(sin);
+    fgeo_ = format_layout(sin);
     pgeo_ = playback_layout(in, m->tok[CP0_TOK_ROW_H]);
 
     ControllerConfig cc = controller_config(opt);
@@ -152,6 +153,10 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     playback_ = std::make_unique<PlaybackPage>(page_->root(), pgeo_, pa);
     settings_ = std::make_unique<SettingsPage>(page_->root(), geo_, sgeo_.toast, sgeo_.toast_px,
                                                [this](const std::string &id) { settings_activate(id); }, [this] { close_settings(); });
+    format_ = std::make_unique<FormatPage>(page_->root(), fgeo_, [this](int i) { format_choose(i); });
+    /* the "falling behind" question: last, so it lies over every page of the app */
+    behind_ = std::make_unique<BehindDialog>(page_->root(), layout_.w, layout_.h, sgeo_.u, in.target, cdk::input_group(),
+                                             [this] { behind_answer(false); }, [this] { behind_answer(true); });
 
     std::fprintf(stderr,
                  "[vhs] page %dx%d (%s), target %d, picture box %dx%d, %s, %s, refresh %d ms, camera %s, TurboJPEG %s\n",
@@ -190,6 +195,8 @@ VhsApp::~VhsApp()
     copy_.reset();
     review_.reset();
     playback_.reset();
+    behind_.reset();
+    format_.reset();
     settings_.reset();
     page_.reset();
     if (ctl_) ctl_->stop();
@@ -282,6 +289,24 @@ void VhsApp::on_status_timer()
     else if (view_ == View::Playback) playback_->update(ctl_->playback(), s.notice);
     else if (view_ == View::Settings) settings_->set_notice(s.notice);
     else if (view_ == View::Capture) capture_->update(s);
+    update_behind(s);
+}
+
+/* ------------------------------------------------------------------------------------------------ falling behind */
+
+void VhsApp::update_behind(const Snapshot &s)
+{
+    const bool want = s.rec_behind && s.recording && view_ == View::Capture;
+    if (want && !behind_->shown()) behind_->show(true);
+    else if (!want && behind_->shown()) behind_->hide_later();
+}
+
+void VhsApp::behind_answer(bool do_switch)
+{
+    behind_->hide_later();
+    if (do_switch) ctl_->behind_switch(now_ms());
+    else ctl_->behind_cancel(now_ms());
+    on_status_timer();
 }
 
 /* ------------------------------------------------------------------------------------------------ the scenes */
@@ -506,7 +531,6 @@ std::vector<SettingsItem> VhsApp::settings_rows()
     const Selection sel = ctl_->selection();
     const PhotoMode pm = s.have_photo_mode ? s.photo_mode : (sel.ok ? sel.mode : default_photo_mode(ctl_->soc()));
     const Size ps = s.photo_size.valid() ? s.photo_size : (sel.ok ? Size{sel.photo.w, sel.photo.h} : Size());
-    const Size vs = s.video_size.valid() ? s.video_size : (sel.ok && sel.video.valid() ? Size{sel.video.w, sel.video.h} : Size{1280, 720});
     std::string out = "Automatic";
     for (const AudioOutputRow &r : ctl_->output_rows())
         if (r.chosen) out = r.label;
@@ -523,18 +547,21 @@ std::vector<SettingsItem> VhsApp::settings_rows()
     std::string snd = "Automatic";
     for (const SoundRow &r : ctl_->sound_rows())
         if (r.chosen) snd = r.label;
-    return {
-        {"camera", "Camera", cam},
-        {"folder", "Folder", s.folder},
-        {"prefix", "Name prefix", s.prefix},
-        {"photo", "Photo", pm == PhotoMode::Light ? "Light" : "Instant"},
-        {"psize", "Photo size", ps.valid() ? photo_size_text(ps) : std::string("Largest")},
-        {"vsize", "Video size", size_text(vs) + ", MJPEG"},
-        {"timer", "Self-timer", timer_text(s.self_timer_s)},
-        {"split", "Split long scenes", split_text(s)},
-        {"sound", "Sound input", snd},
-        {"output", "Playback output", out, false, false, false},
-    };
+    std::vector<SettingsItem> rows;
+    /* 0.2.0: a user of 0.1.3 sees this row once (their MJPEG copy is kept): it goes when the Format page has been opened or a
+     * format picked, no separate dismiss */
+    if (ctl_->format_hint_shown()) rows.push_back({"hint", "Smaller files available", "H.264", false, false, true, true});
+    rows.push_back({"camera", "Camera", cam});
+    rows.push_back({"folder", "Folder", s.folder});
+    rows.push_back({"prefix", "Name prefix", s.prefix});
+    rows.push_back({"photo", "Photo", pm == PhotoMode::Light ? "Light" : "Instant"});
+    rows.push_back({"psize", "Photo size", ps.valid() ? photo_size_text(ps) : std::string("Largest")});
+    rows.push_back({"format", "Format", ctl_->format_in_force().label()}); /* 0.2.0: the codec and the size in one row */
+    rows.push_back({"timer", "Self-timer", timer_text(s.self_timer_s)});
+    rows.push_back({"split", "Split long scenes", split_text(s)});
+    rows.push_back({"sound", "Sound input", snd});
+    rows.push_back({"output", "Playback output", out, false, false, false});
+    return rows;
 }
 
 void VhsApp::settings_activate(const std::string &id)
@@ -570,16 +597,15 @@ void VhsApp::settings_activate(const std::string &id)
             const bool light = (cur.have_photo_mode ? cur.photo_mode : sel.mode) == PhotoMode::Light;
             c.push_back({"photo:instant", "Instant", "", !light});
             c.push_back({"photo:light", "Light", "", light});
-        } else if (id == "psize" || id == "vsize") {
-            head = id == "psize" ? "PHOTO SIZE" : "VIDEO SIZE";
-            const Size now = id == "psize" ? (cur.photo_size.valid() ? cur.photo_size : Size{sel.photo.w, sel.photo.h})
-                                           : (cur.video_size.valid() ? cur.video_size : Size{sel.video.w, sel.video.h});
-            /* 0.1.2: the Photo size lists every MJPEG size the camera offers (3264x2448 (8 MP) at 15 fps too); the Video size
-             * the sizes it offers at 30 fps */
-            for (const Size &z : (id == "psize" ? sel.photo_sizes : sel.sizes))
-                c.push_back({id + ":" + size_text(z), id == "vsize" ? size_text(z) + ", MJPEG" : photo_size_text(z), "", z == now});
-            if (c.empty() && now.valid())
-                c.push_back({id + ":" + size_text(now), id == "vsize" ? size_text(now) + ", MJPEG" : photo_size_text(now), "", true});
+        } else if (id == "hint" || id == "format") {
+            open_format(); /* the Format page: its own page, title "Format" (the hint row leads there too) */
+            return;
+        } else if (id == "psize") {
+            head = "PHOTO SIZE";
+            const Size now = cur.photo_size.valid() ? cur.photo_size : Size{sel.photo.w, sel.photo.h};
+            /* 0.1.2: the Photo size lists every MJPEG size the camera offers (3264x2448 (8 MP) at 15 fps too) */
+            for (const Size &z : sel.photo_sizes) c.push_back({id + ":" + size_text(z), photo_size_text(z), "", z == now});
+            if (c.empty() && now.valid()) c.push_back({id + ":" + size_text(now), photo_size_text(now), "", true});
         } else if (id == "timer") {
             head = "SELF-TIMER";
             for (int t : {0, 3, 5, 10}) c.push_back({"timer:" + std::to_string(t), timer_text(t), "", t == cur.self_timer_s});
@@ -621,13 +647,77 @@ void VhsApp::settings_activate(const std::string &id)
         s.have_photo_mode = true;
         s.photo_mode = v == "light" ? PhotoMode::Light : PhotoMode::Instant;
     } else if (key == "psize") parse_size(v, s.photo_size);
-    else if (key == "vsize") parse_size(v, s.video_size);
     else if (key == "timer") s.self_timer_s = std::atoi(v.c_str());
     else if (key == "split") s.split = v == "on";
     if (key == "out") ctl_->set_output(v);
     else ctl_->settings_apply(s);
     settings_->close_picker();
     settings_->set_rows(settings_rows());
+}
+
+/* ------------------------------------------------------------------------------------------------ the Format page */
+
+void VhsApp::open_format()
+{
+    if (view_ != View::Settings) return;
+    ctl_->format_hint_seen(); /* opening the page takes the hint row away for good */
+    settings_->show(false);
+    view_ = View::Format;
+    format_->set_rows(ctl_->format_rows());
+    format_->show(true);
+    page_->set_title({"Format"});
+    format_opening_ = true; /* the Enter that opened the page must not also choose its first row */
+    lv_timer_create(
+        [](lv_timer_t *t) {
+            static_cast<VhsApp *>(lv_timer_get_user_data(t))->format_opening_ = false;
+            lv_timer_delete(t);
+        },
+        120, this);
+    std::fprintf(stderr, "[vhs] format: page opened (%zu rows)\n", format_->rows().size());
+}
+
+void VhsApp::close_format()
+{
+    if (view_ != View::Format) return;
+    format_->show(false);
+    view_ = View::Settings;
+    settings_->set_rows(settings_rows());
+    settings_->show(true);
+    page_->set_title({"Settings"});
+}
+
+/* On the next LVGL cycle: the Enter or Esc that closes the page is still being delivered, and Settings, shown at once, would
+ * take it as its own (a row pressed, or Settings closed): the same rule as the photo review's and the playback's opening. */
+void VhsApp::close_format_async()
+{
+    if (format_closing_ || view_ != View::Format) return;
+    format_closing_ = true;
+    lv_timer_create(
+        [](lv_timer_t *t) {
+            auto *self = static_cast<VhsApp *>(lv_timer_get_user_data(t));
+            lv_timer_delete(t);
+            self->format_closing_ = false;
+            self->close_format();
+        },
+        120, this);
+}
+
+void VhsApp::format_choose(int index)
+{
+    if (format_closing_ || index < 0 || index >= static_cast<int>(format_->rows().size())) return;
+    const FormatRow &r = format_->rows()[static_cast<std::size_t>(index)];
+    if (!r.selectable) return;
+    ctl_->set_format(r.fmt.id()); /* the camera opens in its mode when Settings closes */
+    close_format_async();         /* a tap sets the format and goes back */
+}
+
+void VhsApp::format_key(std::uint32_t code)
+{
+    if (format_closing_ || format_opening_) return;
+    if (code == KEY_UP) format_->move(-1);
+    else if (code == KEY_DOWN) format_->move(1);
+    else if (code == KEY_ENTER || code == KEY_KPENTER || code == KEY_RIGHT) format_->choose_selected();
+    else if (code == KEY_LEFT) close_format_async();
 }
 
 /* ------------------------------------------------------------------------------------------------ playback */
@@ -830,12 +920,18 @@ void VhsApp::close_text()
 
 void VhsApp::on_back()
 {
+    if (behind_ && behind_->shown()) { /* Esc is the question's Cancel */
+        behind_answer(false);
+        return;
+    }
     if (text_dlg_) {
         close_text();
     } else if (dlg_) {
         dialog_choose(false);
     } else if (view_ == View::Review) {
         close_review();
+    } else if (view_ == View::Format) {
+        close_format_async();
     } else if (view_ == View::Settings) {
         if (settings_->in_picker()) settings_->close_picker(); /* Esc closes a pick list unchanged */
         else close_settings();
@@ -880,6 +976,12 @@ void VhsApp::on_key(const key_item &item)
         if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
     }
     auto is = [code, ch](std::uint32_t k, char c) { return code == k || (code == 0 && ch == c); };
+    if (behind_ && behind_->shown()) { /* the question is modal: the ring moves, Enter presses it, Esc cancels */
+        if (code == KEY_LEFT || code == KEY_RIGHT || code == KEY_TAB) behind_->move(1);
+        else if (code == KEY_ENTER || code == KEY_KPENTER) behind_->press();
+        else if (code == KEY_ESC) behind_answer(false);
+        return;
+    }
     if (dlg_) { /* the dialog takes Enter and Esc itself (its focus object); Y deletes */
         if (is(KEY_Y, 'y')) dialog_choose(true);
         else if (code == KEY_ESC) dialog_choose(false);
@@ -889,6 +991,10 @@ void VhsApp::on_key(const key_item &item)
     if (view_ == View::Settings) return;
     if (code == KEY_ESC) {
         on_back();
+        return;
+    }
+    if (view_ == View::Format) {
+        format_key(code);
         return;
     }
     if (view_ == View::Scenes) {

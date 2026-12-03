@@ -7,6 +7,7 @@
  * ("Stopwatch test", canvas row 3) and an auto-split scene (_p2):
  *   "1"     the set above (14 files: "Sunset" renamed; the newest, "Trip", 10 s with a tone: the playback fixture)
  *   "cjk"   the set plus foreign files with CJK names (qa-cjk)
+ *   "h264"  the set with its newest movies recorded by 0.2.0: H.264 in fragmented MP4 (x264 ultrafast), the older ones MJPEG
  * LVGL-free; runs on the scenes worker before the startup repair.
  */
 #pragma once

@@ -1,0 +1,96 @@
+# VHS P2a: a new install on a Pi 4B starts on the board's default (hardware H.264 720p, the owner's board 1b) and its Format
+# page (board 2a, 2c, 2d): the Default and smallest files first, the format in use marked, no Hardware / Software words, no
+# third "Smallest" level, nothing Borderline or Too slow on this board; one tap on a row sets the format
+# and goes back (the keys too: Enter); Esc leaves the page unchanged. The Format row is the sixth of
+# Settings, so the list is walked with the keys (it scrolls at the small sizes).
+title VHS P2a Format page on a Pi 4B at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC pi4
+env VHS_FAKE_HW 1
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1500
+tap "Settings"
+wait 800
+shot 01-settings-new-install
+expect esc
+expect notext "Smaller files available"
+expect notext "Video size"
+key down
+key down
+key down
+key down
+key down
+wait 300
+shot 02-settings-format-row
+expect text "Format"
+expect text "H.264 720p"
+expect whole "Format"
+
+key enter
+wait 500
+shot 03-format-page
+expect esc
+expect text "Small (H.264) 720p"
+expect text "Small (H.264) 1080p"
+expect text "Full quality (MJPEG) 720p"
+expect text "Full quality (MJPEG) 1080p"
+expect text "Default"
+expect text "About 1.8 GB per hour"
+expect text "About 3.6 GB per hour"
+expect text "Up to 12 GB per hour"
+expect text "Up to 13 GB per hour"
+expect text "OK"
+expect notext "Borderline"
+expect notext "Too slow"
+expect notext "Hardware"
+expect notext "Software"
+expect notext "Smallest"
+expect whole "Small (H.264) 720p"
+expect whole "Small (H.264) 1080p"
+expect whole "Full quality (MJPEG) 720p"
+expect whole "Full quality (MJPEG) 1080p"
+expect whole "About 1.8 GB per hour"
+expect whole "Up to 13 GB per hour"
+expect whole "Default"
+
+# keys: Down, Down to Full quality 720p, Enter sets it and goes back
+key down
+key down
+wait 200
+shot 04-selected
+key enter
+wait 600
+shot 05-settings-mjpeg
+expect text "Format"
+expect text "MJPEG 720p"
+expect notext "H.264 720p"
+
+# the page again: the Default is still on top, the format in use is the MJPEG one
+key enter
+wait 500
+shot 06-format-page-mjpeg
+expect text "Default"
+expect text "Small (H.264) 720p"
+# one tap sets the format and goes back (owner, 2026-12-02)
+tap "Small (H.264) 1080p"
+wait 600
+shot 07-settings-1080p
+expect text "H.264 1080p"
+expect notext "Small (H.264) 1080p"
+
+# Esc on the page changes nothing
+key enter
+wait 500
+key esc
+wait 600
+expect text "H.264 1080p"
+key esc
+wait 1800
+expect text "Scenes"
+key esc
+expect quit

@@ -41,10 +41,15 @@ constexpr const char *kNoticeNotRenamed = "Not renamed: "; /* + Cassette's reaso
 constexpr const char *kNoticeNotDeleted = "Not deleted: "; /* + the reason ("the file is locked") */
 /* Playback (milestone 5, brief 4.4 "wording: Controller"): provisional. */
 constexpr const char *kNoticeCannotPlay = "This video cannot be played.";
+/* P2a (0.2.0): the canvas's notice board "5 Notice after the encoder fell back", the same line whether the user tapped Switch
+ * or the app switched after the encoder failed; it shows 5 s. */
+constexpr const char *kNoticeFellBehind = "Fell behind: new scene now in full quality";
+constexpr int kNoticeFellBehindMs = 5000;
 
 struct Notice {
     std::string text; /* "" = none */
     bool red = false; /* the red toast (#e0553a) */
+    int ms = 0;       /* 0.2.0: how long it shows (0: the queue's own, 4 s) */
     bool operator==(const Notice &o) const { return text == o.text && red == o.red; }
 };
 

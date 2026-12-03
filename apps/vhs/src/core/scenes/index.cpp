@@ -167,7 +167,7 @@ std::string scene_meta_text(const SceneEntry &e, bool short_form, bool utc)
         s = (e.meta.ok ? duration_text(e.meta.duration_ms) : std::string("--:--")) + " - " + bytes_text(e.size);
         if (e.meta.ok && e.meta.w > 0) {
             const std::string size = video_size_label(e.meta.w, e.meta.h);
-            s += " - " + (short_form ? size : e.meta.codec + " " + size);
+            s += " - " + e.meta.codec + " " + size; /* 0.2.0: the format on the portrait rows too ("MJPEG 720p", "H.264 720p") */
         }
     }
     if (e.repaired) s += " - repaired";
@@ -245,7 +245,12 @@ SceneMeta probe_movie(const AvLibs &av, const std::string &path)
     SceneMeta m;
     av::FormatContext *ic = nullptr;
     if (av.open_input(&ic, path.c_str(), nullptr, nullptr) < 0 || !ic) return m;
-    const std::int64_t dur = av.at<std::int64_t>(ic, av.off.fmt_duration);
+    std::int64_t dur = av.at<std::int64_t>(ic, av.off.fmt_duration);
+    if ((dur == av::kNoPts || dur <= 0) && av.find_stream_info(ic, nullptr) >= 0) {
+        /* 0.2.0: a fragmented MP4 (VHS's H.264 scenes) has no duration in its header: the library finds it from the last
+         * fragments (the mfra index at the end, else the last packets) */
+        dur = av.at<std::int64_t>(ic, av.off.fmt_duration);
+    }
     if (dur != av::kNoPts && dur > 0) m.duration_ms = dur / 1000; /* AV_TIME_BASE: us */
     const unsigned n = av.fmt_nb_streams(ic);
     for (unsigned i = 0; i < n; ++i) {

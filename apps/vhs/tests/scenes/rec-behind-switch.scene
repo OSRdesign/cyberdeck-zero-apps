@@ -1,0 +1,41 @@
+# VHS P2a: Switch on the "falling behind" question (the owner's boards 3e, 5): the scene is finished and a new one goes on in
+# full quality (MJPEG copy, the same size), the notice "Fell behind: new scene now in full quality" shows 5 s and the chip
+# reads MJPEG 720p. Tapped here (a finger); the keys do the same (Right, Enter).
+title VHS P2a falling-behind dialog: Switch goes on in MJPEG
+sizes 640x480 800x480 480x480 720x720 480x800 480x640
+env VHS_FAKE 1
+env VHS_SOC pi5
+env VHS_SET format=h264:1280x720
+env VHS_FAKE_BEHIND 1500
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_FAKE_MIC tone
+
+wait 1500
+key r
+wait 4500
+shot 01-dialog
+expect text "Recording is falling behind"
+expect text "H.264 720p"
+tap "Switch"
+wait 1800
+shot 02-switched
+expect notext "Recording is falling behind"
+expect text "MJPEG 720p"
+expect notext "H.264 720p"
+expect text "Fell behind: new scene now in full quality"
+expect text "Sound on"
+expect whole "Fell behind: new scene now in full quality"
+# the notice shows 5 s: still there 3.8 s after the tap, gone at 5.8 s
+wait 2000
+expect text "Fell behind: new scene now in full quality"
+wait 2000
+shot 03-notice-gone
+expect notext "Fell behind: new scene now in full quality"
+expect text "MJPEG 720p"
+key r
+wait 2500
+shot 04-stopped
+key esc
+expect quit

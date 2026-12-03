@@ -5,6 +5,8 @@ sizes 480x320
 ppmm 608
 nocontract
 env VHS_FAKE 1
+# 0.2.0: these scenes show the format of a user of 0.1.3 (MJPEG copy); the P2a scenes are format-*, rec-h264-*
+env VHS_SET format=mjpeg:1280x720
 env VHS_SOC bcm2837
 env VHS_FORMAT rgb565
 

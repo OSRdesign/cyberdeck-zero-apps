@@ -8,7 +8,7 @@ env VHS_FAKE 1
 env VHS_SOC bcm2837
 env VHS_FORMAT rgb565
 env VHS_CLOCK_SYNCED 0
-env VHS_SET self_timer_s=3
+env VHS_SET self_timer_s=3,format=mjpeg:1280x720
 
 wait 1500
 key space

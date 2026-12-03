@@ -49,9 +49,11 @@
 #include "launcher/launcher_link.hpp"
 #include "movie/movie.hpp"
 #include "play/audio_player.hpp"
+#include "modes/formats.hpp"
 #include "modes/select.hpp"
 #include "modes/soc.hpp"
 #include "power/undervolt.hpp"
+#include "record/behind_watch.hpp"
 #include "record/recorder.hpp"
 #include "scenes/index.hpp"
 #include "scenes/photos.hpp"
@@ -94,7 +96,9 @@ struct ControllerConfig {
     ModeReq mode;                  /* --mode; invalid = the selection's preview */
     int denom = 0;                 /* --scale; 0 = the fit rule */
     bool force_undervolt = false;  /* VHS_FAKE_UNDERVOLT: the scenes' power notice */
-    std::string soc_override;      /* VHS_SOC: "bcm2712" ... "other"; "" = detected */
+    std::string soc_override;      /* VHS_SOC: "bcm2712" ... "other", or a board class ("zero2", "pi3", "pi4", "pi5"); "" = detected */
+    int fake_behind_ms = -1;       /* VHS_FAKE_BEHIND (the fake camera only): the question opens this long after REC (scenes) */
+    bool fake_hw_h264 = false;     /* VHS_FAKE_HW=1: the fake camera's board has the hardware H.264 encoder (the real one is looked for by its node) */
     std::string fake_mic;          /* VHS_FAKE_MIC: the fake microphone (fake_alsa.hpp); "" = tone */
     long fake_free_mb = -1;        /* VHS_FAKE_FREE_MB: the free space the fake camera's recorder sees */
     std::string demo_scenes;       /* VHS_DEMO_SCENES (the fake camera only): scenes/demo.hpp */
@@ -141,6 +145,11 @@ struct Snapshot {
     bool rec_sound_other = false; /* 0.1.2: the sound is a sound card that is not the camera's own microphone */
     bool lamp = false;         /* Sound on */
     ModeReq rec_mode;          /* the recorded mode */
+    /* P2a (0.2.0) */
+    std::string rec_format;    /* the chip beside the timer: "H.264 720p", "MJPEG 1080p" */
+    bool rec_h264 = false;     /* this scene goes through an encoder */
+    bool rec_behind = false;   /* the "Recording is falling behind" question is open (behind_cancel / behind_switch answer it) */
+    bool rec_photo_ok = true;  /* "Photo now" can take the recording's frame (a YUYV scene has no JPEG to keep) */
     int scenes_recorded = 0;   /* in this run */
     std::string last_scene;    /* its first part's name */
     int scene_count = -1;      /* the folder's movies and photos (the Scenes button; -1: not counted yet) */
@@ -245,6 +254,28 @@ public:
     /* The scene's status (tests). */
     RecorderStatus last_recording() const { return last_rec_; }
 
+    /* P2a (0.2.0): the recording format. format_rows(): the Format page's rows for this board and camera (the format in force
+     * marked "current"); format_in_force(): what a recording would use now; set_format(id): a selectable row's id, saved
+     * (false for a row that is not offered or is Too slow); the hint row of a user of 0.1.3 (shown until the page is opened
+     * or a format picked). behind_cancel() / behind_switch(): the answers of the "falling behind" question. */
+    struct FormatPlan {
+        RecFormat fmt;           /* in force */
+        EncKind enc = EncKind::Copy;
+        EncoderPlan plan;
+        ModeReq mode;            /* the camera mode it records from (invalid: none) */
+        std::string note;        /* why the stored format was replaced ("" = it was not) */
+        bool known = false;      /* a camera's list was seen */
+    };
+    std::vector<FormatRow> format_rows() const;
+    RecFormat format_in_force() const;
+    bool set_format(const std::string &id);
+    bool format_hint_shown() const;
+    void format_hint_seen();
+    BoardProfile board_profile() const { return profile_; }
+    FormatPlan format_plan() const;
+    void behind_cancel(std::int64_t now_ms);
+    void behind_switch(std::int64_t now_ms);
+
     /* The Scenes page: open (lists on the worker), the filter, the sheet's actions, close. */
     void scenes_open(int thumb_w, int thumb_h, bool short_form);
     void scenes_close();
@@ -337,6 +368,9 @@ private:
     void end_recording();
     void rec_step(std::int64_t now_ms, const CaptureStatus &cam, Snapshot &s);
     ModeReq video_mode(const CaptureStatus &cam) const;
+    FormatPlan plan_format(const std::vector<CamMode> &listed, const std::string &stored, std::vector<std::string> *log) const;
+    CameraSizes camera_sizes_now() const;
+    void switch_to_copy(std::int64_t now_ms, bool notify);
     std::uint64_t free_bytes(const std::string &folder) const;
     MicCard camera_mic_card(const CaptureStatus &cam) const;
     void adopt_camera_sizes(const std::string &key);
@@ -344,6 +378,15 @@ private:
 
     ControllerConfig cfg_;
     SocClass soc_ = SocClass::Other;
+    BoardProfile profile_;           /* P2a: the board class and the hardware H.264 node */
+    FormatPlan fplan_;               /* sel_m_: the plan of the last camera open */
+    std::vector<CamMode> listed_;    /* sel_m_: that camera's modes */
+    CameraSizes cam_sizes_;          /* sel_m_: that camera's 30 fps sizes (the Format page's filter) */
+    bool copy_override_ = false;     /* the next scene is MJPEG copy (a switch from H.264): cleared when it starts */
+    BehindWatch behind_;
+    bool behind_open_ = false;       /* the question is on screen */
+    bool keep_hold_ = false;         /* end_recording leaves the Video size held (a scene continues at once) */
+    bool behind_forced_ = false;     /* the scenes' VHS_FAKE_BEHIND fired for this scene */
     std::unique_ptr<FakeCamera> fake_;
     std::vector<std::unique_ptr<FakeCamera>> fake_more_; /* 0.1.2 */
     std::unique_ptr<FakeCameraBus> bus_;
