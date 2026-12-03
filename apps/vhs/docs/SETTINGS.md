@@ -13,7 +13,9 @@ are kept when it writes the file again.
 | `prefix` | Name prefix | 1-24 of `A-Z a-z 0-9`, space, `_`, `-`; no space first or last; not starting with `.` | `scene` |
 | `photo_mode` | Photo | `instant` (the next frame of the photo stream) or `light` (the stream switches for the photo); absent: by the board's SoC (Instant on BCM2712 / BCM2711 / BCM2837, Light elsewhere) | per SoC |
 | `photo_size` | Photo size | `WxH` of a listed MJPEG size of the camera, at any rate (0.1.2: the 15 fps sizes such as 3264x2448 too; the row shows "3264x2448 (8 MP)" from 3 MP up, the file keeps `WxH`); absent: the largest at 30 fps | largest at 30 fps |
-| `video_size` | Video size | `WxH` of a listed MJPEG 30 fps size, shown with "MJPEG" | `1280x720` |
+| `video_size` | (0.1.3: Video size; no row in 0.2.0: the Format row replaces it) | `WxH`; kept in the file; read once, at the first start of 0.2.0, to make a user of 0.1.3's format (`mjpeg:<video_size>`) | `1280x720` |
+| `format` | Format (0.2.0) | `h264:1280x720`, `mjpeg:1920x1080`...: the codec and a landscape size (`modes/formats.hpp`); the camera's mode and the encoder follow from it. Absent in a file of 0.1.3: the first start of 0.2.0 writes it (a file that existed: `mjpeg:<video_size>`; no file: the board default). A stored format the board or the camera does not offer (a settings file copied to another board) is replaced in force by the default, the file keeps it | the board default: Zero 2 W `h264:640x480`, Pi 3A+ and Pi 4B `h264:1280x720`, Pi 5 and HackBerry `h264:1920x1080`, others `mjpeg:1280x720` |
+| `format_hint` | hidden | `pending` (the row "Smaller files available" shows in Settings), `done` (opening the Format page or picking a format sets it); a new install starts at `done` | `done` |
 | `self_timer_s` | Self-timer | `0` (Off), `3`, `5`, `10`; other numbers move to the nearest | `0` |
 | `split` | Split long scenes | `true` (cut at `split_mib`), `false` (one file) | `true` |
 | `output` | Playback output | Vinyl's output target: `""` Automatic, `bt:<MAC>`, `pulse:<sink>`, `alsa:<device>` | `""` |

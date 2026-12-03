@@ -20,7 +20,7 @@ bool Settings::operator==(const Settings &o) const
            (!have_photo_mode || photo_mode == o.photo_mode) && photo_size == o.photo_size && video_size == o.video_size &&
            self_timer_s == o.self_timer_s && split == o.split && output == o.output && split_mib == o.split_mib &&
            min_free_mb == o.min_free_mb && camera_id == o.camera_id && camera_name == o.camera_name &&
-           camera_sizes == o.camera_sizes && sound_input == o.sound_input;
+           camera_sizes == o.camera_sizes && sound_input == o.sound_input && format == o.format && format_hint == o.format_hint;
 }
 
 const Settings::CameraSizes *Settings::sizes_of(const std::string &key) const
@@ -90,6 +90,8 @@ void apply_settings_overrides(Settings &s, const std::string &list)
             else if (k == "split_mib") s.split_mib = std::max(64, std::min(4096, std::atoi(v.c_str())));       /* hidden */
             else if (k == "min_free_mb") s.min_free_mb = std::max(100, std::min(100000, std::atoi(v.c_str()))); /* hidden */
             else if (k == "sound_input") s.sound_input = v;   /* 0.1.2 */
+            else if (k == "format") s.format = v;             /* 0.2.0: "h264:1280x720" (the scenes) */
+            else if (k == "format_hint") s.format_hint = (v == "pending" || v == "done") ? v : std::string();
             else if (k == "camera_id") s.camera_id = v;       /* 0.1.2 (the scenes: a camera that is not plugged in) */
             else if (k == "camera_name") s.camera_name = v;
         }
@@ -129,6 +131,10 @@ std::string settings_to_json(const Settings &s, const json::Value *keep)
     else v.erase("camera_name");
     if (!s.sound_input.empty()) v.set("sound_input", json::Value::string(s.sound_input));
     else v.erase("sound_input");
+    if (!s.format.empty()) v.set("format", json::Value::string(s.format));
+    else v.erase("format");
+    if (!s.format_hint.empty()) v.set("format_hint", json::Value::string(s.format_hint));
+    else v.erase("format_hint");
     if (!s.camera_sizes.empty()) {
         json::Value o = json::Value::object();
         for (const Settings::CameraSizes &c : s.camera_sizes) {
@@ -185,6 +191,8 @@ bool settings_from_json(const std::string &text, Settings &out, json::Value *raw
     str("camera_id", out.camera_id);
     str("camera_name", out.camera_name);
     if (str("sound_input", s)) out.sound_input = s;
+    if (str("format", s)) out.format = s; /* validated where it is used (modes/formats.hpp) */
+    if (str("format_hint", s) && (s == "pending" || s == "done")) out.format_hint = s;
     if (const json::Value *cs = v.get("camera_sizes"); cs && cs->is_obj()) {
         for (const auto &kv : cs->obj) {
             if (!kv.second.is_obj() || kv.first.empty() || out.camera_sizes.size() >= 16) continue;
@@ -205,9 +213,11 @@ void SettingsStore::load(const std::string &path)
 {
     path_ = path;
     std::string text;
+    existed_ = true;
     if (read_small_file(ops_, path, text, 1u << 16) != 0 || !settings_from_json(text, s_, &raw_)) {
         s_ = Settings();
         raw_ = json::Value::object();
+        existed_ = false;
     }
 }
 

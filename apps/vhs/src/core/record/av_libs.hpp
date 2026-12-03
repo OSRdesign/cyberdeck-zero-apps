@@ -63,6 +63,7 @@ struct Offsets {
     std::size_t fmt_pb = 32, fmt_nb_streams = 44, fmt_streams = 48, fmt_duration = 104; /* AVFormatContext */
     std::size_t stream_codecpar = 16, stream_time_base = 32, stream_avg_frame_rate = 88; /* AVStream */
     std::size_t par_codec_type = 0, par_codec_id = 4, par_width = 72, par_height = 76; /* AVCodecParameters */
+    std::size_t par_extradata = 16, par_extradata_size = 24;                   /* AVCodecParameters (0.2.0: the H.264 headers) */
     std::size_t ctx_time_base = 84, ctx_sample_fmt = 348;                      /* AVCodecContext (sample_fmt has no AVOption) */
     std::size_t frame_data = 0, frame_linesize = 64, frame_width = 104, frame_height = 108, frame_nb_samples = 112,
                 frame_format = 116, frame_pts = 136, frame_sample_rate = 192, frame_ch_layout = 408; /* AVFrame */
@@ -89,6 +90,7 @@ struct AvLibs {
     av::Offsets off;
     /* libavutil */
     void (*log_set_level)(int) = nullptr;
+    void *(*mallocz)(std::size_t) = nullptr; /* 0.2.0: the muxer stream's extradata (av_mallocz, freed by FFmpeg) */
     av::Frame *(*frame_alloc)() = nullptr;
     void (*frame_free)(av::Frame **) = nullptr;
     int (*frame_get_buffer)(av::Frame *, int align) = nullptr;
@@ -127,6 +129,8 @@ struct AvLibs {
     int (*receive_packet)(av::CodecContext *, av::Packet *) = nullptr;
     int (*parameters_from_context)(av::CodecParameters *, const av::CodecContext *) = nullptr;
     int (*parameters_copy)(av::CodecParameters *, const av::CodecParameters *) = nullptr;
+    av::CodecParameters *(*parameters_alloc)() = nullptr; /* 0.2.0: a scratch one, to read an encoder's extradata */
+    void (*parameters_free)(av::CodecParameters **) = nullptr;
     av::Packet *(*packet_alloc)() = nullptr;
     void (*packet_free)(av::Packet **) = nullptr;
     void (*packet_unref)(av::Packet *) = nullptr;

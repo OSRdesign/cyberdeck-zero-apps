@@ -9,7 +9,7 @@ env VHS_FORMAT rgb565
 env VHS_CLOCK_SYNCED 0
 env VHS_FAKE_MIC tone
 env VHS_FAKE_FREE_MB 200
-env VHS_SET min_free_mb=100
+env VHS_SET min_free_mb=100,format=mjpeg:1280x720
 
 wait 1500
 key r

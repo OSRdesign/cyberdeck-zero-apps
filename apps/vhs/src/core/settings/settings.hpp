@@ -23,6 +23,11 @@
  *                 leaves at the first switch)
  *   sound_input   Settings > Sound input (0.1.2): "" Automatic, "none" No sound, else Cassette's card descriptor
  *                 "name|usb by-id|vid:pid"
+ *   format        Settings > Format (0.2.0): "h264:1280x720" | "mjpeg:1920x1080" (modes/formats.hpp, a landscape size); absent
+ *                 = a file of 0.1.3 or a new install: the controller migrates it at the first start (a file that existed:
+ *                 MJPEG copy at video_size; no file: the board default) and writes it
+ *   format_hint   0.2.0: "pending" (a user of 0.1.3: the Settings page shows the hint row "Smaller files available" until
+ *                 the Format page is opened or a format picked) | "done" | absent
  *
  * M1 reads every key and writes camera_id; the Settings page (M6) writes the others. LVGL-free.
  */
@@ -59,6 +64,8 @@ struct Settings {
     };
     std::vector<CameraSizes> camera_sizes;
     std::string sound_input;
+    std::string format;      /* 0.2.0: the recording format's id ("" = not migrated yet) */
+    std::string format_hint; /* 0.2.0: "", "pending", "done" */
     const CameraSizes *sizes_of(const std::string &key) const;
     /* The sizes of `key` set (replacing its entry; dropped when both are invalid). */
     void set_sizes(const std::string &key, const Size &photo, const Size &video);
@@ -95,8 +102,11 @@ public:
     void set_read_only(bool on) { read_only_ = on; }
     int writes() const { return writes_; }
     const std::string &path() const { return path_; }
+    /* load() found a settings object (the 0.2.0 migration: a file that existed is a user of 0.1.3) */
+    bool existed() const { return existed_; }
 
 private:
+    bool existed_ = false;
     FileOps &ops_;
     std::string path_;
     Settings s_;

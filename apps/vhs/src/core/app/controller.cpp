@@ -56,6 +56,10 @@ struct Controller::RecSession : FrameTap {
     ModeReq from;               /* the mode streaming at REC */
     int mic_ms = -1;            /* matching and opening the microphone */
     std::int64_t pressed_ms = 0;
+    RecFormat fmt;              /* P2a: the format of this scene */
+    std::string label;          /* "H.264 720p": the chip beside the timer */
+    bool h264 = false;
+    bool photo_ok = true;       /* the scene's frames are JPEGs (a YUYV scene has none to keep) */
     void tap_frame(const std::uint8_t *data, std::size_t n, std::int64_t ts_us, const ModeReq &m) override
     {
         (void)m;
@@ -88,6 +92,22 @@ Controller::Controller(ControllerConfig cfg) : cfg_(std::move(cfg)), store_(posi
     soc_ = detect_soc(cfg_.sys_root);
     for (SocClass c : {SocClass::Bcm2712, SocClass::Bcm2711, SocClass::Bcm2837, SocClass::Other})
         if (cfg_.soc_override == soc_name(c)) soc_ = c;
+    /* P2a: the board class of the badge table (device tree data), and the hardware H.264 encoder by its node */
+    profile_.cls = detect_board_class(cfg_.sys_root);
+    {
+        BoardClass forced;
+        if (!cfg_.soc_override.empty() && parse_board_class(cfg_.soc_override, forced)) {
+            profile_.cls = forced;
+            switch (forced) {
+            case BoardClass::Zero2:
+            case BoardClass::Pi3: soc_ = SocClass::Bcm2837; break;
+            case BoardClass::Pi4: soc_ = SocClass::Bcm2711; break;
+            case BoardClass::Pi5: soc_ = SocClass::Bcm2712; break;
+            case BoardClass::Other: soc_ = SocClass::Other; break;
+            }
+        }
+    }
+    profile_.hw_h264 = cfg_.fake ? cfg_.fake_hw_h264 : !detect_codec_caps(cfg_.sys_root, cfg_.dev_root).h264_encode.empty();
     /* the fake camera reads a settings file only when one is named (VHS_SETTINGS): never the user's */
     const bool no_file = cfg_.fake && cfg_.settings_path.empty() && !std::getenv("VHS_SETTINGS");
     if (!no_file) store_.load(cfg_.settings_path.empty() ? settings_path() : cfg_.settings_path);
@@ -98,6 +118,20 @@ Controller::Controller(ControllerConfig cfg) : cfg_(std::move(cfg)), store_(posi
         apply_settings_overrides(s, cfg_.settings_overrides);
         store_.set_read_only(true);
         store_.set(s);
+    }
+    {
+        /* 0.2.0: the recording format. A user of 0.1.3 (a settings file without "format") keeps MJPEG copy and gets the hint
+         * row; a new install starts on the board default (modes/formats.hpp migrate_format) */
+        const Settings cur = store_.get();
+        const FormatState fs = migrate_format(cur.format, cur.format_hint, store_.existed(), cur.video_size, profile_);
+        if (fs.format != cur.format || fs.hint != cur.format_hint) {
+            Settings n = cur;
+            n.format = fs.format;
+            n.format_hint = fs.hint;
+            store_.set(n);
+            std::fprintf(stderr, "[vhs] format: %s: %s%s\n", store_.existed() ? "a settings file of 0.1.3: MJPEG copy kept" : "a new install: the board default",
+                         fs.format.c_str(), fs.hint == "pending" ? " (the hint row comes up in Settings)" : "");
+        }
     }
     sel_settings_ = store_.get();
     if (!cfg_.folder.empty()) {
@@ -167,9 +201,12 @@ Controller::Controller(ControllerConfig cfg) : cfg_(std::move(cfg)), store_(posi
     pc.log_every = cfg_.log_every;
     pc.buffers = (ram > 0 && ram <= 512) ? 3 : 4; /* brief 5.1 step 4 */
     pipe_ = std::make_unique<Pipeline>(pc);
-    std::fprintf(stderr, "[vhs] board: soc %s, ram %d MB, %d capture buffers, photo default %s; %s\n", soc_name(soc_), ram,
-                 pc.buffers, photo_mode_name(default_photo_mode(soc_)),
-                 codec_caps_text(detect_codec_caps(cfg_.sys_root, cfg_.dev_root)).c_str());
+    std::fprintf(stderr, "[vhs] board: soc %s (class %s), ram %d MB, %d capture buffers, photo default %s; %s%s\n", soc_name(soc_),
+                 board_class_name(profile_.cls), ram, pc.buffers, photo_mode_name(default_photo_mode(soc_)),
+                 cfg_.fake ? (profile_.hw_h264 ? "fake codecs: h264 encode present" : "fake codecs: none")
+                           : codec_caps_text(detect_codec_caps(cfg_.sys_root, cfg_.dev_root)).c_str(),
+                 profile_.hw_h264 ? "" : (profile_.cls == BoardClass::Zero2 || profile_.cls == BoardClass::Pi3 || profile_.cls == BoardClass::Pi4)
+                                             ? " (no hardware H.264 encoder: x264 in its place)" : "");
     std::fprintf(stderr, "[vhs] folder %s, self-timer %d s, clock %s\n", folder_.c_str(), store_.get().self_timer_s,
                  synced() ? "synchronised" : "not synchronised (names say nodate, no EXIF date)");
     worker_.start();
@@ -280,8 +317,28 @@ ModeReq Controller::choose(const std::vector<CamMode> &listed, const CamIdentity
     }
     s = select_modes(in);
     std::fprintf(stderr, "[vhs] %s\n", selection_text(s, soc_).c_str());
+    /* P2a: the format decides the Video size stream (the camera mode follows from it) */
+    std::string stored_format;
+    {
+        std::lock_guard<std::mutex> lock(sel_m_);
+        stored_format = sel_settings_.format;
+    }
+    std::vector<std::string> flog;
+    const FormatPlan fp = plan_format(listed, stored_format, &flog);
+    if (s.ok && !s.yuyv_only && fp.mode.valid()) s.video = fp.mode;
+    for (const std::string &l : flog) std::fprintf(stderr, "[vhs] format: %s\n", l.c_str());
+    std::fprintf(stderr, "[vhs] format: %s (%s%s%s) records from %s%s%s\n", fp.fmt.label().c_str(), enc_kind_name(fp.enc),
+                 fp.plan.ffname.empty() ? "" : ", ", fp.plan.ffname.c_str(), fp.mode.valid() ? mode_text(fp.mode).c_str() : "nothing",
+                 fp.note.empty() ? "" : "; ", fp.note.c_str());
     std::lock_guard<std::mutex> lock(sel_m_);
     sel_ = s;
+    fplan_ = fp;
+    cam_sizes_.known = !listed.empty();
+    cam_sizes_.mjpeg = mjpeg30_sizes(listed);
+    cam_sizes_.yuyv.clear();
+    for (const CamMode &m : listed)
+        if (m.fourcc == kYUYV && m.has_fps(30)) cam_sizes_.yuyv.push_back(Size{m.w, m.h});
+    listed_ = listed;
     /* the owner's decision (2026-11-15): Video mode previews the Video size stream, Photo mode the Photo size (Instant)
      * or the Light stream; a camera without an MJPEG Video size keeps the preview */
     if (s.ok && video_preview_.load() && s.video.valid()) return s.video;
@@ -652,8 +709,136 @@ void Controller::exposure_step_loop(std::int64_t now_ms, const CaptureStatus &ca
 ModeReq Controller::video_mode(const CaptureStatus &cam) const
 {
     if (cfg_.mode.valid()) return cam.mode; /* an explicit --mode: what streams */
-    const Selection s = selection();
-    return (s.ok && s.video.valid() && s.video.fourcc == kMJPG) ? s.video : cam.mode;
+    const FormatPlan fp = format_plan();
+    return fp.mode.valid() ? fp.mode : cam.mode;
+}
+
+/* ------------------------------------------------------------------------------------------------ the formats (0.2.0) */
+
+CameraSizes Controller::camera_sizes_now() const
+{
+    std::lock_guard<std::mutex> lock(sel_m_);
+    return cam_sizes_;
+}
+
+Controller::FormatPlan Controller::plan_format(const std::vector<CamMode> &listed, const std::string &stored,
+                                               std::vector<std::string> *log) const
+{
+    FormatPlan p;
+    CameraSizes cam;
+    cam.known = !listed.empty();
+    cam.mjpeg = mjpeg30_sizes(listed);
+    for (const CamMode &m : listed)
+        if (m.fourcc == kYUYV && m.has_fps(30)) cam.yuyv.push_back(Size{m.w, m.h});
+    RecFormat cur;
+    const bool have = parse_format_id(stored, cur);
+    const std::vector<FormatRow> rows = vhs::format_rows(profile_, cam, have ? &cur : nullptr, log);
+    p.fmt = effective_format(stored, rows, profile_, &p.note);
+    const FormatCandidate *c = pick_candidate(profile_, p.fmt);
+    p.enc = c ? c->enc : EncKind::Copy;
+    p.plan = encoder_plan(profile_, p.fmt);
+    p.mode = format_mode(p.fmt, p.enc, listed);
+    p.known = cam.known;
+    return p;
+}
+
+Controller::FormatPlan Controller::format_plan() const
+{
+    FormatPlan p;
+    std::vector<CamMode> listed;
+    {
+        std::lock_guard<std::mutex> lock(sel_m_);
+        p = fplan_;
+        listed = listed_;
+    }
+    if (!p.fmt.valid()) { /* no camera opened yet: what the stored format says */
+        const Settings &s = store_.get();
+        RecFormat cur;
+        p.fmt = parse_format_id(s.format, cur) ? cur : board_default(profile_);
+    }
+    if (copy_override_) { /* a switch from H.264: this scene is the camera's MJPEG, copied, at the same size */
+        p.fmt.codec = VideoCodec::Mjpeg;
+        p.enc = EncKind::Copy;
+        p.plan = EncoderPlan();
+        p.mode = format_mode(p.fmt, EncKind::Copy, listed);
+    }
+    return p;
+}
+
+std::vector<FormatRow> Controller::format_rows() const
+{
+    const Settings &s = store_.get();
+    const CameraSizes cam = camera_sizes_now();
+    RecFormat cur;
+    const bool have = parse_format_id(s.format, cur);
+    const std::vector<FormatRow> first = vhs::format_rows(profile_, cam, have ? &cur : nullptr);
+    const RecFormat eff = effective_format(s.format, first, profile_);
+    std::vector<std::string> log;
+    return vhs::format_rows(profile_, cam, &eff, &log);
+}
+
+RecFormat Controller::format_in_force() const
+{
+    const Settings &s = store_.get();
+    RecFormat cur;
+    const bool have = parse_format_id(s.format, cur);
+    return effective_format(s.format, vhs::format_rows(profile_, camera_sizes_now(), have ? &cur : nullptr), profile_);
+}
+
+bool Controller::set_format(const std::string &id)
+{
+    RecFormat f;
+    if (!parse_format_id(id, f)) return false;
+    bool ok = false;
+    for (const FormatRow &r : format_rows())
+        if (r.fmt == f && r.selectable) ok = true;
+    if (!ok) return false; /* not offered, or Too slow: never selectable for recording */
+    Settings s = store_.get();
+    s.format = f.id();
+    s.format_hint = "done"; /* picking a format also takes the hint away */
+    settings_apply(s);
+    std::fprintf(stderr, "[vhs] format: chosen %s\n", f.label().c_str());
+    return true;
+}
+
+bool Controller::format_hint_shown() const
+{
+    return hint_row_shown(store_.get().format_hint, format_rows());
+}
+
+void Controller::format_hint_seen()
+{
+    if (store_.get().format_hint == "done") return;
+    Settings s = store_.get();
+    s.format_hint = "done"; /* opening the Format page is enough: no separate dismiss */
+    settings_apply(s);
+}
+
+void Controller::behind_cancel(std::int64_t now_ms)
+{
+    behind_.cancelled(now_ms);
+    behind_open_ = false;
+    std::fprintf(stderr, "[vhs] recording: falling behind: Cancel, the scene goes on in %s\n", rec_ ? rec_->label.c_str() : "its format");
+}
+
+void Controller::behind_switch(std::int64_t now_ms)
+{
+    behind_open_ = false;
+    switch_to_copy(now_ms, true);
+}
+
+void Controller::switch_to_copy(std::int64_t now_ms, bool notify)
+{
+    if (!rec_ || rec_->stopping || !rec_->h264) return;
+    std::fprintf(stderr, "[vhs] recording: falling behind: Switch, %s finished and a new scene in MJPEG copy\n", rec_->label.c_str());
+    copy_override_ = true;
+    keep_hold_ = true; /* the stream stays held: a release and a new hold in a row race the capture thread's mode change */
+    stop_recording(RecStop::Switched, true); /* the file is finished; rec_ is gone */
+    keep_hold_ = false;
+    held_ = false; /* start_recording asks for its own mode (the same, or the MJPEG one of a YUYV scene) */
+    start_recording(now_ms);
+    copy_override_ = false;                  /* the next scene is the format's again */
+    if (rec_ && notify) notices_.push(Notice{kNoticeFellBehind, false, kNoticeFellBehindMs});
 }
 
 std::uint64_t Controller::free_bytes(const std::string &folder) const
@@ -673,9 +858,18 @@ void Controller::record(std::int64_t now_ms)
     if (timer_.active() || photo_ != PhotoStep::Idle) return;
     const CaptureStatus cam = pipe_->camera();
     if (cam.state != CamState::Streaming) return;
-    if (cam.mode.fourcc != kMJPG) { /* P1 records the camera's MJPEG (section 20: no YUYV recording) */
-        notices_.push(Notice{kNoticeNoMjpegVideo, false});
-        return;
+    {
+        /* a camera that sends MJPEG, and a format to record in it (0.2.0: the Video size stream may be YUYV for the hardware
+         * H.264 640x480; a camera with no MJPEG gives a live view only, section 20) */
+        const Selection sel = selection();
+        if (!cfg_.mode.valid() && (!sel.ok || sel.yuyv_only || !format_plan().mode.valid())) {
+            notices_.push(Notice{kNoticeNoMjpegVideo, false});
+            return;
+        }
+        if (cfg_.mode.valid() && cam.mode.fourcc != kMJPG) {
+            notices_.push(Notice{kNoticeNoMjpegVideo, false});
+            return;
+        }
     }
     const int secs = store_.get().self_timer_s;
     if (secs > 0) {
@@ -694,6 +888,7 @@ void Controller::photo_now(std::int64_t now_ms)
 {
     if (!rec_ || rec_->stopping || photo_ != PhotoStep::Idle) return;
     if (!rec_->rec->status().started) return; /* dimmed while the scene starts */
+    if (!rec_->photo_ok) return;              /* a YUYV scene has no JPEG to keep: dimmed */
     fire(now_ms);
 }
 
@@ -705,7 +900,16 @@ void Controller::start_recording(std::int64_t now_ms)
         if (!n.text.empty()) notices_.push(n);
     };
     if (cam.state != CamState::Streaming) return refuse(Notice());
-    if (cam.mode.fourcc != kMJPG) return refuse(Notice{kNoticeNoMjpegVideo, false});
+    FormatPlan fp = format_plan();
+    if (cfg_.mode.valid()) { /* an explicit --mode: the camera's MJPEG as it streams, copied */
+        fp.fmt.codec = VideoCodec::Mjpeg;
+        fp.enc = EncKind::Copy;
+        fp.plan = EncoderPlan();
+        fp.mode = cam.mode;
+    }
+    if (!fp.mode.valid() || (fp.mode.fourcc != kMJPG && fp.mode.fourcc != kYUYV) ||
+        (fp.fmt.codec == VideoCodec::Mjpeg && fp.mode.fourcc != kMJPG))
+        return refuse(Notice{kNoticeNoMjpegVideo, false});
     std::string why;
     const AvLibs *av = cfg_.av ? cfg_.av : real_av_libs(&why);
     if (!av) {
@@ -725,7 +929,11 @@ void Controller::start_recording(std::int64_t now_ms)
         return refuse(Notice{kNoticeDiskFull, true});
     }
     auto rs = std::make_unique<RecSession>();
-    rs->mode = video_mode(cam);
+    rs->mode = fp.mode;
+    rs->fmt = fp.fmt;
+    rs->h264 = fp.fmt.codec == VideoCodec::H264;
+    rs->photo_ok = rs->mode.fourcc == kMJPG;
+    rs->label = std::string(video_codec_name(fp.fmt.codec)) + " " + size_word(Size{rs->mode.w, rs->mode.h});
     if (!held_) pipe_->capture().hold_mode(rs->mode); /* the countdown's hold is taken over */
     held_ = false;
     rs->held = true;
@@ -775,7 +983,9 @@ void Controller::start_recording(std::int64_t now_ms)
     rc.folder = folder_;
     rc.prefix = st.prefix;
     rc.when = when_text(static_cast<std::int64_t>(std::time(nullptr)), synced(), cfg_.utc);
-    rc.video.codec = VideoCodec::Mjpeg; /* P1: the camera's MJPEG copied (D24) */
+    rc.video.codec = fp.fmt.codec; /* MJPEG: the camera's frames copied into MKV; H.264: through the encoder into a fragmented MP4 */
+    rc.enc = fp.plan;
+    rc.src = rs->mode.fourcc == kYUYV ? FrameSrc::Yuyv : FrameSrc::Mjpeg;
     rc.video.w = rs->mode.w;
     rc.video.h = rs->mode.h;
     rc.video.fps = rs->mode.fps;
@@ -814,9 +1024,13 @@ void Controller::start_recording(std::int64_t now_ms)
     rs->from = cam.mode;
     rs->pressed_ms = now_ms;
     const std::string split = rc.split_bytes ? std::to_string(st.split_mib) + " MiB" : std::string("off");
-    std::fprintf(stderr, "[vhs] recording: REC %s, %s, folder %s, split %s, floor %d MB, ring %d s\n", mode_text(rs->mode).c_str(),
+    std::fprintf(stderr, "[vhs] recording: REC %s from %s%s%s, %s, folder %s, split %s, floor %d MB, ring %d s\n", rs->label.c_str(),
+                 mode_text(rs->mode).c_str(), fp.plan.ffname.empty() ? "" : ", encoder ", fp.plan.ffname.c_str(),
                  rs->mic.empty() ? "no sound" : ("sound " + rs->mic).c_str(), folder_.c_str(), split.c_str(), st.min_free_mb,
                  rc.ring_seconds);
+    behind_.reset(); /* a new scene: the watchdog starts again */
+    behind_open_ = false;
+    behind_forced_ = false;
     pipe_->capture().set_tap(rs.get(), rs->mode); /* frames after the warm-up of the Video size */
     rec_ = std::move(rs);
     send_dim(true); /* brief 10: the screen stays on while recording or playing */
@@ -844,8 +1058,9 @@ void Controller::end_recording()
     CaptureStats as;
     if (rec_->audio) as = rec_->audio->stats();
     rec_->audio.reset();
-    if (rec_->held) pipe_->capture().release_hold(); /* back to the preview's mode */
+    if (rec_->held && !keep_hold_) pipe_->capture().release_hold(); /* back to the preview's mode */
     last_rec_ = st;
+    behind_open_ = false;
     if (st.frames > 0) {
         ++scenes_recorded_;
         last_scene_ = st.files.empty() ? std::string() : st.files.front();
@@ -858,6 +1073,9 @@ void Controller::end_recording()
                  static_cast<unsigned long long>(st.bytes), static_cast<unsigned long long>(st.ring_drops),
                  static_cast<unsigned long long>(st.audio_drops), static_cast<unsigned long long>(as.frames_lost_xrun),
                  rec_stop_name(st.stop));
+    if (!st.encoder.empty())
+        std::fprintf(stderr, "[vhs] recording: encoder %s, %llu frame(s) skipped (no decode or another size), queue %d of %d at the end\n",
+                     st.encoder.c_str(), static_cast<unsigned long long>(st.skipped), st.queue_depth, st.queue_cap);
     if (st.stop == RecStop::DiskFull) notices_.push(Notice{kNoticeDiskFull, true});
     else if (st.stop == RecStop::Error)
         notices_.push(Notice{std::string(kNoticeRecFailed) + (st.error.empty() ? "an error" : st.error) + ".", false});
@@ -925,8 +1143,38 @@ void Controller::rec_step(std::int64_t now_ms, const CaptureStatus &cam, Snapsho
             rec_->first_logged = true;
             log_rec_start(now_ms, st);
         }
+        /* the live encoder watchdog: the input queue keeps growing (or the ring drops frames): the question, once, and once
+         * more a minute after Cancel; the scene keeps recording in its format until the user answers (never by itself) */
+        if (rec_->h264 && !rec_->stopping && st.started) {
+            behind_.feed(now_ms, st.queue_depth, st.queue_cap, st.ring_drops);
+            if (!behind_open_ && behind_.should_ask(now_ms)) {
+                behind_open_ = true;
+                std::fprintf(stderr, "[vhs] recording: falling behind: the encoder's queue holds %d of %d frames, %llu dropped: asking\n",
+                             st.queue_depth, st.queue_cap, static_cast<unsigned long long>(st.ring_drops));
+            }
+        }
+        if (cfg_.fake && cfg_.fake_behind_ms >= 0 && rec_->h264 && !rec_->stopping && st.started && !behind_open_ && !behind_forced_ &&
+            now_ms - rec_->pressed_ms >= cfg_.fake_behind_ms) {
+            behind_forced_ = true; /* the scenes' stand-in for a slow encoder */
+            behind_open_ = true;
+        }
         if (rec_->stopping && rec_->rec->status().finished) {
+            const bool encoder_failed = st.stop == RecStop::Encoder && rec_->h264;
+            const bool had_frames = st.frames > 0;
+            const std::string why_failed = st.error;
+            keep_hold_ = encoder_failed; /* see switch_to_copy */
             end_recording();
+            keep_hold_ = false;
+            if (encoder_failed) held_ = false;
+            if (encoder_failed) {
+                /* the encoder did not start, or died: the scene goes on as the camera's MJPEG, copied (the app's own fall-back;
+                 * the user's setting is untouched) */
+                std::fprintf(stderr, "[vhs] recording: the H.264 encoder failed (%s): a new scene in MJPEG copy\n", why_failed.c_str());
+                copy_override_ = true;
+                start_recording(now_ms);
+                copy_override_ = false;
+                if (rec_ && had_frames) notices_.push(Notice{kNoticeFellBehind, false, kNoticeFellBehindMs});
+            }
         } else {
             s.recording = true;
             s.rec_started = st.started;
@@ -939,6 +1187,10 @@ void Controller::rec_step(std::int64_t now_ms, const CaptureStatus &cam, Snapsho
             s.rec_sound_other = s.rec_audio && rec_->other_sound;
             s.lamp = s.rec_audio && rec_->level.lamp();
             s.rec_mode = rec_->mode;
+            s.rec_format = rec_->label;
+            s.rec_h264 = rec_->h264;
+            s.rec_behind = behind_open_ && !rec_->stopping;
+            s.rec_photo_ok = rec_->photo_ok;
         }
     }
     s.scenes_recorded = scenes_recorded_;

@@ -26,6 +26,8 @@ namespace vhs {
 
 enum class VideoCodec { Mjpeg, H264 };
 const char *video_codec_name(VideoCodec c); /* "MJPEG", "H.264" */
+/* The file extension a codec's scenes get: "mkv" (MJPEG copy), "mp4" (H.264, fragmented). */
+const char *container_ext(VideoCodec c);
 
 struct VideoFormat {
     VideoCodec codec = VideoCodec::Mjpeg;
@@ -89,8 +91,14 @@ public:
     MkvMuxer(const MkvMuxer &) = delete;
     MkvMuxer &operator=(const MkvMuxer &) = delete;
 
-    /* audio: the encoder whose parameters the AAC stream takes (null: video only). */
-    bool open(const AvLibs &av, const std::string &path, const VideoFormat &v, const AacEncoder *audio, std::string *err);
+    /* audio: the encoder whose parameters the AAC stream takes (null: video only). 0.2.0: H.264 goes into a fragmented MP4
+     * (movflags +frag_keyframe+empty_moov+default_base_moof+delay_moov, fragments of at least 2 s cut at a keyframe: a
+     * power cut leaves every complete fragment playable, plan 3.3), the video stream taking its parameters (and extradata)
+     * from `video_ctx`, the H.264 encoder's context; MJPEG stays in MKV and ignores it. video_headers (Annex B SPS and PPS): the
+     * extradata of an encoder that gives none of its own (the V4L2 one puts them in its first keyframe); the muxer's avcC is
+     * made from them. */
+    bool open(const AvLibs &av, const std::string &path, const VideoFormat &v, const AacEncoder *audio, std::string *err,
+              av::CodecContext *video_ctx = nullptr, const std::vector<std::uint8_t> *video_headers = nullptr);
     int write_video(const std::uint8_t *data, std::size_t n, std::int64_t pts_ms, std::int64_t dur_ms, bool key) override;
     int write_audio(const std::uint8_t *data, std::size_t n, std::int64_t pts_ms, std::int64_t dur_ms);
     /* avio_flush: what the muxer wrote reaches the file (the caller fdatasyncs it). */

@@ -6,6 +6,8 @@ title VHS M2 photos and the review at 480x320 (6.08 px/mm, the canvas's pixels)
 sizes 480x320
 ppmm 608
 env VHS_FAKE 1
+# 0.2.0: these scenes show the format of a user of 0.1.3 (MJPEG copy); the P2a scenes are format-*, rec-h264-*
+env VHS_SET format=mjpeg:1280x720
 env VHS_SOC bcm2837
 # RGB565 as on the 16-bit panels; the harness's own display is 32-bit
 env VHS_FORMAT rgb565

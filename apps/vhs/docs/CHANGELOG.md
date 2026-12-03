@@ -2,6 +2,32 @@
 
 Version history, newest first. [Back to the README](../README.md).
 
+- **0.2.0** (published 2026-12-03; P2a of report 062: H.264 recording and the recording-format picker; board-tested on one
+  Pi 4B, see Known limitations below): **H.264 recording** in a fragmented MP4 with AAC (MJPEG copy stays MKV with AAC): the
+  hardware encoder by capability (the V4L2 codec node of the Zero 2 W, the Pi 3A+ and the Pi 4B, through libavcodec's
+  `h264_v4l2m2m`) and x264 through libavcodec elsewhere, one keyframe a second, fragments of about 2 s; a scene cut by a power
+  pull is trimmed to its last complete fragment at the next start. **Settings > Format** replaces Video size: one row for the
+  codec and the size (the camera's mode follows), a page with the board's formats (Default and smallest files first, the one in
+  use marked, OK / Borderline / Too slow badges from a table of measured numbers per board class, Too slow not selectable,
+  Borderline with "May drop frames on this board", unmeasured formats hidden; no Hardware / Software words, no third
+  "Smallest" level), a tap on the selected row sets it and goes back. New installs start on the board default (Zero 2 W hardware
+  H.264 640x480 from YUYV, Pi 3A+ and Pi 4B hardware 720p at 4 Mbit/s, Pi 5 and HackBerry x264 veryfast 1080p); a user of 0.1.3
+  **keeps MJPEG copy** as their format, with no Default mark, and gets the one-time row **Smaller files available**, which goes
+  once the Format page is opened or a format is picked. The recording screen has a **format chip** beside the timer; the live
+  watchdog asks **Recording is falling behind** (Cancel keeps the format and may ask once more a minute later; Switch finishes
+  the scene and continues in MJPEG copy as a new one, with the notice "Fell behind: new scene now in full quality" for 5 s);
+  it never switches by itself. The Scenes rows show time, size and format (old MJPEG scenes too, the portrait rows as well).
+  The first board run (Pi 4B, 2026-12-03) found that the encoder's MP4 had no SPS and PPS (no avcC); fixed before this release
+  (the encoder's headers are read from its context or its first keyframe; with none the scene goes on as MJPEG copy; a finished
+  MP4 without avcC is flagged "damaged"). The second run on the same Pi 4B (hardware H.264 720p at 4 Mbit/s): the scene plays in
+  VHS and on a PC, a 30 minute recording ran without throttling, and a scene cut by pulling the power was repaired at the next
+  start. A photo's EXIF Software tag now reads "VHS 0.2.0" (it had stayed "VHS 0.1.3" in the draft). Unchanged: the camera, photos, sound input, playback, copy.
+
+  **Known limitations of 0.2.0 (not tested on a board).** Hardware H.264 was verified on a **Pi 4B only**. Not run on any board:
+  touch on the Format page; the "Recording is falling behind" dialog; the Borderline and Too slow rows (B16: Pi 3A+, Zero 2 W);
+  the clap and sound sync (video and sound within a frame); the x264 path on a Pi 5 or a HackBerry; the YUYV path (the
+  Zero 2 W's 640x480 default); builds against FFmpeg 7.x headers. Their badges and defaults are the measured numbers of
+  the plan (16.3), not a board run of this build.
 - **0.1.3** (published 2026-11-30; board test OK on the `ee524a5` build (owner, 2026-11-29)): built at the launcher pin `ee524a5` (the shared text field's
   selection and clipboard). Rename and Settings > Name prefix get selection (Shift+arrows, Home, End, double tap), Ctrl+A,
   Copy, Cut and Paste (keys, or a handle and bubble after a tap with a finger in the box;

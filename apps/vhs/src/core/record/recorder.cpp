@@ -5,6 +5,7 @@
  */
 #include "recorder.hpp"
 
+#include "fmp4_repair.hpp"
 #include "journal.hpp"
 #include "live/clock.hpp"
 #include "scenes/fileops.hpp"
@@ -37,6 +38,8 @@ const char *rec_stop_name(RecStop s)
     case RecStop::CameraLost: return "camera-lost";
     case RecStop::Released: return "released";
     case RecStop::Error: return "error";
+    case RecStop::Encoder: return "encoder";
+    case RecStop::Switched: return "switched";
     }
     return "?";
 }
@@ -167,14 +170,15 @@ RecorderStatus Recorder::status() const
     return s;
 }
 
-void Recorder::fail(const std::string &why)
+void Recorder::fail(const std::string &why, RecStop reason)
 {
     std::fprintf(stderr, "[vhs] recorder: %s\n", why.c_str());
     {
         std::lock_guard<std::mutex> lock(m_);
         st_.error = why;
-        if (reason_ == RecStop::None) reason_ = RecStop::Error;
+        if (reason_ == RecStop::None) reason_ = reason;
     }
+    failed_ = true;
     stop_req_ = true;
 }
 
@@ -185,13 +189,15 @@ void Recorder::sync_file()
 
 bool Recorder::open_part(int part, std::int64_t offset_ms)
 {
-    const std::string name = stem_ + (part >= 2 ? "_p" + std::to_string(part) : std::string()) + ".mkv";
+    const std::string name = stem_ + (part >= 2 ? "_p" + std::to_string(part) : std::string()) + "." + container_ext(cfg_.video.codec);
     part_path_ = cfg_.folder + "/" + name;
     mux_ = std::make_unique<MkvMuxer>();
     std::string err;
-    if (!mux_->open(*cfg_.av, part_path_, cfg_.video, enc_.get(), &err)) {
+    if (!mux_->open(*cfg_.av, part_path_, cfg_.video, enc_.get(), &err, venc_ ? venc_->context() : nullptr,
+                    venc_ ? &venc_->headers() : nullptr)) {
         mux_.reset();
-        fail(err);
+        cfg_.ops->unlink(part_path_); /* what avio_open made */
+        fail(err, venc_ ? RecStop::Encoder : RecStop::Error); /* an H.264 file with no header is an encoder failure: MJPEG copy goes on */
         return false;
     }
     fd_ = cfg_.ops->open(part_path_, O_WRONLY, 0);
@@ -209,8 +215,9 @@ bool Recorder::open_part(int part, std::int64_t offset_ms)
         st_.parts = part;
         st_.files = files_;
     }
-    std::fprintf(stderr, "[vhs] recorder: part %d %s (%s %dx%d%s)\n", part, part_path_.c_str(), video_codec_name(cfg_.video.codec),
-                 cfg_.video.w, cfg_.video.h, enc_ ? ", AAC" : ", no sound");
+    const std::string venc_name = venc_ ? ", " + venc_->name() : std::string();
+    std::fprintf(stderr, "[vhs] recorder: part %d %s (%s %dx%d%s%s)\n", part, part_path_.c_str(), video_codec_name(cfg_.video.codec),
+                 cfg_.video.w, cfg_.video.h, venc_name.c_str(), enc_ ? ", AAC" : ", no sound");
     return true;
 }
 
@@ -225,6 +232,16 @@ bool Recorder::close_part()
     cfg_.ops->fsync_dir(cfg_.folder);
     mux_.reset();
     if (r < 0) fail(err);
+    if (cfg_.video.codec == VideoCodec::H264 && r >= 0) {
+        /* the finished part must carry its avcC (the SPS and PPS): otherwise it will not play, and the scene says so */
+        int avcc = 0;
+        if (!fmp4_has_avcc(*cfg_.ops, part_path_, &avcc)) {
+            bad_header_ = true;
+            std::fprintf(stderr, "[vhs] recorder: %s has no avcC (no SPS and PPS in its header): it will not play\n", part_path_.c_str());
+            std::lock_guard<std::mutex> lock(m_);
+            st_.bad_header = true;
+        }
+    }
     return r >= 0;
 }
 
@@ -282,6 +299,29 @@ void Recorder::write_audio_packets(std::int64_t before_ms, bool all)
     }
 }
 
+bool Recorder::emit_video(const std::uint8_t *data, std::size_t n, std::int64_t pts_ms, std::int64_t dur_ms, bool key)
+{
+    if (!mux_) return false;
+    write_audio_packets(pts_ms, false); /* the audio before this frame */
+    if (key && split_due(part_bytes_, n, cfg_.split_bytes, cfg_.split_margin)) {
+        close_part();
+        if (!open_part(part_ + 1, pts_ms)) return false;
+    }
+    if (mux_->write_video(data, n, pts_ms - part_offset_ms_, dur_ms, key) < 0) {
+        fail("a video frame could not be written");
+        return false;
+    }
+    part_bytes_ += n;
+    bytes_done_ += n;
+    last_pts_ = std::max(last_pts_, pts_ms);
+    std::lock_guard<std::mutex> lock(m_);
+    st_.started = true;
+    st_.frames += 1;
+    st_.written_ms = std::max(st_.written_ms, pts_ms + dur_ms);
+    st_.bytes = bytes_done_;
+    return true;
+}
+
 void Recorder::run()
 {
     FileOps &ops = *cfg_.ops;
@@ -301,7 +341,7 @@ void Recorder::run()
         n.prefix = cfg_.prefix;
         n.number = number;
         n.when = cfg_.when.empty() ? "nodate" : cfg_.when;
-        n.ext = "mkv";
+        n.ext = container_ext(cfg_.video.codec);
         stem_ = format_scene_name(n);
         stem_ = stem_.substr(0, stem_.size() - 4);
     } else {
@@ -325,7 +365,20 @@ void Recorder::run()
         std::lock_guard<std::mutex> lock(m_);
         st_.audio = enc_ != nullptr;
     }
-    const bool opened = open_part(1, 0);
+    bool encoder_ok = true;
+    if (cfg_.video.codec == VideoCodec::H264) {
+        venc_ = std::make_unique<H264Encoder>();
+        std::string err;
+        if (!venc_->open(*cfg_.av, cfg_.enc, cfg_.src, cfg_.video.w, cfg_.video.h, cfg_.video.fps, &err)) {
+            venc_.reset();
+            fail("the H.264 encoder did not start: " + err, RecStop::Encoder);
+            encoder_ok = false;
+        } else {
+            std::lock_guard<std::mutex> lock(m_);
+            st_.encoder = cfg_.enc.ffname;
+        }
+    }
+    const bool opened = encoder_ok && open_part(1, 0);
     {
         std::lock_guard<std::mutex> lock(m_);
         st_.open_ms = static_cast<int>(now_ms() - start_ms_);
@@ -335,6 +388,8 @@ void Recorder::run()
     const std::int64_t dur_ms = 1000 / fps;
     std::int64_t last_flush = now_ms(), last_guard = now_ms(), first_pending = 0;
     std::deque<VFrame> pending;
+    const std::size_t pend_cap = std::max<std::size_t>(2, ring_cap_ / 2); /* H.264: frames the writer holds for the encoder */
+    std::int64_t last_in_pts = -1;
     /* the capture rate (brief 5.3: under 27 fps for 5 s while recording is logged) */
     std::int64_t sec_start = -1;
     int sec_frames = 0, slow_secs = 0;
@@ -345,9 +400,19 @@ void Recorder::run()
         std::deque<AChunk> ain;
         {
             std::unique_lock<std::mutex> lock(m_);
+            /* H.264: the encoder is the slow part, so the writer takes frames from the ring only while its own list has
+             * room: a slow encoder fills the ring and the ring drops (counted), never the memory (0.2.0) */
+            const bool full = venc_ && pending.size() >= pend_cap;
             cv_.wait_for(lock, std::chrono::milliseconds(10),
-                         [this] { return stop_req_.load() || !ring_.empty() || !audio_.empty(); });
-            vin.swap(ring_);
+                         [&] { return stop_req_.load() || (!ring_.empty() && !full) || !audio_.empty(); });
+            if (venc_) {
+                while (!ring_.empty() && pending.size() + vin.size() < pend_cap) {
+                    vin.push_back(std::move(ring_.front()));
+                    ring_.pop_front();
+                }
+            } else {
+                vin.swap(ring_);
+            }
             ain.swap(audio_);
             audio_queued_frames_ = 0;
         }
@@ -395,27 +460,35 @@ void Recorder::run()
                 feed_audio(c.samples.data(), static_cast<std::size_t>(c.frames));
             }
         }
+        const std::int64_t proc_t0 = now_ms();
         while (opened && mux_ && sync_.started() && !pending.empty()) {
             VFrame &f = pending.front();
             std::int64_t pts = sync_.video_ms(f.ts_us);
-            if (pts <= last_pts_) pts = last_pts_ + 1; /* never backwards (a refitted clock line) */
+            if (pts <= (venc_ ? last_in_pts : last_pts_)) pts = (venc_ ? last_in_pts : last_pts_) + 1; /* never backwards (a refitted clock line) */
             if (enc_ && audio_on_.load() && !stopping) {
                 const std::int64_t enc_ms = rescale(enc_->samples_in(), 1000, enc_->rate());
                 const bool stalled = now_ms() - last_audio_ms_.load() > cfg_.audio_stall_ms;
                 if (enc_ms < pts + dur_ms && !stalled) break; /* the audio has not reached this frame yet */
             }
-            write_audio_packets(pts, false); /* the audio before this frame */
-            if (split_due(part_bytes_, f.data.size(), cfg_.split_bytes, cfg_.split_margin)) {
-                close_part();
-                if (!open_part(part_ + 1, pts)) break;
+            if (venc_) {
+                /* H.264: the frame's slot on the encoder's 1 / fps timeline (strictly increasing), then the packets that
+                 * came out (the encoder may hold a few frames back) */
+                std::int64_t slot = rescale(pts, fps, 1000);
+                if (slot <= last_slot_) slot = last_slot_ + 1;
+                const int er = venc_->push(f.data.data(), f.data.size(), slot);
+                if (er < 0) {
+                    fail("H.264 encoding failed: " + cfg_.av->error_text(er), RecStop::Encoder);
+                    break;
+                }
+                if (er == 0) last_slot_ = slot;
+                last_in_pts = pts;
+                EncodedVideo p;
+                bool wrote = true;
+                while (wrote && venc_->pop(p)) wrote = emit_video(p.data.data(), p.data.size(), p.pts_ms, p.dur_ms, p.key);
+                if (!wrote) break;
+            } else {
+                if (!emit_video(f.data.data(), f.data.size(), pts, dur_ms, true)) break;
             }
-            if (mux_->write_video(f.data.data(), f.data.size(), pts - part_offset_ms_, dur_ms, true) < 0) {
-                fail("a video frame could not be written");
-                break;
-            }
-            part_bytes_ += f.data.size();
-            bytes_done_ += f.data.size();
-            last_pts_ = pts;
             /* the rate */
             if (sec_start < 0) sec_start = pts;
             ++sec_frames;
@@ -430,14 +503,14 @@ void Recorder::run()
                 sec_start = pts;
                 sec_frames = 0;
             }
-            {
-                std::lock_guard<std::mutex> lock(m_);
-                st_.started = true;
-                st_.frames += 1;
-                st_.written_ms = pts + dur_ms;
-                st_.bytes = bytes_done_;
-            }
             pending.pop_front();
+            if (venc_ && now_ms() - proc_t0 > 250) break; /* the flush and the disk guard have their turn */
+        }
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            st_.queue_depth = static_cast<int>(pending.size() + ring_.size());
+            st_.queue_cap = venc_ ? static_cast<int>(pend_cap + ring_cap_) : 0;
+            st_.skipped = venc_ ? venc_->skipped() : 0;
         }
         const std::int64_t t = now_ms();
         if (mux_ && t - last_flush >= cfg_.flush_ms) {
@@ -468,10 +541,16 @@ void Recorder::run()
                 std::lock_guard<std::mutex> lock(m_);
                 more = !ring_.empty() || !audio_.empty();
             }
-            if (!more && (pending.empty() || !mux_ || !sync_.started())) break;
+            if (!more && (pending.empty() || !mux_ || !sync_.started() || failed_.load())) break;
         }
     }
-    /* finish: the encoder's tail, the trailer, fdatasync, the journal closed */
+    /* finish: the encoders' tails, the trailer, fdatasync, the journal closed */
+    if (venc_ && mux_) {
+        venc_->finish();
+        EncodedVideo p;
+        while (venc_->pop(p))
+            if (!emit_video(p.data.data(), p.data.size(), p.pts_ms, p.dur_ms, p.key)) break;
+    }
     if (enc_ && mux_) {
         enc_->finish();
         EncodedAudio p;
@@ -492,7 +571,7 @@ void Recorder::run()
         files_.clear();
     } else {
         Journal j;
-        j.state = "closed";
+        j.state = bad_header_ ? "damaged" : "closed"; /* damaged: the Scenes list says so */
         j.file = files_.front();
         j.parts = files_;
         j.started = cfg_.started_unix;

@@ -210,7 +210,8 @@ ControllerConfig rec_config(const std::string &folder, const std::string &mic, c
     c.clock_synced = 0;
     c.utc = true;
     c.fake_mic = mic;
-    c.settings_overrides = set;
+    /* 0.2.0: these tests record MJPEG copy (the format of a user of 0.1.3); H.264 has its own tests (test_h264.cpp) */
+    c.settings_overrides = "format=mjpeg:1280x720" + (set.empty() ? std::string() : "," + set);
     return c;
 }
 

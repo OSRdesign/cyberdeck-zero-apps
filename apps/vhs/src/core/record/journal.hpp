@@ -5,7 +5,8 @@
  * {"state":"open","file":"<stem>.mkv","parts":[...],"started":<unix s>} from the first byte of a scene and becomes
  * "closed" after the trailer and the fdatasync; a split adds its part. At the app's start the scenes worker repairs
  * every "open" journal: each part is remuxed with libavformat into .<part stem>.repair.mkv until the first read
- * error, checked (at least one video packet, a plausible duration) and renamed over the original; the journal becomes
+ * error, checked (at least one video packet, a plausible duration) and renamed over the original (0.2.0: a part that is a
+ * fragmented MP4 is trimmed to its last complete fragment instead, fmp4_repair.hpp); the journal becomes
  * "closed" with "repaired": true. A part that yields nothing keeps its original and the journal says "damaged" (the
  * scenes list shows it, M4). LVGL-free.
  */

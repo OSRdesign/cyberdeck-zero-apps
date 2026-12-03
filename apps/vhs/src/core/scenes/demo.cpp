@@ -15,6 +15,7 @@
 #include <utime.h>
 
 #include <cmath>
+#include <deque>
 #include <cstdint>
 #include <fstream>
 #include <vector>
@@ -62,7 +63,7 @@ bool write_bytes(const std::string &path, const std::vector<std::uint8_t> &b)
 }
 
 bool movie(FileOps &ops, const AvLibs &av, const std::string &folder, const std::string &stem, const std::vector<std::uint8_t> &jpeg,
-           int frames, int w, int h, bool sound = false)
+           int frames, int w, int h, bool sound = false, bool h264 = false)
 {
     RecorderConfig rc;
     rc.av = &av;
@@ -71,6 +72,14 @@ bool movie(FileOps &ops, const AvLibs &av, const std::string &folder, const std:
     rc.stem = stem;
     rc.video.w = w;
     rc.video.h = h;
+    if (h264) { /* 0.2.0: a fragmented MP4 through x264 (the "h264" set of the Scenes page's scene) */
+        rc.video.codec = VideoCodec::H264;
+        rc.enc.enc = EncKind::Software;
+        rc.enc.ffname = "libx264";
+        rc.enc.preset = "ultrafast";
+        rc.enc.crf = 30;
+        rc.src = FrameSrc::Mjpeg;
+    }
     rc.ring_seconds = 60;
     if (sound) { /* a 440 Hz tone, 16 kHz mono, on the same clock as the frames (the playback fixture, milestone 5) */
         rc.audio_rate = 16000;
@@ -132,6 +141,19 @@ int make_demo_scenes(FileOps &ops, const std::string &folder, const AvLibs *av, 
         {"Sunset_012_20261114-190000.mkv", true, 24, 1794682800}, /* renamed: its label is "Sunset" in every form */
         {"Trip_013_20261114-190500.mkv", true, 300, 1794683100}, /* the playback fixture (newest): 10 s with sound, "Trip" */
     };
+    if (set == "h264") {
+        /* the newest scenes recorded by 0.2.0 (H.264 in MP4), the older ones MJPEG in MKV: the Scenes page shows the format of
+         * each ("H.264 720p", "MJPEG 720p") */
+        for (Item &it : items) {
+            const std::string n = it.name;
+            if (n == "scene_008_20261114-180000.mkv" || n == "scene_011_20261114-185200.mkv" || n == "Sunset_012_20261114-190000.mkv" ||
+                n == "Trip_013_20261114-190500.mkv") {
+                static std::deque<std::string> keep; /* stable addresses */
+                keep.push_back(n.substr(0, n.size() - 4) + ".mp4");
+                it.name = keep.back().c_str();
+            }
+        }
+    }
     if (set == "cjk") {
         items.push_back({"東京の夜.mkv", true, 15, 1794300000});
         items.push_back({"家族旅行 2026.jpg", false, 0, 1794300100});
@@ -148,7 +170,8 @@ int make_demo_scenes(FileOps &ops, const std::string &folder, const AvLibs *av, 
             if (!av) continue;
             const std::string name = it.name;
             const std::string stem = name.substr(0, name.size() - 4);
-            ok = movie(ops, *av, folder, stem, jpeg, it.frames, 1280, 720, it.frames >= 300);
+            const bool mp4 = name.size() > 4 && name.compare(name.size() - 4, 4, ".mp4") == 0;
+            ok = movie(ops, *av, folder, stem, jpeg, it.frames, 1280, 720, it.frames >= 300, mp4);
             if (ok) { /* the recorder's journal says "closed": keep only the files */
                 ops.unlink(folder + "/.journal/" + stem + ".json");
             }

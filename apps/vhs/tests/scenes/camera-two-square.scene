@@ -6,6 +6,8 @@ title VHS 0.1.2 two cameras and the built-in microphone in the Square class: chi
 sizes 720x720 640x640 480x480
 ppmm 668
 env VHS_FAKE 1
+# 0.2.0: these scenes show the format of a user of 0.1.3 (MJPEG copy); the P2a scenes are format-*, rec-h264-*
+env VHS_SET format=mjpeg:1280x720
 env VHS_FAKE_CAMERAS usbfhd,usb2
 env VHS_FAKE_MIC none,builtin
 env VHS_SOC bcm2837

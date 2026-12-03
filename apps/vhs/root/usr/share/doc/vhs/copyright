@@ -39,15 +39,20 @@ Comment: The application is linked against the LVGL based cp0_lvgl runtime of th
     (and, for the fake camera only, to encode its test card). Package libturbojpeg0 or
     libturbojpeg.
   - FFmpeg: libavformat, libavcodec, libavutil and libswresample (Copyright the FFmpeg
-    developers), to write the movies (Matroska with the camera's MJPEG frames copied
-    and the microphone's sound encoded as AAC by FFmpeg's own encoder), to read them
-    back for playback and the scenes' thumbnails, and to decode the sound. Opened at
-    the first recording or playback, never at start-up. FFmpeg is LGPL-2.1-or-later
-    upstream; Debian and Raspberry Pi OS build it with --enable-gpl, so the system
-    libraries are GPL-2.0-or-later as built. Source: https://ffmpeg.org/ and the Debian
-    source package "ffmpeg" (https://sources.debian.org/src/ffmpeg/). Packages
-    libavformat61 (or 62), libavcodec61 (or 62), libavutil59 (or 60), libswresample5
-    (or 6).
+    developers), to write the movies (Matroska with the camera's MJPEG frames copied, or,
+    since 0.2.0, H.264 in a fragmented MP4, and the microphone's sound encoded as AAC by
+    FFmpeg's own encoder), to read them back for playback and the scenes' thumbnails,
+    and to decode the sound. The H.264 encoder is the system library's: x264 (libx264,
+    GPL-2.0-or-later, linked into Debian's and Raspberry Pi OS's libavcodec) on boards
+    without a hardware encoder, or libavcodec's V4L2 memory-to-memory H.264 encoder
+    driving the board's own video codec (Raspberry Pi Zero 2 W, 3A+, 4B). VHS contains
+    no codec code of its own. Opened at the first recording or playback, never at
+    start-up. FFmpeg is LGPL-2.1-or-later upstream; Debian and Raspberry Pi OS build it
+    with --enable-gpl, so the system libraries are GPL-2.0-or-later as built. Source:
+    https://ffmpeg.org/ and the Debian source package "ffmpeg"
+    (https://sources.debian.org/src/ffmpeg/), and "x264" for the encoder
+    (https://www.videolan.org/developers/x264.html). Packages libavformat61 (or 62),
+    libavcodec61 (or 62), libavutil59 (or 60), libswresample5 (or 6).
   - libasound.so.2, the ALSA library (alsa-lib, Copyright Jaroslav Kysela, Abramo
     Bagnara and others, LGPL-2.1-or-later), for the camera's microphone, the wired
     outputs and the sound card's volume control. Package libasound2t64 or libasound2.

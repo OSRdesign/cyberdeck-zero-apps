@@ -104,3 +104,6 @@ void test_movie();
 void test_drives();
 void test_choosers();
 void test_exposure();
+void test_formats();
+void test_h264();
+void test_p2a();

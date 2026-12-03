@@ -22,7 +22,7 @@ System libraries are not shipped: `apt` installs them.
 | libpulse (PulseAudio and PipeWire client) | LGPL-2.1-or-later | dlopen, only with a sound server (Bluetooth audio) | Cassette, Vinyl, VHS |
 | libmpg123 | LGPL-2.1 | dlopen | Vinyl |
 | libvorbisfile, libvorbis, libogg | BSD-3-Clause | dlopen | Vinyl |
-| FFmpeg (libavformat, libavcodec, libavutil, libswresample) | GPL-2.0-or-later as Debian and Raspberry Pi OS build it (LGPL-2.1-or-later upstream) | dlopen, only when a file needs it (AAC, ALAC, WMA, APE...) | Vinyl, VHS |
+| FFmpeg (libavformat, libavcodec, libavutil, libswresample) | GPL-2.0-or-later as Debian and Raspberry Pi OS build it (LGPL-2.1-or-later upstream) | dlopen, only when a file needs it (AAC, ALAC, WMA, APE...); VHS 0.2.0 also writes H.264 through it (x264 or the V4L2 codec of the board) | Vinyl, VHS |
 | libturbojpeg (libjpeg-turbo, TurboJPEG API) | IJG License and BSD-3-Clause | dlopen | VHS |
 | libsqlite3 | public domain | dlopen | Deck Atlas, Vinyl |
 | libcurl4t64 | curl license (MIT style) | dlopen | Deck Atlas, Home Assistant |

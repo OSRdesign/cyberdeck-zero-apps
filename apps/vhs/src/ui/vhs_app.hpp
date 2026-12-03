@@ -27,11 +27,14 @@
 #include "playback_page.hpp"
 #include "core/app/controller.hpp"
 #include "core/layout/capture_layout.hpp"
+#include "core/layout/format_layout.hpp"
 #include "core/layout/scenes_layout.hpp"
 #include "review_page.hpp"
 #include "scene_sheet.hpp"
 #include "scenes_page.hpp"
+#include "behind_dialog.hpp"
 #include "copy_dialog.hpp"
+#include "format_page.hpp"
 #include "settings_page.hpp"
 
 #include "cp0_ui_roller.h"
@@ -56,7 +59,14 @@ public:
     VhsApp &operator=(const VhsApp &) = delete;
 
 private:
-    enum class View { Capture, Scenes, Review, Playback, Settings };
+    enum class View { Capture, Scenes, Review, Playback, Settings, Format };
+    void open_format();
+    void close_format();
+    void close_format_async();
+    void format_choose(int index);
+    void format_key(std::uint32_t code);
+    void update_behind(const Snapshot &s);
+    void behind_answer(bool do_switch);
     void open_settings();
     void update_copy();
     void close_settings();
@@ -103,6 +113,11 @@ private:
     PlaybackLayout pgeo_;
     std::unique_ptr<PlaybackPage> playback_;
     std::unique_ptr<SettingsPage> settings_;
+    bool format_opening_ = false; /* the key that opened the page is still being delivered: it chooses nothing */
+    bool format_closing_ = false; /* the page closes on the next LVGL cycle: the key that chose a row must not also press the Settings row under it */
+    FormatLayout fgeo_;
+    std::unique_ptr<FormatPage> format_;
+    std::unique_ptr<BehindDialog> behind_;
     std::unique_ptr<CopyDialog> copy_;
     std::string pending_play_;
     std::unique_ptr<cp0::ui::Page> page_;

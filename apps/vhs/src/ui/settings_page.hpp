@@ -32,6 +32,7 @@ struct SettingsItem {
     bool chosen = false; /* pick lists: the current choice */
     bool dimmed = false;
     bool chevron = true; /* main rows: false draws the canvas's Playback output row (no chevron) */
+    bool warn = false;   /* 0.2.0: the value in the warning tone (the hint row's "H.264") */
 };
 
 class SettingsPage {

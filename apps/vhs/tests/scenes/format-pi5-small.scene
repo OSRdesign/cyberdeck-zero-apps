@@ -1,0 +1,53 @@
+# VHS P2a: the Format page on a Pi 5 (the owner's board 2b): no hardware encoder, x264 does the work, 1080p is the Default;
+# the same rows by size of file, and no Hardware / Software word (the software row is simply the board's one).
+title VHS P2a Format page on a Pi 5 at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SOC pi5
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1500
+tap "Settings"
+wait 800
+shot 01-settings
+expect esc
+key down
+key down
+key down
+key down
+key down
+wait 300
+expect text "H.264 1080p"
+key enter
+wait 500
+shot 02-format-page
+expect esc
+expect text "Small (H.264) 1080p"
+expect text "Small (H.264) 720p"
+expect text "Full quality (MJPEG) 1080p"
+expect text "Full quality (MJPEG) 720p"
+expect text "Default"
+expect text "About 2 GB per hour"
+expect text "About 1 GB per hour"
+expect text "Up to 13 GB per hour"
+expect notext "Hardware"
+expect notext "Software"
+expect notext "Smallest"
+expect notext "Borderline"
+expect notext "Too slow"
+expect whole "Small (H.264) 1080p"
+expect whole "Full quality (MJPEG) 1080p"
+expect whole "About 2 GB per hour"
+expect whole "Default"
+key down
+wait 200
+shot 03-second-row
+key esc
+wait 600
+key esc
+wait 1800
+key esc
+expect quit

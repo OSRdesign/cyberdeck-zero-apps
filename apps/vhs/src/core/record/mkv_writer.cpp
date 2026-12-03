@@ -16,6 +16,11 @@ const char *video_codec_name(VideoCodec c)
     return c == VideoCodec::H264 ? "H.264" : "MJPEG";
 }
 
+const char *container_ext(VideoCodec c)
+{
+    return c == VideoCodec::H264 ? "mp4" : "mkv";
+}
+
 std::int64_t rescale(std::int64_t x, std::int64_t num, std::int64_t den)
 {
     if (den == 0) return 0;
@@ -179,12 +184,15 @@ MkvMuxer::~MkvMuxer()
     if (fmt_) close(nullptr);
 }
 
-bool MkvMuxer::open(const AvLibs &av, const std::string &path, const VideoFormat &v, const AacEncoder *audio, std::string *err)
+bool MkvMuxer::open(const AvLibs &av, const std::string &path, const VideoFormat &v, const AacEncoder *audio, std::string *err,
+                    av::CodecContext *video_ctx, const std::vector<std::uint8_t> *video_headers)
 {
     av_ = &av;
-    int r = av.alloc_output_context2(&fmt_, nullptr, "matroska", path.c_str());
+    const bool mp4 = v.codec == VideoCodec::H264;
+    const char *fname = mp4 ? "mp4" : "matroska";
+    int r = av.alloc_output_context2(&fmt_, nullptr, fname, path.c_str());
     if (r < 0 || !fmt_) {
-        if (err) *err = "matroska: " + av.error_text(r);
+        if (err) *err = std::string(fname) + ": " + av.error_text(r);
         fmt_ = nullptr;
         return false;
     }
@@ -200,10 +208,28 @@ bool MkvMuxer::open(const AvLibs &av, const std::string &path, const VideoFormat
     av::Stream *vs = av.new_stream(fmt_, nullptr);
     if (!vs) return fail("no video stream");
     av::CodecParameters *vp = av.stream_par(vs);
-    av.at<int>(vp, av.off.par_codec_type) = av::kMediaVideo;
-    av.at<int>(vp, av.off.par_codec_id) = v.codec == VideoCodec::H264 ? av::kCodecH264 : av::kCodecMjpeg;
-    av.at<int>(vp, av.off.par_width) = v.w;
-    av.at<int>(vp, av.off.par_height) = v.h;
+    if (video_ctx) { /* the encoder's own parameters: the codec, the size, the extradata (avcC) */
+        r = av.parameters_from_context(vp, video_ctx);
+        if (r < 0) return fail("video parameters: " + av.error_text(r));
+        if (video_headers && !video_headers->empty() && av.at<int>(vp, av.off.par_extradata_size) == 0) {
+            /* the encoder gave no extradata: the SPS and PPS read from its first keyframe (FFmpeg frees the buffer with the
+             * stream; the padding is AV_INPUT_BUFFER_PADDING_SIZE, 64) */
+            auto *buf = static_cast<std::uint8_t *>(av.mallocz(video_headers->size() + 64));
+            if (!buf) return fail("no memory for the H.264 headers");
+            std::memcpy(buf, video_headers->data(), video_headers->size());
+            av.at<std::uint8_t *>(vp, av.off.par_extradata) = buf;
+            av.at<int>(vp, av.off.par_extradata_size) = static_cast<int>(video_headers->size());
+        }
+        if (mp4 && av.at<int>(vp, av.off.par_extradata_size) <= 0) {
+            /* an MP4 without the SPS and PPS (its avcC box) cannot be played: no file is better than that one */
+            return fail("the H.264 encoder gave no SPS and PPS for the MP4 header");
+        }
+    } else {
+        av.at<int>(vp, av.off.par_codec_type) = av::kMediaVideo;
+        av.at<int>(vp, av.off.par_codec_id) = v.codec == VideoCodec::H264 ? av::kCodecH264 : av::kCodecMjpeg;
+        av.at<int>(vp, av.off.par_width) = v.w;
+        av.at<int>(vp, av.off.par_height) = v.h;
+    }
     av.stream_time_base(vs) = av::Rational{1, 1000};
     audio_index_ = -1;
     if (audio && audio->context()) {
@@ -217,7 +243,12 @@ bool MkvMuxer::open(const AvLibs &av, const std::string &path, const VideoFormat
     r = av.avio_open(av.fmt_pb(fmt_), path.c_str(), av::kIoWrite);
     if (r < 0) return fail(path + ": " + av.error_text(r));
     av::Dictionary *opts = nullptr;
-    av.dict_set(&opts, "cluster_time_limit", "1000", 0); /* a crash loses about 1 s at most */
+    if (mp4) {
+        av.dict_set(&opts, "movflags", "+frag_keyframe+empty_moov+default_base_moof+delay_moov", 0);
+        av.dict_set(&opts, "min_frag_duration", "2000000", 0); /* a fragment of 2 s at least, cut at the next keyframe */
+    } else {
+        av.dict_set(&opts, "cluster_time_limit", "1000", 0); /* a crash loses about 1 s at most */
+    }
     r = av.write_header(fmt_, &opts);
     av.dict_free(&opts);
     if (r < 0) {

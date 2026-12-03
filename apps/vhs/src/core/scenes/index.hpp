@@ -9,7 +9,7 @@
  *   MetaCache     ~/.cache/vhs/index.json: duration, codec, WxH by name + size + mtime (a changed file is probed again)
  *   probe_*       a movie's header through libavformat (no decoding); a photo's SOF
  *   texts         the row's label (Cassette's label rule: the stem; a renamed scene's prefix alone, 12.4 item 4; parts
- *                 " p2"), meta ("12:34 - 1.4 GB - MJPEG 720p", photo "1920x1080 - 98 KB"; portrait "... - 720p - Nov 14")
+ *                 " p2"), meta ("12:34 - 1.4 GB - MJPEG 720p", photo "1920x1080 - 98 KB"; portrait the same with the day: "... - MJPEG 720p - Nov 14"; H.264 scenes read "H.264 720p")
  *                 and date ("Nov 14 18:52")
  *   rename / delete   Cassette's rules: the prefix only, its refusals; a locked file is never deleted; the journal, the
  *                 lock entry and the thumbnails follow the file
