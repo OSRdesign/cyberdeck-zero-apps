@@ -67,6 +67,8 @@ PlaybackPage::PlaybackPage(lv_obj_t *root, const PlaybackLayout &geo, PlaybackAc
     place(box_, geo_.picture);
     lv_obj_set_style_bg_color(box_, lv_color_hex(col::kPicture), 0);
     lv_obj_set_style_bg_opa(box_, LV_OPA_COVER, 0);
+    lv_obj_add_flag(box_, LV_OBJ_FLAG_CLICKABLE); /* 0.3.0: a double tap on the picture goes full screen */
+    lv_obj_add_event_cb(box_, picture_cb, LV_EVENT_CLICKED, this);
     img_ = lv_image_create(box_);
     lv_obj_remove_flag(img_, LV_OBJ_FLAG_CLICKABLE);
 
@@ -74,6 +76,12 @@ PlaybackPage::PlaybackPage(lv_obj_t *root, const PlaybackLayout &geo, PlaybackAc
     pause_text_ = lv_obj_get_child(pause_, 0);
     minus_ = button(geo_.minus, "-", geo_.pm_px, false, 1);
     plus_ = button(geo_.plus, "+", geo_.pm_px, false, 2);
+    full_ = button(geo_.full, "Full screen", geo_.full_px, false, 3);
+    if (geo_.square) { /* the chip over the picture: the same faint outline as the full-screen overlay's buttons (owner, 2026-12-03) */
+        lv_obj_set_style_border_width(full_, std::max(1, static_cast<int>(geo_.radius / 8.0 + 0.5)), 0);
+        lv_obj_set_style_border_color(full_, lv_color_white(), 0);
+        lv_obj_set_style_border_opa(full_, 70, 0);
+    }
     volume_ = label(root_, geo_.volume_px, col::kMuted);
     lv_obj_set_width(volume_, geo_.volume.w);
     lv_obj_set_style_text_align(volume_, geo_.column || geo_.square ? LV_TEXT_ALIGN_CENTER : LV_TEXT_ALIGN_LEFT, 0);
@@ -166,6 +174,16 @@ void PlaybackPage::button_cb(lv_event_t *e)
     if (id == 0 && self->act_.toggle) self->act_.toggle();
     else if (id == 1 && self->act_.minus) self->act_.minus();
     else if (id == 2 && self->act_.plus) self->act_.plus();
+    else if (id == 3 && self->act_.full) self->act_.full();
+}
+
+void PlaybackPage::picture_cb(lv_event_t *e)
+{
+    auto *self = static_cast<PlaybackPage *>(lv_event_get_user_data(e));
+    lv_indev_t *in = lv_indev_active();
+    lv_point_t p{};
+    if (in) lv_indev_get_point(in, &p);
+    if (self->act_.picture_tap) self->act_.picture_tap(p.x, p.y);
 }
 
 void PlaybackPage::bar_cb(lv_event_t *e)
@@ -202,7 +220,7 @@ void PlaybackPage::show(bool on)
     if (on) lv_obj_remove_flag(root_, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(root_, LV_OBJ_FLAG_HIDDEN);
     lv_group_t *g = cdk::input_group();
-    for (lv_obj_t *b : {pause_, minus_, plus_}) {
+    for (lv_obj_t *b : {pause_, minus_, plus_, full_}) {
         if (!g) break;
         if (on) lv_group_add_obj(g, b);
         else lv_group_remove_obj(b);

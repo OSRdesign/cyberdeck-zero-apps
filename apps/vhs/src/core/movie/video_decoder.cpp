@@ -38,8 +38,7 @@ bool VideoDecoder::open(const AvLibs &av, const std::string &path, int box_w, in
 {
     close();
     av_ = &av;
-    box_w_ = box_w;
-    box_h_ = box_h;
+    set_box(box_w, box_h);
     fmt_ = fmt;
     if (av.open_input(&ic_, path.c_str(), nullptr, nullptr) < 0 || !ic_) {
         if (why) *why = "cannot open";
@@ -93,7 +92,7 @@ bool VideoDecoder::open(const AvLibs &av, const std::string &path, int box_w, in
     return pkt_ && frame_;
 }
 
-int VideoDecoder::convert(av::Frame *f, Picture &out, std::string *why)
+int VideoDecoder::convert(av::Frame *f, Picture &out, int box_w, int box_h, std::string *why)
 {
     const AvLibs &av = *av_;
     const int pf = av.at<int>(f, av.off.frame_format);
@@ -116,13 +115,13 @@ int VideoDecoder::convert(av::Frame *f, Picture &out, std::string *why)
     }
     p.full_range = pf == av::kPixYuvj420p || pf == av::kPixYuvj422p;
     int ow = 0, oh = 0;
-    fit_size(fw, fh, box_w_, box_h_, ow, oh);
+    fit_size(fw, fh, box_w, box_h, ow, oh);
     out.fmt = fmt_;
     out.w = std::max(1, ow);
     out.h = std::max(1, oh);
     out.stride = out.w * pix_bytes(fmt_);
-    out.box_w = box_w_;
-    out.box_h = box_h_;
+    out.box_w = box_w;
+    out.box_h = box_h;
     out.dec_w = fw;
     out.dec_h = fh;
     out.px.resize(static_cast<std::size_t>(out.stride) * static_cast<std::size_t>(out.h));
@@ -134,6 +133,7 @@ int VideoDecoder::next(Picture &out, std::int64_t &pts_ms, bool late, std::strin
 {
     if (!ic_) return Error;
     const AvLibs &av = *av_;
+    const int box_w = this->box_w(), box_h = this->box_h(); /* one reading for the picture: the box can change under it */
     if (!mjpeg_ && late != skipping_nonref_) { /* the decoder skips non-reference frames while playback is late */
         av.opt_set(dec_, "skip_frame", late ? "nonref" : "default", 0);
         skipping_nonref_ = late;
@@ -145,15 +145,19 @@ int VideoDecoder::next(Picture &out, std::int64_t &pts_ms, bool late, std::strin
                 std::int64_t pts = av.at<std::int64_t>(frame_, av.off.frame_pts);
                 pts_ms = pts == av::kNoPts ? 0 : rescale(pts, static_cast<std::int64_t>(tb_.num) * 1000, tb_.den);
                 ++decoded_;
+                last_seen_pts_ = pts_ms;
                 if (skip_before_ms_ >= 0 && pts_ms + static_cast<std::int64_t>(frame_ms_ / 2) < skip_before_ms_) {
                     av.packet_unref(pkt_);
                     continue; /* decoded forward to the seek's target */
                 }
                 skip_before_ms_ = -1;
-                const int c = convert(frame_, out, why);
+                const int c = convert(frame_, out, box_w, box_h, why);
                 return c;
             }
-            if (r == av::kErrEof) return End;
+            if (r == av::kErrEof) {
+                if (retry_at_last_frame()) continue;
+                return End;
+            }
             if (r != av::kErrEagain) {
                 if (why) *why = av.error_text(r);
                 return Error;
@@ -162,7 +166,10 @@ int VideoDecoder::next(Picture &out, std::int64_t &pts_ms, bool late, std::strin
         /* a packet */
         const int rr = av.read_frame(ic_, pkt_);
         if (rr < 0) {
-            if (mjpeg_) return End;
+            if (mjpeg_) {
+                if (retry_at_last_frame()) continue;
+                return End;
+            }
             if (!eof_sent_) {
                 eof_sent_ = true;
                 av.send_packet(dec_, nullptr); /* drain */
@@ -176,6 +183,7 @@ int VideoDecoder::next(Picture &out, std::int64_t &pts_ms, bool late, std::strin
         if (mjpeg_) {
             const std::int64_t pts = av.at<std::int64_t>(pkt_, av.off.pkt_pts);
             pts_ms = pts == av::kNoPts ? 0 : rescale(pts, static_cast<std::int64_t>(tb_.num) * 1000, tb_.den);
+            last_seen_pts_ = pts_ms;
             if (skip_before_ms_ >= 0 && pts_ms + static_cast<std::int64_t>(frame_ms_ / 2) < skip_before_ms_) {
                 av.packet_unref(pkt_);
                 continue; /* the exact frame after a seek */
@@ -189,15 +197,15 @@ int VideoDecoder::next(Picture &out, std::int64_t &pts_ms, bool late, std::strin
             const std::uint8_t *d = av.at<std::uint8_t *>(pkt_, av.off.pkt_data);
             const int n = av.at<int>(pkt_, av.off.pkt_size);
             std::string err;
-            const bool ok = decode_jpeg_fit(d, static_cast<std::size_t>(n), box_w_, box_h_, fmt_, out, &err);
+            const bool ok = decode_jpeg_fit(d, static_cast<std::size_t>(n), box_w, box_h, fmt_, out, &err);
             av.packet_unref(pkt_);
             if (!ok) { /* a damaged frame: skip it */
                 ++dropped_;
                 return Skipped;
             }
             ++decoded_;
-            out.box_w = box_w_;
-            out.box_h = box_h_;
+            out.box_w = box_w;
+            out.box_h = box_h;
             return Picture_;
         }
         const int s = av.send_packet(dec_, pkt_);
@@ -211,6 +219,23 @@ int VideoDecoder::next(Picture &out, std::int64_t &pts_ms, bool late, std::strin
 }
 
 bool VideoDecoder::seek(std::int64_t ms)
+{
+    end_retry_ = true;
+    last_seen_pts_ = -1;
+    return seek_impl(ms);
+}
+
+/* A seek past the last frame (the end of a movie, a key seek past it, the position of a pause at the end: the container's duration is
+ * longer than the last picture, the sound runs on) skipped every frame: the movie shows its last frame, as the windowed player always
+ * showed it at the end. Once per seek. */
+bool VideoDecoder::retry_at_last_frame()
+{
+    if (!end_retry_ || skip_before_ms_ < 0 || last_seen_pts_ < 0) return false;
+    end_retry_ = false;
+    return seek_impl(last_seen_pts_);
+}
+
+bool VideoDecoder::seek_impl(std::int64_t ms)
 {
     if (!ic_) return false;
     const AvLibs &av = *av_;

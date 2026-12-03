@@ -106,6 +106,9 @@ struct ControllerConfig {
     const AvLibs *av = nullptr;    /* tests: FFmpeg (null: real_av_libs() at the first REC) */
     /* tests: the playback's sound (null: AudioPlayer on Settings > Playback output) */
     std::function<std::unique_ptr<AudioPlayer>(const std::string &output)> audio_factory;
+    /* 0.3.0: the launcher's status files (tests; null: the real ones, or in the scenes VHS_FAKE_SYSVOL's stand-in) */
+    std::function<std::unique_ptr<FactsIo>()> facts_io;
+    std::string fake_sysvol;       /* VHS_FAKE_SYSVOL (the fake camera only): "70@3000,40@6000": the launcher's volume is 70 after 3 s of playback ... */
 };
 
 struct Snapshot {
@@ -167,6 +170,11 @@ struct PlaybackView {
     std::string output;          /* the output's label */
     std::string volume_note;     /* G6: "was off": VHS raised a silent output at its first use */
     std::string error;
+    /* 0.3.0 (full screen): the launcher's own level from status.state (-1 unknown) and its mute; the sequence goes up at every
+     * change seen while a movie is open (a volume key the launcher acted on): the overlay shows then and reads this level 2 s */
+    int sys_volume = -1;
+    bool sys_mute = false;
+    std::uint64_t sys_volume_seq = 0;
 };
 
 enum class SceneFilter { All, Movies, Photos };
@@ -303,6 +311,12 @@ public:
     void playback_seek_to(std::int64_t ms);
     void playback_seek_by(std::int64_t delta_ms);
     void playback_volume(int dir);
+    /* 0.3.0 full screen: the picture box changes (the whole panel, or the windowed page's). The movie thread fits its next pictures
+     * to it (at the decode scale, as always); pictures already queued for the old box are not shown; a paused (or ended) movie
+     * decodes its current frame again at once. Nothing restarts: the position, the clock and the sound are not touched. */
+    void playback_set_box(int box_w, int box_h);
+    /* the picture last shown (the page that takes over draws it until the first one of its size comes) */
+    std::shared_ptr<Picture> playback_last_picture() const { return play_pic_; }
     const PlaybackView &playback() const { return play_view_; }
     /* The frame timer: the picture due now (null: keep the one shown). */
     std::shared_ptr<Picture> playback_picture();
@@ -476,8 +490,14 @@ private:
     bool sound_trusted_ = false, sound_distrust_ = false, rate_ok_ = false, steered_once_ = false;
     int rate_bad_ = 0, clock_jumps_ = 0;
     std::int64_t rw_audio0_ = -1, rw_mono0_ = 0;
+    int play_box_w_ = 0, play_box_h_ = 0;       /* the picture box the movie is fitted to now */
+    bool sys_vol_seen_ = false, sys_mute_ = false;
+    int sys_vol_ = -1;
+    std::uint64_t sys_vol_seq_ = 0;
     std::int64_t stats_at_ = 0, shown_pts_ = -1;
     std::uint64_t shown_n_ = 0, stats_shown0_ = 0, stats_late0_ = 0, stats_unshown0_ = 0;
+    LauncherStatusReader &status_reader();
+    std::uint64_t movie_seek(std::int64_t ms);
     void play_hold(std::uint64_t gen);
     void play_release_hold();
     void play_steer(const AudioClock &c, std::int64_t now);

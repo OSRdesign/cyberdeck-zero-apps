@@ -6,6 +6,98 @@ owner's words are quoted exactly; everything else says who decided. The study be
 section of the P1 build brief of 2026-11-15. The settings and the files the app keeps are in
 [`SETTINGS.md`](SETTINGS.md).
 
+## P2b: full-screen playback (0.3.0, 2026-12-03)
+
+### Owner rulings of 2026-12-03 (his words in quotes, as relayed by the Controller)
+
+- **Which design:** "Build from the P1 board" (the canvas board `PlaybackFullscreen-480x320`; no new canvas).
+- **Turning the picture:** "No, letterbox only": no "turn to fill" rotation; a portrait panel shows the landscape picture as a strip.
+- **How full screen is entered:** "F key, a button, double tap" (the F key, a button on the overlay or the windowed page, and a double
+  tap on the picture).
+- **Leaving:** Esc or the overlay's Close always returns to the windowed player (not to the Scenes list); the 3 s Esc hold still ends the
+  app (the launcher's watchdog: nothing built). The live capture view does not go full screen (a separate question, out of scope).
+- **Volume keys:** "Accept volume in both": Up / Down (and `+` / `-`) set the volume in the windowed player and in full screen.
+- **Close cross and the overlay's type:** "Accept both": the Close cross is drawn 30 to 40 px with a TARGET tap area, and the overlay's
+  text is about 1.4 to 1.6 mm high.
+- **Double tap on the full-screen picture:** "No, only shows overlay": it does not leave full screen; it only shows the overlay.
+- **Outline (design QA finding 1, the owner's ruling of the same day):** every overlay button, and the windowed page's Full screen chip,
+  has a faint light outline (a thin line, 27 % white, one width from the canvas unit) so that it keeps its shape over the black letterbox
+  bars; the Close cross's box is outlined the same way, so its edge no longer shows only where its 60 % black overlaps the picture.
+
+### How each condition of ruling R-7 is met
+
+| R-7 condition | How the build meets it |
+|---|---|
+| Entered only by a deliberate action | F, the **Full screen** button (windowed page), a double tap on the windowed picture (two taps within 350 ms and one TARGET of each other; one tap does nothing). Opening a scene always starts windowed. A movie that did not open cannot go full screen. |
+| Esc and Close always leave full screen; the 3 s hold still ends the app | `FormState::esc()`: Esc in full screen leaves to the windowed page, the next Esc closes the movie (Scenes). Close (the cross), **Window** and F do the same as Esc. The hold is the launcher's; the scene `fullscreen-esc` proves the two Esc levels; board test B57 proves the hold. |
+| Every overlay control has a key; the seek bar works by tap and by drag | Pause / Play: Space (Enter too in full screen); -5 s / +5 s and the bar: Left / Right (Shift: 30 s); "-" / "+": Up / Down and `+` / `-`; Window: F; Close: Esc. The bar is Vinyl's `SeekScrub` (a tap seeks to the finger, a drag follows it, one seek on release); its touch box is ROW high at least. Nothing is drag-only or hold-only. Scene `fullscreen-keys` walks every control by keys alone, `fullscreen` by touch. |
+| The overlay appears on any tap or key and shows volume changes from `status.state` | `OverlayTimer`: any tap on the layer, any key (the launcher's volume keys are not named in the code, D-70: they are keys like the others), and a change of `status.state`'s volume or mute (the controller reads it once a second through Vinyl's `LauncherStatusReader`, D-71) show it; the level then reads the launcher's value for 2 s ("Mute" when muted). VHS never sets the system volume on those keys. |
+| Nothing else is drawn when the overlay is hidden | The toolkit's page (header, Esc, strip) and the windowed page are hidden (`LV_OBJ_FLAG_HIDDEN`, so the keyboard group does not reach them either); the layer holds the picture on black and the hidden overlay. The scenes assert `expect notext` for every overlay text and "Esc" in that state. |
+
+Rules of the overlay the ruling leaves open: it shows 3 s from the last input while playing and stays while paused, ended, or while a
+notice shows (the toast is drawn in the overlay: "This board drops frames at this size." keeps it up); coming back from paused to
+playing counts as an input (3 s from then); entering full screen shows it for 3 s. A hide by the launcher pauses the movie as in the
+windowed player (existing rule) and the overlay is up when VHS is shown again. D-72: `dim deny` is sent while playing and `dim allow`
+when paused, ended or closed, as before (`send_dim`, unchanged; fullscreen does not change it).
+
+### The paused-frame bug of the first board test (seveninch, Pi 4B, 2026-12-03)
+
+An MJPEG scene paused or ended in the windowed player and F pressed kept its windowed picture (608x342 centred on black) on the full
+screen; H.264 happened to pass, an MJPEG scene paused while already full screen drew right, and playing again fixed it. **Root cause:**
+the movie thread skips the frames before a seek's target and shows the first one after it. A paused position is never on a frame (nor
+is a tap on the bar, nor the end, where the container's duration, 10.067 s for a 10 s picture, is longer than the last frame at 9.966 s),
+so the frame at or before the position was skipped and the next one was not yet due: with the clock stopped no picture ever came, and
+the page kept the old one. It was already true of a seek while paused (a tap on the bar between two frames showed nothing new); the
+log line "the paused frame is decoded again" said it was asked, not that it came. **Fix:** (1) `Controller::movie_seek` starts the
+movie one frame period before the position, so the frame at or before it is among the first pictures and due at once (the
+newest due one is shown last); (2) `VideoDecoder`, when the end comes while a seek is still skipping (a position past the last
+frame), seeks once to the last frame it saw, so a seek past the end shows the last frame. Tests: `paused_resize` in
+`tests/test_fullscreen.cpp` (MJPEG and H.264: five unaligned positions, one past the end, and played to the end; windowed to full and
+back; it failed before the fix at every unaligned position and past the end), and the scenes `fullscreen-paused*` (a test hook, the
+label `pic WxH` of the picture the layer draws, `VHS_DEBUG_PICTURE`, with the fake camera only, is asserted equal to the fit of the
+movie in the panel at all sizes, paused, past the end by Shift+Right, and ended). The earlier scenes could not see it: the harness
+reads no pixels and the picture's size was in no label.
+
+### What is exempt, and what is not
+
+Exempt (R-7): D-02, D-03, D-07, D-08, D-10, D-12 for the full-screen layer: no header band, title or strip. Not exempt, and met: D-28
+(keys and touch), D-30 (Esc goes back one level), D-34 and D-35 (no drag-only or gesture-only action: the double tap has the button and
+F; the drag has the tap), the 7 mm rule (every overlay button TARGET high; the seek bar's touch box ROW high), D-70 and D-71 (volume).
+The Close cross is the one control under TARGET drawn height: it has the header Esc's place and size mirrored (the bar's height minus its
+margins, the 9 mm toolbar key wide) so that the harness's header rule holds, and its tap area reaches TARGET (`lv_obj_set_ext_click_area`).
+
+### Departures from the board (`PlaybackFullscreen-480x320`) and the build's own choices
+
+| Point | Board | Build | Why |
+|---|---|---|---|
+| Close | a "×" glyph in a 44x36 button | a drawn cross (two lines) in the header Esc's size, tap area TARGET (accepted by the owner, above) | the launcher font has no multiplication sign (a box was drawn) |
+| Button heights | 38 | TARGET (44 at 480x320 and above) | the 7 mm rule |
+| Level | "72%" over "USB Audio" | the same: the output's % over its label (`volume_label()`; the first-use note "was off" joins the label); "Volume" alone without an output, as the windowed page | |
+| Time labels | grey `#9a9a9a` total | light `#ddd` both | a bright picture lies under the band (the board's black was the test card's) |
+| Bands | gradients .75 / .8 to clear | the same gradients, the bottom one starting at .27 | legibility of the times on a bright picture |
+| Seek bar touch box | 6 px bar | ROW high, the times inside it | the 7 mm rule; no touch boxes overlap |
+| Narrow panels | one row only | two rows when one does not fit (the transport and Window, then the volume group): 320x480, 480x480, 640x480, 720x720, 480x640, 480x800 | the board is 480x320; every control must fit whole |
+| Full screen button | 88x40u under the volume line | landscape: the board's place at TARGET height; portrait: a full-width row under the volume line; Square class: a chip over the picture's top right (no room under it), as the live view's camera chip | no invented layout for the classes the canvas does not draw |
+| Button edge | none (60 % black faces) | a faint light outline on every overlay button (owner, above) | the faces vanish over the black bars |
+| Picture of the old size | not drawn | the picture on the screen stays (entering) or goes (leaving: a larger one would be cut) until one of the new size comes | no hitch |
+
+New strings (short, none else): **Full screen** (the canvas's), **Window**, **-5 s**, **+5 s** (the canvas's), the level's **Mute**
+(the output volume model's word). Every other text is reused.
+
+### Decode path and the switch (what was done)
+
+The movie thread already fits each picture to a box at decode: the MJPEG path decodes at the largest 1/d (d in 1, 2, 4, 8) that still
+covers the fit (TurboJPEG's scaling, the live view's rule), and every other codec is decoded at its own size and fitted by VHS's own
+YUV conversion (nearest sample) in one pass; LVGL never scales. So full screen only changes the box: `VideoDecoder::set_box`
+(one atomic pair, each picture reads it once) through `Movie::set_box` and `Controller::playback_set_box`. Pictures already queued for
+the old box are not handed to the page (`Picture::box_w/h` against the current box: three frames at most); a paused or ended movie
+decodes its current frame again with a seek of the movie thread alone (the position, the picture's clock and the sound are not
+touched); a playing movie just goes on. No decoder is reopened and the audio engine is not asked anything. On the build box (x86, NOT a
+board): MJPEG 1080p source decodes in 1.3 ms a frame for a 480x320 panel (1/4 scale), 3.2 ms for 800x480 (1/2), 7.7 ms for 1280x720
+(1/1); H.264 720p 0.8 ms for 480x320, 1.3 ms for 800x480 (the decode is at full size whatever the panel; the fit is the part that grows
+with the panel). A switch under a 30 fps picture clock showed a longest gap of 100 ms and no frame dropped late. The board's numbers
+are B60. Software H.264 beyond 720p on the Zero 2 W and Pi 3A+ stays "too slow" as the plan says: full screen does not make it cheaper.
+
 ## P2a: H.264 recording and the Format page (2026-12-02)
 
 The owner's rulings of 2026-12-02 on the P2a draft screens (canvas boards 1a to 5, published as the artifact "VHS P2a format
@@ -497,6 +589,22 @@ lag is inherent to a long shutter, and the loop made it last longer. Draft 3 spl
   Controller's question about the publish gate the owner chose the option "Quick checks, waive QA", described to them
   as: "You run the 5 short checks on seveninch (installed already) while the launcher builds, and waive design QA for
   this publish since no screen design changed. I record your waiver in the publish PR."
+
+## Not tested on a board at the 0.3.0 release (2026-12-03)
+
+Full-screen playback was board-tested on **one Pi 4B (800x480, a 7-inch panel), by key**: the Controller-led run found one failure
+(an MJPEG scene paused or ended in the windowed player and then F kept the windowed picture; fixed, see "The paused-frame bug"), and
+the retest of the fixed build passed (paused and ended with F for MJPEG and H.264, the scrub test, the Esc hold, Alt+Tab, the CPU).
+These were **not tested on any board**, and the release goes out with that gap:
+
+- all touch: the double tap on the picture, the seek bar by tap and by drag, the Close cross and its tap area, the Full screen
+  button (B58); the owner's touch tests are pending;
+- a 2 minute run of the sound across many switches in and out of full screen (the scenes ran 21 to 30 s);
+- the overlay's output-name line (the second line under the level);
+- the Pi 3A+, the Zero 2 W, the Pi 5, the HackBerry and every other board and screen size (B60 and the portrait and Square layouts of
+  full screen ran in the PC harness only);
+- ASan and TSan were not re-run on the final seek fix (they were clean on the build before it);
+- the launcher's volume reading in full screen (B59) beyond what the Controller's run showed.
 
 ## Not tested on a board at the 0.2.0 publish (2026-12-03)
 

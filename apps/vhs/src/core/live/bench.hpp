@@ -41,6 +41,7 @@ struct Options {
     std::string dev_root = "/dev";
     std::string sys_root;        /* "" = the real system */
     std::string soc;             /* VHS_SOC (scenes): "bcm2712", "bcm2711", "bcm2837", "other", or a board class: "zero2", "pi3", "pi4", "pi5"; "" = detected */
+    std::string fake_sysvol;     /* VHS_FAKE_SYSVOL=50@0,70@3000 (scenes, 0.3.0): the launcher's volume at each time (ms) after a movie opens */
     int fake_behind_ms = -1;     /* VHS_FAKE_BEHIND=ms (scenes): the "falling behind" question opens this long after REC (the watchdog is tested with a fake clock) */
     bool fake_hw = false;        /* VHS_FAKE_HW=1 (scenes): the fake camera's board has the hardware H.264 encoder */
     std::string settings_overrides; /* VHS_SET (the fake camera's scenes): "photo_mode=light,self_timer_s=3" */

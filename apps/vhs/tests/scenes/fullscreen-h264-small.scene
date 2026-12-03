@@ -1,0 +1,107 @@
+# VHS P2b (0.3.0): full-screen playback of a H.264 (MP4) scene: the windowed page, the overlay shown, hidden after 3 s, shown by a tap, paused (always shown), the seek bar by tap and by drag, -5 s, the volume buttons, Window back to the page. The portrait sizes letterbox the picture (no turning). Board: a Pi 4B.
+title VHS P2b: full-screen playback of a H.264 (MP4) scene at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SOC pi4
+env VHS_FAKE_HW 1
+env VHS_SET format=h264:1280x720
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES h264
+
+wait 20000
+tap "Scenes"
+wait 3000
+expect text "Trip"
+key enter
+wait 2000
+shot 01-windowed
+expect esc
+expect text "Full screen"
+expect whole "Full screen"
+expect text "Pause"
+tap "Full screen"
+wait 700
+shot 02-overlay-shown
+expect notext "Esc"
+expect notext "Full screen"
+expect whole "Pause"
+expect whole "-5 s"
+expect whole "+5 s"
+expect whole "Window"
+expect whole "Trip_013_20261114-190500"
+expect whole "00:10"
+wait 2400
+shot 03-overlay-hidden
+expect notext "Pause"
+expect notext "Play"
+expect notext "-5 s"
+expect notext "+5 s"
+expect notext "Window"
+expect notext "Trip_013_20261114-190500"
+expect notext "00:10"
+expect notext "Esc"
+tapxy 0.5 0.4
+wait 500
+shot 04-tap-shows
+expect whole "Pause"
+expect whole "-5 s"
+expect whole "+5 s"
+expect whole "Window"
+expect whole "Trip_013_20261114-190500"
+expect whole "00:10"
+key space
+wait 4200
+shot 05-paused-still-shown
+expect text "Play"
+expect whole "Play"
+expect notext "Pause"
+tap "00:10"
+wait 700
+shot 06-seek-by-tap
+expect text "00:05"
+@480x320 drag 0.2 0.7649 0.8 0.7649
+wait 700
+shot 07-seek-by-drag
+expect text "00:08"
+tap "-5 s"
+wait 700
+shot 08-back-5s
+expect text "00:03"
+tap "+"
+tap "-"
+wait 300
+shot 09-volume-buttons
+expect text "Play"
+tap "Play"
+wait 600
+expect text "Pause"
+wait 2700
+shot 10-resumed-overlay-hidden
+expect notext "Pause"
+expect notext "Play"
+expect notext "-5 s"
+expect notext "+5 s"
+expect notext "Window"
+expect notext "Trip_013_20261114-190500"
+expect notext "00:10"
+expect notext "Esc"
+tapxy 0.5 0.4
+wait 400
+tap "Window"
+wait 700
+shot 11-windowed-again
+expect esc
+expect text "Full screen"
+expect notext "Window"
+expect text "Trip_013_20261114-190500"
+key esc
+wait 2000
+expect text "Trip"
+key esc
+wait 1800
+expect text "Photo | Video"
+key esc
+expect quit

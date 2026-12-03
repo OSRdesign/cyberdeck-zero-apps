@@ -1,0 +1,42 @@
+# VHS P2b (0.3.0): a hide of the launcher while a movie plays full screen pauses it (the windowed player's rule, brief 13 step 4); shown
+# again, VHS is still full screen, paused, with the overlay up ("Play"); the launcher's close quits.
+title VHS P2b lifecycle: full screen paused by a hide, shown again with the overlay, close
+sizes 480x320
+ppmm 608
+lifecycle
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+key enter
+wait 1500
+key f
+wait 700
+expect text "Pause"
+expect notext "Esc"
+hide
+wait 600
+expect hidden
+show
+wait 800
+expect visible
+shot 01-full-screen-paused-by-hide
+expect text "Play"
+expect text "Window"
+expect notext "Esc"
+key space
+wait 600
+expect text "Pause"
+key esc
+wait 700
+expect esc
+expect text "Full screen"
+close
+expect quit

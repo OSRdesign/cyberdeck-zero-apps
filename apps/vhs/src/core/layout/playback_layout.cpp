@@ -26,6 +26,7 @@ PlaybackLayout playback_layout(const CaptureLayoutIn &in, int row_token)
     o.time_px = R(11);
     o.name_px = R(12);
     o.toast_px = c.toast_px;
+    o.full_px = R(12);
     o.knob = std::max(8, R(14));
     const int bar_h = std::max(3, R(6));
     int y;
@@ -38,6 +39,7 @@ PlaybackLayout playback_layout(const CaptureLayoutIn &in, int row_token)
         o.minus = Rect{cx, o.picture.y + R(64), half, pm_h};
         o.plus = Rect{cx + cw - half, o.picture.y + R(64), half, pm_h};
         o.volume = Rect{cx, o.minus.y + pm_h + R(2), cw, R(16)};
+        o.full = Rect{cx, o.volume.bottom() + R(6), cw, pm_h}; /* the canvas: 88x40u under the volume line */
         y = o.picture.y + o.picture.h + R(16);
     } else {
         const int pad = R(8), gap = R(8);
@@ -49,7 +51,9 @@ PlaybackLayout playback_layout(const CaptureLayoutIn &in, int row_token)
         o.minus = Rect{x0 + pw + gap, ry, qw, rh};
         o.plus = Rect{x0 + w - qw, ry, qw, rh};
         o.volume = Rect{x0, ry + rh + R(6), w, R(16)};
-        y = o.volume.y + o.volume.h + R(14);
+        o.full = Rect{x0, o.volume.bottom() + R(6), w, rh};
+        /* the seek bar's touch box (ROW high, centred on the bar) must not reach into the button above it */
+        y = o.full.bottom() + std::max(R(14), std::max(row_token, R(24)) / 2 + 2);
     }
     o.bar = Rect{o.picture.x + R(4), y, o.picture.w - R(8), bar_h};
     const int hit_h = std::max(row_token, R(24));
@@ -104,22 +108,37 @@ PlaybackLayout playback_layout(const CaptureLayoutIn &in, int row_token)
         o.volume = Rect{o.plus.x - vgap - vol_w, y2 + (ctl_h - th) / 2, vol_w, th};
         o.minus = Rect{o.volume.x - vgap - pm, y2, pm, ctl_h};
         o.toast = Rect{o.picture.x + S(12), o.picture.bottom() - S(56) - S(12), o.picture.w - 2 * S(12), S(56)};
+        /* 0.3.0: no room under the picture for a fourth control: "Full screen" is a chip over the picture's top right (as the
+         * camera chip of the live view), TARGET high at least */
+        o.full_px = F(26);
+        const int fh = std::max(in.target, S(56)), fw = std::min(S(210), std::max(1, o.picture.w / 2));
+        o.full = Rect{o.picture.right() - S(12) - fw, o.picture.y + S(12), fw, fh};
     }
     return o;
 }
 
+std::int64_t seek_ms_at(const Rect &bar, int x, std::int64_t total_ms)
+{
+    if (total_ms <= 0 || bar.w <= 0) return 0;
+    const int d = std::max(0, std::min(bar.w, x - bar.x));
+    return static_cast<std::int64_t>(static_cast<double>(d) * static_cast<double>(total_ms) / bar.w + 0.5);
+}
+
 std::int64_t seek_ms_at(const PlaybackLayout &l, int x, std::int64_t total_ms)
 {
-    if (total_ms <= 0 || l.bar.w <= 0) return 0;
-    const int d = std::max(0, std::min(l.bar.w, x - l.bar.x));
-    return static_cast<std::int64_t>(static_cast<double>(d) * static_cast<double>(total_ms) / l.bar.w + 0.5);
+    return seek_ms_at(l.bar, x, total_ms);
+}
+
+int seek_x_of(const Rect &bar, std::int64_t ms, std::int64_t total_ms)
+{
+    if (total_ms <= 0) return bar.x;
+    const double f = std::max(0.0, std::min(1.0, static_cast<double>(ms) / static_cast<double>(total_ms)));
+    return bar.x + static_cast<int>(std::lround(f * bar.w));
 }
 
 int seek_x_of(const PlaybackLayout &l, std::int64_t ms, std::int64_t total_ms)
 {
-    if (total_ms <= 0) return l.bar.x;
-    const double f = std::max(0.0, std::min(1.0, static_cast<double>(ms) / static_cast<double>(total_ms)));
-    return l.bar.x + static_cast<int>(std::lround(f * l.bar.w));
+    return seek_x_of(l.bar, ms, total_ms);
 }
 
 } // namespace vhs

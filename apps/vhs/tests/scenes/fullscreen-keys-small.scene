@@ -1,0 +1,117 @@
+# VHS P2b (0.3.0): a key-only walk of every overlay control: F enters; Space or Enter plays / pauses; Left / Right seek 5 s, Shift 30 s (the seek bar's keys); Up / Down and + / - the volume (the buttons' keys); any key shows the overlay; F or Esc leaves.
+title VHS P2b: a key-only walk of every overlay control at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+# MJPEG copy, the format of a user of 0.1.3: the demo folder's movies are MJPEG in MKV
+env VHS_SOC bcm2837
+env VHS_SET format=mjpeg:1280x720
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+expect text "Trip"
+key enter
+wait 2000
+key f
+wait 700
+shot 01-f-enters
+expect notext "Esc"
+expect text "Window"
+# Space pauses: the overlay stays; Enter plays; Space again
+key space
+wait 4000
+shot 02-space-pauses
+expect text "Play"
+expect text "-5 s"
+key left
+key left
+wait 600
+expect text "00:00"
+key right
+wait 600
+shot 03-right-5s
+expect text "00:05"
+key shift+right
+wait 600
+expect text "Play"
+key left
+wait 600
+expect text "00:05"
+key shift+left
+wait 600
+expect text "00:00"
+key enter
+wait 600
+expect text "Pause"
+key enter
+wait 600
+expect text "Play"
+key up
+key down
+key +
+key -
+wait 300
+shot 04-volume-keys
+expect text "Play"
+expect text "Window"
+key space
+wait 600
+expect text "Pause"
+wait 3000
+shot 05-playing-hidden
+expect notext "Pause"
+expect notext "Play"
+expect notext "-5 s"
+expect notext "+5 s"
+expect notext "Window"
+expect notext "Trip_013_20261114-190500"
+expect notext "00:10"
+expect notext "Esc"
+# a volume key is a key: it shows the overlay
+key up
+wait 400
+shot 06-key-shows
+expect text "Pause"
+expect text "Window"
+key left
+wait 400
+expect text "Pause"
+wait 3300
+expect notext "Pause"
+expect notext "Play"
+expect notext "-5 s"
+expect notext "+5 s"
+expect notext "Window"
+expect notext "Trip_013_20261114-190500"
+expect notext "00:10"
+expect notext "Esc"
+key f
+wait 700
+shot 07-f-leaves
+expect esc
+expect text "Full screen"
+key up
+key down
+key +
+key -
+key f
+wait 700
+expect notext "Esc"
+expect text "Window"
+key esc
+wait 700
+expect esc
+expect text "Full screen"
+key esc
+wait 2000
+expect text "Trip"
+key esc
+wait 1800
+expect text "Photo | Video"
+key esc
+expect quit

@@ -11,6 +11,7 @@
 #include "drives/demo_drives.hpp"
 #include "audio/mic_match.hpp"
 #include "play/fake_output.hpp"
+#include "play/overlay/overlay.hpp"
 #include "camera/identity.hpp"
 #include "live/clock.hpp"
 #include "modes/codec_caps.hpp"
@@ -74,6 +75,33 @@ static std::int64_t process_cpu_ms()
     if (getrusage(RUSAGE_SELF, &ru) != 0) return 0;
     return (static_cast<std::int64_t>(ru.ru_utime.tv_sec + ru.ru_stime.tv_sec) * 1000) + (ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) / 1000;
 }
+
+/* 0.3.0: the scenes' stand-in for the launcher's status.state (VHS_FAKE_SYSVOL "50@0,70@3000": the level at each time since the
+ * movie opened; before the first step there is no file) */
+namespace {
+class FakeSysvolIo : public FactsIo {
+public:
+    explicit FakeSysvolIo(std::function<int()> vol) : vol_(std::move(vol)) {}
+    bool stat(const std::string &path, std::string &stamp) override
+    {
+        if (path.find("status.state") == std::string::npos) return false;
+        const int v = vol_();
+        if (v < 0) return false;
+        stamp = std::to_string(v);
+        return true;
+    }
+    bool read(const std::string &path, std::string &text, size_t) override
+    {
+        if (path.find("status.state") == std::string::npos) return false;
+        text = "v=1\npid=" + std::to_string(static_cast<long>(getpid())) + "\nvolume=" + std::to_string(vol_()) + "\nmute=0\n";
+        return true;
+    }
+    bool pid_alive(long) override { return true; }
+
+private:
+    std::function<int()> vol_;
+};
+} // namespace
 
 int ram_mb(const std::string &root)
 {
@@ -1455,13 +1483,42 @@ std::unique_ptr<AudioPlayer> Controller::make_audio_player(const std::string &ou
     return std::make_unique<AudioPlayer>(output);
 }
 
+LauncherStatusReader &Controller::status_reader()
+{
+    if (!launcher_status_) {
+        std::unique_ptr<FactsIo> io;
+        if (cfg_.facts_io) {
+            io = cfg_.facts_io();
+        } else if (cfg_.fake && !cfg_.fake_sysvol.empty()) {
+            /* "70@3000,40@6000": the level now is the last step whose time (ms after the movie opened) has come */
+            std::vector<std::pair<std::int64_t, int>> steps;
+            std::stringstream ss(cfg_.fake_sysvol);
+            std::string item;
+            while (std::getline(ss, item, ',')) {
+                const std::size_t at = item.find('@');
+                if (at == std::string::npos) continue;
+                steps.emplace_back(std::atol(item.c_str() + at + 1), std::atoi(item.c_str()));
+            }
+            io = std::make_unique<FakeSysvolIo>([this, steps] {
+                const std::int64_t t = (mono_us() - play_t0_us_) / 1000;
+                int v = -1;
+                for (const auto &st : steps)
+                    if (t >= st.first) v = st.second;
+                return v;
+            });
+        }
+        launcher_status_ = std::make_unique<LauncherStatusReader>(std::move(io));
+    }
+    return *launcher_status_;
+}
+
 void Controller::launcher_dim(bool deny)
 {
     /* brief 10: "dim deny" while playing or recording, "dim allow" on stop, only where board.state's requests lists dim
      * (Vinyl's launcher link: the requests go out on its own thread) */
-    if (!launcher_status_) launcher_status_ = std::make_unique<LauncherStatusReader>();
-    launcher_status_->poll(static_cast<std::uint64_t>(mono_ms()));
-    if (!launcher_status_->status().has_request("dim")) {
+    LauncherStatusReader &rd = status_reader();
+    rd.poll(static_cast<std::uint64_t>(mono_ms()));
+    if (!rd.status().has_request("dim")) {
         std::fprintf(stderr, "[vhs] launcher: dim %s not sent (this board's launcher does not take dim)\n", deny ? "deny" : "allow");
         return;
     }
@@ -1488,6 +1545,9 @@ void Controller::playback_open(const std::string &name, int box_w, int box_h)
         return;
     }
     const std::string path = folder_ + "/" + name;
+    play_box_w_ = box_w;
+    play_box_h_ = box_h;
+    sys_vol_seen_ = false;
     movie_ = std::make_unique<Movie>(*av, [this] { return play_clock_ms(); }, [this] { return play_running(); });
     if (!movie_->open(path, box_w, box_h, cfg_.fmt, &why)) {
         play_view_.error = why;
@@ -1597,14 +1657,14 @@ void Controller::playback_seek_to(std::int64_t ms)
 {
     if (!movie_) return;
     const std::int64_t dur = std::max<std::int64_t>(0, movie_->status().duration_ms);
-    ms = std::max<std::int64_t>(0, dur > 0 ? std::min(ms, dur - 1) : ms);
+    ms = seek_clamped(ms, 0, dur);
     {
         std::lock_guard<std::mutex> lock(play_m_);
         mono_clock_.set(ms, mono_ms());
         audio_clock_.heard_ms = ms; /* until the engine reports again */
     }
     play_view_.ended = false;
-    play_hold(movie_->seek(ms));
+    play_hold(movie_seek(ms));
     if (audio_ && audio_ready_.load()) audio_->seek_ms(ms);
     seek_shown_ms_ = ms;
 }
@@ -1619,12 +1679,47 @@ void Controller::playback_volume(int dir)
     if (audio_) audio_->volume_step(dir);
 }
 
+/* The movie thread skips the frames before the seek's target and shows the first one after it. A position is hardly ever on a frame (a
+ * pause, a tap on the bar, the end), so the frame at or before it was skipped and the next one was not yet due: with the clock stopped
+ * no picture ever came (the board test of 0.3.0~draft.1: a paused or ended MJPEG scene kept its windowed picture in full screen; a seek
+ * while paused showed nothing new). The movie starts one frame period earlier: the frame at or before the position is among the first
+ * pictures, due at once, and the presenter shows the newest due one last. */
+std::uint64_t Controller::movie_seek(std::int64_t ms)
+{
+    const double fm = movie_ ? movie_->status().frame_ms : 33.4;
+    return movie_->seek(std::max<std::int64_t>(0, ms - static_cast<std::int64_t>(fm + 0.5)));
+}
+
+void Controller::playback_set_box(int box_w, int box_h)
+{
+    if (box_w <= 0 || box_h <= 0) return;
+    if (!movie_ || (box_w == play_box_w_ && box_h == play_box_h_)) {
+        play_box_w_ = box_w;
+        play_box_h_ = box_h;
+        return;
+    }
+    play_box_w_ = box_w;
+    play_box_h_ = box_h;
+    movie_->set_box(box_w, box_h);
+    const bool paused = !play_running();
+    if (paused) {
+        /* a paused movie decodes nothing more: its frame on show is made again at the new size (the picture, not the
+         * sound or the clock: the clock stays at its position, the first picture releases the hold as after a seek) */
+        const std::int64_t dur = std::max<std::int64_t>(0, movie_->status().duration_ms);
+        play_hold(movie_seek(seek_clamped(play_clock_ms(), 0, dur)));
+    }
+    std::fprintf(stderr, "[vhs] playback: picture box %dx%d%s\n", box_w, box_h, paused ? " (the paused frame is decoded again)" : "");
+}
+
 std::shared_ptr<Picture> Controller::playback_picture()
 {
     if (!movie_) return nullptr;
     play_release_hold();
     std::int64_t pts = -1;
     auto pic = movie_->presenter().pick(play_clock_ms(), &pts);
+    /* made for the other box (queued before a change of form): not shown; the picture on the screen stays until one of the
+     * new size comes (at most the few that were queued) */
+    if (pic && (pic->box_w != play_box_w_ || pic->box_h != play_box_h_)) return nullptr;
     if (pic) {
         play_pic_ = pic;
         shown_pts_ = pts;
@@ -1811,6 +1906,29 @@ void Controller::play_step()
     play_view_.volume = audio_ ? audio_->volume_percent() : -1;
     play_view_.output = audio_ ? audio_->volume_label() : std::string();
     play_view_.volume_note = audio_ ? audio_->volume_note() : std::string();
+    /* 0.3.0: the launcher's own level (status.state, looked at once a second): a change since the last look shows the overlay of the
+     * full-screen page for 2 s (D-70 / D-71: the launcher acts on the volume keys, the app only shows what status.state says) */
+    {
+        LauncherStatusReader &rd = status_reader();
+        rd.poll(static_cast<std::uint64_t>(mono_ms()));
+        const LauncherStatus &st = rd.status();
+        if (st.have_status) {
+            if (sys_vol_seen_ && (st.volume != sys_vol_ || st.mute != sys_mute_)) {
+                ++sys_vol_seq_;
+                std::fprintf(stderr, "[vhs] playback: the launcher's volume is now %d%s\n", st.volume, st.mute ? " (muted)" : "");
+            }
+            sys_vol_seen_ = true;
+            sys_vol_ = st.volume;
+            sys_mute_ = st.mute;
+        } else {
+            sys_vol_seen_ = false;
+            sys_vol_ = -1;
+            sys_mute_ = false;
+        }
+        play_view_.sys_volume = sys_vol_;
+        play_view_.sys_mute = sys_mute_;
+        play_view_.sys_volume_seq = sys_vol_seq_;
+    }
     {
         std::lock_guard<std::mutex> lock(play_m_);
         play_view_.has_audio = audio_clock_.has_audio && audio_clock_.error.empty();
