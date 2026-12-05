@@ -1,0 +1,42 @@
+# VHS 0.4.0 P2d (design QA D-55): the Sound input chooser with a capture card named in Chinese, Japanese and Korean ("USB card name"
+# from the sound system): the name is drawn whole in the row, picked by touch, and the Settings row says it (cut with dots where short).
+title VHS 0.4.0 P2d Sound input with a CJK card name
+sizes 640x480 800x480 480x480 720x720 480x800 480x640
+env VHS_FAKE 1
+env VHS_FAKE_MIC tone,usbaudio-cjk
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1800
+tap "Settings"
+wait 800
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 400
+key enter
+wait 900
+shot 01-chooser-cjk
+expect esc
+expect text "Camera microphone"
+expect text "Default"
+key down
+wait 300
+expect text "音频设备 マイク 마이크"
+expect whole "音频设备 マイク 마이크"
+tap "音频设备 マイク 마이크"
+wait 800
+shot 02-settings-cjk
+expect text "Sound input"
+expect textpart "音频"
+key esc
+wait 1800
+key esc
+expect quit

@@ -1,0 +1,42 @@
+# VHS 0.4.0 P2d: a camera without a microphone: the chooser has no "Camera microphone" row and the first capture card carries the
+# Default mark (a headset is not there: no sound server, no Bluetooth rows and no note).
+title VHS 0.4.0 P2d Sound input chooser on a camera without a microphone at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_FAKE_MIC none,usbaudio
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1800
+tap "Settings"
+wait 800
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 400
+expect textpart "USB Audio"
+key enter
+wait 900
+shot 01-chooser
+expect esc
+expect notext "Camera microphone"
+expect text "USB Audio Device"
+expect text "Default"
+expect text "No sound"
+expect notext "Bluetooth headsets record speech quality (16 kHz)"
+expect whole "USB Audio Device"
+key esc
+wait 800
+key esc
+wait 1800
+key esc
+expect quit

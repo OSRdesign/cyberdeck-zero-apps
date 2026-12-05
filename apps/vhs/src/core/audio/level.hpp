@@ -25,6 +25,10 @@ public:
     /* True once per scene when 3 s of exact zeros went by. */
     bool silence_event() { return silence_.exchange(false); }
     bool silence_seen() const { return silence_seen_.load(); }
+    /* 0.4.0: a muted microphone is not a broken one: while muted nothing counts toward the silence (and the count starts again at the
+     * unmute), so the notice never comes from a mute. Any thread. */
+    void set_muted(bool on) { muted_.store(on); }
+    bool muted() const { return muted_.load(); }
     double last_dbfs() const { return last_dbfs_.load(); }
 
     static constexpr double kOnDbfs = -50.0;
@@ -36,6 +40,7 @@ private:
     double win_sum_ = 0;
     std::uint64_t below_frames_ = 0;
     std::uint64_t zero_frames_ = 0;
+    std::atomic<bool> muted_{false};
     std::atomic<bool> lamp_{false};
     std::atomic<bool> silence_{false};
     std::atomic<bool> silence_seen_{false};

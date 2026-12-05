@@ -29,6 +29,7 @@
  */
 #pragma once
 
+#include "list_text.hpp"
 #include "live/convert.hpp"
 
 namespace vhs {
@@ -38,6 +39,7 @@ struct CaptureLayoutIn {
     int body_y = 0;    /* under the header */
     int target = 44;   /* TARGET */
     bool square = false; /* the layout service's Square class (cp0_ui_classify: 0.8 <= w/h <= 1.25, h >= 400) */
+    int caption = 14;  /* the CAPTION token (14 px at least, ListText::small_px): the smallest type any of the layouts gives */
 };
 
 struct CaptureLayout {

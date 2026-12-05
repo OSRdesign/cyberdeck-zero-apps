@@ -72,6 +72,43 @@ targets are 56 px at 720 and never under the launcher's TARGET. Below 720 the si
   `-volume`, each in the QA sizes, `-small` at 480x320 and `-narrow` at 320x480). Scenes assert `expect notext "Esc"` in full screen (the
   header is hidden) and `expect esc` in the windowed states around it.
 
+## Camera and microphone controls (0.4.0, P2c and P2d)
+
+- **Camera controls.** `camera/basic_controls.*` reads white_balance_temperature (with its switch), zoom_absolute and power_line_frequency by
+  control ID through the V4l2Api (QUERYCTRL, QUERYMENU, G_CTRL); `camera/controls_model.*` is the pure model of the page (what is available,
+  the value texts, ranges, steps, the inactive switch, Default and Reset as lists of writes, what is saved: only what the user changed);
+  `camera/camera_store.*` is `cameras.json` (keys, atomic write, migration, tolerant read); `core/layout/edit_layout.*` is the edit page's geometry.
+  The capture thread (`Capture`) reads the controls at every open, writes the saved ones (`CaptureConfig::saved_controls`), takes the page's steps
+  (`set_controls`: written in order, then read again so the inactive flags follow the Auto switch) and publishes `status().basic`. The Controller
+  (`controller_controls.cpp`) keeps one `ControlsModel` per camera (read live, or by opening the node while Settings shows and the camera is
+  released) and saves at every step; Exposure is the Photo-mode row's own setting (`exposure_set`), restored from the file when the camera opens
+  and its picture has a luma. UI: `ui/rows_page.*` (the one list page of the Controls list, the Power line list, the Sound input chooser and the
+  Microphone page), `ui/edit_page.*`, `ui/vhs_app_controls.cpp`.
+- **Microphone.** `audio/dsp/*` is Cassette's processing (copied, namespace vhs; the one VHS change is `ProcessingSink::set_mute`: zeros of the same
+  length before the filters); the recorder's audio goes `AudioCapture` (or `BtInputCapture`, `audio/bt_capture.*`) into the `ProcessingSink` into the
+  recorder; `audio/mic_level.*` is the card's level as a percent; `audio/sound_input.*` builds the chooser's rows and the plan (`SoundPlan`:
+  camera microphone, card, Bluetooth, none) and `play/pulse/bt_input.*` (Cassette's, through Vinyl) the Bluetooth model; `SoundLevel::set_muted`
+  keeps a mute from counting as silence. UI: `ui/meter_view.*` (Cassette's 15 bars), `ui/vhs_app_mic.cpp` (the chooser and the Microphone page),
+  the strip, the tag and the touch box in `ui/capture_page.*`; `controller_mic.cpp` (`mic_open`, `mic_set_*`, `rec_mute_toggle`, the Bluetooth scan
+  through the launcher's facts and the sound server).
+- **Test hooks** (the fake camera only): `VHS_FAKE_CTLS=exposure,wb,zoom,power[,power_auto,wb_no_auto]` (`none` clears) gives the fake camera
+  those controls; `VHS_FAKE_CAMCTL=wb_auto=0,wb_k=3200,zoom=150,power=2,exposure=1` stands for its cameras.json entry; `VHS_FAKE_MIC=tone,usbaudio,level`
+  adds the card "USB Audio Device" (`usbaudio-silent` gives exact zeros) and a capture level control (`level`) to the fake sound system;
+  `VHS_FAKE_BT="Evolve 80,Beats Fit Pro:off"` is a fake sound server with headsets (`:off`: paired, not connected; the facts come from fake
+  status files) and a 440 Hz tone for the streams; `VHS_DEBUG_METER=1` and `VHS_DEBUG_EDIT=1` add small labels ("meter N peak P muted M", "edit
+  live|greyed buttons 1011") because the harness cannot read pixels.
+- Tests: `tests/test_p2c.cpp` (group `p2c`), `tests/test_p2d.cpp` (group `p2d`); scenes `camera-controls*`, `sound-input*`, `mic-page*`,
+  `sound-input-cjk*` (a card named in Chinese, Japanese and Korean: the harness font draws boxes, the scene checks the layout), `lifecycle-mic` (hide and show on the Microphone page), `rec-meter*`, `rec-muted-start*`, `rec-silence-named*`, `rec-bt*` (each also `-small` at 480x320 and `-narrow` at 320x480).
+- **List text.** `core/layout/list_text.hpp` (pure: the `ListText` struct, `fit_px`) and `ui/list_text.hpp` (fills it from the toolkit's comfortable list
+  layout and the CAPTION token, measures with LVGL) are the one source of the text sizes of every list row (Settings, Format, Camera controls,
+  Power line, Sound input, Microphone, the edit page): label `text_px`, value / detail / warning `value_px`, section head `section_px`, badge and mark
+  `value_px` and CAPTION at least, range and small text CAPTION (14 px at least); a label shrinks only on overflow, down to `value_px`. The
+  layouts (`format_layout`, `edit_layout`) take the sizes as inputs and derive the heights from them; the app logs them at start
+  (`[vhs] list text: ...`). Rule and table: `docs/decisions.md`, "One text size per kind of row". Scenes `list-text*` assert equal px across the pages
+  with the harness commands `pxmark` / `expect samepx`.
+- Packages carry no build path: the cross builds pass `-ffile-prefix-map` and `-fdebug-prefix-map` in `CONFIG_TOOLCHAIN_FLAGS` (the home folder to
+  `/build`, `/mnt/c/CLAUDE/zero7` to `/src`) as 0.2.0 and 0.3.0 did, and `strings -a` of the binary is checked for `osrde` and `/home/`.
+
 ## Build and test
 
 ```sh

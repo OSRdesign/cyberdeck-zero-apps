@@ -15,7 +15,7 @@ wait 1500
 key r
 wait 4200
 shot 01-silence-toast
-expect text "No sound from the camera microphone."
+expect text "No sound from UGREEN camera."
 expect text "Photo now"
 expect notext "Sound on"
 key r

@@ -1,0 +1,133 @@
+# VHS 0.4.0 P2d: the Sound input chooser (canvas CC9A4LBJQ4cg8HmTc5kxjq, boards 4a, 4b) in the Format page's look: "Camera microphone"
+# first with the Default mark, the other capture card by its name, two Bluetooth headsets (one connected: "Bluetooth headset - speech
+# quality" and 16 kHz; one paired and off: dimmed, "The headset microphone is off", it does nothing), No sound, and under the list
+# Cassette's note with the call-mode line. One tap or Enter picks a row and goes back; the Settings row says the choice.
+title VHS 0.4.0 P2d Sound input chooser at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_FAKE_MIC tone,usbaudio
+env VHS_FAKE_BT "Evolve 80,Beats Fit Pro:off"
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1800
+tap "Settings"
+wait 800
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 400
+shot 01-settings-sound
+expect text "Sound input"
+expect textpart "Camera m"
+expect text "Microphone"
+expect whole "Sound input"
+key enter
+wait 900
+shot 02-chooser
+expect esc
+expect text "Camera microphone"
+expect text "Default"
+expect text "Bluetooth headsets record speech quality (16 kHz)"
+expect text "The headset switches to call mode while VHS records."
+expect whole "Camera microphone"
+expect whole "Default"
+expect whole "Bluetooth headsets record speech quality (16 kHz)"
+expect whole "The headset switches to call mode while VHS records."
+# the list scrolls where the rows do not fit: the keys bring each row into view
+key down
+wait 300
+expect text "USB Audio Device"
+expect whole "USB Audio Device"
+key down
+wait 300
+shot 03-evolve
+expect text "Evolve 80"
+expect textpart "Bluetooth headset"
+expect text "16 kHz"
+expect whole "Evolve 80"
+expect text "Bluetooth headset - speech quality"
+expect whole "Bluetooth headset - speech quality"
+expect whole "16 kHz"
+key down
+wait 300
+shot 04-beats-off
+expect text "Beats Fit Pro"
+expect text "The headset microphone is off"
+expect whole "Beats Fit Pro"
+expect whole "The headset microphone is off"
+# a paired headset that is off takes the highlight and does nothing
+key enter
+wait 500
+expect text "The headset microphone is off"
+expect text "Bluetooth headsets record speech quality (16 kHz)"
+tap "Beats Fit Pro"
+wait 500
+expect text "Bluetooth headsets record speech quality (16 kHz)"
+key down
+wait 300
+expect text "No sound"
+expect whole "No sound"
+# one tap picks the USB card and goes back
+key up
+key up
+key up
+wait 300
+tap "USB Audio Device"
+wait 800
+shot 05-settings-usb
+expect text "Sound input"
+expect textpart "USB Audio"
+expect notext "Bluetooth headsets record speech quality (16 kHz)"
+# keys: Enter opens (the chosen row is selected), Down to the headset, Enter picks it
+key enter
+wait 800
+key down
+key enter
+wait 800
+shot 06-settings-evolve
+expect text "Evolve 80"
+key enter
+wait 800
+key down
+wait 300
+shot 07-dimmed-highlight
+key enter
+wait 500
+expect text "The headset microphone is off"
+key down
+key enter
+wait 800
+expect text "No sound"
+shot 08-settings-none
+# Esc leaves the page unchanged
+key enter
+wait 800
+key esc
+wait 800
+expect text "No sound"
+# the Default again, by touch
+key enter
+wait 800
+key up
+key up
+key up
+key up
+wait 300
+tap "Camera microphone"
+wait 800
+shot 09-settings-camera
+expect textpart "Camera m"
+key esc
+wait 1800
+key esc
+expect quit

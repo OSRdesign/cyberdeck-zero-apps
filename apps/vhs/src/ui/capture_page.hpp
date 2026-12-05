@@ -33,6 +33,7 @@
 #include "core/app/controller.hpp"
 #include "core/layout/capture_layout.hpp"
 #include "core/live/pipeline.hpp"
+#include "meter_view.hpp"
 #include "notices.hpp"
 
 #include "lvgl/lvgl.h"
@@ -54,6 +55,7 @@ struct CaptureActions {
     std::function<void()> camera; /* 0.1.2: the camera chip: the next camera */
     std::function<void()> cancel; /* the countdown's Cancel and a tap on the picture during it */
     std::function<void(int)> exposure; /* 0.1.2: the Exposure row: -1 darker, +1 brighter, 0 Auto (the label) */
+    std::function<void()> mute;        /* 0.4.0: a tap on the lamp tag or the meter while recording: Mic muted, and back */
 };
 
 class CapturePage {
@@ -72,6 +74,8 @@ public:
     void show_page(bool on);
     /* The frame timer: the REC dot's blink while the scene starts (app/rec_indicator.hpp). */
     void tick(std::int64_t now_ms);
+    /* 0.4.0: the meter's levels at the display's pace (the snapshot comes every 250 ms) */
+    void set_meter(const MeterSnapshot &m, bool muted) { if (meter_ && meter_->shown()) meter_->set(m, muted); }
 
 private:
     lv_obj_t *make_button(lv_obj_t *parent, const Rect &r, const char *name, int px, std::function<void()> fn,
@@ -98,6 +102,12 @@ private:
     std::string cam_label_;
     int cam_w_ = 0;
     lv_obj_t *rec_tag_ = nullptr, *rec_text_ = nullptr, *lamp_tag_ = nullptr;
+    /* 0.4.0 (P2d): the level meter on a dark strip at the picture's bottom while a scene records with sound, the "Mic muted" tag in the
+     * lamp's place, and the touch box over both (a tap mutes and unmutes) */
+    std::unique_ptr<MeterView> meter_;
+    lv_obj_t *meter_bg_ = nullptr, *mute_tag_ = nullptr, *mute_hit_ = nullptr;
+    int meter_h_ = 0, lamp_up_ = 0, hit_y_ = 0;
+    static void mute_cb(lv_event_t *e);
     lv_obj_t *rec_chip_ = nullptr, *rec_chip_text_ = nullptr; /* 0.2.0: the format chip beside the timer */
     int rec_chip_h_ = 0, rec_chip_gap_ = 0;
     lv_obj_t *make_tag(int x, int y, int h, int pad_l, int pad_r, int gap, int dot_d, int px, int radius,

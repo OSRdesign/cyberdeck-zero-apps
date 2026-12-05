@@ -104,6 +104,22 @@ FakeMicOptions fake_mic_options(const std::string &spec)
             first = false;
             if (w == "quiet" || w == "silent" || w == "busy" || w == "none") o.mode = w;
         }
+        if (w == "level") o.mixer = true;
+        if (w == "usbaudio" || w == "usbaudio-silent" || w == "usbaudio-cjk") {
+            FakeCard u;
+            u.id = "Device";
+            u.name = "USB Audio Device";
+            u.usb_port = "1-1.4";
+            u.usb_id = "0d8c:0014";
+            u.rates = {16000, 48000};
+            u.min_channels = 1;
+            u.max_channels = 2;
+            u.formats = {SampleFormat::S16_LE};
+            if (w == "usbaudio-silent") u.mode = "silent";
+            if (w == "usbaudio-cjk") u.name = "音频设备 マイク 마이크"; /* a card name in Chinese, Japanese and Korean (design QA D-55) */
+            o.cards.push_back(u);
+            continue;
+        }
         if (w.compare(0, 7, "builtin") != 0) continue;
         FakeCard c;
         if (w == "builtin-mono") c.min_channels = c.max_channels = 1;
@@ -248,23 +264,42 @@ int FakeAlsa::mixer_list(const std::string &card, std::vector<CtlInfo> &out)
 {
     (void)card;
     out.clear();
+    if (!opt_.mixer) return 0;
+    CtlInfo c;
+    c.name = "Mic Capture Volume";
+    c.type = CtlInfo::Type::Integer;
+    c.capture = true;
+    c.min = 0;
+    c.max = opt_.mixer_max;
+    c.step = 1;
+    out.push_back(c);
     return 0;
+}
+
+long FakeAlsa::mixer_value() const
+{
+    std::lock_guard<std::mutex> lock(m_);
+    return mixer_raw_ < 0 ? opt_.mixer_start : mixer_raw_;
 }
 
 int FakeAlsa::mixer_get(const std::string &card, const std::string &name, long &value)
 {
     (void)card;
-    (void)name;
     value = 0;
-    return -ENOENT;
+    if (!opt_.mixer || name != "Mic Capture Volume") return -ENOENT;
+    value = mixer_value();
+    return 0;
 }
 
 int FakeAlsa::mixer_set(const std::string &card, const std::string &name, long value)
 {
     (void)card;
-    (void)name;
-    (void)value;
-    return -ENOENT; /* the level is never written (D11) */
+    if (!opt_.mixer || name != "Mic Capture Volume") return -ENOENT; /* a card without the control is never written (D11) */
+    if (value < 0 || value > opt_.mixer_max) return -ERANGE;
+    std::lock_guard<std::mutex> lock(m_);
+    mixer_raw_ = value;
+    mixer_writes_.fetch_add(1);
+    return 0;
 }
 
 } // namespace vhs

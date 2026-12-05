@@ -1,0 +1,28 @@
+# VHS 0.4.0 P2d: a scene recorded from a Bluetooth headset (a fake sound server delivers a tone at 16 kHz, mono): the meter and the
+# lamp work as with a card, the note says "With sound"; a headset that is paired and off refuses the scene and says why.
+title VHS 0.4.0 P2d recording from a Bluetooth headset at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_FAKE_MIC tone
+env VHS_FAKE_BT "Evolve 80,Beats Fit Pro:off"
+env VHS_DEBUG_METER 1
+env VHS_SET format=mjpeg:1280x720,sound_input=bt:70:BF:92:53:6B:8B
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1500
+key r
+wait 3500
+shot 01-rec-bt
+expect esc
+@800x480,480x800,480x640,640x480,480x320,320x480 expect text "With sound. Stop with R, Space or the red button; it asks nothing and saves the scene."
+expect text "Sound on"
+expect textpart "meter "
+expect notextpart "meter 0 "
+key r
+wait 1500
+key esc
+expect quit

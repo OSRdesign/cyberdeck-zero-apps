@@ -1,0 +1,60 @@
+# VHS 0.4.0 P2d: the recording screen with the level meter (canvas CC9A4LBJQ4cg8HmTc5kxjq, boards 6a, 6b): Cassette's 15 bars, the TARGET
+# bracket and the PEAK lamp at the picture's bottom, the Sound on lamp above them, the note "With sound". M (and a tap on the tag) mutes:
+# the tag reads Mic muted, the meter goes dark, the note says "Microphone muted"; a second M brings the sound back. The scenes' label
+# "meter N peak P muted M" says what the meter lights (a -20 dBFS tone lights 7 or 8 bars).
+title VHS 0.4.0 P2d recording with the meter, Mic muted by M and by a tap
+sizes 640x480 800x480 480x480 720x720 480x800 480x640
+env VHS_FAKE 1
+env VHS_FAKE_MIC tone
+env VHS_DEBUG_METER 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1500
+key r
+wait 3000
+shot 01-rec-meter
+expect esc
+expect text "TARGET"
+expect text "PEAK"
+expect text "Sound on"
+expect textpart "meter "
+expect notextpart "meter 0 "
+expect textpart "muted 0"
+@800x480,480x800,480x640,640x480,480x320,320x480 expect text "With sound. Stop with R, Space or the red button; it asks nothing and saves the scene."
+expect whole "TARGET"
+expect whole "PEAK"
+expect whole "Sound on"
+# M mutes: the tag, the dark meter, the note
+key m
+wait 900
+shot 02-muted
+expect text "Mic muted"
+expect notext "Sound on"
+expect textpart "meter 0 peak 0 muted 1"
+@800x480,480x800,480x640,640x480,480x320,320x480 expect text "Microphone muted. Stop with R, Space or the red button; it asks nothing and saves the scene."
+expect whole "Mic muted"
+# M brings it back
+key m
+wait 1200
+shot 03-unmuted
+expect text "Sound on"
+expect notext "Mic muted"
+expect textpart "muted 0"
+expect notextpart "meter 0 "
+# a tap on the tag mutes, a tap on the tag unmutes (the Square class keeps the lamp at the picture's top right: M only there)
+@800x480,480x800,480x640,640x480,480x320,320x480 tap "Sound on"
+wait 900
+@800x480,480x800,480x640,640x480,480x320,320x480 expect text "Mic muted"
+@800x480,480x800,480x640,640x480,480x320,320x480 expect textpart "muted 1"
+@800x480,480x800,480x640,640x480,480x320,320x480 tap "Mic muted"
+wait 1200
+expect text "Sound on"
+expect textpart "muted 0"
+key r
+wait 1500
+key esc
+expect quit

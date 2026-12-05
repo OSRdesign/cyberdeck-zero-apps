@@ -17,7 +17,7 @@ wait 2500
 shot 01-quiet
 expect text "Photo now"
 expect notext "Sound on"
-expect text "With the camera microphone. Stop with R, Space or the red button; it asks nothing and saves the scene."
+expect text "With sound. Stop with R, Space or the red button; it asks nothing and saves the scene."
 key r
 wait 1200
 key esc

@@ -90,7 +90,18 @@ struct FakeOptions {
     int refuse_errno = 0;    /* 0.1.2: the errno of that refusal (0: ENOSPC) */
     bool no_gain = false;    /* 0.1.2 draft 3: an exposure camera without the gain control */
     double gain_mult = 2.0;  /* 0.1.2 draft 3: the brightness multiplier of the largest gain (128; linear from 64 = 1x) */
+    /* 0.4.0 (P2c): the basic controls. wb: white_balance_automatic + white_balance_temperature (2300..6500 step 100, default 4600,
+     * inactive while automatic); zoom: zoom_absolute 100..400 (default 100); power: power_line_frequency, a menu of Disabled,
+     * 50 Hz, 60 Hz (default 50 Hz); power_auto adds the menu's Auto. A camera forgets them when it is unplugged and plugged in
+     * again (UVC re-enumerates). `ctls` ("exposure,wb,zoom,power") is the scenes' shorthand (VHS_FAKE_CTLS). */
+    bool wb = false, zoom = false, power = false, power_auto = false;
+    bool wb_no_auto = false; /* a camera with the temperature but no automatic switch */
+    int wb_min = 2300, wb_max = 6500; /* the temperature's range the camera reports (a C270 says 0..10000) */
+    int wb_auto0 = 1, wb_temp0 = 4600; /* what the camera holds when it is opened the first time (a camera left manual at 9000 K by another program) */
 };
+
+/* "exposure,wb,zoom,power,power_auto,wb_no_auto,none": sets the control options; false on an unknown word. */
+bool parse_fake_ctls(const std::string &list, FakeOptions &o);
 
 class FakeCamera final : public V4l2Api {
 public:
@@ -145,6 +156,13 @@ public:
     std::vector<int> gain_history() const;    /* every gain written, in order */
     void set_refuse_area(int area);
     int ctrl_sets() const { return ctrl_sets_.load(); }
+    /* 0.4.0 (P2c): the basic controls as the camera holds them, and every write in order (cid, value) */
+    int wb_auto() const;
+    int wb_temp() const;
+    int zoom_value() const;
+    int power_value() const;
+    std::vector<std::pair<std::uint32_t, int>> ctl_history() const;
+    void forget_controls();            /* back to the camera's own defaults (what a re-enumeration does) */
     int fps_now() const;               /* the pace frames come at (15 for a C270 left at priority 1) */
 
 private:
@@ -184,6 +202,8 @@ private:
     int gain_q_now() const;
     int gain_ = 64;
     std::vector<int> abs_hist_, gain_hist_;
+    int wb_auto_ = 1, wb_temp_ = 4600, zoom_ = 100, power_ = 1; /* 0.4.0 */
+    std::vector<std::pair<std::uint32_t, int>> ctl_hist_;
 
     int fd_ = -1;
     bool streaming_ = false;

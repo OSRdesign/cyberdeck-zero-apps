@@ -1,0 +1,35 @@
+# VHS 0.4.0 P2c: a camera that lacks a control hides its row: the Logitech C270's controls (exposure, white balance, power line, no
+# zoom): the Controls page lists three rows and no Zoom; the Settings row is there.
+title VHS 0.4.0 P2c Camera controls: a C270 without zoom at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE c270
+env VHS_FAKE_CTLS exposure,wb,power
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1800
+tap "Settings"
+wait 800
+shot 01-settings
+expect text "Camera controls"
+tap "Camera controls"
+wait 200
+tap "Camera controls"
+wait 900
+shot 02-controls
+expect esc
+expect text "Exposure"
+expect text "White balance"
+expect text "Power line"
+expect notext "Zoom"
+expect whole "Power line"
+key esc
+wait 800
+key esc
+wait 1800
+key esc
+expect quit

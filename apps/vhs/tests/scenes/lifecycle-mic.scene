@@ -1,0 +1,52 @@
+# VHS hidden and shown again (X-Background=run) with the Microphone page open (design QA D-68): hide releases the microphone (the
+# controller's unit test says the input is closed), show opens it again and the meter runs; nothing is drawn while hidden.
+title VHS Microphone page hidden and shown again: the microphone released and reopened
+sizes 800x480
+lifecycle
+env VHS_FAKE 1
+env VHS_FAKE_MIC tone,level
+env VHS_DEBUG_METER 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1800
+tap "Settings"
+wait 800
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 400
+key enter
+wait 1500
+shot 01-mic-page
+expect text "Input level"
+expect textpart "meter "
+expect notextpart "meter 0 "
+hide
+wait 800
+expect hidden
+expect nowrite
+show
+wait 1500
+expect visible
+expect repaint
+shot 02-shown
+expect text "Input level"
+expect text "80 %"
+expect textpart "meter "
+expect notextpart "meter 0 "
+key esc
+wait 800
+expect text "Microphone"
+key esc
+wait 1800
+key esc
+expect quit

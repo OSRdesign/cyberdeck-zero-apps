@@ -6,6 +6,233 @@ owner's words are quoted exactly; everything else says who decided. The study be
 section of the P1 build brief of 2026-11-15. The settings and the files the app keeps are in
 [`SETTINGS.md`](SETTINGS.md).
 
+## P2c and P2d: camera controls and the microphone (0.4.0 draft, 2026-12-03 and 2026-12-04)
+
+### Owner ruling
+
+The design is the owner's canvas **CC9A4LBJQ4cg8HmTc5kxjq** ("VHS camera and sound screens", boards 1a to 7). To its 19 questions (each with a
+recommended answer) the owner said **"Accept all recommendations"** (2026-12-03). The build follows the recommended answers:
+
+| Question | Answer built |
+|---|---|
+| 1 where the controls live | their own page, opened from one Settings row |
+| 2 where, which value | "Camera controls" under Camera, "Microphone" under Sound input; the value is Default or Changed |
+| 3 on the live view | no (only today's Exposure row in Photo mode) |
+| 4 camera open on the pages | yes, on the controls pages only; a small live picture at 640 wide, none at 480x320 |
+| 5 apply and save | every step applies live and saves at once, no Set button, Esc goes back |
+| 6 per camera, Reset | saved per camera (vendor:product and serial, else by-id); Reset sets all of that camera's controls back at once with a notice and no question; Default on an edit page does one control |
+| 7 zoom on a camera without it | the row is hidden; no software zoom |
+| 8 exposure | stops, Auto in the middle, no Auto switch (the same setting as the Photo-mode row) |
+| 9 page title | "Controls" in the header, "Camera controls" in the row |
+| 10 switches | Cassette's switch for Mic mute, Low cut, Limiter and Auto |
+| 11 sound input first row | "Camera microphone" (Default); absent without a camera microphone, then the first capture card is the Default |
+| 12 Bluetooth wording | Cassette's line kept exactly, plus the call-mode line |
+| 13 meter on the Microphone page | yes, the page opens the microphone while it shows |
+| 14 meter on the live view | no (meter while recording only) |
+| 15 lamp | the Sound on lamp stays, the meter is added |
+| 16 mute while recording | a tap on the tag or M mutes and unmutes, saved; a muted scene starts muted |
+| 17 gain steppers on the recording screen | no |
+| 18 silence notice | the same sentence with the chosen input's name; not shown while muted |
+| 19 units | Input level 0-100 % in steps of 5; Soft gain 0 to +24 dB in steps of 1 dB; White balance 100 / 500 K; Zoom 10 / 50 %; Exposure one stop |
+
+### Design QA of the P2c / P2d draft: owner rulings of 2026-12-04 and what was fixed
+
+The design QA of the draft packages (finding numbers D-n are the QA report's) had three findings the owner ruled on (2026-12-04, his words in quotes):
+
+| Finding | Owner's ruling | What stands |
+|---|---|---|
+| D-45: Input level and Soft gain rows have a minus and a plus button, no chevron | "Keep buttons, waive" | the Stepper rows keep the buttons and take no chevron |
+| D-29: Left and Right step the value on the edit and Microphone pages (elsewhere Left goes back) | "Keep Left/Right stepping, waive" | Left and Right keep stepping; Esc and the header's Esc go back |
+| D-81: the paired headset that is off is dimmed and does nothing | "Accept" | unchanged |
+
+The other findings were fixed in the code:
+
+- D-18: the edit page's name is never cut before the range line gives way (the range shrinks to a caption size first, then the name; the scenes
+  check `expect whole "White balance"` at every size); the Sound input chooser's detail line ("Bluetooth headset - speech quality") shrinks, down to
+  CAPTION (14 px at least; it was 12 px before the ruling of 2026-12-04), until it fits one line; while a notice shows, a list page ends above the toast and scrolls the selected row into view, so the toast no longer
+  covers the Reset row.
+- D-18 (third pass, 2026-12-04, a design QA fix, not an owner ruling; the owner's rulings above and below stay as they were): on the
+  Settings page a label is never cut while a value is shown ("Sound in..." beside "Camera microph...", "Cam..." beside "UGREEN FineCam 1...",
+  "Playback out..." beside "Automatic", "Camera contr..." beside "Changed"). The value gives way first: it is cut with dots to what its own label
+  leaves it. Only when a label would not be whole beside a value of a minimal width (six times the value size, or the whole value when it is
+  shorter) is the label made smaller, once for the whole page and never below the value size; never per row. Every label is measured in the face
+  the toolkit's list draws it in, Medium unselected and Bold selected, and the wider counts. A value that cannot keep even one character and its
+  dots is left out, so the label stays whole. Where the label is already at the value size and still leaves too little (480x480: "Camera
+  controls" beside "Changed"), the value is cut ("Chang...") and the scene checks `expect textpart "Chang"`. No wording was changed. The scenes walk the whole list with the keys at every size and check
+  `expect whole` for the selected row and `expect wholeif` for every Settings label in view (unselected and selected), and after each shot of
+  the page in a later state (`wholeifunder` where a notice lies over the bottom rows).
+- D-68: with the Microphone page open, hiding the app (X-Background=run) closes the microphone and showing it opens it again (unit test in group
+  `p2d`, scene `lifecycle-mic`).
+- D-53: the meter's TARGET and PEAK labels and the chooser's Default mark are the CAPTION size (1.6 mm at the deck's density) at least.
+- D-33: the scenes check the steppers' minus and plus buttons with `expect key ... target`.
+- D-55: scene `sound-input-cjk*` (a card named in Chinese, Japanese and Korean).
+- D-78: the README table and a 320x480 picture.
+
+### Design QA fourth pass: owner rulings of 2026-12-04 (his words)
+
+The fourth design-QA pass was READY. Three questions were left to the owner; he answered:
+
+- **"Accept the dots (Recommended)"** for the Settings values that are cut with dots where the label is kept whole ("Chang..." at 480x480, "Automa..."
+  at 480x480 and 480x640, the Name prefix value left out at 320x480 on a density the harness defaults to). The full names stay in the pick lists. Two-line
+  rows or a marquee are a later launcher / toolkit task (follow-ups below), not 0.4.0.
+- **"Accept for 480x480 (Recommended)"** for the D-53 WARN of the Square class at 480x480 only (the type floors of 12 px at k 0.67 stay there; 720x720
+  holds CAPTION). The Square layouts get their own redesign later.
+- **"Yes, run all apps' scenes (Recommended)"** for the shared-harness check: every other app of the apps repo that uses `apps/_common/headless` runs its
+  unit tests and scenes with this tree's headless directory, one app at a time, before the publish (the newline matching in the harness's label lookup
+  and the new `cp0_font_service` include touch every app).
+
+Scene change of the same pass: `x1-typed-select` ran its 320x480 size at the harness's default density, where the bold "Name prefix" leaves "Holiday"
+no room, and expected `notext "Holiday"`, which is false on a real 320x480 panel. A scene's `ppmm` is the same for every size, so 320x480 moved to its own
+scene, `x1-typed-select-narrow` (`ppmm 667`, the zero8 upright); there "Holiday" is shown and the scene expects it. `x1-typed-select` keeps the other six sizes.
+
+Follow-ups (not 0.4.0):
+
+- the toolkit's list: a two-line row (the value under the label) and a label size per row (`launcher-dev`); with them the cut values above go away;
+- reserve trailing width on the Info rows: at 480x640 the list's scrollbar is drawn over the end of "Automatic" (Playback output).
+
+### One text size per kind of row (owner ruling of 2026-12-04, before the 0.4.0 publish)
+
+A design-QA audit of the draft found the same kind of row at different sizes on different pages (at 640x480 the Settings label was 30 px, the Camera
+controls label 34 px, the Power line and Sound input lines 28 px; at 480x480 Settings 16 px against 34 px on the Controls page; and below the
+CAPTION size at the small screens: the Format page's Default mark 10 px, its detail line 12 px, the edit page's range 12 px). The owner ruled
+(2026-12-04, his words): **"Comfortable everywhere"** (every list page takes the toolkit's comfortable list sizes, Settings included, not the compact
+ones) and **"Into 0.4.0 before publish"** (the fix goes into 0.4.0, not a later version).
+
+The rule (`core/layout/list_text.hpp` holds the struct and the fit, `ui/list_text.hpp` fills it from the toolkit: one helper for every page):
+
+| Kind of text | Size | Where |
+|---|---|---|
+| label | `text_px` of the toolkit's comfortable list (`cp0_ui_list_layout`, `CP0_UI_LIST_COMFORTABLE`) | every list row's name: Settings, Camera controls, Power line, Sound input, Microphone, the Format page's format name; the edit page's control name and its Auto label |
+| value, detail, second line, warning line | `value_px` | the grey value at a row's right, "Default" / "Changed", the grey line under a name, "May drop frames on this board", the chooser's note under the list |
+| section head | `section_px` | "VHS SETTINGS", "SAVED FOR THIS CAMERA" |
+| badge, mark | `value_px`, and never under CAPTION (`small_px`, 14 px at least) | the Format badge (OK, Borderline, Too slow), the Default mark, a radio row's trailing "16 kHz" |
+| range, small text | CAPTION (`small_px`, 14 px at least) | the edit page's range line, its minimum and maximum, the picture's caption, its key hints, the meter's TARGET and PEAK, the Settings hint line (Square class) |
+| the big number | its own size | the edit page's value display ("4600 K") |
+
+A label is made smaller **only when it does not fit** its room, by one shared fit (`fit_px`), down to `value_px` (this replaces the earlier floor of three
+quarters of its size and 12 px). A radio row's name (the Format page, Power line, Sound input) or grey line that does not fit even then wraps onto a
+second line (three at most; the row grows) at the largest size that needs two, and the Default mark goes under the name (after the grey line, or on a line of
+its own), rather than being cut with dots (at 640x480 "Full quality (MJPEG) 1080p" at 32 px is wider than the row beside the badge); an item row's
+label, which cannot wrap, is cut with dots only when even the value size does not fit. A detail line shrinks the same way, down to CAPTION. The
+toolkit's own list (the Settings page and the pick lists) draws all its labels at one size, so SettingsPage makes the label shrink once for the page:
+the largest size at which every Settings label fits beside its value (and, where even `value_px` is too wide, the insets and the gap give way); a long
+value is cut with dots before it costs a label room. A pick list's choices (a camera's long name) are cut by the toolkit's list at a narrow width;
+the scenes check them with `expect textpart`. The Scenes list is out of the ruling.
+
+The sizes this gives (the app logs them at start: `[vhs] list text: label L, value V, section S, badge B, small C px; row R`; the harness's densities):
+
+| Screen | ROW | label | value, detail, warning | section | badge, mark | small (CAPTION) | two-line row |
+|---|---|---|---|---|---|---|---|
+| 640x480 | 79 | 34 | 32 | 26 | 32 | 18 | 108 |
+| 800x480 | 64 | 28 | 26 | 22 | 26 | 18 | 87 |
+| 720x720 | 70 | 30 | 28 | 24 | 28 | 20 | 100 |
+| 480x800 | 60 | 26 | 24 | 20 | 24 | 18 | 82 |
+| 480x640 | 63 | 28 | 26 | 22 | 26 | 18 | 87 |
+| 480x480 | 80 | 34 | 32 | 26 | 32 | 20 | 100 |
+| 480x320 | 44 | 20 | 18 | 16 | 18 | 14 | 61 |
+| 320x480 | 47 | 20 | 18 | 16 | 18 | 14 | 61 |
+
+The same row type has the same px on every page at each of these sizes. `tests/scenes/list-text*.scene` assert it (`pxmark` and `expect samepx`, two new
+commands of the headless harness, compare the nominal px of the labels' fonts on the Settings page, the Camera controls list, the Power line pick
+list, the Format page, the Sound input chooser and the Microphone page), and `tests/test_formats.cpp` and `tests/test_p2c.cpp` check the layouts at
+these sizes. One fact the ruling does not touch: the toolkit's list (Settings) draws in Montserrat Medium (a FreeType face) and the app's own rows in the
+builtin Montserrat regular at the same nominal px, so their line heights differ a little (41 against 38 at 34 px).
+
+What changed in the layouts: the Format page's rows are two lines of the list's text high (name line, detail line and 14u, at least ROW; 61 px at 480x320
+where they were 50), so fewer rows fit under the first screen and the list scrolls sooner; the Settings rows are ROW high (44 px at 480x320 where they were
+34); the edit page's range is 14 to 20 px (it was 12 px at 480x320), its name and Auto label the list's label size, and where "White balance" and its
+range would not share a line (640x480) the range stays under the name and the number and the gaps give way.
+
+### Design QA rulings on the new text size (owner, 2026-12-04, his words)
+
+After the text-size change a design-QA pass found cuts at 480x480 (Settings "Camera contr..." beside "Changed", the Microphone page's "Input l..." and
+"Soft g...") and a bad wrap inside "H.264" ("Small (H." / "264) 720p" at 320x480). The owner answered:
+
+- **"Stack buttons under label (Recommended)"** for the 480x480 cuts. Built: a Stepper row (Input level, Soft gain) whose label does not fit whole at the
+  row's label size beside its value and its two buttons puts the minus and the plus under the label (TARGET high, the value between them), the row grows
+  by their height and the label keeps its px (one px per kind of row). An item row whose label does not fit beside its value even at the value size
+  (the Microphone page's greyed "Input level" / "Not applicable" on a headset) puts the value under the label, same grey. The Settings row "Camera controls" beside
+  "Changed" is the toolkit's list (cp0::ui::CompactList draws one line per row; a row has no second line), so it is **not** stacked: it needs a launcher
+  change (a two-line row), see the follow-ups.
+- **"Yes, wrap (Recommended)"** for long Format names: a name wraps **at spaces only**; a token such as "H.264" or "720p" is never split
+  (`wrap_at_spaces`, `core/layout/list_text.hpp`, unit-tested; LVGL's own wrap also breaks after a "." or a "-"). The wrapped label carries a newline at
+  each break; the harness finds a label by its text with each newline read as a space.
+- **"Accept (Recommended)"** for the Settings labels being about 2 px smaller than the other pages at 480x640, 480x480 and 320x480 (the toolkit draws one label
+  size per list).
+
+Follow-ups (not 0.4.0): per-row label sizes in the toolkit's list, and a two-line row there (the value under the label), both a task for the launcher
+(`launcher-dev`); with the second, the Settings "Camera controls" / "Changed" cut at 480x480 goes away.
+
+D-53 follow-up (the remaining type floors of the layouts, 10 or 12 px): taken from CAPTION (`CaptureLayoutIn::caption`, `FullscreenIn::caption`, the toolkit's
+CAPTION token, 14 px at least) where the layout holds it: the countdown number, the camera chip and the Exposure label of the landscape and portrait
+Capture page, and every type of the Full screen overlay (its "Window" button is now wide enough for its label). **Not done, needs a redesign:** the floors of the
+Square class (`capture_layout.cpp` the type `F()`, the countdown number and the review's button type; `scenes_layout.cpp`, `playback_layout.cpp`): at 480x480
+(k = 0.67, CAPTION 20 px on that density) the held type makes the status line ("UGREEN FineCam 1080P CM969 - MJPEG"), the Scenes hint and the file names
+too wide for their places (7 scene families failed when it was tried); the square pages need their own layout at that size first.
+
+### Where the words come from (every new string)
+
+| String | Source |
+|---|---|
+| Camera controls, Microphone (Settings rows); Default, Changed (their values) | canvas notes table (Plan 14.2, D31; the values proposed in the canvas) |
+| Controls (the page title), Saved for this camera, Exposure, White balance, Zoom, Power line, Reset, Auto | canvas notes table |
+| 2300 to 6500 K (the range line), -500 -100 +100 +500, Default, Live picture, "- / + : a step", "Up / Down: a big step", "Esc: back" | canvas boards 3a, 3b |
+| Input level, Soft gain, Mic mute, Low cut 80 Hz, Limiter, TARGET, PEAK | Cassette and the canvas (percent instead of dB; "(card)" dropped) |
+| Camera microphone, No sound, Default (the mark) | canvas, plan 3.6 |
+| Bluetooth headset - speech quality, 16 kHz, The headset microphone is off, Bluetooth headsets record speech quality (16 kHz) | Cassette (the middle dot is a hyphen: the font has none, decisions of 2026-11-17) |
+| The headset switches to call mode while VHS records. | the one line the canvas proposes |
+| Mic muted, Microphone muted. Stop with R, Space or the red button; it asks nothing and saves the scene., With sound. | canvas boards 6a to 6c |
+| No sound from <input name>. | canvas board 6c (today: "No sound from the camera microphone.") |
+| Camera controls: Default. (the Reset notice) | **composed** from two canvas words; the canvas has no text for it (the owner asked for a notice) |
+| Sound input <name> failed: <reason>., Sound input <x> is not here: using Default. | the app's existing toasts ("Automatic" became "Default", the word of the new rows) |
+
+### Departures from the canvas (the toolkit or the app's layout does not allow it) and facts the canvas does not give
+
+- **The meter sits on a dark strip at the picture's bottom, not under it** (board 6a, 6c). The canvas draws a 276x155 picture at 480x320; the app's
+  picture there is the P1 layout's 352x198 (the owner's boards of P1), and under it there is room for the note only. The strip carries the
+  bars, the TARGET bracket and the PEAK lamp; the Sound on lamp / Mic muted tag sits above it; one touch box (TARGET high at least) holds
+  the strip and the tag. In the Square class the toast lies over the picture's bottom, so the strip gives way while a notice shows, and the
+  lamp stays at the picture's top right (a tap there is not a mute: the strip is).
+- **Input level and Soft gain have a minus and a plus button (and Left / Right) in place of the canvas's chevron.** The chevron means "opens a
+  page" in the toolkit and there is no page to open; the buttons are TARGET wide and high at touch.
+- **The edit page's size rules** follow TARGET, not the canvas's pixels (the harness' 640x480 is 11 px/mm, the canvas drawing is about 7): the step
+  buttons are exactly TARGET high; two columns (the live picture, its caption and the key hints in the right one) from a panel 560 px wide;
+  the stack gives way in this order: the range beside the name, the number's size, the bar, the gaps, the name's size (down to the list's value
+  size; since 2026-12-04 the name is the list's label size, the range and the small texts the CAPTION size, the Auto label the list's label size). The picture goes
+  under the stack in a tall panel (480x640) and is absent at 480x320 and 320x480 where the stack fills the panel (the canvas's own board 3b).
+- **A paired headset that is off says "The headset microphone is off"** (the canvas), not Cassette's longer "Not connected: connect it in
+  Settings > Bluetooth", which stays in the toast when you try to record from it.
+- **Zoom needs a 100-based range** (a camera whose zoom_absolute starts under 100 has an optical or unitless zoom, which VHS does not offer);
+  **Power line** offers 50 Hz, 60 Hz and Off, and Auto only where the camera lists it as a menu entry.
+- **Input level is reduced from Cassette's mixer**: the capture level control is found by name ("Mic Capture Volume", else "Capture Volume") and
+  set as a percent of its raw steps; the mic boost, the auto gain and Cassette's sound-server path (pactl) are not taken over, and a dB scale is
+  not assumed linear (the percent is of the steps). A level is written to a card only when you changed it (plan 3.6: the CM969's level is left
+  as found), and written again when that card opens.
+- **Soft gain** goes through Cassette's engine (half dB steps); the page moves it a whole dB.
+- **The Bluetooth microphone** is opened on the LVGL thread (when the chooser or the Microphone page opens, and at REC): a scan of the sound
+  server and, at REC, the open of the stream (up to the first frame, 3 s). Cassette does it on a worker; a stall of the UI up to about a second at REC
+  with a headset is the known cost. The stream is opened with PA_STREAM_DONT_MOVE and PipeWire's dont-reconnect and dont-fallback, on the exact
+  source name, with the identity check once a second; a stream the server moved or killed ends the sound (video goes on) and no frame of another
+  input is ever recorded.
+- **The sound input is chosen by name** (the card's descriptor, never an index) or by the headset's address; the first capture card is named in the
+  setting only when you pick it, the Default is stored as "".
+- The notice for a silent camera microphone names the card ("No sound from UGREEN camera.") where it said "the camera microphone"; the recording note
+  said "With the camera microphone" for it and now says "With sound", as the canvas does for every input.
+- The keys A (Auto), D (Default) and M (mute) are not written on the screen (the canvas draws only "- / + : a step", "Up / Down: a big step",
+  "Esc: back"); they are in the user guide.
+
+### What the tests cover and what only a board can
+
+PC tests (group `p2c`, `p2d`): the four controls read from a fake V4L2 backend (absent controls, the inactive switch, a camera without the
+switch), the model's ranges and steps, the camera file (keys, load, save, migration, by-id fallback, a damaged file, read-only), the saved values
+written at every open and again after a re-enumeration, every step applied and saved at once, the edit page's geometry in eight sizes, the
+processing chain on known vectors, the mute that keeps the length, the silence detector, the card's level through a fake mixer, the sound input
+rows and plans, the Bluetooth open and guards through a fake sound server, the Microphone page through the controller. The headless scenes
+cover every canvas board at the QA sizes. **Only a board can say** whether the C270's and the FineCam's real controls behave as the fake ones do
+(value ranges, which control is inactive when, whether a UVC camera accepts the temperature while Auto is on), whether a Bluetooth
+headset opens and records (the call-mode switch, the rate, the identity guard on a real server), what the meter shows from a real card, and
+how the new pages feel under a finger.
+
 ## P2b: full-screen playback (0.3.0, 2026-12-03)
 
 ### Owner rulings of 2026-12-03 (his words in quotes, as relayed by the Controller)
@@ -170,7 +397,7 @@ What the build chose where the boards and the rulings are silent (for the owner 
 | Group labels | Settings stays one list: no Video and Sound labels (the owner's rulings do not mention them) | board 1a, open question 3 |
 | The hint row's look | a chevron row with the value "H.264" in the warning tone (no gold dot, no tinted row: the list widget has neither) | board 1a |
 | Dashed circle | a Too slow row's circle is a dim ring (no dashed border in the toolkit); owner-approved (D-81) | board 2a |
-| Names that do not fit | a name that does not fit its row is made smaller (down to three quarters, never under 12 px) before it is cut with dots | boards 2a to 2d |
+| Names that do not fit | a label that does not fit its row is made smaller only then, by one shared fit, down to the list's value size (0.4.0; it was three quarters, never under 12 px), before it is cut with dots | boards 2a to 2d; owner ruling of 2026-12-04 ("One text size per kind of row", above) |
 
 ## Name
 
@@ -405,7 +632,7 @@ changes each at its gate; none is an owner question.
 
 | Point | What the build does now | Basis |
 |---|---|---|
-| Settings rows | the toolkit's list (cp0::ui::CompactList, LIST_ROW rows: the canvas's 34 px at 480x320) under the canvas's head line; a row's value grey, then the chevron (Edit); Playback output without a chevron (canvas), drawn with Info's look though it opens Vinyl's chooser | canvas Settings-480x320 |
+| Settings rows | the toolkit's list (cp0::ui::CompactList; LIST_ROW rows: the canvas's 34 px at 480x320 until 0.4.0 draft 1, comfortable ROW rows since the owner's ruling of 2026-12-04, see "One text size per kind of row") under the canvas's head line; a row's value grey, then the chevron (Edit); Playback output without a chevron (canvas), drawn with Info's look though it opens Vinyl's chooser | canvas Settings-480x320 |
 | Pick lists | the choices replace the rows under the row's name in capitals ("SELF-TIMER", "PHOTO SIZE" ...), Vinyl's dots (white, the chosen one blue); a choice applies and closes the list; Esc closes it unchanged | Vinyl's pick list (owner-approved 2026-11-13) |
 | Folder choices | the current folder and `~/VHS` (Cassette's rule) | brief 11 |
 | Photo size / Video size without a camera | the stored or last selected size only; "Largest" when nothing is known | brief 11 |

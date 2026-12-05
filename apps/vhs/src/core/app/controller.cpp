@@ -4,6 +4,7 @@
  * VHS: the app model (see controller.hpp).
  */
 #include "controller.hpp"
+#include "controller_rec.hpp"
 
 #include "audio/alsa/audio_capture.hpp"
 #include "audio/alsa/open_policy.hpp"
@@ -38,35 +39,6 @@
 #include <sstream>
 
 namespace vhs {
-
-/* One recording: the recorder, the microphone's capture and its lamp, and the capture thread's tap into the recorder.
- * Declared so that the audio capture goes first, then the recorder (its sink), then the lamp (its period callback). */
-struct Controller::RecSession : FrameTap {
-    SoundLevel level;
-    std::unique_ptr<Recorder> rec;
-    std::unique_ptr<AudioCapture> audio;
-    ModeReq mode;
-    std::string mic;            /* "CM969 16000 Hz 2 ch" for the log */
-    bool held = false;          /* the Video size is held on the capture thread */
-    bool audio_ended = false;
-    bool other_sound = false;   /* 0.1.2: the input is a card that is not the camera's */
-    bool stopping = false;
-    bool first_logged = false;
-    std::uint64_t losses = 0;   /* the camera's losses at REC */
-    std::uint64_t gen = 0;      /* the stream session at REC (a later one: the stream switched for the scene) */
-    ModeReq from;               /* the mode streaming at REC */
-    int mic_ms = -1;            /* matching and opening the microphone */
-    std::int64_t pressed_ms = 0;
-    RecFormat fmt;              /* P2a: the format of this scene */
-    std::string label;          /* "H.264 720p": the chip beside the timer */
-    bool h264 = false;
-    bool photo_ok = true;       /* the scene's frames are JPEGs (a YUYV scene has none to keep) */
-    void tap_frame(const std::uint8_t *data, std::size_t n, std::int64_t ts_us, const ModeReq &m) override
-    {
-        (void)m;
-        rec->push_video(data, n, ts_us);
-    }
-};
 
 /* the process's CPU time (user + system), ms: the playback's core share in the log */
 static std::int64_t process_cpu_ms()
@@ -115,7 +87,7 @@ int ram_mb(const std::string &root)
     return -1;
 }
 
-Controller::Controller(ControllerConfig cfg) : cfg_(std::move(cfg)), store_(posix_file_ops())
+Controller::Controller(ControllerConfig cfg) : cfg_(std::move(cfg)), cstore_(posix_file_ops()), store_(posix_file_ops())
 {
     soc_ = detect_soc(cfg_.sys_root);
     for (SocClass c : {SocClass::Bcm2712, SocClass::Bcm2711, SocClass::Bcm2837, SocClass::Other})
@@ -208,6 +180,19 @@ Controller::Controller(ControllerConfig cfg) : cfg_(std::move(cfg)), store_(posi
                                       : make_fixed_finder(cfg_.device, cfg_.sys_root);
     }
     finder_->prefer(store_.get().camera_id);
+    api_ = api;
+    /* 0.4.0 (P2c): the controls each camera keeps (cameras.json next to settings.json); the fake camera reads one only when named */
+    {
+        const bool no_cfile = cfg_.fake && cfg_.settings_path.empty() && !std::getenv("VHS_SETTINGS") && !std::getenv("VHS_CAMERAS");
+        if (!no_cfile) cstore_.load(cameras_path(cfg_.settings_path.empty() ? settings_path() : cfg_.settings_path));
+        cstore_.set_read_only(!cfg_.persist);
+        if (cfg_.fake && !cfg_.fake_camctl.empty() && fake_) { /* the scenes' saved controls (VHS_FAKE_CAMCTL), kept in memory only */
+            SavedControls sv;
+            parse_saved_controls(cfg_.fake_camctl, sv);
+            cstore_.set_read_only(true);
+            cstore_.set(camera_control_keys(fake_->identity(), FakeCamera::kPath), "fake", sv);
+        }
+    }
     const int ram = ram_mb(cfg_.sys_root);
     ram_mb_ = ram;
     alsa_ = cfg_.alsa;
@@ -219,6 +204,9 @@ Controller::Controller(ControllerConfig cfg) : cfg_(std::move(cfg)), store_(posi
     pc.api = api;
     pc.finder = finder_.get();
     pc.choose = [this](const std::vector<CamMode> &listed, const CamIdentity &id) { return choose(listed, id); };
+    pc.saved_controls = [this](const CameraRef &ref, SavedControls &out) {
+        return cstore_.get(camera_control_keys(ref.id, ref.name), out);
+    };
     pc.mode = cfg_.mode;
     pc.denom = cfg_.denom;
     pc.fmt = cfg_.fmt;
@@ -269,10 +257,13 @@ Controller::Controller(ControllerConfig cfg) : cfg_(std::move(cfg)), store_(posi
 Controller::~Controller()
 {
     copy_.reset(); /* a running copy cancelled (its .part removed), then the drives VHS mounted unmounted */
+    mic_close(); /* the Microphone page's input (a capture thread) goes before the sound system and the fake server it reads */
     settings_close();
     playback_close();
     stop();
     worker_.stop(); /* a save in progress finishes first */
+    bt_feeder_.reset();
+    pulse_.reset();
 }
 
 bool Controller::synced() const
@@ -406,6 +397,7 @@ Snapshot Controller::step(std::int64_t now_ms)
         else if (timer_.fire(now_ms)) start_recording(now_ms);
     }
     photo_step(now_ms, cam);
+    controls_sync(cam);
     exposure_step_loop(now_ms, cam);
     Snapshot s;
     s.state = cam.state;
@@ -656,7 +648,7 @@ void Controller::exposure_apply(const ExposureMeter::Action &a)
     if (!exp_t0_ms_) exp_t0_ms_ = mono_ms();
 }
 
-void Controller::exposure_set(int stop)
+void Controller::exposure_set(int stop, bool persist)
 {
     if (rec_ || timer_.active()) return;
     const CaptureStatus cam = pipe_->camera();
@@ -671,6 +663,8 @@ void Controller::exposure_set(int stop)
                  exp_meter_.base(), exp_meter_.target(),
                  a.kind == ExposureMeter::Kind::Manual ? (", first try " + std::to_string(a.value)).c_str() : "", exp_meter_.preview_cap());
     exposure_apply(a);
+    if (persist) controls_note_exposure(); /* the restore at open writes nothing: the file already says it */
+    else if (CamCtl *c = ctl_live()) c->model.exposure_changed(exp_meter_.stop());
 }
 
 void Controller::exposure_step(int delta)
@@ -690,7 +684,20 @@ void Controller::exposure_step_loop(std::int64_t now_ms, const CaptureStatus &ca
         exp_t0_ms_ = 0;
         exp_failed_seen_ = cam.exp_failed;
         pipe_->capture().set_exposure(false, 0);
+        /* 0.4.0 (P2c): the stop saved for this camera comes back (once the picture has a luma to measure from) */
+        exp_restore_ = 0;
+        SavedControls sv;
+        if (cam.exp_caps.manual && cstore_.get(camera_control_keys(cam.id, cam.by_id_name), sv) && sv.exposure) exp_restore_ = *sv.exposure;
         return;
+    }
+    if (exp_restore_ != 0) {
+        const LumaSample rl = pipe_->luma();
+        if (!cam.exp_caps.manual) exp_restore_ = 0;
+        else if (rl.valid && rl.gen == cam.gen) {
+            const int stop = exp_restore_;
+            exp_restore_ = 0;
+            exposure_set(stop, false);
+        }
     }
     if (cam.exp_failed > exp_failed_seen_) { /* a write failed: back to Auto, once */
         exp_failed_seen_ = cam.exp_failed;
@@ -969,21 +976,52 @@ void Controller::start_recording(std::int64_t now_ms)
     /* the camera microphone (brief 5.4): matched by USB ancestry, hw: only; opened while the stream switches */
     const std::int64_t mic_t0 = mono_ms();
     OpenResult mic;
+    BtOpenResult btmic;
     bool have_mic = false;
-    /* 0.1.2: Settings > Sound input. Automatic is 0.1.1's rule (the camera's own card; else, new, the first capture card);
-     * a stored card that is there must open (a failure is shown and nothing is recorded); No sound opens nothing */
+    std::uint32_t a_rate = 0;
+    unsigned a_ch = 0;
+    /* 0.1.2: Settings > Sound input. The Default is 0.1.1's rule (the camera's own card; else, new, the first capture card); a stored
+     * card that is there must open (a failure is shown and nothing is recorded); No sound opens nothing. 0.4.0: a Bluetooth headset
+     * ("bt:AA:BB:..") is opened through the sound server at its call rate */
     const MicCard mc = camera_mic_card(cam);
-    const SoundPlan plan = plan_sound_input(*alsa_, st.sound_input, mc);
+    if (!bt_mac_of_id(st.sound_input).empty()) bt_list_ = bt_scan(); /* the headset's source as the server lists it now */
+    const SoundPlan plan = plan_sound_input(*alsa_, st.sound_input, mc, &bt_list_);
+    rs->sound_name = plan.name.empty() ? plan.label : plan.name;
     if (!plan.note.empty()) notices_.push(Notice{plan.note, false});
     if (plan.chose_none) {
         std::fprintf(stderr, "[vhs] recording: sound input is No sound (chosen): video only\n");
     } else if (plan.source == SoundSource::None) {
         std::fprintf(stderr, "[vhs] recording: no sound card: video only\n");
         notices_.push(Notice{kNoticeNoMic, false});
+    } else if (plan.source == SoundSource::Bluetooth) {
+        PulseApi *pa = pulse_api();
+        if (pa && plan.bt.usable) btmic = open_bt_input(*pa, plan.bt);
+        else btmic.why = plan.bt.usable ? "the sound server is not running" : plan.bt.reason;
+        if (btmic.ok) {
+            have_mic = true;
+            rs->other_sound = true;
+            a_rate = btmic.rate;
+            a_ch = btmic.channels;
+            rs->mic = plan.bt.id + " via the sound server " + std::to_string(a_rate) + " Hz " + std::to_string(a_ch) + " ch (" + btmic.device + ")";
+        } else { /* the user chose this headset: say why it does not work, record nothing */
+            std::fprintf(stderr, "[vhs] recording: the headset %s: %s: not recording\n", plan.bt.id.c_str(), btmic.why.c_str());
+            pipe_->capture().release_hold();
+            std::string why = btmic.why;
+            if (!why.empty() && why.back() == '.') why.pop_back();
+            notices_.push(Notice{"Sound input " + plan.name + " failed: " + (why.empty() ? std::string("it cannot be opened") : why) + ".", false});
+            return;
+        }
     } else {
+        if (plan.source == SoundSource::Card || plan.source == SoundSource::CameraMic) { /* the card's own level, only where the user set one */
+            MicLevel lv(*alsa_, mixer_device(plan.card));
+            if (const Settings::MicLevel *ml = level_key(plan.card).empty() ? nullptr : st.level_of(level_key(plan.card)))
+                if (lv.discover()) lv.set_percent(ml->percent);
+        }
         mic = open_sound(*alsa_, plan);
         if (mic.ok() && mic.format.bits == 16) {
             have_mic = true;
+            a_rate = mic.format.rate;
+            a_ch = mic.format.channels;
             rs->other_sound = plan.source == SoundSource::Card;
             rs->mic = plan.card.id + (mic.via_server ? " via the sound server " : " ") + std::to_string(mic.format.rate) + " Hz " +
                       std::to_string(mic.format.channels) + " ch (" + mic.device + ")";
@@ -1018,8 +1056,8 @@ void Controller::start_recording(std::int64_t now_ms)
     rc.video.h = rs->mode.h;
     rc.video.fps = rs->mode.fps;
     if (have_mic) {
-        rc.audio_rate = static_cast<int>(mic.format.rate);
-        rc.audio_channels = mic.format.channels;
+        rc.audio_rate = static_cast<int>(a_rate);
+        rc.audio_channels = static_cast<int>(a_ch);
     }
     rc.split_bytes = st.split ? static_cast<std::uint64_t>(st.split_mib) << 20 : 0;
     rc.min_free_bytes = min_free;
@@ -1033,15 +1071,29 @@ void Controller::start_recording(std::int64_t now_ms)
     rs->rec->start();
     if (have_mic) {
         rs->level.reset(rc.audio_rate, rc.audio_channels);
+        AudioFormat af;
+        af.rate = a_rate;
+        af.channels = static_cast<std::uint16_t>(a_ch);
+        af.bits = 16;
+        rs->proc = std::make_unique<ProcessingSink>(af, rs->rec.get()); /* 0.4.0: gain, low cut, limiter and mute before the encoder */
+        apply_mic_settings(*rs->proc, rs->level, st);
         RecSession *p = rs.get();
         CaptureOptions co;
         co.on_period = [p](const void *f, size_t n, const AudioFormat &) { p->level.feed(static_cast<const std::int16_t *>(f), n); };
         co.on_gap = [p](std::uint64_t lost) { p->rec->audio_gap(lost); };
         co.on_clock = [p](std::int64_t ns, std::uint64_t pos) { p->rec->audio_clock(ns, pos); };
-        rs->audio = std::make_unique<AudioCapture>(std::move(mic), *rs->rec, co);
-        if (!rs->audio->start()) {
+        bool started = false;
+        if (btmic.ok) {
+            rs->bt_audio = std::make_unique<BtInputCapture>(std::move(btmic.cap), *rs->proc, co);
+            started = rs->bt_audio->start();
+        } else {
+            rs->audio = std::make_unique<AudioCapture>(std::move(mic), *rs->proc, co);
+            started = rs->audio->start();
+        }
+        if (!started) {
             std::fprintf(stderr, "[vhs] recording: the microphone did not start: video only\n");
             rs->audio.reset();
+            rs->bt_audio.reset();
             rs->rec->audio_end();
             rs->audio_ended = true;
             notices_.push(Notice{kNoticeMicFailed, false});
@@ -1072,6 +1124,7 @@ void Controller::stop_recording(RecStop why, bool wait)
         pipe_->capture().clear_tap(); /* no frame after this */
         rec_->audio_ended = true;     /* our stop, not a lost microphone: nothing to log about it */
         if (rec_->audio) rec_->audio->stop();
+        if (rec_->bt_audio) rec_->bt_audio->stop();
         rec_->rec->request_stop(why);
         std::fprintf(stderr, "[vhs] recording: stop (%s)\n", rec_stop_name(why));
     }
@@ -1083,9 +1136,9 @@ void Controller::end_recording()
     if (!rec_) return;
     rec_->rec->join();
     const RecorderStatus st = rec_->rec->status();
-    CaptureStats as;
-    if (rec_->audio) as = rec_->audio->stats();
+    CaptureStats as = rec_->audio_stats();
     rec_->audio.reset();
+    rec_->bt_audio.reset();
     if (rec_->held && !keep_hold_) pipe_->capture().release_hold(); /* back to the preview's mode */
     last_rec_ = st;
     behind_open_ = false;
@@ -1158,15 +1211,16 @@ void Controller::rec_step(std::int64_t now_ms, const CaptureStatus &cam, Snapsho
                 stop_recording(st.stop, false);
             }
         }
-        if (rec_->audio && !rec_->audio_ended && !rec_->audio->running()) {
+        if (rec_->has_audio() && !rec_->audio_ended && !rec_->audio_running()) {
             /* the microphone went away (unplugged with the camera, or failed): video goes on alone (brief 5.4) */
             rec_->audio_ended = true;
             rec_->rec->audio_end();
-            const CaptureStats as = rec_->audio->stats();
+            const CaptureStats as = rec_->audio_stats();
             std::fprintf(stderr, "[vhs] recording: the microphone stopped (%s): video goes on\n",
                          as.message.empty() ? capture_error_name(as.stop_reason) : as.message.c_str());
         }
-        if (rec_->level.silence_event()) notices_.push(Notice{kNoticeNoSound, false}); /* once per scene (D38) */
+        if (rec_->level.silence_event()) /* once per scene (D38); 0.4.0: with the input's name; never while muted (level.hpp) */
+            notices_.push(Notice{std::string("No sound from ") + (rec_->sound_name.empty() ? "the sound input" : rec_->sound_name) + ".", false});
         if (st.started && !rec_->first_logged) {
             rec_->first_logged = true;
             log_rec_start(now_ms, st);
@@ -1211,9 +1265,13 @@ void Controller::rec_step(std::int64_t now_ms, const CaptureStatus &cam, Snapsho
             s.rec_ms = st.written_ms;
             s.rec_bytes = st.bytes;
             s.rec_left_s = st.seconds_left;
-            s.rec_audio = rec_->audio != nullptr && !rec_->audio_ended;
+            s.rec_audio = rec_->has_audio() && !rec_->audio_ended;
             s.rec_sound_other = s.rec_audio && rec_->other_sound;
             s.lamp = s.rec_audio && rec_->level.lamp();
+            s.rec_muted = s.rec_audio && rec_->proc && rec_->proc->mute();
+            s.rec_meter = s.rec_audio && rec_->proc;
+            if (s.rec_meter) s.meter = rec_->proc->levels();
+            s.rec_sound_name = rec_->sound_name;
             s.rec_mode = rec_->mode;
             s.rec_format = rec_->label;
             s.rec_h264 = rec_->h264;
@@ -1489,6 +1547,8 @@ LauncherStatusReader &Controller::status_reader()
         std::unique_ptr<FactsIo> io;
         if (cfg_.facts_io) {
             io = cfg_.facts_io();
+        } else if (cfg_.fake && !cfg_.fake_bt.empty()) { /* the scenes' paired headsets (VHS_FAKE_BT) */
+            io = make_fake_bt_facts(cfg_.fake_bt);
         } else if (cfg_.fake && !cfg_.fake_sysvol.empty()) {
             /* "70@3000,40@6000": the level now is the last step whose time (ms after the movie opened) has come */
             std::vector<std::pair<std::int64_t, int>> steps;

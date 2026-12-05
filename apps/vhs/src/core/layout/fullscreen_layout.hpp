@@ -28,6 +28,7 @@ struct FullscreenIn {
     int status_top = 4;    /* the band's margin around the Esc and the strip */
     int key_w = 60;        /* the toolbar key's width (the Esc's) */
     double u = 1;          /* canvas units: the capture layout's u */
+    int caption = 14;      /* the CAPTION token (14 px at least): the smallest type */
 };
 
 struct FullscreenLayout {

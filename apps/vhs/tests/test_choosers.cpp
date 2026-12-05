@@ -355,7 +355,7 @@ void sound_plans_and_rows()
     /* a stored card that is gone: Automatic, and the plan says so */
     p = plan_sound_input(tab, "Old Headset|/dev/snd/by-id/usb-x|0d8c:0014", no_cam_mic());
     CHECK(p.automatic && !p.chose_card && p.source == SoundSource::Card);
-    CHECK_EQ(p.note, std::string("Sound input Old Headset is not here: using Automatic."));
+    CHECK_EQ(p.note, std::string("Sound input Old Headset is not here: using Default."));
     rows = sound_rows(tab, "Old Headset||", no_cam_mic());
     CHECK(rows[0].chosen);
     /* No sound */

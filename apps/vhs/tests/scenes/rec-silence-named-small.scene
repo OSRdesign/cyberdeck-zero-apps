@@ -1,0 +1,24 @@
+# VHS 0.4.0 P2d: a camera without a microphone and a USB sound card that gives exact zeros: the notice names the input,
+# "No sound from USB Audio Device." (the canvas, board 6c), once per scene after 3 s.
+title VHS 0.4.0 P2d silence notice with the input's name at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_FAKE_MIC none,usbaudio-silent
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1500
+key r
+wait 4500
+shot 01-silence-named
+expect esc
+expect text "No sound from USB Audio Device."
+expect whole "No sound from USB Audio Device."
+key r
+wait 1500
+key esc
+expect quit

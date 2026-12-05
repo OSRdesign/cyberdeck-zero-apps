@@ -15,6 +15,16 @@ std::string sound_descriptor(const CardInfo &c)
     return c.name + "|" + c.usb_by_id + "|" + (no_id ? std::string() : c.usb_id);
 }
 
+std::string level_key(const CardInfo &c)
+{
+    std::string k = sound_descriptor(c);
+    if (c.usb_by_id.empty() && !usb_id_is_useful(c.usb_id)) {
+        if (c.id.empty() && c.name.empty()) return std::string();
+        k += "#" + c.id;
+    }
+    return k;
+}
+
 CardDescriptor parse_sound_descriptor(const std::string &text)
 {
     CardDescriptor d;
@@ -39,15 +49,28 @@ std::string kind_of(const CardInfo &c)
 
 } // namespace
 
-SoundPlan plan_sound_input(AlsaApi &api, const std::string &setting, const MicCard &cam_mic)
+SoundPlan plan_sound_input(AlsaApi &api, const std::string &setting, const MicCard &cam_mic, const std::vector<BtInput> *bt)
 {
     SoundPlan p;
     if (setting == "none") {
         p.chose_none = true;
         return p;
     }
+    if (!bt_mac_of_id(setting).empty()) { /* a Bluetooth headset (never by index: by its address) */
+        const std::string mac = bt_mac_of_id(setting);
+        if (bt)
+            for (const BtInput &b : *bt)
+                if (b.mac == mac) {
+                    p.source = SoundSource::Bluetooth;
+                    p.chose_card = true;
+                    p.bt = b;
+                    p.name = p.label = b.label;
+                    return p;
+                }
+        p.note = "Sound input " + mac + " is not here: using Default.";
+    }
     const std::vector<CaptureCard> cards = list_capture_cards(api, false);
-    if (!setting.empty()) {
+    if (!setting.empty() && bt_mac_of_id(setting).empty()) {
         std::vector<CardInfo> infos;
         for (const CaptureCard &c : cards) infos.push_back(c.info);
         const CardSelection sel = select_card(infos, parse_sound_descriptor(setting));
@@ -56,9 +79,10 @@ SoundPlan plan_sound_input(AlsaApi &api, const std::string &setting, const MicCa
             p.chose_card = true;
             p.card = cards[static_cast<std::size_t>(sel.pos)].info;
             p.label = cards[static_cast<std::size_t>(sel.pos)].label;
+            p.name = p.label;
             return p;
         }
-        p.note = "Sound input " + parse_sound_descriptor(setting).name + " is not here: using Automatic.";
+        p.note = "Sound input " + parse_sound_descriptor(setting).name + " is not here: using Default.";
     }
     p.automatic = true;
     if (cam_mic.found) {
@@ -67,12 +91,14 @@ SoundPlan plan_sound_input(AlsaApi &api, const std::string &setting, const MicCa
         p.label = "camera microphone";
         for (const CaptureCard &c : cards)
             if (c.info.id == cam_mic.card.id) p.label = c.label;
+        p.name = p.label;
         return p;
     }
     if (!cards.empty()) {
         p.source = SoundSource::Card;
         p.card = cards.front().info;
         p.label = cards.front().label;
+        p.name = p.label;
     }
     return p;
 }
@@ -110,10 +136,82 @@ std::vector<SoundRow> sound_rows(AlsaApi &api, const std::string &setting, const
     return out;
 }
 
+std::string bt_choice_detail(const BtInput &b)
+{
+    /* the hyphen: the font has no middle dot (decisions 2026-11-17). A paired headset that is off says the canvas's line (Cassette's own
+     * reason for a paired row is the longer "Not connected: connect it in Settings > Bluetooth", which the canvas does not draw) */
+    return b.usable ? "Bluetooth headset - speech quality" : "The headset microphone is off";
+}
+
+std::string bt_choice_trail(const BtInput &b)
+{
+    return b.usable ? std::to_string((b.rate ? b.rate : kBtRateWide) / 1000) + " kHz" : std::string();
+}
+
+std::vector<SoundChoice> sound_choices(AlsaApi &api, const std::string &setting, const MicCard &cam_mic, const std::vector<BtInput> &bt)
+{
+    std::vector<SoundChoice> out;
+    const std::vector<CaptureCard> cards = list_capture_cards(api, false);
+    std::vector<CardInfo> infos;
+    for (const CaptureCard &c : cards) infos.push_back(c.info);
+    int chosen = -1;
+    const bool is_bt = !bt_mac_of_id(setting).empty();
+    if (!setting.empty() && setting != "none" && !is_bt) chosen = select_card(infos, parse_sound_descriptor(setting)).pos;
+    bool bt_chosen = false;
+    for (const BtInput &b : bt) bt_chosen = bt_chosen || (is_bt && b.id == setting);
+    const bool gone = !setting.empty() && setting != "none" && chosen < 0 && !bt_chosen; /* the default is in force */
+    const bool deflt = setting.empty() || gone;
+    int cam_pos = -1; /* the camera's own card in the list */
+    if (cam_mic.found)
+        for (std::size_t i = 0; i < cards.size(); ++i)
+            if (cards[i].info.id == cam_mic.card.id) cam_pos = static_cast<int>(i);
+    bool default_given = false;
+    if (cam_mic.found) {
+        SoundChoice c;
+        c.id = "auto";
+        c.label = "Camera microphone";
+        c.is_default = true;
+        c.chosen = deflt || (cam_pos >= 0 && chosen == cam_pos);
+        default_given = true;
+        out.push_back(c);
+    }
+    for (std::size_t i = 0; i < cards.size(); ++i) {
+        if (static_cast<int>(i) == cam_pos) continue;
+        SoundChoice c;
+        c.label = cards[i].label;
+        if (!default_given) { /* no camera microphone: the first capture card is the Default */
+            c.id = "auto";
+            c.is_default = true;
+            c.chosen = deflt || chosen == static_cast<int>(i);
+            default_given = true;
+        } else {
+            c.id = sound_descriptor(cards[i].info);
+            c.chosen = chosen == static_cast<int>(i);
+        }
+        out.push_back(c);
+    }
+    for (const BtInput &b : bt) {
+        SoundChoice c;
+        c.id = b.id;
+        c.label = b.label;
+        c.detail = bt_choice_detail(b);
+        c.trail = bt_choice_trail(b);
+        c.dimmed = !b.usable;
+        c.chosen = is_bt && b.id == setting;
+        out.push_back(c);
+    }
+    SoundChoice n;
+    n.id = "none";
+    n.label = "No sound";
+    n.chosen = setting == "none";
+    out.push_back(n);
+    return out;
+}
+
 OpenResult open_sound(AlsaApi &api, const SoundPlan &plan)
 {
     OpenResult r;
-    if (plan.source == SoundSource::None) {
+    if (plan.source == SoundSource::None || plan.source == SoundSource::Bluetooth) {
         r.status = OpenStatus::Failed;
         r.message = "No sound input";
         return r;

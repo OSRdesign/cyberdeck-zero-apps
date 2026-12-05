@@ -19,7 +19,9 @@ Comment: The application is linked against the LVGL based cp0_lvgl runtime of th
  FFmpeg API documentation. The playback engine, the outputs, the per-output volume,
  the media keys, the sound-server worker and the USB drive mounting are copied from
  the same repository's Vinyl app 0.3.0; the ALSA capture layer, the settings helpers
- (JSON, atomic writes) and the name rules from its Cassette app (same author, MIT).
+ (JSON, atomic writes) and the name rules from its Cassette app (same author, MIT); since 0.4.0 also
+ Cassette's audio processing (gain, 80 Hz high-pass, limiter, level meter) and its Bluetooth microphone
+ model and sound-server test double (MIT), and the camera-controls and microphone pages are the app's own.
  The package holds no codec code: every codec is a system library, loaded at run time.
  .
  Third-party libraries. None of the libraries below is part of this package: they are

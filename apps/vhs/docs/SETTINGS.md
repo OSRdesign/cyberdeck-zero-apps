@@ -24,15 +24,49 @@ are kept when it writes the file again.
 | `camera_id` | Camera (0.1.2) | the camera remembered, by its stable id: `vid:pid:serial`, else `vid:pid@usb-path`, for a node that is not USB `sys:<sysfs device path>`; written by Settings > Camera, by the quick switch (chip, C) and, for a lone camera, as it is plugged in. A remembered camera that is not plugged in is not overwritten while two or more cameras are present (the first one is used and a toast says so) | none |
 | `camera_name` | hidden | the remembered camera's name, for the "not plugged in" toast | none |
 | `camera_sizes` | hidden | per camera id: `{"<id>": {"photo": "WxH", "video": "WxH"}}`, at most 16 (the oldest goes first). `photo_size` and `video_size` above are the sizes of the camera in use; a file of 0.1.1 (the one pair, no `camera_sizes`) keeps working: the pair belongs to the camera in use until a second camera is chosen, then it is stored for the camera that is left. A camera with no entry takes its best mode | none |
-| `sound_input` | Sound input (0.1.2) | `""` Automatic (the camera's own microphone, else the first capture card, else none), `none` for No sound, else Cassette's card descriptor `name|usb by-id|vid:pid` (the card's number is never stored; `0000:0000` is left out). A stored card that is not there falls back to Automatic with a toast | `""` |
+| `sound_input` | Sound input (0.1.2; the chooser page in 0.4.0) | `""` the Default (the camera's own microphone, else the first capture card, else none), `none` for No sound, `bt:AA:BB:CC:DD:EE:FF` for a Bluetooth headset (0.4.0: by its address), else Cassette's card descriptor `name|usb by-id|vid:pid` (the card's number is never stored; `0000:0000` is left out). A stored card or headset that is not there falls back to the Default with the toast "Sound input X is not here: using Default." | `""` |
+| `mic_gain_db` | Microphone > Soft gain (0.4.0) | `0`..`24` dB in whole dB (Cassette's SOFT, applied before the encoder; clamped) | `0` (not written) |
+| `mic_mute` | Microphone > Mic mute; M and the tag while recording | `true`: the microphone is muted (a muted scene starts muted); not written when false | `false` |
+| `mic_low_cut` | Microphone > Low cut 80 Hz | `true`: 80 Hz high-pass | `false` |
+| `mic_limiter` | Microphone > Limiter | `true`: peak limiter at -1 dBFS | `false` |
+| `mic_levels` | Microphone > Input level | `{"<card key>": 80}`: the percent (0..100; a press moves 5 % or one step of the card, whichever is more) of that card's own capture control, written only for a card whose level you changed (at most 16), and written to the card again when it opens; a card never touched keeps the level it has. A headset has none | none |
 
-Settings rows (0.1.2): **Camera** first, **Sound input** before Playback output. Both open a pick list (a tap selects, a second tap
-chooses); the Camera list is scanned when Settings opens (the camera is released then), the Sound input list names every
-ALSA capture card and marks the one in force.
+Settings rows (0.1.2): **Camera** first, **Sound input** before Playback output. Camera opens a pick list (a tap selects, a second
+tap chooses), scanned when Settings opens (the camera is released then). 0.4.0 adds **Camera controls** under Camera (only on a camera
+that has a control; Default or Changed), and **Microphone** under Sound input (Default or Changed); **Sound input** is a page of its
+own (the Format page's look: one tap picks a row and goes back).
 
 The preview follows the mode (the owner's decision of 2026-11-15): Video mode streams the Video size, Photo mode the
 Photo size (Instant) or the Light stream. Rows that change the stream apply when the camera opens again (the Settings
 page releases the camera; leaving it reopens). Nothing can change while recording (the Settings button is dimmed).
+
+## `~/.config/vhs/cameras.json` (0.4.0)
+
+`cameras.json` next to `settings.json` (`VHS_CAMERAS` names another file, tests). The controls of each camera, saved at once when you
+change one, only what you changed (a value equal to the camera's own default is not written, an untouched camera has no entry).
+Written atomically, read tolerantly (a damaged file means no entries; a bad value drops that key; keys VHS does not know are kept,
+at the top and in an entry). The saved values are written to the camera at every open, because a UVC camera forgets them when it
+re-enumerates.
+
+```json
+{ "version": 1,
+  "cameras": { "a108:2240:SERIAL": { "name": "UGREEN FineCam 1080P CM969", "wb_auto": false, "wb_k": 4600,
+                                      "zoom": 150, "power": 2, "exposure": 1 } } }
+```
+
+| Key of an entry | Values | Control |
+|---|---|---|
+| `wb_auto` | `false` (only false is written: automatic is the camera's default) | White balance, the Auto switch |
+| `wb_k` | Kelvin, in the camera's range | White balance (the number; written when Auto is off) |
+| `zoom` | percent, 100..1000 | Zoom |
+| `power` | the camera's menu value: `0` Off, `1` 50 Hz, `2` 60 Hz, `3` Auto | Power line |
+| `exposure` | `-2`, `-1`, `1`, `2` stops (never 0: Auto) | Exposure (applied once the picture has a brightness to measure from) |
+
+The key of the camera: `vendor:product:serial`; a camera without a serial is keyed by its by-id name (`by-id:usb-...`, the
+`/dev/v4l/by-id` link without `-video-indexN`), else by its stable id (`vid:pid@usb-path`, `sys:...`). A camera is looked up under all
+its keys; an entry found under another key is moved to the first one at the next save (the migration of an entry written before the
+camera showed its serial). An entry without `version` is read as version 1. Delete the file (or one entry) to forget the changes:
+**Reset** on the Controls page does the same for the camera in use.
 
 ## `~/.config/vhs/output-levels`
 

@@ -19,6 +19,7 @@
 #include "alsa/card.hpp"
 #include "alsa/open_policy.hpp"
 #include "mic_match.hpp"
+#include "play/pulse/bt_input.hpp"
 
 #include <string>
 #include <vector>
@@ -28,6 +29,10 @@ namespace vhs {
 /* Cassette's descriptor text of a card: name|by-id|vid:pid (0000:0000 left out). */
 std::string sound_descriptor(const CardInfo &c);
 CardDescriptor parse_sound_descriptor(const std::string &text);
+/* The key under which a card's Input level is saved (Settings mic_levels): the descriptor, and when the card has neither a by-id path
+ * nor a useful vid:pid (the C270's microphone has not even a name) its ALSA card id as well ("name||#id"), so that cards without an
+ * identity never share one level. Empty when the card has nothing to tell it by: its level is then neither saved nor restored. */
+std::string level_key(const CardInfo &c);
 
 struct SoundRow {
     std::string id;     /* "auto", "none" or the descriptor */
@@ -36,7 +41,7 @@ struct SoundRow {
     bool chosen = false;
 };
 
-enum class SoundSource { None, CameraMic, Card };
+enum class SoundSource { None, CameraMic, Card, Bluetooth };
 
 struct SoundPlan {
     SoundSource source = SoundSource::None;
@@ -45,11 +50,30 @@ struct SoundPlan {
     bool automatic = false;    /* no stored choice (or one that is gone) */
     CardInfo card;             /* CameraMic, Card */
     std::string label;         /* the card's distinct label, for the log and the toasts */
-    std::string note;          /* "Sound input X is not here: using Automatic." */
+    std::string note;          /* "Sound input X is not here: using Default." */
+    BtInput bt;                /* Bluetooth: the headset (its source and call rate; usable false: its microphone is off) */
+    std::string name;          /* the input's name for the toasts: the card's label, the headset's alias */
 };
 
-/* The card the setting names, with Automatic as the fallback. cam_mic: the camera's own card (found = false when it has none). */
-SoundPlan plan_sound_input(AlsaApi &api, const std::string &setting, const MicCard &cam_mic);
+/* The card the setting names, with Default as the fallback. cam_mic: the camera's own card (found = false when it has none). `bt`:
+ * the Bluetooth microphones the sound server lists now plus the paired ones that are off (a "bt:AA:BB:.." setting finds its headset
+ * there; absent: Default and the note). */
+SoundPlan plan_sound_input(AlsaApi &api, const std::string &setting, const MicCard &cam_mic, const std::vector<BtInput> *bt = nullptr);
+
+/* 0.4.0 (P2d): one row of the Sound input chooser, in the order of the canvas: "Camera microphone" first (the Default; absent when the
+ * camera has no microphone, then the first capture card is the Default), the other capture cards, the Bluetooth headsets, "No
+ * sound". id: "auto" (the Default), a card's descriptor, "bt:AA:BB:CC:DD:EE:FF", "none". */
+struct SoundChoice {
+    std::string id;
+    std::string label;
+    std::string detail;     /* a grey line under the name ("Bluetooth headset - speech quality", "The headset microphone is off") */
+    std::string trail;      /* the grey word at the right ("16 kHz") */
+    bool chosen = false, is_default = false, dimmed = false;
+};
+std::vector<SoundChoice> sound_choices(AlsaApi &api, const std::string &setting, const MicCard &cam_mic, const std::vector<BtInput> &bt);
+/* The detail line of a Bluetooth row; the trailing rate ("16 kHz", "8 kHz"). */
+std::string bt_choice_detail(const BtInput &b);
+std::string bt_choice_trail(const BtInput &b);
 
 /* The rows of the chooser; `setting` marks the chosen one. */
 std::vector<SoundRow> sound_rows(AlsaApi &api, const std::string &setting, const MicCard &cam_mic);

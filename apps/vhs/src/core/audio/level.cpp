@@ -36,7 +36,9 @@ void SoundLevel::feed(const std::int16_t *f, std::size_t n)
             zero = zero && s == 0;
         }
         /* the silence detector: exact zeros (a muted or broken microphone), not a quiet room */
-        if (zero) {
+        if (muted_.load()) {
+            zero_frames_ = 0;
+        } else if (zero) {
             if (++zero_frames_ == silence_frames && !silence_seen_.load()) {
                 silence_seen_ = true;
                 silence_ = true;

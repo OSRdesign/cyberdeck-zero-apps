@@ -41,12 +41,19 @@
 #include "app/copy_flow.hpp"
 #include "app/notice_queue.hpp"
 #include "audio/alsa/alsa_api.hpp"
+#include "audio/bt_capture.hpp"
+#include "audio/dsp/meter.hpp"
+#include "audio/dsp/processing_sink.hpp"
 #include "audio/level.hpp"
+#include "audio/mic_level.hpp"
 #include "audio/sound_input.hpp"
+#include "camera/camera_store.hpp"
 #include "camera/capture.hpp"
+#include "camera/controls_model.hpp"
 #include "camera/fake_camera.hpp"
 #include "live/pipeline.hpp"
 #include "launcher/launcher_link.hpp"
+#include "play/pulse/pulse_api.hpp"
 #include "movie/movie.hpp"
 #include "play/audio_player.hpp"
 #include "modes/formats.hpp"
@@ -63,6 +70,7 @@
 
 #include <atomic>
 #include <future>
+#include <map>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -108,6 +116,9 @@ struct ControllerConfig {
     std::function<std::unique_ptr<AudioPlayer>(const std::string &output)> audio_factory;
     /* 0.3.0: the launcher's status files (tests; null: the real ones, or in the scenes VHS_FAKE_SYSVOL's stand-in) */
     std::function<std::unique_ptr<FactsIo>()> facts_io;
+    std::string fake_camctl;       /* VHS_FAKE_CAMCTL (the fake camera only): the saved controls of the camera ("wb_auto=0,wb_k=3200,zoom=150") */
+    std::shared_ptr<PulseApi> pulse; /* tests: the sound server for the Bluetooth microphones (null: the real one, or the fake with fake_bt) */
+    std::string fake_bt;           /* VHS_FAKE_BT (the fake camera only): "Evolve 80,Beats Fit Pro:off": headsets of a fake sound server; ":off" = paired, not connected */
     std::string fake_sysvol;       /* VHS_FAKE_SYSVOL (the fake camera only): "70@3000,40@6000": the launcher's volume is 70 after 3 s of playback ... */
 };
 
@@ -148,6 +159,11 @@ struct Snapshot {
     bool rec_sound_other = false; /* 0.1.2: the sound is a sound card that is not the camera's own microphone */
     bool lamp = false;         /* Sound on */
     ModeReq rec_mode;          /* the recorded mode */
+    /* P2d (0.4.0) */
+    bool rec_muted = false;    /* the microphone is muted: the tag "Mic muted" in place of the lamp, the meter dark */
+    bool rec_meter = false;    /* a meter runs (sound is recorded) */
+    MeterSnapshot meter;       /* the recorded sound's levels (what goes into the file: after gain, low cut, limiter and mute) */
+    std::string rec_sound_name; /* the input's name ("USB Audio Device") */
     /* P2a (0.2.0) */
     std::string rec_format;    /* the chip beside the timer: "H.264 720p", "MJPEG 1080p" */
     bool rec_h264 = false;     /* this scene goes through an encoder */
@@ -156,6 +172,20 @@ struct Snapshot {
     int scenes_recorded = 0;   /* in this run */
     std::string last_scene;    /* its first part's name */
     int scene_count = -1;      /* the folder's movies and photos (the Scenes button; -1: not counted yet) */
+};
+
+/* The Microphone page (P2d, canvas boards 5a and 5b). */
+struct MicView {
+    bool open = false;         /* the microphone is open for the meter */
+    bool no_sound = false;     /* the chosen input is No sound */
+    std::string input;         /* the chosen input's name */
+    bool bt = false;           /* a Bluetooth headset: Input level is not applicable */
+    bool level_ok = false;     /* the card has a capture level control */
+    int level = 0;             /* percent */
+    int gain_db = 0;
+    bool mute = false, low_cut = false, limiter = false;
+    MeterSnapshot meter;
+    bool problem = false;      /* the input could not be opened (a toast says why) */
 };
 
 /* The Playback page (canvas PlaybackWindowed-480x320; brief 10). */
@@ -233,7 +263,7 @@ public:
      * picks (camera/exposure.hpp); exposure_step(+-1) moves one stop (not past the ends). Per camera and per run: another
      * camera opening brings Auto back; photo size changes, Photo / Video and reopens keep it. Refused while recording or
      * counting down, and on a camera that cannot do it. */
-    void exposure_set(int stop);
+    void exposure_set(int stop, bool persist = true); /* persist false: the restore at open (nothing is written to cameras.json) */
     void exposure_step(int delta);
     int exposure_stop() const { return exp_meter_.stop(); }
 
@@ -283,6 +313,53 @@ public:
     FormatPlan format_plan() const;
     void behind_cancel(std::int64_t now_ms);
     void behind_switch(std::int64_t now_ms);
+
+    /* 0.4.0 (P2c): the Camera controls pages. The controls are those of the camera Settings shows (the remembered one, else the
+     * one in use). controls_probe() reads the cameras that are not streaming (Settings opens: the row must know whether the camera
+     * has any of the four controls and whether they were changed). Every step is applied at once (the capture thread writes it) and
+     * saved at once, per camera, in cameras.json; the saved ones are written again at every camera open (capture.hpp). Exposure
+     * is the Photo-mode row's setting (exposure_set): the two places show one value. */
+    struct ControlRow {
+        CtlId id = CtlId::Exposure;
+        std::string label, value;
+        bool inactive = false;
+    };
+    bool controls_available() const;   /* the camera has at least one of the four: the Settings row "Camera controls" shows */
+    bool controls_changed() const;     /* the row's value: Changed, else Default */
+    std::vector<ControlRow> control_rows() const;
+    const ControlsModel *control_model() const; /* null: no camera known */
+    void controls_probe();
+    void controls_step(CtlId id, int delta);
+    void controls_set_auto(bool on);
+    void controls_set_power(int menu_value);
+    void controls_reset(CtlId id);     /* Default on an edit page */
+    void controls_reset_all();         /* Reset on the list: all of this camera's controls, with a notice, no question */
+    CameraControlsStore &camera_store() { return cstore_; }
+
+    /* 0.4.0 (P2d): the Sound input chooser and the Microphone page. sound_choices(): the rows (camera microphone first, the other
+     * capture cards, the Bluetooth headsets the sound server lists and the paired ones that are off, No sound; `bt` is asked of the
+     * server when the chooser opens: bt_refresh()). set_sound_input(id) saves the choice. The Microphone page opens the microphone
+     * while it shows (mic_open / mic_close: the meter, Input level, Soft gain, Mic mute, Low cut, Limiter apply live and are saved at
+     * once). While a scene records, rec_mute_toggle() (the tag, M) mutes and unmutes it, saved. */
+    std::vector<SoundChoice> sound_choices() const;
+    std::string sound_value() const;      /* the chosen row's label: the Settings row's value */
+    bool bt_listed() const { return !bt_list_.empty(); }
+    void bt_refresh();
+    void set_sound_input(const std::string &id);
+    void mic_open();
+    void mic_close();
+    bool mic_is_open() const { return mic_ != nullptr; } /* the page's input exists (opened, closed on hide, reopened on show: design QA D-68) */
+    MicView mic_view();
+    void mic_set_level(int percent);
+    void mic_step_level(int dir); /* a press of minus (-1) or plus (+1): 5 % or one raw step of the card, whichever is more (MicLevel::step_level) */
+    void mic_set_gain(int db);
+    void mic_set_mute(bool on);
+    void mic_set_low_cut(bool on);
+    void mic_set_limiter(bool on);
+    bool mic_changed() const;             /* the Settings row's value: Changed, else Default */
+    void rec_mute_toggle();
+    /* The recorded sound's levels now (LVGL thread; every display refresh: the meter): false when no sound is recorded. */
+    bool rec_meter(MeterSnapshot &m, bool &muted) const;
 
     /* The Scenes page: open (lists on the worker), the filter, the sheet's actions, close. */
     void scenes_open(int thumb_w, int thumb_h, bool short_form);
@@ -391,6 +468,36 @@ private:
     void scan_cameras_step(std::int64_t now_ms, bool want);
 
     ControllerConfig cfg_;
+    /* 0.4.0 (P2c): the controls of each camera seen (LVGL thread; the capture thread only reads cstore_) */
+    struct CamCtl {
+        ControlsModel model;
+        std::vector<std::string> keys;
+        std::string name;
+        std::uint64_t basic_gen = 0;
+        bool configured = false;
+    };
+    CamCtl *ctl_current();
+    const CamCtl *ctl_current() const;
+    CamCtl *ctl_live(); /* the camera streaming now */
+    void controls_sync(const CaptureStatus &cam);
+    void controls_apply(CamCtl &c, const std::vector<CtlWrite> &w);
+    void controls_persist(CamCtl &c);
+    void controls_note_exposure();
+    /* 0.4.0 (P2d): the Bluetooth microphones and the Microphone page's open input */
+    struct MicProbe;
+    PulseApi *pulse_api();
+    std::vector<BtInput> bt_scan();
+    void apply_mic_settings(ProcessingSink &p, SoundLevel &lv, const Settings &s) const;
+    std::shared_ptr<PulseApi> pulse_;
+    std::vector<BtInput> bt_list_;
+    std::map<std::string, std::string> bt_names_;
+    std::unique_ptr<MicProbe> mic_;
+    struct BtFeeder;
+    std::unique_ptr<BtFeeder> bt_feeder_;
+    CameraControlsStore cstore_;
+    std::map<std::string, CamCtl> camctl_;
+    V4l2Api *api_ = nullptr;
+    int exp_restore_ = 0;              /* the saved exposure stop of the camera that just opened, applied once its picture has a luma */
     SocClass soc_ = SocClass::Other;
     BoardProfile profile_;           /* P2a: the board class and the hardware H.264 node */
     FormatPlan fplan_;               /* sel_m_: the plan of the last camera open */
@@ -525,6 +632,10 @@ private:
     std::int64_t cams_at_ms_ = 0;
     std::future<std::vector<CameraEntry>> cams_job_; /* last: joined first */
 };
+
+/* 0.4.0 (P2d): the scenes' fake headsets (VHS_FAKE_BT "Evolve 80,Beats Fit Pro:off"): the launcher's status files that list them as
+ * paired (":off": not connected), and the names by address. */
+std::unique_ptr<FactsIo> make_fake_bt_facts(const std::string &spec);
 
 /* MemTotal of root/proc/meminfo in MB (board.state's ram_mb), -1 when unknown. */
 int ram_mb(const std::string &root = "");

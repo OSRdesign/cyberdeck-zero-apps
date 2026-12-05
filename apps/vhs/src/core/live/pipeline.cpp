@@ -25,6 +25,7 @@ CaptureConfig capture_config(const PipelineConfig &c)
     cc.retry_ms = c.retry_ms;
     cc.lost_retry_ms = c.lost_retry_ms;
     cc.buffers = c.buffers;
+    cc.saved_controls = c.saved_controls;
     return cc;
 }
 

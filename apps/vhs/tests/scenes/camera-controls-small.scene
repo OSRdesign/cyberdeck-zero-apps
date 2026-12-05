@@ -1,0 +1,296 @@
+# VHS 0.4.0 P2c: the Camera controls pages (canvas CC9A4LBJQ4cg8HmTc5kxjq, boards 1a, 2, 3a, 3b) on a fake camera that has all four
+# controls: the Settings row under Camera (Default), the list (Exposure, White balance, Zoom, Power line, Reset), the numeric edit page
+# of White balance (Auto on: greyed and no step; Auto off: the steps), of Zoom (the steps by touch and by key) and of Exposure, the
+# Power line pick list, Default of one control and Reset of all (a notice, no question).
+title VHS 0.4.0 P2c Camera controls: all four controls at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_FAKE_CTLS exposure,wb,zoom,power
+env VHS_DEBUG_EDIT 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1800
+tap "Settings"
+wait 800
+# D-18 walk begin
+# design QA D-18: every Settings label whole in both faces, the selected one (bold) and the others, down the whole list and back
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Camera"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Camera controls"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Folder"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Name prefix"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Photo"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Photo size"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Format"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Self-timer"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Split long scenes"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Sound input"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Microphone"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Playback output"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Microphone"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Sound input"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Split long scenes"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Self-timer"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Format"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Photo size"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Photo"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Name prefix"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Folder"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Camera controls"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Camera"
+# D-18 walk end
+shot 01-settings
+expect wholeifunder "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect esc
+expect text "Camera controls"
+expect text "Default"
+expect whole "Camera controls"
+tap "Camera controls"
+wait 200
+tap "Camera controls"
+wait 900
+shot 02-controls
+expect esc
+expect text "SAVED FOR THIS CAMERA"
+expect text "Exposure"
+expect text "White balance"
+expect text "Zoom"
+expect text "Power line"
+expect text "Auto"
+expect text "100 %"
+expect text "50 Hz"
+expect whole "White balance"
+expect whole "Power line"
+# Reset is under the fold at the big sizes (the list scrolls): the keys walk to it
+key down
+key down
+key down
+key down
+wait 300
+shot 02b-reset-row
+expect text "Reset"
+expect whole "Reset"
+key up
+key up
+key up
+key up
+wait 300
+
+# White balance: Auto is on, the number and the steps are greyed and do nothing
+tap "White balance"
+wait 700
+shot 03-wb-auto
+expect whole "White balance"
+expect esc
+expect text "2300 to 6500 K"
+expect text "4600 K"
+expect text "-500"
+expect text "-100"
+expect text "+100"
+expect text "+500"
+expect text "Default"
+expect text "edit greyed buttons 0000"
+expect whole "4600 K"
+expect whole "2300 to 6500 K"
+expect key "-500" target
+expect key "+500" target
+expect key "Default" target
+tap "+100"
+wait 300
+expect text "4600 K"
+tap "Auto"
+wait 700
+shot 04-wb-manual
+expect whole "White balance"
+expect text "edit live buttons 1111"
+tap "+500"
+wait 700
+shot 05-wb-5100
+expect whole "White balance"
+expect text "5100 K"
+tap "-100"
+wait 700
+expect text "5000 K"
+tap "Default"
+wait 700
+shot 06-wb-default
+expect whole "White balance"
+expect text "4600 K"
+expect text "edit greyed buttons 0000"
+key esc
+wait 700
+expect text "Auto"
+shot 07-controls-back
+
+# Zoom by touch, then by key (- + a step, Up Down a big step)
+tap "Zoom"
+wait 700
+shot 08-zoom
+expect whole "Zoom"
+expect text "100 to 400 %"
+expect text "100 %"
+expect text "-50"
+expect text "+10"
+tap "+50"
+wait 500
+expect text "150 %"
+tap "-10"
+wait 500
+expect text "140 %"
+type "+"
+wait 400
+expect text "150 %"
+type "-"
+wait 400
+expect text "140 %"
+key up
+wait 400
+expect text "190 %"
+key down
+wait 400
+expect text "140 %"
+key right
+wait 300
+expect text "150 %"
+key left
+wait 300
+expect text "140 %"
+key d
+wait 400
+expect text "100 %"
+key esc
+wait 700
+
+# Exposure: stops, Auto in the middle, no Auto switch
+tap "Exposure"
+wait 900
+shot 09-exposure
+expect whole "Exposure"
+expect esc
+expect text "-2 to +2"
+expect text "Auto"
+tap "+1"
+wait 1200
+expect text "+1"
+tap "-1"
+wait 1200
+expect text "Auto"
+key esc
+wait 700
+
+# Power line: a pick list; one tap sets it and goes back
+tap "Power line"
+wait 700
+shot 10-power
+expect esc
+expect text "50 Hz"
+expect text "60 Hz"
+expect text "Off"
+expect notext "Auto"
+tap "60 Hz"
+wait 700
+shot 11-power-60
+expect text "60 Hz"
+expect notext "Off"
+
+# Reset: all of this camera's controls at once, a notice, no question
+tap "Zoom"
+wait 700
+tap "+50"
+wait 400
+key esc
+wait 700
+expect text "150 %"
+key down
+key down
+key down
+key down
+key enter
+wait 900
+shot 12-reset
+expect whole "Reset"
+expect text "Camera controls: Default."
+expect text "100 %"
+expect text "50 Hz"
+key esc
+wait 900
+shot 13-settings-again
+expect wholeifunder "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect text "Camera controls"
+expect text "Default"
+expect notext "Changed"
+key esc
+wait 1800
+key esc
+expect quit

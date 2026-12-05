@@ -13,7 +13,9 @@
  * 0.1.2: `cards` adds capture cards (VHS_FAKE_MIC "tone,builtin": a comma list after the mode): "builtin" is the tablet's
  * "HDA Intel PCH" (id PCH, no USB, S16 and S32 at 44100 / 48000 Hz, stereo); "builtin-mono" one mono channel,
  * "builtin-s32" S32 only, "builtin-busy" hw: busy (a sound server holds it; the "default" device works),
- * "builtin-plug" hw: refuses what it lists and only plughw: converts, "builtin-dead" cannot be opened at all. LVGL-free.
+ * "builtin-plug" hw: refuses what it lists and only plughw: converts, "builtin-dead" cannot be opened at all.
+ * 0.4.0: "usbaudio" is a USB sound card "USB Audio Device" (id Device, mono or stereo, 16 and 48 kHz), "usbaudio-silent" the same
+ * delivering exact zeros; "level" gives the cards a capture level control (see FakeMicOptions::mixer). LVGL-free.
  */
 #pragma once
 
@@ -50,6 +52,11 @@ struct FakeMicOptions {
     bool pace = true;           /* reads wait for the audio's real time */
     int lost_after_ms = 0;      /* > 0: -ENODEV after this long */
     std::vector<FakeCard> cards; /* 0.1.2: more capture cards */
+    /* 0.4.0 (P2d): `level` in the list gives every card the capture level control "Mic Capture Volume" (0..15, step 1, 12 at the start =
+     * 80 %); without it a card has no level control (as the CM969's was left alone). */
+    bool mixer = false;
+    long mixer_start = 12;
+    long mixer_max = 15;  /* the control's raw maximum (a card of 16 steps: 15; the tests also use 1, 31, 99, 255) */
 };
 
 /* "tone", "silent" ... (VHS_FAKE_MIC); unknown words mean "tone". */
@@ -66,6 +73,8 @@ public:
     int mixer_list(const std::string &card, std::vector<CtlInfo> &out) override;
     int mixer_get(const std::string &card, const std::string &name, long &value) override;
     int mixer_set(const std::string &card, const std::string &name, long value) override;
+    int mixer_writes() const { return mixer_writes_.load(); }
+    long mixer_value() const;
 
     const FakeMicOptions &options() const { return opt_; }
     void set_mode(const std::string &mode) { opt_.mode = mode; }
@@ -76,6 +85,8 @@ public:
 private:
     FakeMicOptions opt_;
     std::atomic<int> opens_{0};
+    std::atomic<int> mixer_writes_{0};
+    long mixer_raw_ = -1;
     mutable std::mutex m_;
     std::vector<std::string> opened_;
 };
