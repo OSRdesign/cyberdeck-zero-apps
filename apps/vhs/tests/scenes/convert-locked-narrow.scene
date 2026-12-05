@@ -1,0 +1,44 @@
+# VHS P3a (ruling 5): a locked scene has Replace original dimmed: Right on the row does nothing, the bar still says it keeps the scene.
+title VHS P3a a locked scene cannot be replaced at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=600,hold=420,caps=none
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+tap "Movies"
+wait 400
+key down
+key down
+key down
+key down
+wait 300
+shot 01-locked-row
+expect text "locked"
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+key down
+key down
+wait 300
+shot 02-picker
+expect text "Original"
+key right
+wait 400
+shot 03-replace-refused
+expect notextpart "Original deleted after converting."
+expect textpart "Keeps Stopwatch test and adds a"
+key esc
+wait 800
+key esc
+wait 1800
+key esc
+expect quit

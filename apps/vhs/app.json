@@ -1,10 +1,10 @@
 {
   "share_code": "vhs",
   "package": "vhs",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "title": "VHS",
   "summary": "A camcorder for USB cameras: live view, photos and H.264 or MJPEG movies.",
-  "description": "Shows the live picture of a USB camera, the whole frame; with two cameras you choose one. Photos up to 8 MP, movies with sound from the camera's microphone, a sound card or a Bluetooth headset: H.264 in MP4 or MJPEG in MKV. Camera controls (exposure, white balance, zoom, power line); a microphone page with level meter, mute and gain. Scenes: play, copy to USB. Made for the UGREEN FineCam; the Logitech C270 works too.",
+  "description": "Shows the live picture of a USB camera, the whole frame; with two cameras you choose one. Photos up to 8 MP, movies with sound from the camera's microphone, a sound card or a Bluetooth headset: H.264 in MP4 or MJPEG in MKV. Camera controls (exposure, white balance, zoom, power line); a microphone page with level meter, mute and gain. Scenes: play, convert, copy to USB. Made for the UGREEN FineCam; the C270 works too.",
   "categories": ["Tools"],
   "author": {"github": "OSRdesign", "display_name": "OSRdesign"},
   "license": "MIT",

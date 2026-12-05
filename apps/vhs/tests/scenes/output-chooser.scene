@@ -15,6 +15,9 @@ tap "Settings"
 wait 800
 key end
 wait 400
+# 0.5.0: Convert to is the last row now, Playback output the one above it
+key up
+wait 400
 shot 01-settings-bottom
 expect text "Playback output"
 expect whole "Playback output"

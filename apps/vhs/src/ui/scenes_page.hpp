@@ -5,7 +5,9 @@
  * header: "SCENES, 14", the All / Movies / Photos chips, the rows (thumbnail, name with its "locked" mark, meta, date in
  * landscape, chevron) newest first, built only for the rows in view (a folder can hold thousands); the selected row has
  * the canvas's lighter band. A tap selects a row, a tap on the selected row opens it (the toolkit's list rule); a press
- * held 1.5 s opens the options sheet (scene_sheet.hpp), and the tap of that release is dropped. The empty folder shows
+ * held 1.5 s opens the options sheet (scene_sheet.hpp), and the tap of that release is dropped. 0.5.0 (P3a): a scene in the convert queue shows its state
+ * in place of its meta (Converting 42 % gold, Waiting grey, Paused amber, Failed red) with a thin bar under it; a pinned first row "Convert queue" (value
+ * "2 jobs", chevron) shows while a job exists (it has no thumbnail and no options). The empty folder shows
  * one grey line (provisional text). The toast line sits at the panel's bottom (provisional place). Geometry from
  * core/layout/scenes_layout.hpp. LVGL thread only.
  */
@@ -54,7 +56,7 @@ public:
 private:
     struct RowW {
         lv_obj_t *row = nullptr, *thumb_box = nullptr, *img = nullptr, *name = nullptr, *lock = nullptr, *meta = nullptr,
-                 *date = nullptr, *chev = nullptr;
+                 *date = nullptr, *chev = nullptr, *bar = nullptr, *bar_fill = nullptr;
         lv_image_dsc_t dsc{};
         int index = -1;
         std::uint64_t filled_gen = 0;

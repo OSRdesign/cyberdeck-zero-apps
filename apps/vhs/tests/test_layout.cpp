@@ -300,7 +300,7 @@ void square()
     CHECK_EQ(s.sheet_row_h, 76);
     CHECK_EQ(s.sheet_label_px, 28);
     CHECK_EQ(s.sheet_key_px, 22);
-    CHECK_EQ(s.sheet.h, 64 + 5 * 76 + 12);
+    CHECK_EQ(s.sheet.h, 64 + kSheetRows * 76 + 12);
     CHECK_EQ(s.sheet.bottom(), s.panel.bottom());
     const PlaybackLayout p = playback_layout(si.base, 47);
     CHECK(p.picture == (Rect{16, 72, 688, 400}));

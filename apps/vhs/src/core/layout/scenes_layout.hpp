@@ -11,7 +11,7 @@
  *           name 14u (13u) at its right, the meta 11u under it, the date 11u right-aligned 36u from the right (landscape
  *           only), the chevron 16u, 14u from the right
  *   sheet   the cream sheet 8u in, 30u under the panel's top (portrait: 34u), the header line, kSheetRows 31u rows (at
- *           least LIST_ROW; the canvas's six less Send to Notes, hidden until it is built), the note under them
+ *           least LIST_ROW; the canvas's six less Send to Notes, hidden until it is built, plus Convert), the note under them
  * The Square class has its own form (see the struct): the canvas's 720x720 sizes times k.
  */
 #pragma once
@@ -20,8 +20,8 @@
 
 namespace vhs {
 
-/* the options sheet's rows: Play, Rename, Lock, Copy to a USB drive, Delete (Send to Notes hidden until it is built) */
-constexpr int kSheetRows = 5;
+/* the options sheet's rows: Play, Rename, Lock, Convert (0.5.0), Copy to a USB drive, Delete (Send to Notes hidden until it is built) */
+constexpr int kSheetRows = 6;
 
 struct ScenesLayoutIn {
     CaptureLayoutIn base;

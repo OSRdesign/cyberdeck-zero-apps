@@ -69,7 +69,7 @@ const LauncherBtDev *LauncherFacts::find(const std::string &mac) const {
 
 bool LauncherFacts::operator==(const LauncherFacts &o) const {
     if (have_status != o.have_status || have_board != o.have_board || bt_audio != o.bt_audio || bt_hfp != o.bt_hfp ||
-        bt_le_audio != o.bt_le_audio || devices.size() != o.devices.size())
+        bt_le_audio != o.bt_le_audio || devices.size() != o.devices.size() || battery != o.battery || battery_state != o.battery_state)
         return false;
     for (size_t i = 0; i < devices.size(); ++i)
         if (devices[i].mac != o.devices[i].mac || devices[i].kind != o.devices[i].kind ||
@@ -133,6 +133,17 @@ void apply_status_text(const StateText &st, LauncherFacts &out) {
     out.devices.clear();
     auto it = st.kv.find("bt_audio_dev");
     if (it != st.kv.end()) out.devices = parse_bt_audio_dev(it->second);
+    /* VHS 0.5.0 (the convert queue's "only while charging"): the battery level (-1 none) and its state in sysfs' words */
+    out.battery = -1;
+    out.battery_state.clear();
+    auto b = st.kv.find("battery");
+    if (b != st.kv.end()) {
+        char *end = nullptr;
+        const long v = std::strtol(b->second.c_str(), &end, 10);
+        if (end != b->second.c_str() && *end == '\0' && v >= -1 && v <= 100) out.battery = static_cast<int>(v);
+    }
+    auto bs = st.kv.find("battery_state");
+    if (bs != st.kv.end() && bs->second.size() <= 16) out.battery_state = bs->second;
 }
 
 void apply_board_text(const StateText &st, LauncherFacts &out) {

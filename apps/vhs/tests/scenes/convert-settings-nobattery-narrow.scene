@@ -1,0 +1,25 @@
+# VHS P3a (ruling 9): the Settings switch "Only while charging" shows on battery boards only.
+title VHS P3a Settings on a board without a battery at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=600,hold=420,caps=none,nobattery
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 1500
+tap "Settings"
+wait 800
+key end
+wait 400
+shot 01-settings-end
+expect text "Convert to"
+expect textpart "Small (H.264)"
+expect notext "Only while charging"
+key esc
+wait 1500
+key esc
+expect quit

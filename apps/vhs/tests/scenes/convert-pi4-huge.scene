@@ -1,0 +1,36 @@
+# VHS P3a (D1, D4 of the board test): over four hours on a Pi 4B is red with the message and the PC line: 11 hours of 720p take about 4 h 23 min at 0.4 minutes per minute.
+# Convert stays usable.
+title VHS P3a Pi 4B over four hours (11 h of 720p): red, the message and the PC line
+sizes 640x480 800x480 480x480 720x720 480x800 480x640
+env VHS_FAKE 1
+env VHS_SOC pi4
+env VHS_FAKE_HW 1
+env VHS_FAKE_CONVERT dur=39600,hold=420,caps=none
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+shot 01-picker
+expect textpart "Trip - 11:00:00"
+expect text "about 4 h 23 min"
+expect textpart "About 4 h 23 min in the background"
+key down
+wait 300
+shot 02-advice
+expect textpart "This takes about 4 h 23 min on this board."
+expect textpart "A computer does it much faster."
+expect textpart "libx264 -crf 23 -c:a copy scene-h264.mp4"
+key esc
+wait 800
+key esc
+wait 1800
+key esc
+expect quit

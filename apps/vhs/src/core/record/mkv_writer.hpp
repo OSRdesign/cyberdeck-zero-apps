@@ -84,6 +84,13 @@ private:
     bool finished_ = false;
 };
 
+/* 0.5.0 (conversion): an MP4 for a codec other than H.264 (H.265, AV1) and an audio stream copied from a source file (its codec parameters,
+ * the packets written through write_audio with their times in ms). */
+struct MuxExtra {
+    bool mp4 = false;
+    const av::CodecParameters *audio_copy = nullptr;
+};
+
 class MkvMuxer : public VideoSink {
 public:
     MkvMuxer() = default;
@@ -98,7 +105,8 @@ public:
      * extradata of an encoder that gives none of its own (the V4L2 one puts them in its first keyframe); the muxer's avcC is
      * made from them. */
     bool open(const AvLibs &av, const std::string &path, const VideoFormat &v, const AacEncoder *audio, std::string *err,
-              av::CodecContext *video_ctx = nullptr, const std::vector<std::uint8_t> *video_headers = nullptr);
+              av::CodecContext *video_ctx = nullptr, const std::vector<std::uint8_t> *video_headers = nullptr,
+              const MuxExtra *extra = nullptr);
     int write_video(const std::uint8_t *data, std::size_t n, std::int64_t pts_ms, std::int64_t dur_ms, bool key) override;
     int write_audio(const std::uint8_t *data, std::size_t n, std::int64_t pts_ms, std::int64_t dur_ms);
     /* avio_flush: what the muxer wrote reaches the file (the caller fdatasyncs it). */

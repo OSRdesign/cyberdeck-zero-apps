@@ -40,7 +40,25 @@ bool when_ok(const std::string &w)
     return all_digits(w.substr(0, 8)) && all_digits(w.substr(9));
 }
 
+bool tag_word(const std::string &w)
+{
+    return w == "h264" || w == "h265" || w == "av1";
+}
+
+/* "h264", "h264-2": the tag a converted copy carries */
+bool tag_ok(const std::string &t)
+{
+    const std::size_t dash = t.find('-');
+    if (dash == std::string::npos) return tag_word(t);
+    return tag_word(t.substr(0, dash)) && all_digits(t.substr(dash + 1)) && t.size() - dash <= 4;
+}
+
 } // namespace
+
+bool valid_scene_tag(const std::string &tag)
+{
+    return tag_ok(tag);
+}
 
 SceneKind SceneName::kind() const
 {
@@ -68,6 +86,15 @@ bool parse_scene_name(const std::string &file, SceneName &out)
     us = stem.find_last_of('_');
     if (us == std::string::npos) return false;
     n.when = stem.substr(us + 1);
+    if (movie && !when_ok(n.when)) { /* 0.5.0: <when>-<tag> (a converted copy) */
+        const std::size_t at = n.when.compare(0, 6, "nodate") == 0 ? 6 : 15;
+        if (n.when.size() > at + 1 && n.when[at] == '-' && tag_ok(n.when.substr(at + 1)) && when_ok(n.when.substr(0, at))) {
+            n.tag = n.when.substr(at + 1);
+            n.when = n.when.substr(0, at);
+        } else {
+            return false;
+        }
+    }
     if (!when_ok(n.when)) return false;
     stem = stem.substr(0, us);
     /* _<NNN> */
@@ -88,8 +115,41 @@ std::string format_scene_name(const SceneName &n)
     char num[16];
     std::snprintf(num, sizeof num, "%03d", n.number);
     std::string s = n.prefix + "_" + num + "_" + n.when;
+    if (!n.tag.empty()) s += "-" + n.tag;
     if (n.part >= 2) s += "_p" + std::to_string(n.part);
     return s + "." + n.ext;
+}
+
+std::string converted_name(const std::string &src_name, const std::string &tag, const std::function<bool(const std::string &)> &taken)
+{
+    SceneName n;
+    const bool parsed = parse_scene_name(src_name, n);
+    for (int i = 1; i < 1000; ++i) {
+        const std::string t = i == 1 ? tag : tag + "-" + std::to_string(i);
+        std::string out;
+        if (parsed) {
+            SceneName c = n;
+            c.tag = t;
+            c.ext = "mp4";
+            out = format_scene_name(c);
+        } else {
+            const std::size_t dot = src_name.find_last_of('.');
+            out = (dot == std::string::npos || dot == 0 ? src_name : src_name.substr(0, dot)) + "-" + t + ".mp4";
+        }
+        if (!taken || !taken(out)) return out;
+    }
+    return src_name + "-" + tag + ".mp4";
+}
+
+std::string part_name(const std::string &result_name)
+{
+    const std::size_t dot = result_name.find_last_of('.');
+    return "." + (dot == std::string::npos || dot == 0 ? result_name : result_name.substr(0, dot)) + ".part.mp4";
+}
+
+bool is_part_name(const std::string &name)
+{
+    return name.size() > 10 && name[0] == '.' && name.compare(name.size() - 9, 9, ".part.mp4") == 0;
 }
 
 std::string when_text(std::int64_t wall_s, bool synchronized, bool utc)

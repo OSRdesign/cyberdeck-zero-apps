@@ -1,0 +1,56 @@
+# VHS P3a (canvas boards 5a and 5b, ruling 3 and 9): the two rows under Playback output: "Convert to" (a pick list of the board's targets, "About N GB
+# per hour") and, on a board with a battery only, "Only while charging" (Off, On). A Pi 5 with a battery here; a board without one has no second row.
+title VHS P3a Settings with the two queue rows at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SOC pi5
+env VHS_FAKE_CONVERT dur=600,hold=420,caps=x265+av1,power=mains
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 1500
+tap "Settings"
+wait 800
+key end
+wait 400
+shot 01-settings-end
+expect text "Convert to"
+expect text "Only while charging"
+expect textpart "Small (H.264)"
+expect whole "Convert to"
+expect whole "Only while charging"
+key up
+wait 300
+key enter
+wait 600
+shot 02-pick
+expect text "Small (H.264) 1080p"
+expect text "Small (H.264) 720p"
+expect text "Smaller (H.265) 1080p"
+expect text "Smaller (AV1) 720p"
+@640x480,800x480,720x720,480x800,480x640,480x320,320x480 expect textpart "About"
+key down
+key down
+wait 300
+key enter
+wait 600
+shot 03-chosen
+@640x480,800x480,720x720,480x800,480x640,480x320,320x480 expect textpart "Smaller (H.265)"
+key down
+key enter
+wait 600
+shot 04-charging-pick
+expect text "Off"
+expect text "On"
+key down
+key enter
+wait 600
+shot 05-charging-on
+expect textpart "On"
+key esc
+wait 1500
+key esc
+expect quit

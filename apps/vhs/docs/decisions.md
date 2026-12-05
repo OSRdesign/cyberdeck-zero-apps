@@ -6,6 +6,233 @@ owner's words are quoted exactly; everything else says who decided. The study be
 section of the P1 build brief of 2026-11-15. The settings and the files the app keeps are in
 [`SETTINGS.md`](SETTINGS.md).
 
+## P3a: the convert queue (0.5.0, 2026-12-05)
+
+### Owner ruling
+
+The design is the owner's canvas **"VHS P3a Convert queue"** (https://claude.ai/artifact/Cmag1ZpwPZvcNhTywcQ2HC, boards 1 to 7; plan 062 sections 5 and 6, D13 and D14). To its 15
+questions (each with a recommended answer) the owner said **"Accept all recommendations (Recommended)"** (2026-12-05). The build follows the recommended answers:
+
+| Question | Answer built |
+|---|---|
+| 1 where the queue lives | a pinned first row "Convert queue" (value "2 jobs", chevron) in Scenes, shown only while a job exists (not on the Photos filter); Settings keeps only two rows |
+| 2 what Convert does | the options sheet's Convert (key C) always opens the Convert page with the default target chosen; no instant start |
+| 3 default target | Small (H.264) 720p on the Zero 2 W, Pi 3A+ and Pi 4B, Small (H.264) 1080p on the Pi 5 class; one Settings row "Convert to" overrides it; no "ask each time" |
+| 4 Replace original | a choice of the Convert page; Keep both is the default on every open and never remembered; Settings cannot make Replace the default |
+| 5 the confirmation | asked when Convert is pressed with Replace chosen, Cancel focused, Cassette's wording "Delete the original scene?"; a locked scene has Replace dimmed |
+| 6 leaving VHS | (draft.2: Esc at the top page with a conversion going asks first, see "Board test of 0.5.0~draft.1", D2) Esc ends VHS on a board without background and the queue is saved: the jobs wait ("VHS was closed. Goes on now.") and go on by themselves at the next open; on a multitasking board (X-Background=run, the launcher's lifecycle) a hidden VHS keeps converting (plan D13 and D18 win over the stale sentence of 5.3); the line "Conversions run only while VHS is open." shows once in the Convert page on a board without background |
+| 7 recording | a recording pauses the queue at once (toast "Conversions paused while recording."), 10 s after it stops the queue goes on ("Conversions go on.") |
+| 8 Fast | on every board except the Pi 4B (hardware encoder); dimmed with "Needs mains power" on battery |
+| 9 Only while charging | a Settings row on battery boards only, default Off; a waiting job says "on battery. Starts when charging." |
+| 10 long conversions | over 60 minutes the time is amber with a suggestion; over 4 hours the message and the PC line, in red; Convert stays usable |
+| 11 H.265 and AV1 | Pi 5 class only, "Smaller (H.265) 1080p" and "Smaller (AV1) 720p", and only when FFmpeg has libx265 / libsvtav1; the Pi 4B stays on hardware H.264 |
+| 12 the result | the same name with the codec's tag ("scene_007_20261114-190000-h264.mp4", "-h264-2" when taken) as a scene of its own marked "Converted"; no target larger than the source is offered; a scene already H.264 is offered only something smaller |
+| 13 cancel | a waiting job cancels at once; a running job asks first ("Cancel this conversion?"); the unfinished .part file is deleted |
+| 14 disk | checked at the Convert page too: Convert is dimmed with "<free> free, <need> needed."; a toast only when a running job meets a full disk |
+| 15 notices | toasts only for done, failed, disk and recording pause; heat, battery and "VHS was closed" show on the queue row only; a failed job stays listed as "Failed: reason" until cancelled or run again |
+
+### What was built (plan 5.3)
+
+- **One worker thread inside VHS** (`core/convert/service.*`): libavformat and libavcodec through the `AvLibs` table (no new dependency, no codec code shipped);
+  nice 10 and the idle I/O class on the worker thread (`env.cpp`), whose encoder threads inherit both; 2 encoder threads, all the cores for Fast. One job runs at
+  a time, in the order queued; a pause (recording, heat, battery, the user) stops the feed of frames at the next frame boundary and costs nothing to resume.
+- **The queue is a pure state machine** (`core/convert/queue.*`, a fake clock in the tests) with the holds User, Recording, Thermal (above 75 C, back under 65 C,
+  `/sys/class/thermal/thermal_zone0/temp`), Battery (the launcher's `status.state`: `battery` and `battery_state` Discharging), Disk and Closed, and the file
+  `~/.config/vhs/queue.json` (atomic writes, only when something changes; progress is not stored). A job that was running comes back Waiting from zero.
+- **The engine** (`core/convert/libav_engine.cpp`): decode (MJPEG, H.264, anything FFmpeg decodes in 4:2:0 or 4:2:2) to I420 in the video range, own
+  area-average scaler (`scale.*`, no libswscale), `H264Encoder` (now also x265, SVT-AV1 and the Pi 4B's `h264_v4l2m2m`), the AAC copied, fragmented MP4 in
+  `.<result>.part.mp4` (keyframe every second: a cut leaves every fragment playable). The result is checked (`verify.cpp`: duration within 0.5 s of the original,
+  the first frame decodes, the last frame decodes and lies within 0.5 s of the scene's end), the file synced, the .part renamed and the folder synced; only then,
+  and only when the user chose Replace original and the scene is not locked, the original is deleted. A result that fails the check is deleted, nothing is
+  replaced, the job fails.
+- **Estimates** (`core/convert/targets.*`): minutes of work per minute of video = cost / cores; the cost is plan 5.2's table split into the MJPEG decode (grows
+  with the source) and the encode (grows with the result); Background 2 cores, Fast 4. The sizes: the result's rate times the time; the disk: that times 1.1 plus
+  500 MB. Checked against plan 5.2's rows in `tests/test_p3a.cpp` (`estimates`); the Pi 4B's hardware rows are measured since draft.2 (below: which numbers are [M] and which [I]).
+- **Board facts**: Zero 2 W and Pi 3A+ run x264 ultrafast, the Pi 4B its hardware encoder (x264 veryfast without the codec node), the Pi 5 class and others x264
+  veryfast; H.265 (x265 ultrafast CRF 28) and AV1 (SVT-AV1 preset 10, CRF 35) on the Pi 5 class.
+
+### Key C: the one invented key
+
+The canvas gives the sheet's new row the key **C** ("proposed"). It is the only key invented: C opens the Convert page from the Scenes list as well as from the sheet
+(on the live view C is still "next camera"). Keys of the new pages: Up / Down, Enter, Left / Right on a two-choice row, Esc; on the Queue page P / R (pause,
+resume) and Del (cancel conversion) act on the selected job; in the job's sheet P, R and Del; in the dialogs Y confirms and Enter or Esc keeps.
+
+### Where the words come from (every new string)
+
+| String | Source |
+|---|---|
+| Converting 42 % (a scene row; the queue row's first words) | plan 5.3, exact |
+| Waiting to convert (scene row), Paused 42 %, Convert failed | **proposed** (canvas notes table; the last two are new: the canvas draws no row for them) |
+| Convert queue, 2 jobs / 1 job (the pinned row) | canvas notes table, **proposed** (question 1) |
+| Convert (the sheet's row, the page's title, the button), key C | plan 6 and D21; the key **proposed** |
+| CONVERT TO (the section head) | **proposed** |
+| Small (H.264) 640x480 / 720p / 1080p | VHS Format page, exact |
+| Smaller (H.265) 1080p, Smaller (AV1) 720p | **proposed** (canvas: VHS says "Small" for H.264; plan D10) |
+| Default (the mark) | VHS today, exact |
+| about 10 min, over 7 h, about 1 h 08 min, under 1 min (the time at a row's right) | **proposed**; the numbers are plan 5.2's |
+| About 150 MB (a target's second line) | pattern of "About 0.9 GB per hour" (VHS); the size of this scene **proposed** |
+| Speed, Background, Fast | plan 5.3's words; the row's label **proposed** |
+| Original, Keep both, Replace original | owner's brief; Cassette's REPLACE ORIGINAL |
+| About 15 min in the background, About 8 min with Fast | **proposed** ("with Fast" is new: the canvas draws only Background) |
+| Keeps Trip and adds a 300 MB copy. | **proposed** |
+| Original deleted after converting. | Cassette: "original deleted after saving" |
+| That takes over an hour. 640x480 takes about 38 min, or choose Fast while the board is on mains power. | plan 5.3 and D14 (the 60-minute rule); wording **proposed**; its three forms (a smaller target and Fast, only one of them, neither) are new |
+| This takes about 4 h 36 min on this board. A computer does it much faster. On a PC: + the ffmpeg line | plan 5.3 and D14; wording **proposed**; the ffmpeg line is written from the real tool and run on a real scene by the unit tests (README, USER-GUIDE) |
+| Delete the original scene? It is deleted only after the new file is written and synced. Y = Delete, Enter or Esc = Cancel; Cancel, Delete | Cassette's "Delete the original take?" and "It is deleted only after every new file is written and synced."; VHS's delete dialog |
+| Needs mains power | canvas notes table |
+| Queue (the page's title), Pause all, Resume all | **proposed** |
+| Converting 42 % - about 9 min left; Waiting - about 6 min | plan 5.3 ("elapsed and an ETA"); wording **proposed** |
+| a recording started. Goes on after it. / too warm (79 C). Goes on under 65 C. / VHS was closed. Goes on now. / 1.2 GB free, 3.6 GB needed. / on battery. Starts when charging. | plan 5.3 rows; wording **proposed**; no word "thermal" on screen |
+| Paused - by you. | **new** (the user's own pause; the canvas draws a grey bar only) |
+| Failed: not enough space (the reason after it) | ruling 15; the reasons are **proposed**: the encoder could not start, the scene could not be opened, the scene has no picture, the sound is not AAC, the result could not be written, the result did not pass the check, ... |
+| Pause (P), Resume (R), Cancel conversion (Del) | **proposed**; the sheet is the scene options' style |
+| Cancel this conversion? The unfinished file is deleted. Keep / Cancel conversion, Y = Cancel conversion, Enter or Esc = Keep | canvas notes table (**proposed**); the buttons and the keys line are new |
+| Tap to select, tap again to open | VHS Scenes, exact |
+| Fast: off (the Queue page's footer), Fast: on | canvas ("Fast: off"); "on" is new |
+| Convert to, Only while charging (Settings) | plan 5.3 ("only while charging"); names **proposed** |
+| Trip converted: 150 MB. / Trip converted. The original is deleted. / Converting Trip failed: not enough space. / Disk almost full: conversions wait. / Conversions paused while recording. / Conversions go on. | canvas notes table (**proposed**), patterns of "Sound input <name> failed: <reason>." and "Disk almost full: recording stopped." |
+| Trip converted: 150 MB. The original is kept. | **new** (Replace was chosen and the scene was locked meanwhile: the result stays, the original too) |
+| Nothing smaller to convert to. | **new** (a movie that is already small H.264) |
+| That scene is already in the queue. / That scene is in the convert queue. | **new** (a second job for one scene; Rename and Delete of a scene that is converting) |
+| Conversions run only while VHS is open. | canvas notes table |
+| Converted (after the codec in a row's line) | canvas question 12 |
+| No conversions. | **new** (an empty Queue page while its last row goes) |
+
+### Departures from the canvas (and facts it does not give)
+
+- **The result's size is the whole frame fitted into the target's box, never larger.** A 16:9 scene in the "640x480" box becomes 640x360, not 640x480 with bars or a
+  stretch (the whole-frame rule of 2026-11-15). The row still reads "Small (H.264) 640x480" (the VHS Format page's name); its time and size are those of the
+  640x360 picture, so they differ a little from the canvas's.
+- **Sizes of the result follow the encoder that runs.** The canvas drew the hardware encoder's rates (150 and 300 MB for 10 minutes) with x264's times. The Zero 2 W
+  and the Pi 3A+ run x264 ultrafast here (so that Fast means something, ruling 8: Fast on every board but the Pi 4B), whose rates are estimates ([I]: 1.8, 3.5, 7 Mbit/s
+  at 640x480, 720p, 1080p; the Pi 5's x264 veryfast 2.3 and 4.4, x265 2.3, SVT-AV1 1.7, the canvas's own numbers). The P3 probe on a board replaces them; the
+  hardware encoder of the Zero 2 W (plan 16.2: twice as fast as x264) is a later change of the table.
+- **Speed and Original are two-choice rows with chips, as drawn, but they are rows of the list**: Left / Right or a tap on a chip chooses, Enter on the row takes the other
+  one; at the narrow sizes the chips go under the label (one under the other when two do not fit side by side).
+- **At the deck's density (640x480 at 11 px/mm, 79 px rows, 34 px labels) the page scrolls**: the bar with the estimate and the Convert button is pinned under the
+  list, the rows above it scroll by touch and by Up / Down (the canvas drew 54 px rows, about 7 px/mm, where everything fits).
+- **The Settings pick page "Convert to" has no sentence and no Default mark** ("The picker starts with this choice. You can still change it there."): the Settings
+  page is the toolkit's list, which has no note under its pick lists; the rows show "About N GB per hour". "Only while charging" is an item with an Off / On pick list in
+  place of the canvas's switch (the same pattern as "Split long scenes"; the toolkit's list draws no switch).
+- **The pinned "Convert queue" row has no thumbnail**, its count at the right where the date goes (the portrait rows put it in the second line).
+- **Toasts while VHS is hidden** go to the launcher's own toast (`launcher.sock toast`, APP-CONTRACT section 14); without a launcher they are not shown.
+- **A user's pause keeps the slot** of a running job: the other jobs do not start meanwhile (one encoder at a time).
+- **A restart from zero**: a job interrupted by a close, a power cut or a full disk starts again from the first frame (plan 5.3: resuming from the last fragment is a
+  later refinement); its `.part` file is deleted at the next start, with any other `.<name>.part.mp4` of the scenes folder.
+
+### What the tests cover and what only a board can
+
+PC tests (group `p3a`): the converted name and its tag, the targets per board class, what a source is offered, the estimates against plan 5.2, the Convert page's model
+with every rule (default, Settings override, Fast on battery and on the Pi 4B, Replace on a locked scene, over an hour, over four hours, the disk, nothing smaller, the
+once line), the queue's state machine and its file (every pause reason, the hysteresis of the heat, the recording's 10 s, the battery, the disk, cancel, failed and
+run again, a crash and a restart, a damaged file), the scaler, the board facts, the service on a fake engine (done, replaced, a locked original kept, a failed check,
+a failing encoder, recording, heat, battery, a full disk, cancel, a close in the middle and the next start, several threads), and the real engine on the build box's
+libavcodec (x264, x265, SVT-AV1, MJPEG and H.264 sources, 720p to 360p, 1080p to 720p, the sound copied, the check, a result cut in half, the hardware encoder missing)
+and the PC's ffmpeg line on a real scene. **Only a board can say** how long a conversion really takes on each board (the estimates are plan 5.2's rows, [I] for the
+parts split off), what the Pi 4B's hardware encoder does with the scaled frames, whether the nice 10 and idle I/O class leave the live view and the UI smooth, the
+heat of a long conversion on a Zero 2 W, the disk's behaviour at the floor, the launcher's toast while hidden, and how the new pages feel under a finger.
+
+### Design QA of the P3a draft: owner rulings of 2026-12-05 and what was fixed
+
+The design QA of 0.5.0~draft.1 (finding numbers D-n are the QA report's) had findings the owner ruled on (2026-12-05, his words in quotes):
+
+| Finding | Owner's ruling | What stands |
+|---|---|---|
+| D-29: Left and Right change the Speed and Original chips on the Convert page (elsewhere Left goes back) | "Keep Left/Right on chips, waive" | Left and Right keep changing the chips; Esc and the header's Esc go back |
+| D-45: the chip rows (Speed, Original) and the target radio rows have no chevron or other row marker | "Waive, no marker" | unchanged: no marker on them |
+| D-81: Fast dimmed on battery (with its reason), Convert dimmed when the disk is too full (the reason on the bar), Replace original dimmed on a locked scene (the reason shown) | "Accept" | unchanged: dimmed controls take the highlight and do nothing, the reason is shown |
+
+Fixed in the same pass (the QA's blockers):
+
+- D-18 (1): the question "Cancel this conversion?" cut its button "Cancel conversion" at 480x480, 480x640, 480x800 and 320x480 (the toolkit gives both buttons
+  one width). `fit_dialog_buttons` (`ui/vhs_app_convert.cpp`) gives each button the width its text needs and takes it from the other button's slack; the strings are unchanged.
+- D-18 (2): at 480x480 a focused target row wrapped its name to four lines beside a wide time. A row whose name would wrap beside the time now puts the time
+  under the name and gives the name the whole row (only when that needs fewer lines).
+- D-18 (3): the Queue footer "Tap to select, tap again to open" was cut at 320x480 beside "Fast: off". It now wraps, and "Fast: ..." goes under it when both do not fit one line;
+  the scenes of the queue and of every pause reason expect `whole` on the footer.
+- D-53: the state lines of all job rows of the Queue page are one kind of row: one size, the smallest at which the longest of them fits (a line that does not fit then wraps).
+- D-01 / D-55: scenes `convert-cjk`, `convert-cjk-small`, `convert-cjk-narrow` (CJK scene names on the Convert page, the Queue page, the job's sheet and the question).
+- D-37, D-78 to D-80: the README and USER-GUIDE key tables have the Convert page and Queue keys; `docs/img/convert-720x720.png` and `queue-640x480.png`.
+- D-66: scene `convert-hidden` (a conversion that finishes while VHS is hidden). It found a fault: the rescan of the scenes folder after a result was dropped when the result came
+  while hidden (the hidden tick took the event); the Controller now remembers it (`conv_rescan_`) and rescans when VHS is shown.
+- D-65 (read, not changed): the launcher's `toast` goes through `LauncherLink::request_async` to a worker thread (`LauncherRequests`); the call is a non-blocking
+  socket with a 200 ms deadline (`launcher_call`), a failed call stops further sends for 5 s, and the UI thread only pushes to a queue. One thing to know: the queue keeps
+  one request per verb, so two toasts within one send cycle leave only the later one.
+- D-33: the Convert page's chips and button were measured in the harness (`[vhs] convert controls:` lines): the chips are 7.0 mm high (6.9 mm at 800x480) at every size
+  (11.3 px/mm at 640x480: 79 px; 9.2 px/mm at 800x480: 64 px; 11.4 px/mm at 480x480: 80 px), the narrowest chip (Fast) is 8.0 mm wide at 480x480 and 9.2 to 9.6 mm at the others,
+  and the Convert button is 14 mm wide or more at the same heights; none is under the toolkit's TARGET.
+
+### Board test of 0.5.0~draft.1 (seveninch, a Pi 4B, 2026-12-05): what was fixed in draft.2
+
+The first board run (the owner's Pi 4B, MJPEG 1280x720 source, the hardware encoder `h264_v4l2m2m`, Background) gave real numbers and six findings (D1 to D6).
+
+**D1: the Pi 4B's times are now measured, and the running ETA is finer.** Measured: a 20 s scene took 9 s (0.45 minutes of work per minute of video), 60 s took 23 s (0.38), 5 min took
+109 s (0.36); a 1080p scene of 60 s to 1080p took 40 s (0.67). The picker had said "under 1 min" and "about 1 min" for the 5 min scene (real 1.8 min). The model now gives 0.40 at 720p and 0.70 at
+1080p (`kPi4Hw` in `targets.cpp`: the decode 0.3e-6 s per source pixel and the encode 0.52 / 0.78 s per video second of the box, which still scales with the pixels written; a 1080p scene to 720p is
+0.57). The result sizes were within 10 % of the picker (9 / 28 / 139 MB against about 10 / 30 / 150: the encoder wrote 3.7 Mbit/s for the 4 Mbit/s asked), so the rate is unchanged (the estimate stays on the
+safe side for the disk check). The running ETA ("left") was already taken from the measured progress (the time this run took for the frames done, from 2 % and 2 s on; before that the model); it now reads
+to 5 seconds under 5 minutes ("about 1 min 40 s left", "about 40 s left", "under 10 s left"), in whole minutes from 5 minutes ("about 12 min left") and "1 h 08 min" above an hour (`left_phrase`).
+The picker's own time ("about 2 min") stays in whole minutes. The amber (over 60 minutes of work) and red (over 4 hours) thresholds are in minutes of work, not of video, so they are unchanged and still
+right: on a Pi 4B they now begin at 2.5 h and 10 h of 720p video (tests `estimates`, the Pi 4B cases at 59.6 / 60.4 and 237.6 / 242 minutes). Which numbers are measured:
+
+| Number | Status |
+|---|---|
+| Pi 4B hardware encoder, minutes per minute of video: 0.4 at 720p, 0.7 at 1080p (MJPEG source, Background) | **[M]** measured on a board, 2026-12-05 (seveninch) |
+| Pi 4B hardware encoder, size of a 720p result (the rate, 4 Mbit/s asked, 3.7 written) | **[M]** within 10 % (9 / 28 / 139 MB) |
+| Pi 4B hardware encoder, 1080p result size (8 Mbit/s) | [I] not measured |
+| Pi 4B, a 1080p source to 720p (0.57) | [I] derived from the two measured points |
+| Pi 4B without the codec node (x264 veryfast), Pi 5 class and other boards (x264 veryfast, x265, SVT-AV1) | [I] plan 5.2's rows; no board has run them |
+| Zero 2 W and Pi 3A+ (x264 ultrafast), their Fast (all cores) | [I] plan 5.2's rows; the P3 probe on those boards replaces them |
+| every software rate (1.8, 3.5, 7, 2.3, 4.4, 1.7 Mbit/s) | [I] estimates |
+| the ETA while a job runs | **[M]** by construction: the measured rate of the job itself |
+
+**D2: Esc at the top page with a conversion going asks first** (owner ruling of 2026-12-05, "Ask first"; the strings were proposed and accepted by the owner on 2026-12-05, see "Owner rulings of 2026-12-05 at the publish"). When Esc would end VHS from the top page and the queue is active (a job running
+or waiting, held by the heat or a recording too; not a queue paused by the user, not only failed jobs: `Queue::any_active`, `leave_question`):
+
+| Where | Question | Buttons | Result |
+|---|---|---|---|
+| a multitasking launcher (VHS has a control socket) | "A conversion is running." / "Keep it going in the background?" | **Keep going** (focused; Enter, Esc, a tap) / **Stop** | Keep going: the "home" message to the launcher, which hides VHS exactly as Super does (X-Background=run: the queue goes on, toasts go to the launcher's); Stop: VHS quits and the queue is saved as it always did (a running job restarts from zero) |
+| no multitasking (a short side under 480, an old launcher) | "Leaving VHS pauses the conversion." / "It starts again, from the beginning, the next time VHS opens." | **Stay** (focused; Enter, Esc, a tap) / **Leave** | Stay: nothing; Leave: VHS quits and the queue is saved |
+
+The question is the same two-button dialog as "Recording is falling behind" (`behind_dialog.*`, re-worded by `set_texts`): the safe button has the focus, Left / Right / Tab move the ring. With no active job, and while recording
+(Esc finishes the scene first, as before) the behaviour is unchanged. If the launcher link is missing, Keep going leaves VHS open. Scenes: `convert-leave*` (multitasking) and `convert-leave-pause*` (not), each also `-small` and `-narrow`.
+
+**D3: which targets each board class offers** (the USER-GUIDE and a comment in `targets.hpp` said "720p and 1080p, and 640x480 on every board"; the code is the rule and the documents now match it):
+
+| Board class | Targets offered (before the source is looked at) |
+|---|---|
+| Zero 2 W, Pi 3A+ | Small (H.264) 640x480, 720p, 1080p |
+| Pi 4B (hardware encoder, or x264 veryfast without the codec node) | Small (H.264) 720p, 1080p; no 640x480, never H.265 or AV1 |
+| Pi 5 class | Small (H.264) 1080p, 720p; and, when FFmpeg has libx265 / libsvtav1, Smaller (H.265) 1080p and Smaller (AV1) 720p |
+| other boards (the tablet) | Small (H.264) 1080p, 720p |
+
+Then the source: a target is offered only when it does not enlarge the picture, so a 1280x720 scene on a Pi 4B is offered 720p only (an MJPEG scene to the same size still gains: H.264 is a tenth of the size);
+a 720p scene that is already H.264 is offered nothing on a Pi 4B ("Nothing smaller to convert to."); a source smaller than every target keeps the board's smallest H.264 target.
+
+**D4: over 4 hours is red.** The Convert page shows a time over 4 hours (and the bar's line) in the app's red with the message and the PC's ffmpeg line, not in a plain colour; the documents said "plain". BOARD-TESTS B95 and the
+documents say red. (The code was right: `Advisory::Huge` is `col::kHot`.)
+
+**D5: `queue.json` and the holds.** Chosen: a pause by the user is written ("paused": true), the board's own holds (a recording, the heat, the battery, the disk) are **not** written and the documents (`DEVELOPMENT.md`,
+`queue.hpp`) say so. The cheaper correct way: a hold is a fact about the board at that moment, `plan()` finds it again within 100 ms of the next start, and a stored one could only be stale (a job "too warm" in a
+file would wait for a temperature nobody reads). A job in the file is "waiting" (waiting, or held by the board), "running" (it was running when VHS closed) or "failed" with its reason.
+
+**D6: the toasts while VHS is hidden and "Conversions go on."** Traced, no app fault found. The request path: `convert_pump(hidden)` sends `request_async("toast <text>")` per event; `LauncherRequests::send` keeps one
+request per verb in its queue (a later one replaces an earlier one that was not sent yet) and its worker sends it with a 200 ms deadline. On the board the launcher's journal shows both jobs' toasts arriving
+(`[req] vhs: toast scene_007_... converted: 139 MB.` at 15:13:10 and `scene_905_... 8 MB.` at 15:14:22), one request each, nothing replaced, nothing refused. So VHS delivered. The launcher says it "draws nothing over a fullscreen app, so the toast waits
+and shows when the launcher is in front" (APP-CONTRACT section 14): the 15:13:10 toast arrived while the launcher showed its idle clock, which is the launcher's side (a request for `launcher-dev`: show a pending toast over the
+idle clock, or on the first wake). "Conversions go on." fired 11 s after the recording stopped (15:07:16, the journal line is the proof that the event was made and pushed to the toast line); the 4 s toast shows on the live view or any page with a toast line. The
+one-per-second limit of the launcher's `toast` verb and the one-request-per-verb queue could swallow a second toast within a second while hidden (two jobs finishing together): not seen, not a bug of this path.
+
+### Owner rulings of 2026-12-05 at the publish (0.5.0)
+
+- **Strings accepted as written.** The owner accepted every string proposed in the P3a table above (the rows marked **proposed**, including the key **C** for Convert and the four strings of the Esc question:
+  "A conversion is running." / "Keep it going in the background?" with Keep going / Stop, and "Leaving VHS pauses the conversion." / "It starts again, from the beginning, the next time VHS opens." with Stay / Leave).
+  They ship in 0.5.0 unchanged.
+- **Launcher request queued as a follow-up:** "show a pending toast over the idle clock" (D6 above; a request for `launcher-dev`). It is not part of 0.5.0: a toast sent while VHS is hidden and the launcher shows its idle
+  clock waits until the launcher is in front.
+- **Published with a gap.** Board-tested on one Pi 4B (draft.1 and the draft.2 fixes). Not tested on a board: touch on the Convert and Queue pages; the Zero 2 W and Pi 3A+ (x264, Fast, their times); the battery row
+  "Only while charging"; H.265 and AV1 on a Pi 5; real CJK glyphs; the toast over the idle clock is on the launcher's side.
+
 ## P2c and P2d: camera controls and the microphone (0.4.0 draft, 2026-12-03 and 2026-12-04)
 
 ### Owner ruling

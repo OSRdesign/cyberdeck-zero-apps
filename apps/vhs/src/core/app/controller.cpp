@@ -244,6 +244,7 @@ Controller::Controller(ControllerConfig cfg) : cfg_(std::move(cfg)), cstore_(pos
         });
     }
     startup_repair();
+    convert_init(); /* 0.5.0: the convert queue: its file is read and the jobs go on by themselves */
     std::stringstream ss(cfg_.fake_script);
     std::string item;
     while (std::getline(ss, item, ',')) {
@@ -258,6 +259,7 @@ Controller::~Controller()
 {
     copy_.reset(); /* a running copy cancelled (its .part removed), then the drives VHS mounted unmounted */
     mic_close(); /* the Microphone page's input (a capture thread) goes before the sound system and the fake server it reads */
+    convert_.reset(); /* 0.5.0: the queue is saved (a running job as running), the worker stops, the unfinished file goes */
     settings_close();
     playback_close();
     stop();
@@ -464,6 +466,7 @@ Snapshot Controller::step(std::int64_t now_ms)
     }
     rec_step(now_ms, cam, s);
     play_step();
+    convert_pump(false); /* 0.5.0: the queue's toasts, and the scenes list's marks */
     s.notice = notices_.current(now_ms);
     s.countdown = timer_.active() ? std::max(1, timer_.shown(now_ms)) : 0;
     s.countdown_video = timer_.active() && timer_.kind() == TimerKind::Video;
@@ -1113,6 +1116,7 @@ void Controller::start_recording(std::int64_t now_ms)
     behind_forced_ = false;
     pipe_->capture().set_tap(rs.get(), rs->mode); /* frames after the warm-up of the Video size */
     rec_ = std::move(rs);
+    if (convert_) convert_->set_recording(true); /* 0.5.0: the queue pauses at once; it goes on 10 s after the scene ends */
     send_dim(true); /* brief 10: the screen stays on while recording or playing */
 }
 
@@ -1161,6 +1165,7 @@ void Controller::end_recording()
     else if (st.stop == RecStop::Error)
         notices_.push(Notice{std::string(kNoticeRecFailed) + (st.error.empty() ? "an error" : st.error) + ".", false});
     rec_.reset();
+    if (convert_) convert_->set_recording(false);
     send_dim(false);
 }
 
@@ -1355,6 +1360,16 @@ void Controller::scenes_filter_rows()
         (photo ? scenes_.photos : scenes_.movies) += 1;
         if (scenes_.filter == SceneFilter::All || (scenes_.filter == SceneFilter::Photos) == photo) scenes_.rows.push_back(r);
     }
+    /* 0.5.0: the scenes in the convert queue show their state; a pinned row "Convert queue" while a job exists (not on the Photos filter) */
+    int queue_jobs = 0;
+    convert_overlay(scenes_.rows, queue_jobs);
+    if (queue_jobs > 0 && scenes_.filter != SceneFilter::Photos) {
+        SceneRow q;
+        q.queue = true;
+        q.label = "Convert queue";
+        q.meta = jobs_phrase(static_cast<std::size_t>(queue_jobs));
+        scenes_.rows.insert(scenes_.rows.begin(), q);
+    }
     ++scenes_.gen;
 }
 
@@ -1454,6 +1469,13 @@ void Controller::scenes_thumbs(std::uint64_t id)
 
 void Controller::scene_rename(const std::string &name, const std::string &prefix)
 {
+    if (convert_) { /* 0.5.0: a scene in the convert queue is not renamed under it */
+        Job j;
+        if (convert_->job_for(folder_, name, j)) {
+            notices_.push(Notice{"That scene is in the convert queue.", false});
+            return;
+        }
+    }
     const std::string folder = folder_, cache = cache_dir_;
     worker_.post([this, folder, cache, name, prefix]() -> std::function<void()> {
         std::string to, why;
@@ -1483,6 +1505,13 @@ void Controller::scene_toggle_lock(const std::string &name)
 
 void Controller::scene_delete(const std::string &name)
 {
+    if (convert_) { /* 0.5.0: nor deleted */
+        Job j;
+        if (convert_->job_for(folder_, name, j)) {
+            notices_.push(Notice{"That scene is in the convert queue.", false});
+            return;
+        }
+    }
     const std::string folder = folder_, cache = cache_dir_;
     worker_.post([this, folder, cache, name]() -> std::function<void()> {
         std::string why;

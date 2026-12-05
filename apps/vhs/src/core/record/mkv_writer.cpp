@@ -185,10 +185,10 @@ MkvMuxer::~MkvMuxer()
 }
 
 bool MkvMuxer::open(const AvLibs &av, const std::string &path, const VideoFormat &v, const AacEncoder *audio, std::string *err,
-                    av::CodecContext *video_ctx, const std::vector<std::uint8_t> *video_headers)
+                    av::CodecContext *video_ctx, const std::vector<std::uint8_t> *video_headers, const MuxExtra *extra)
 {
     av_ = &av;
-    const bool mp4 = v.codec == VideoCodec::H264;
+    const bool mp4 = v.codec == VideoCodec::H264 || (extra && extra->mp4);
     const char *fname = mp4 ? "mp4" : "matroska";
     int r = av.alloc_output_context2(&fmt_, nullptr, fname, path.c_str());
     if (r < 0 || !fmt_) {
@@ -222,7 +222,7 @@ bool MkvMuxer::open(const AvLibs &av, const std::string &path, const VideoFormat
         }
         if (mp4 && av.at<int>(vp, av.off.par_extradata_size) <= 0) {
             /* an MP4 without the SPS and PPS (its avcC box) cannot be played: no file is better than that one */
-            return fail("the H.264 encoder gave no SPS and PPS for the MP4 header");
+            return fail("the video encoder gave no SPS and PPS (or other headers) for the MP4 header");
         }
     } else {
         av.at<int>(vp, av.off.par_codec_type) = av::kMediaVideo;
@@ -232,7 +232,14 @@ bool MkvMuxer::open(const AvLibs &av, const std::string &path, const VideoFormat
     }
     av.stream_time_base(vs) = av::Rational{1, 1000};
     audio_index_ = -1;
-    if (audio && audio->context()) {
+    if (extra && extra->audio_copy) {
+        av::Stream *as = av.new_stream(fmt_, nullptr);
+        if (!as) return fail("no audio stream");
+        r = av.parameters_copy(av.stream_par(as), extra->audio_copy);
+        if (r < 0) return fail("audio parameters: " + av.error_text(r));
+        av.stream_time_base(as) = av::Rational{1, 1000};
+        audio_index_ = 1;
+    } else if (audio && audio->context()) {
         av::Stream *as = av.new_stream(fmt_, nullptr);
         if (!as) return fail("no audio stream");
         r = av.parameters_from_context(av.stream_par(as), audio->context());

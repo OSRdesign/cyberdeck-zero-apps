@@ -144,7 +144,8 @@ std::string scene_label(const SceneEntry &e, bool short_form, const std::string 
 {
     if (!e.parsed) return stem_of(e.name); /* a foreign file: its name */
     const SceneName &n = e.sn;
-    const std::string part = n.part > 1 ? " p" + std::to_string(n.part) : std::string();
+    /* 0.5.0: a converted copy says so after the name when the name is a renamed scene's prefix alone ("Trip h264") */
+    const std::string part = (n.tag.empty() ? std::string() : " " + n.tag) + (n.part > 1 ? " p" + std::to_string(n.part) : std::string());
     const bool renamed = n.prefix != movie_prefix && n.prefix != kPhotoPrefix && n.prefix != "scene";
     if (renamed) return n.prefix + part; /* brief 12.4 item 4: the new prefix alone */
     if (short_form) {
@@ -154,7 +155,8 @@ std::string scene_label(const SceneEntry &e, bool short_form, const std::string 
     }
     SceneName base = n;
     base.part = 1;
-    return stem_of(format_scene_name(base)) + part;
+    const std::string tag_part = n.part > 1 ? " p" + std::to_string(n.part) : std::string();
+    return stem_of(format_scene_name(base)) + tag_part; /* the tag is in the stem */
 }
 
 std::string scene_meta_text(const SceneEntry &e, bool short_form, bool utc)
@@ -170,6 +172,7 @@ std::string scene_meta_text(const SceneEntry &e, bool short_form, bool utc)
             s += " - " + e.meta.codec + " " + size; /* 0.2.0: the format on the portrait rows too ("MJPEG 720p", "H.264 720p") */
         }
     }
+    if (e.parsed && !e.sn.tag.empty()) s += " - Converted"; /* 0.5.0 */
     if (e.repaired) s += " - repaired";
     if (e.damaged) s += " - damaged";
     if (short_form) {

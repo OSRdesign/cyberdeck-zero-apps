@@ -1,0 +1,41 @@
+# VHS P3a (canvas board 4d): a disk that holds the first job (10 min of 720p: about 800 MB needed) and not the second (the 2 GB would not do for it).
+title VHS P3a a job waiting for disk space at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=600,hold=420,caps=none,disk=2000000000
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+key down
+key down
+key down
+key enter
+wait 1200
+key up
+key up
+key up
+key enter
+wait 900
+shot 01-queue
+expect whole "Tap to select, tap again to open"
+expect textpart " all"
+expect textpart "Converting 42 %"
+key esc
+wait 800
+key esc
+wait 1800
+# the queue is still active: this Esc is at the top page in the landscape sizes (the question "Leaving VHS pauses the conversion." comes up, see
+# convert-leave-pause) and one level earlier in the portrait ones, so the scene ends here and the harness closes the app
+key esc
+wait 700

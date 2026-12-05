@@ -112,6 +112,17 @@ bool movie(FileOps &ops, const AvLibs &av, const std::string &folder, const std:
 
 } // namespace
 
+bool make_demo_movie(FileOps &ops, const AvLibs &av, const std::string &folder, const std::string &stem, int frames, int w, int h, bool sound,
+                     bool h264, int shift)
+{
+    std::vector<std::uint8_t> jpeg;
+    if (!bars_jpeg(shift % 7, w, h, jpeg)) return false;
+    ops.mkdir(folder);
+    const bool ok = movie(ops, av, folder, stem, jpeg, frames, w, h, sound, h264);
+    if (ok) ops.unlink(folder + "/.journal/" + stem + ".json");
+    return ok;
+}
+
 int make_demo_scenes(FileOps &ops, const std::string &folder, const AvLibs *av, const std::string &set)
 {
     if (ensure_folder(ops, folder) != 0) return 0;

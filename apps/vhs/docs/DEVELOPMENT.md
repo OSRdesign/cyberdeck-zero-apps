@@ -109,6 +109,30 @@ targets are 56 px at 720 and never under the launcher's TARGET. Below 720 the si
 - Packages carry no build path: the cross builds pass `-ffile-prefix-map` and `-fdebug-prefix-map` in `CONFIG_TOOLCHAIN_FLAGS` (the home folder to
   `/build`, `/mnt/c/CLAUDE/zero7` to `/src`) as 0.2.0 and 0.3.0 did, and `strings -a` of the binary is checked for `osrde` and `/home/`.
 
+## The convert queue (0.5.0, P3a)
+
+- `src/core/convert/targets.*` (pure): the targets per board class, what a source is offered, the cost table (plan 5.2 split into decode and encode), the time and size
+  phrases, the picker's model (`picker_model`: every rule of the owner's rulings of 2026-12-05), the ffmpeg line for a PC. `queue.*` (pure, a fake clock): the job state
+  machine, the holds, `plan()`, the file `queue.json`, the row texts. `env.*`: thermal, power, disk and the worker's `nice 10` + idle I/O class, behind interfaces with fakes.
+  `service.*`: the worker thread over a `ConvertEngine`; `engine.hpp`: the interface, `fake_engine.cpp`, `libav_engine.cpp` (the real one: decode, `scale.*`, `H264Encoder` with
+  `FrameSrc::I420`, `MkvMuxer` with `MuxExtra` for MP4 of other codecs and copied AAC), `verify.cpp` (the check before Replace).
+- **The queue file and the holds (D5):** `queue.json` stores a job's folder, name, label, result name, target, source facts, `fast`, `replace`, its state (`waiting`, `running`, `failed` + `error`) and, only for the user's own Pause,
+  `"paused": true`. The holds a recording, the heat, the battery and the disk cause are **not persisted**: they describe the board at this moment, `Queue::plan()` finds them again at the next start (100 ms), and a stored one
+  could only be stale. A job that was `running` comes back Waiting from zero with `closed` ("VHS was closed").
+- **Esc with the queue active (D2):** `on_back` at the top page asks `leave_question(any_active, !closes_with_esc_)` (`core/convert/queue.*`, pure, tested): `Background` opens `leave_` (a second `BehindDialog`, words set by
+  `set_texts`): Keep going sends "home" through `cdk::leave_to_home()` (the launcher hides VHS as Super does), Stop and Leave call `request_quit`; `Pause` is the same dialog worded "Leaving VHS pauses the conversion." (Stay / Leave).
+  The harness has no `expect` for what the app sent the launcher: the scenes check the dialog, the focus, Esc, Enter, a tap and the quit.
+- **Pi 4B rates (D1):** `kPi4Hw` in `core/convert/targets.cpp` holds the measured 0.4 / 0.7 minutes per minute (comment: the runs). `queue.cpp` `job_line` takes the "left" from the job's own elapsed time and frames done once 2 % and 2 s are
+  there; `left_phrase` reads to 5 seconds under 5 minutes.
+- The Controller (`app/controller_convert.cpp`) wires the service to the board, lays the queue over the scenes list (`SceneRow::conv*`, the pinned `queue` row) and turns events into
+  toasts (the launcher's `toast` verb while hidden). UI: `ui/convert_page.*` (the Convert page and the Queue page, one class), `ui/vhs_app_convert.cpp`, `SceneSheet::open_job`.
+- **Test hooks** (the fake camera only): `VHS_FAKE_CONVERT` (`ControllerConfig::fake_convert`): `total`, `hold` (stall at a frame: a job "at 42 %"), `sleep`, `fail`, `full`, `size`,
+  `temp`, `power=battery|mains`, `nobattery`, `disk`, `caps=none|x265|av1|x265+av1`, `dur` (seconds), `src=WxH`, `open_delay`, `seed=Name:state[:min[:WxH]]|...`; `VHS_SET convert_to=...,convert_only_charging=1`.
+- Tests: `tests/test_p3a.cpp` (group `p3a`); scenes `convert-*` (each also `-small`, `-narrow`); `convert-leave*` (the Esc question with a lifecycle) and `convert-leave-pause*` (without).
+  Scenes `convert-cjk*` (CJK scene names on the Convert page, the Queue page, the job's sheet and the question) and `convert-hidden` (a conversion that finishes while VHS is
+  hidden; lifecycle) were added by the design QA pass. The Convert page logs `[vhs] convert controls:` with the drawn size of each chip and of the Convert button.
+  `fit_dialog_buttons` (`ui/vhs_app_convert.cpp`) sizes a toolkit dialog's buttons to their text.
+
 ## Build and test
 
 ```sh
@@ -118,7 +142,7 @@ wsl -e sh apps/vhs/tests/run.sh SAN=thread              # the same under the thr
 wsl -e sh apps/vhs/tests/abi/run.sh [root]              # the hand-written FFmpeg ABI against the 61 and 62 header sets
 wsl -e sh apps/vhs/build.sh host                        # harness, unit tests, the headless scenes (VHS_FAKE), sheets
 wsl -e sh apps/vhs/build.sh cross                       # the arm64 binary; --arch amd64 for PCs
-python tools/make_registry.py --only vhs --out <folder> # a local draft .deb (not published); --arch amd64 for PCs
+python tools/make_registry.py --only vhs --out <folder> # a local .deb (not published); --arch amd64 for PCs
 ```
 
 `vhs --list`, `vhs --selftest` and `vhs --bench` run without a screen (the cameras and their modes, a self-test, a

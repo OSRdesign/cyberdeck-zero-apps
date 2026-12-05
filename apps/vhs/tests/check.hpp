@@ -110,3 +110,4 @@ void test_p2a();
 void test_fullscreen();
 void test_p2c();
 void test_p2d();
+void test_p3a();

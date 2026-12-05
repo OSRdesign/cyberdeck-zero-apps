@@ -1,0 +1,102 @@
+# VHS P3a (design QA D-01, D-55): the Convert page, the Queue page and the job's sheet with scenes named in Chinese, Japanese and Korean: the names are
+# drawn whole where they fit and cut with dots where they do not (the harness font draws boxes for them: the scene checks the layout, not the glyphs).
+# The queue is seeded with three jobs named in CJK; the Convert page is opened on the oldest scene, 東京の夜.
+title VHS P3a Convert, Queue and job sheet with CJK names
+sizes 640x480 800x480 480x480 720x720 480x800 480x640
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT "dur=600,hold=420,caps=none,seed=東京の夜:wait:12:1280x720|회의 녹화:wait:8:1280x720|家族旅行 2026:wait:5:1280x720"
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES cjk
+
+wait 3000
+tap "Scenes"
+wait 2500
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 400
+shot 01-scenes-cjk
+expect text "東京の夜"
+key ctrl+o
+wait 500
+tap "Convert"
+wait 800
+shot 02-convert-cjk
+expect textpart "東京の夜 - 10:00"
+expect text "Small (H.264) 720p"
+expect whole "Small (H.264) 720p"
+key down
+key down
+key down
+wait 300
+shot 03-convert-focus
+key esc
+wait 800
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+wait 400
+key enter
+wait 1200
+shot 04-queue-cjk
+expect whole "Tap to select, tap again to open"
+expect text "Pause all"
+expect text "東京の夜"
+expect text "회의 녹화"
+expect textpart "Converting"
+expect whole "Pause all"
+key enter
+wait 600
+shot 05-job-sheet-cjk
+expect text "Cancel conversion"
+expect textpart "東京の夜"
+key esc
+wait 600
+key delete
+wait 800
+shot 06-ask-cjk
+expect text "Cancel this conversion?"
+expect text "Cancel conversion"
+key esc
+wait 600
+key esc
+wait 1800
+key esc
+wait 1800
+# the queue is still active: this Esc is at the top page in the landscape sizes (the question "Leaving VHS pauses the conversion." comes up, see
+# convert-leave-pause) and one level earlier in the portrait ones, so the scene ends here and the harness closes the app
+key esc
+wait 700

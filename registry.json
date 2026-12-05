@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-04T23:24:13+00:00",
+  "generated_at": "2026-12-05T18:16:53+00:00",
   "registry_id": "cyberdeck-zero-apps",
   "device_targets": [
     "CardputerZero"
@@ -1306,19 +1306,19 @@
       "share_code": "vhs",
       "title": "VHS",
       "summary": "A camcorder for USB cameras: live view, photos and H.264 or MJPEG movies.",
-      "description": "Shows the live picture of a USB camera, the whole frame; with two cameras you choose one. Photos up to 8 MP, movies with sound from the camera's microphone, a sound card or a Bluetooth headset: H.264 in MP4 or MJPEG in MKV. Camera controls (exposure, white balance, zoom, power line); a microphone page with level meter, mute and gain. Scenes: play, copy to USB. Made for the UGREEN FineCam; the Logitech C270 works too.",
+      "description": "Shows the live picture of a USB camera, the whole frame; with two cameras you choose one. Photos up to 8 MP, movies with sound from the camera's microphone, a sound card or a Bluetooth headset: H.264 in MP4 or MJPEG in MKV. Camera controls (exposure, white balance, zoom, power line); a microphone page with level meter, mute and gain. Scenes: play, convert, copy to USB. Made for the UGREEN FineCam; the C270 works too.",
       "locales": {
         "en": {
           "title": "VHS",
           "summary": "A camcorder for USB cameras: live view, photos and H.264 or MJPEG movies.",
-          "description": "Shows the live picture of a USB camera, the whole frame; with two cameras you choose one. Photos up to 8 MP, movies with sound from the camera's microphone, a sound card or a Bluetooth headset: H.264 in MP4 or MJPEG in MKV. Camera controls (exposure, white balance, zoom, power line); a microphone page with level meter, mute and gain. Scenes: play, copy to USB. Made for the UGREEN FineCam; the Logitech C270 works too."
+          "description": "Shows the live picture of a USB camera, the whole frame; with two cameras you choose one. Photos up to 8 MP, movies with sound from the camera's microphone, a sound card or a Bluetooth headset: H.264 in MP4 or MJPEG in MKV. Camera controls (exposure, white balance, zoom, power line); a microphone page with level meter, mute and gain. Scenes: play, convert, copy to USB. Made for the UGREEN FineCam; the C270 works too."
         }
       },
       "i18n": {
         "en": {
           "title": "VHS",
           "summary": "A camcorder for USB cameras: live view, photos and H.264 or MJPEG movies.",
-          "description": "Shows the live picture of a USB camera, the whole frame; with two cameras you choose one. Photos up to 8 MP, movies with sound from the camera's microphone, a sound card or a Bluetooth headset: H.264 in MP4 or MJPEG in MKV. Camera controls (exposure, white balance, zoom, power line); a microphone page with level meter, mute and gain. Scenes: play, copy to USB. Made for the UGREEN FineCam; the Logitech C270 works too."
+          "description": "Shows the live picture of a USB camera, the whole frame; with two cameras you choose one. Photos up to 8 MP, movies with sound from the camera's microphone, a sound card or a Bluetooth headset: H.264 in MP4 or MJPEG in MKV. Camera controls (exposure, white balance, zoom, power line); a microphone page with level meter, mute and gain. Scenes: play, convert, copy to USB. Made for the UGREEN FineCam; the C270 works too."
         }
       },
       "categories": [
@@ -1328,9 +1328,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.4.0",
+      "version": "0.5.0",
       "published_at": "2026-11-16T07:29:27+00:00",
-      "updated_at": "2026-12-04T23:24:13+00:00",
+      "updated_at": "2026-12-05T18:16:53+00:00",
       "review": {
         "status": "approved"
       },
@@ -1339,10 +1339,10 @@
       "download": {
         "type": "deb",
         "package": "vhs",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/vhs_0.4.0_arm64.deb",
-        "md5": "001a26a38fd535e917fc034cb19a92ba",
-        "sha256": "66d68982a301559c6bd58bd508c0bc631c2c6a0837edc436713cc4b3f1ef6a4a",
-        "size": 2401892
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/vhs_0.5.0_arm64.deb",
+        "md5": "68c613de5d44f6b01827bb48a99fab3e",
+        "sha256": "b5aca6669525bcd13ea34476b4a3677182647d033f8c5a4200a3771690d258dd",
+        "size": 2550796
       },
       "depends": "libstdc++6, libgcc-s1, libfreetype6, libinput10, libxkbcommon0, libturbojpeg0 | libturbojpeg, libasound2t64 | libasound2, libpulse0, libavformat61 | libavformat62, libavcodec61 | libavcodec62, libavutil59 | libavutil60, libswresample5 | libswresample6",
       "permissions": {

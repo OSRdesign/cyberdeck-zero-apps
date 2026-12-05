@@ -1,0 +1,36 @@
+# VHS P3a (D1, board test of draft.1): the same thresholds on a Pi 4B at its measured rate (0.4 minutes of work per minute of video at 720p): 3 hours of 720p take 72 minutes, so
+# the time is amber and the page says "That takes over an hour." (no smaller target to suggest, no Fast on a Pi 4B); Convert stays usable.
+title VHS P3a Pi 4B over an hour (3 h of 720p): amber
+sizes 640x480 800x480 480x480 720x720 480x800 480x640
+env VHS_FAKE 1
+env VHS_SOC pi4
+env VHS_FAKE_HW 1
+env VHS_FAKE_CONVERT dur=10800,hold=420,caps=none
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+shot 01-picker
+expect textpart "Trip - 3:00:00"
+expect text "about 1 h 12 min"
+expect textpart "About 1 h 12 min in the background"
+# the advice is read in the list: down to it (a stop of Up / Down), then the Speed row
+key down
+wait 300
+shot 02-advice
+expect textpart "That takes over an hour."
+expect notext "Speed"
+key esc
+wait 800
+key esc
+wait 1800
+key esc
+expect quit

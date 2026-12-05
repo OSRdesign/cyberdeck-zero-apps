@@ -16,11 +16,13 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace vhs {
 namespace ui {
 
-enum class SheetAction { Play = 0, Rename, Lock, Copy, Notes, Delete };
+enum class SheetAction { Play = 0, Rename, Lock, Copy, Notes, Delete, Convert, JobToggle, JobCancel };
+constexpr int kSheetActions = 9;
 
 class SceneSheet {
 public:
@@ -30,15 +32,19 @@ public:
     SceneSheet &operator=(const SceneSheet &) = delete;
 
     /* detail: the Square class's header line right of the name (duration and size; ignored in the other classes) */
-    void open(const std::string &name, bool photo, bool locked, const std::string &detail = std::string());
+    void open(const std::string &name, bool photo, bool locked, const std::string &detail = std::string(), bool can_convert = true);
+    /* 0.5.0 (the queue page's sheet, canvas 4e): the job's name over its state; Pause (P) or Resume (R), Cancel conversion (Del) */
+    void open_job(const std::string &name, const std::string &state, bool paused);
     void close();
     bool shown() const { return shown_; }
+    bool job_mode() const { return job_; }
     void move(int delta);
     void choose(); /* the highlighted row */
     bool enabled(SheetAction a) const;
 
 private:
     void style_rows();
+    int slot_of(int action) const;
     static void row_cb(lv_event_t *e);
     static void dim_cb(lv_event_t *e);
 
@@ -46,9 +52,11 @@ private:
     std::function<void(SheetAction)> act_;
     std::function<void()> close_;
     lv_obj_t *dim_ = nullptr, *sheet_ = nullptr, *head_ = nullptr, *note_ = nullptr, *detail_ = nullptr;
-    lv_obj_t *rows_[6] = {}, *labels_[6] = {}, *keys_[6] = {};
+    lv_obj_t *rows_[kSheetActions] = {}, *labels_[kSheetActions] = {}, *keys_[kSheetActions] = {}, *box_ = nullptr;
+    std::vector<int> shown_rows_;   /* the actions shown now, in order */
     int sel_ = 0;
-    bool photo_ = false, shown_ = false;
+    bool photo_ = false, shown_ = false, job_ = false, can_convert_ = true;
+    int full_h_ = 0, rows_h_ = 0;
 };
 
 } // namespace ui

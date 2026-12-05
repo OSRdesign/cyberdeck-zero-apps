@@ -48,6 +48,8 @@ struct LauncherFacts {
     std::string bt_audio;                   /* "pipewire" | "pulseaudio" | "bluealsa" | "none" | "" (absent or unknown word) */
     int bt_hfp = -1;                        /* 0 | 1 | -1 absent */
     int bt_le_audio = -1;                   /* 0 | 1 | -1 absent */
+    int battery = -1;                       /* VHS 0.5.0: status.state `battery`: 0..100, -1 = no battery (or absent) */
+    std::string battery_state;              /* VHS 0.5.0: `battery_state` ("Charging", "Discharging", "Full", "Not charging", "Unknown"; "" absent) */
 
     const LauncherBtDev *find(const std::string &mac) const; /* any case, colons or underscores */
     /* The launcher says no sound stack carries Bluetooth audio on this board. */

@@ -52,7 +52,14 @@ case "$*" in
     export TSAN_OPTIONS
     ;;
 esac
-(cd "$app" && tar cf - tests/tsan.supp) | (cd "$work/app" && tar xf -)
+(cd "$app" && tar cf - tests/tsan.supp tests/lsan.supp) | (cd "$work/app" && tar xf -)
+case "$*" in
+*SAN=address*)
+    # libx265's own leak (tests/lsan.supp: frames inside that library only)
+    LSAN_OPTIONS="suppressions=$work/app/tests/lsan.supp ${LSAN_OPTIONS:-}"
+    export LSAN_OPTIONS
+    ;;
+esac
 # VHS_GROUPS="record recorder" runs only those groups
 # shellcheck disable=SC2086
 VHS_FIXTURES="$fx" VHS_SETTINGS="$work/no-settings.json" "$work/build/test-vhs" ${VHS_GROUPS:-}

@@ -28,6 +28,10 @@
  *                 MJPEG copy at video_size; no file: the board default) and writes it
  *   format_hint   0.2.0: "pending" (a user of 0.1.3: the Settings page shows the hint row "Smaller files available" until
  *                 the Format page is opened or a format picked) | "done" | absent
+ *   convert_to    0.5.0 (P3a): Settings > Convert to: the target the Convert picker starts with ("h264:1280x720", "h264:1920x1080",
+ *                 "h265:1920x1080", "av1:1280x720"; convert/targets.hpp); absent = the board's default
+ *   convert_only_charging  0.5.0: Settings > Only while charging (battery boards only): conversions wait while on battery; absent = false
+ *   convert_note_seen      0.5.0 (hidden): the picker's one-time line was shown
  *
  * M1 reads every key and writes camera_id; the Settings page (M6) writes the others. LVGL-free.
  */
@@ -66,6 +70,9 @@ struct Settings {
     std::string sound_input;
     std::string format;      /* 0.2.0: the recording format's id ("" = not migrated yet) */
     std::string format_hint; /* 0.2.0: "", "pending", "done" */
+    std::string convert_to;           /* 0.5.0 (P3a): Settings > Convert to, a target id ("h264:1280x720", "h265:1920x1080"); "" = the board's default */
+    bool convert_only_charging = false; /* 0.5.0: Settings > Only while charging (boards with a battery) */
+    bool convert_note_seen = false;   /* 0.5.0: the one-time line of the picker ("Conversions run only while VHS is open.") was shown */
     int mic_gain_db = 0;      /* 0.4.0 */
     bool mic_mute = false;
     bool mic_low_cut = false;

@@ -136,6 +136,7 @@ struct EncoderPlan {
     int kbps = 0;        /* hardware (and the x264 VBV ceiling is not used) */
     int gop_seconds = 1; /* a keyframe every second: fragments of about 2 s cut at a keyframe */
     bool global_header = true; /* AV_CODEC_FLAG_GLOBAL_HEADER (the tests clear it to try the in-band path) */
+    int threads = 0;     /* 0.5.0 (conversion): the encoder's threads (0: the codec's own choice, as the recorder always did) */
 };
 EncoderPlan encoder_plan(const BoardProfile &p, const RecFormat &f);
 

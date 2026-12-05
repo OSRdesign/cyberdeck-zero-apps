@@ -192,6 +192,15 @@ ScenesPage::RowW ScenesPage::make_row()
         w.date = label(w.row, geo_.date_px, col::kMuted);
         lv_obj_set_style_text_align(w.date, LV_TEXT_ALIGN_RIGHT, 0);
     }
+    /* 0.5.0: the thin bar of a scene being converted, under its state line */
+    w.bar = lv_obj_create(w.row);
+    plain(w.bar);
+    lv_obj_set_style_bg_color(w.bar, lv_color_hex(0x33383A), 0);
+    lv_obj_set_style_bg_opa(w.bar, LV_OPA_COVER, 0);
+    w.bar_fill = lv_obj_create(w.bar);
+    plain(w.bar_fill);
+    lv_obj_set_style_bg_opa(w.bar_fill, LV_OPA_COVER, 0);
+    vis(w.bar, false);
     if (geo_.chev > 0) { /* the Square canvas draws none */
         w.chev = lv_line_create(w.row);
         lv_line_set_points(w.chev, chev_pts_, 3);
@@ -220,19 +229,43 @@ void ScenesPage::fill(RowW &w, int index)
     lv_obj_update_layout(w.name);
     const int room = std::max(static_cast<int>(40 * geo_.u), geo_.name_w - (r.e.locked ? static_cast<int>(52 * geo_.u) : 0));
     if (lv_obj_get_width(w.name) > room) lv_obj_set_width(w.name, room);
-    vis(w.lock, r.e.locked);
-    if (r.e.locked) {
+    vis(w.lock, r.e.locked && !r.queue);
+    if (r.e.locked && !r.queue) {
         lv_obj_update_layout(w.name);
         lv_obj_set_pos(w.lock, geo_.name_x + lv_obj_get_width(w.name) + static_cast<int>(5 * geo_.u),
                        geo_.name_y + (geo_.name_px - geo_.lock_px) * 3 / 4);
     }
-    set_text(w.meta, r.meta);
+    /* the pinned queue row: no thumbnail, its value ("2 jobs") where the date goes (portrait: the meta line) */
+    vis(w.thumb_box, !r.queue);
+    lv_obj_set_pos(w.name, r.queue ? geo_.thumb.x + static_cast<int>(4 * geo_.u) : geo_.name_x, r.queue && w.date ? (geo_.row_h - geo_.name_line) / 2 : geo_.name_y);
+    if (r.queue) {
+        set_text(w.meta, w.date ? std::string() : r.meta);
+        lv_obj_set_pos(w.meta, geo_.name_x, geo_.meta_y);
+    } else {
+        set_text(w.meta, r.converting ? r.conv : r.meta);
+    }
+    lv_obj_set_style_text_color(w.meta, lv_color_hex(!r.converting ? col::kMuted : r.conv_failed ? col::kHot : r.conv_running ? col::kAccent : r.conv_held ? col::kWarn : col::kMuted), 0);
     if (w.date) {
-        set_text(w.date, r.date);
+        set_text(w.date, r.queue ? r.meta : r.date);
         lv_obj_update_layout(w.date);
         lv_obj_set_pos(w.date, geo_.list.w - geo_.date_r - lv_obj_get_width(w.date), geo_.date_y + (geo_.name_px - geo_.date_px) / 2);
     }
-    const Picture *p = r.thumb.get();
+    {
+        const bool bar = r.converting && !r.queue && (r.conv_permille > 0 || r.conv_running);
+        vis(w.bar, bar);
+        if (bar) {
+            const int bw = std::max(8, geo_.name_w + (geo_.date_r ? 0 : static_cast<int>(20 * geo_.u)));
+            const int bh = std::max(3, static_cast<int>(3 * geo_.u));
+            lv_obj_set_pos(w.bar, geo_.name_x, geo_.meta_y + geo_.meta_line + std::max(1, static_cast<int>(1 * geo_.u)));
+            lv_obj_set_size(w.bar, bw, bh);
+            lv_obj_set_style_radius(w.bar, bh / 2, 0);
+            const int fill = std::max(bh, bw * r.conv_permille / 1000);
+            lv_obj_set_size(w.bar_fill, r.conv_permille > 0 ? fill : 0, bh);
+            lv_obj_set_style_radius(w.bar_fill, bh / 2, 0);
+            lv_obj_set_style_bg_color(w.bar_fill, lv_color_hex(r.conv_running ? col::kAccent : col::kRadio), 0);
+        }
+    }
+    const Picture *p = r.queue ? nullptr : r.thumb.get();
     if (p != w.pic) {
         w.pic = p;
         if (p && p->w > 0) {

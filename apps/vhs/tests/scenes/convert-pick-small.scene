@@ -1,0 +1,65 @@
+# VHS P3a (the owner's canvas "VHS P3a Convert queue", boards 2 and 3a-3c): the Convert page of a Zero 2 W: Convert in the options sheet of a
+# scene (key C), the default target (Small (H.264) 720p, ruling 3) chosen at once, the 640x480 target above it, the Speed and Original rows, the
+# bar with the estimate and the Convert button. The scene is 10 minutes of 720p for the queue (the demo movies are 10 s long).
+title VHS P3a Convert page on a Zero 2 W at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=600,hold=420,caps=none
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+shot 01-scenes
+key ctrl+o
+wait 500
+shot 02-options
+expect text "Convert"
+expect text "Lock"
+tap "Convert"
+wait 800
+shot 03-picker
+expect text "Convert"
+expect textpart "Trip - 10:00"
+expect text "Small (H.264) 720p"
+expect text "Default"
+expect textpart "in the background"
+expect textpart "Keeps Trip and adds a"
+expect whole "Small (H.264) 720p"
+# the rows below come with the keys: Speed, Original, the Convert button
+key down
+wait 300
+shot 04-speed
+expect text "Speed"
+expect text "Background"
+expect text "Fast"
+expect whole "Speed"
+key down
+wait 300
+shot 05-original
+expect text "Original"
+expect text "Keep both"
+expect text "Replace original"
+expect whole "Original"
+key down
+wait 300
+shot 06-convert-focus
+key up
+key up
+key up
+key up
+wait 300
+shot 07-first-target
+expect text "Small (H.264) 640x480"
+expect textpart "Trip - 10:00"
+key esc
+wait 800
+key esc
+wait 1800
+key esc
+expect quit

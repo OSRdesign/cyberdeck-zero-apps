@@ -16,6 +16,9 @@ are kept when it writes the file again.
 | `video_size` | (0.1.3: Video size; no row in 0.2.0: the Format row replaces it) | `WxH`; kept in the file; read once, at the first start of 0.2.0, to make a user of 0.1.3's format (`mjpeg:<video_size>`) | `1280x720` |
 | `format` | Format (0.2.0) | `h264:1280x720`, `mjpeg:1920x1080`...: the codec and a landscape size (`modes/formats.hpp`); the camera's mode and the encoder follow from it. Absent in a file of 0.1.3: the first start of 0.2.0 writes it (a file that existed: `mjpeg:<video_size>`; no file: the board default). A stored format the board or the camera does not offer (a settings file copied to another board) is replaced in force by the default, the file keeps it | the board default: Zero 2 W `h264:640x480`, Pi 3A+ and Pi 4B `h264:1280x720`, Pi 5 and HackBerry `h264:1920x1080`, others `mjpeg:1280x720` |
 | `format_hint` | hidden | `pending` (the row "Smaller files available" shows in Settings), `done` (opening the Format page or picking a format sets it); a new install starts at `done` | `done` |
+| `convert_to` | Convert to (0.5.0) | a target id the board offers: `h264:640x480`, `h264:1280x720`, `h264:1920x1080`, `h265:1920x1080`, `av1:1280x720` (`core/convert/targets.hpp`); the Convert page starts with it (Replace original is never remembered) | the board's default (720p; 1080p on a Pi 5 class board), not written |
+| `convert_only_charging` | Only while charging (0.5.0; battery boards only) | `true`: conversions wait while the board runs on its battery | `false`, not written |
+| `convert_note_seen` | hidden | `true`: the one line "Conversions run only while VHS is open." of the Convert page was shown | not written |
 | `self_timer_s` | Self-timer | `0` (Off), `3`, `5`, `10`; other numbers move to the nearest | `0` |
 | `split` | Split long scenes | `true` (cut at `split_mib`), `false` (one file) | `true` |
 | `output` | Playback output | Vinyl's output target: `""` Automatic, `bt:<MAC>`, `pulse:<sink>`, `alsa:<device>` | `""` |
@@ -96,6 +99,8 @@ outputs are kept (the oldest goes first).
 | `<folder>/.counter` | the last scene number handed out (one counter for movies and photos) | atomically, at every new name |
 | `<folder>/.locked` | the locked file names, one per line | atomically, by Lock / Unlock |
 | `<folder>/.journal/<stem>.json` | a recording's journal (`open` while recording, `closed` after the trailer, `damaged` / `repaired` after the repair at start) | at every part, at the end |
+| `~/.config/vhs/queue.json` | the convert queue: the jobs in order (the scene, its folder, the target, Fast, Replace original, the state waiting / running / failed, a pause by the user, the reason of a failure); written atomically when a job is added, started, paused, cancelled, failed or done, not for progress; a job that was running comes back waiting from zero | atomically |
+| `<folder>/.<result>.part.mp4` | the result of a running conversion; deleted at the next start, at a cancel and at a stop; renamed to the result's name when complete, checked and synced | while a job runs |
 | `~/.cache/vhs/index.json` | the scenes' metadata cache (duration, codec, size by name + size + mtime) | when the Scenes page found new files |
 | `~/.cache/vhs/thumbs/<name>-<size>-<mtime>.raw` | a row's thumbnail in the display's format | once per file and size; deleted with the file |
 

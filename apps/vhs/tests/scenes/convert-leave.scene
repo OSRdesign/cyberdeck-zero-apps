@@ -1,0 +1,79 @@
+# VHS P3a (owner ruling of 2026-12-05, "Ask first"; D2 of the board test): Esc at the top page while a conversion runs or waits does not quit
+# at once. On a multitasking launcher (here the harness plays one) VHS asks "A conversion is running." / "Keep it going in the background?":
+# Keep going (the focus, Enter, Esc, a tap) hides VHS like Super does ("home" to the launcher, the queue goes on), Stop quits and saves the queue.
+# The strings are proposals (docs/decisions.md).
+title VHS P3a Esc asks before it ends VHS with a conversion going (Keep going / Stop)
+sizes 640x480 800x480 480x480 720x720 480x800 480x640
+lifecycle
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=600,hold=420,caps=none
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+key down
+wait 300
+key down
+wait 300
+key down
+wait 300
+key enter
+wait 1500
+shot 01-queued
+expect textpart "Converting"
+# the way back to the top page, then Esc: the question
+key esc
+wait 1800
+shot 02-top
+expect notext "A conversion is running."
+key esc
+wait 700
+shot 03-question
+expect text "A conversion is running."
+expect text "Keep it going in the background?"
+expect text "Keep going"
+expect text "Stop"
+expect key "Keep going" target
+expect key "Stop" target
+# Right moves the ring to Stop, Left back to Keep going (the focus it opens with)
+key right
+wait 200
+shot 04-focus-on-stop
+key left
+wait 200
+shot 05-focus-on-keep
+# Esc is Keep going: the question goes, VHS stays here (on the deck the launcher hides it)
+key esc
+wait 700
+shot 06-esc-keeps
+expect notext "A conversion is running."
+# Enter presses the focused button: Keep going
+key esc
+wait 700
+expect text "A conversion is running."
+key enter
+wait 700
+expect notext "A conversion is running."
+# a tap on Keep going
+key esc
+wait 700
+expect text "A conversion is running."
+tap "Keep going"
+wait 700
+expect notext "A conversion is running."
+# Stop quits (Right, Enter)
+key esc
+wait 700
+key right
+wait 200
+key enter
+expect quit
