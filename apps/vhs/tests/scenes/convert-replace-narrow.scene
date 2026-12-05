@@ -1,0 +1,58 @@
+# VHS P3a (canvas board 3g, rulings 4 and 5): Replace original is a choice of the picker (Keep both is the default and never remembered); the one
+# confirmation is asked when Convert is pressed, Cancel focused, with Cassette's words; Esc or Enter cancel, Y deletes.
+title VHS P3a Replace original: the one confirmation at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=600,hold=420,caps=none
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+key down
+key down
+wait 300
+key right
+wait 500
+shot 01-replace-chosen
+expect textpart "Original deleted after converting."
+key down
+key enter
+wait 600
+shot 02-confirm
+expect text "Delete the original scene?"
+expect text "It is deleted only after the new file is written and synced."
+expect text "Cancel"
+expect text "Delete"
+# Esc cancels: the page is as it was, nothing queued
+key esc
+wait 600
+shot 03-cancelled
+expect textpart "Original deleted after converting."
+expect text "Original"
+# Convert again, Y deletes: queued, back in Scenes with the scene converting
+key enter
+wait 600
+key y
+wait 2500
+shot 04-queued
+expect textpart "Converting"
+expect text "Convert queue"
+expect text "1 job"
+key esc
+wait 800
+key esc
+wait 1800
+# the queue is still active: this Esc is at the top page in the landscape sizes (the question "Leaving VHS pauses the conversion." comes up, see
+# convert-leave-pause) and one level earlier in the portrait ones, so the scene ends here and the harness closes the app
+key esc
+wait 700

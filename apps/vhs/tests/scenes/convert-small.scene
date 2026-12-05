@@ -1,0 +1,33 @@
+# VHS P3a (ruling 12): a movie that is already small H.264 offers no target larger than itself: here none at all, so the sheet's Convert says so.
+title VHS P3a a scene that is already small H.264: nothing smaller
+sizes 640x480 800x480 480x480 720x720 480x800 480x640
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=600,src=640x480,hold=420,caps=none
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES h264
+
+wait 20000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+shot 01-options
+expect text "Convert"
+tap "Convert"
+wait 600
+shot 02-refused
+key esc
+wait 500
+key c
+wait 700
+shot 03-refused
+expect textpart "Nothing smaller to convert to."
+key esc
+wait 800
+key esc
+wait 1800
+key esc
+expect quit

@@ -42,6 +42,7 @@
 #include "scene_sheet.hpp"
 #include "scenes_page.hpp"
 #include "behind_dialog.hpp"
+#include "convert_page.hpp"
 #include "copy_dialog.hpp"
 #include "format_page.hpp"
 #include "settings_page.hpp"
@@ -71,7 +72,23 @@ public:
     VhsApp &operator=(const VhsApp &) = delete;
 
 private:
-    enum class View { Capture, Scenes, Review, Playback, Settings, Format, Controls, ControlEdit, PowerPick, SoundPick, Mic };
+    enum class View { Capture, Scenes, Review, Playback, Settings, Format, Controls, ControlEdit, PowerPick, SoundPick, Mic, Convert, Queue };
+    /* 0.5.0 (P3a): the convert queue (vhs_app_convert.cpp) */
+    void open_convert(const std::string &scene_name);
+    void close_convert();
+    void convert_refresh();
+    void convert_act(const ConvertAct &a);
+    void convert_go();
+    void ask_replace();
+    void convert_key(std::uint32_t code);
+    void open_queue();
+    void close_queue();
+    void queue_refresh();
+    void queue_act(const ConvertAct &a);
+    void queue_key(std::uint32_t code, char ch);
+    void open_job_sheet(std::uint32_t id);
+    void job_sheet_act(SheetAction a);
+    void ask_cancel_job(std::uint32_t id, const std::string &name);
     /* 0.4.0 (P2c): the Camera controls pages (vhs_app_controls.cpp) */
     void open_controls();
     void close_controls();
@@ -105,6 +122,9 @@ private:
     void format_key(std::uint32_t code);
     void update_behind(const Snapshot &s);
     void behind_answer(bool do_switch);
+    /* 0.5.0: Esc at the top page with a conversion running or waiting asks before VHS ends (owner, "Ask first") */
+    void ask_leave(LeaveAsk kind);
+    void leave_answer(bool second);
     void open_settings();
     void update_copy();
     void close_settings();
@@ -167,11 +187,21 @@ private:
     ListText ltxt_;     /* the text of every list row (core/layout/list_text.hpp) */
     std::unique_ptr<FormatPage> format_;
     std::unique_ptr<RowsPage> controls_, power_, sound_, mic_;
+    std::unique_ptr<ConvertPage> pick_, queue_;  /* 0.5.0: the Convert page and the Queue page */
+    std::string pick_scene_;
+    int pick_target_ = -1;
+    Speed pick_speed_ = Speed::Background;
+    bool pick_replace_ = false;
+    bool pick_note_ = false;                      /* the once line shows in this Convert page */
+    std::uint32_t job_id_ = 0;                    /* the job the sheet or a dialog is about */
+    bool closes_with_esc_ = false;                /* no multitasking: Esc closes VHS, so conversions run only while it is open */
     std::unique_ptr<MeterView> mic_meter_;
     std::unique_ptr<EditPage> edit_;
     CtlId edit_id_ = CtlId::WhiteBalance;
     bool guard_ = false;           /* a page just opened or closed: the key still being delivered does nothing on it */
     std::unique_ptr<BehindDialog> behind_;
+    std::unique_ptr<BehindDialog> leave_;         /* the same two-button question, worded "A conversion is running." */
+    LeaveAsk leave_kind_ = LeaveAsk::None;
     std::unique_ptr<CopyDialog> copy_;
     std::string pending_play_;
     std::unique_ptr<cp0::ui::Page> page_;

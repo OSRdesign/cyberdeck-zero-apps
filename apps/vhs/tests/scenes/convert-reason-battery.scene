@@ -1,0 +1,53 @@
+# VHS P3a (ruling 9, canvas board 4d): with "Only while charging" on and the board on its battery a job waits: "on battery. Starts when charging.".
+title VHS P3a a job waiting for the charger
+sizes 640x480 800x480 480x480 720x720 480x800 480x640
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=600,hold=420,caps=none,power=battery
+env VHS_SET convert_only_charging=1
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+key down
+key down
+key down
+key enter
+wait 1200
+key down
+key down
+wait 300
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+key down
+key down
+key down
+key enter
+wait 1200
+key up
+key up
+key up
+key enter
+wait 900
+shot 01-queue
+expect whole "Tap to select, tap again to open"
+expect textpart " all"
+expect textpart "on battery. Starts when charging."
+key esc
+wait 800
+key esc
+wait 1800
+# the queue is still active: this Esc is at the top page in the landscape sizes (the question "Leaving VHS pauses the conversion." comes up, see
+# convert-leave-pause) and one level earlier in the portrait ones, so the scene ends here and the harness closes the app
+key esc
+wait 700

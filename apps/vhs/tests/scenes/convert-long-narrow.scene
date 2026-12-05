@@ -1,0 +1,45 @@
+# VHS P3a (canvas board 3d): a conversion that would take over an hour: the time in amber, the suggestion (a smaller target, or Fast on mains
+# power), Convert stays usable; Fast brings it under the hour and the advice goes.
+title VHS P3a over an hour: the suggestion at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=2700,hold=420,caps=none
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+shot 01-picker
+expect textpart "Trip - 45:00"
+expect text "about 1 h 08 min"
+expect textpart "About 1 h 08 min in the background"
+# the advice is read in the list: down to it (a stop of Up / Down), then the Speed row
+key down
+wait 300
+shot 02-advice
+expect textpart "That takes over an hour."
+expect textpart "640x480 takes about"
+key down
+wait 300
+expect text "Speed"
+# Fast: 34 minutes, the advice goes (Right on the Speed row)
+key right
+wait 600
+shot 03-fast
+expect textpart "with Fast"
+expect notextpart "That takes over an hour."
+key esc
+wait 800
+key esc
+wait 1800
+key esc
+expect quit

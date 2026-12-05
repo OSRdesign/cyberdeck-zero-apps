@@ -5,3 +5,7 @@
 race:libavcodec.so
 race:libavutil.so
 race:libavformat.so
+# libx265 (the convert queue's H.265 target, group p3a) is not instrumented either: its frame encoder threads (a pool with its own
+# spin / event hand-over) write the buffers that the encoding thread allocated, and TSAN reports that as a race (2026-12-05 run: CUData,
+# FrameData, row encoder). Only reports with a frame inside libx265 are suppressed.
+race:libx265.so

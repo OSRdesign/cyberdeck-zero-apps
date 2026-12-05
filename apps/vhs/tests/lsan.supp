@@ -1,0 +1,3 @@
+# LeakSanitizer: libx265 (Debian 3.5) does not free the SAO buffers of its frame encoders at x265_encoder_close (the leak is inside the library, seen
+# through FFmpeg's libx265 wrapper in tests/test_p3a.cpp); nothing of VHS is involved. Only frames inside libx265 are suppressed.
+leak:libx265

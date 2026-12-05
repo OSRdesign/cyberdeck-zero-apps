@@ -97,6 +97,7 @@ ControllerConfig controller_config(const Options &o)
     c.fake_hw_h264 = o.fake_hw;
     c.fake_behind_ms = o.fake_behind_ms;
     c.fake_sysvol = o.fake_sysvol;
+    c.fake_convert = o.fake_convert;
     c.fake_camctl = o.fake_camctl;
     c.fake_bt = o.fake_bt;
     c.settings_overrides = o.settings_overrides;
@@ -288,6 +289,7 @@ Options options_from_env(std::string *warnings)
     o.soc = getenv_s("VHS_SOC");
     o.fake_hw = getenv_s("VHS_FAKE_HW") == "1";
     o.fake_sysvol = getenv_s("VHS_FAKE_SYSVOL");
+    o.fake_convert = getenv_s("VHS_FAKE_CONVERT");
     o.fake_camctl = getenv_s("VHS_FAKE_CAMCTL");
     o.fake_bt = getenv_s("VHS_FAKE_BT");
     if (!getenv_s("VHS_FAKE_BEHIND").empty()) o.fake_behind_ms = std::atoi(getenv_s("VHS_FAKE_BEHIND").c_str());

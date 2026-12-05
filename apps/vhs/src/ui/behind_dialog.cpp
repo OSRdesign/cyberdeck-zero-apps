@@ -31,11 +31,21 @@ lv_obj_t *label(lv_obj_t *parent, int px, std::uint32_t rgb)
     return l;
 }
 
+/* The buttons share the row by their words: "Keep going" beside "Stop" needs more than half (equal widths cut it at 320 px); two words of one
+ * length (Cancel, Switch) still get equal buttons. */
+int grow_of(const char *text)
+{
+    int n = 0;
+    for (const unsigned char *c = reinterpret_cast<const unsigned char *>(text); *c; ++c)
+        if ((*c & 0xC0) != 0x80) ++n;
+    return n + 6;
+}
+
 } // namespace
 
 BehindDialog::BehindDialog(lv_obj_t *root, int w, int h, double u, int target, lv_group_t *group, std::function<void()> cancel,
-                           std::function<void()> do_switch)
-    : group_(group), cancel_(std::move(cancel)), switch_(std::move(do_switch))
+                           std::function<void()> do_switch, const DialogTexts &texts)
+    : w_(w), h_(h), group_(group), cancel_(std::move(cancel)), switch_(std::move(do_switch))
 {
     auto R = [u](double v) { return std::max(1, static_cast<int>(std::floor(v * u + 0.5))); };
     const int title_px = R(20), text_px = R(15), btn_px = R(17);
@@ -69,12 +79,14 @@ BehindDialog::BehindDialog(lv_obj_t *root, int w, int h, double u, int target, l
     lv_obj_t *title = label(box_, title_px, col::kWhite);
     lv_obj_set_width(title, inner);
     lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_WRAP);
-    lv_label_set_text(title, kBehindTitle);
+    lv_label_set_text(title, texts.title);
+    title_ = title;
     lv_obj_t *text = label(box_, text_px, col::kDialogText);
     lv_obj_set_width(text, inner);
     lv_label_set_long_mode(text, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_style_pad_top(text, R(6), 0);
-    lv_label_set_text(text, kBehindText);
+    lv_label_set_text(text, texts.text);
+    text_ = text;
 
     lv_obj_t *row = lv_obj_create(box_);
     plain(row);
@@ -83,12 +95,12 @@ BehindDialog::BehindDialog(lv_obj_t *root, int w, int h, double u, int target, l
     lv_obj_set_style_margin_top(row, R(16), 0);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(row, gap, 0);
-    const char *names[2] = {kBehindCancel, kBehindSwitch};
+    const char *names[2] = {texts.first, texts.second};
     for (int i = 0; i < 2; ++i) {
         btn_[i] = lv_obj_create(row);
         plain(btn_[i]);
         lv_obj_add_flag(btn_[i], LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_flex_grow(btn_[i], 1);
+        lv_obj_set_flex_grow(btn_[i], grow_of(names[i]));
         lv_obj_set_height(btn_[i], btn_h);
         lv_obj_set_style_radius(btn_[i], btn_h / 2, 0);
         lv_obj_set_style_bg_opa(btn_[i], LV_OPA_COVER, 0);
@@ -99,6 +111,7 @@ BehindDialog::BehindDialog(lv_obj_t *root, int w, int h, double u, int target, l
         lv_obj_t *t = label(btn_[i], btn_px, i == 0 ? col::kWhite : col::kGoldInk);
         lv_label_set_text(t, names[i]);
         lv_obj_center(t);
+        btn_label_[i] = t;
     }
     lv_obj_add_flag(dim_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_update_layout(box_);
@@ -110,6 +123,20 @@ BehindDialog::~BehindDialog()
     if (hide_timer_) lv_timer_delete(hide_timer_);
     if (group_ && box_ && lv_obj_is_valid(box_) && lv_obj_get_group(box_)) lv_group_remove_obj(box_);
     if (dim_ && lv_obj_is_valid(dim_)) lv_obj_delete(dim_);
+}
+
+void BehindDialog::set_texts(const DialogTexts &t)
+{
+    lv_label_set_text(title_, t.title);
+    lv_label_set_text(text_, t.text);
+    lv_label_set_text(btn_label_[0], t.first);
+    lv_label_set_text(btn_label_[1], t.second);
+    lv_obj_set_flex_grow(btn_[0], grow_of(t.first));
+    lv_obj_set_flex_grow(btn_[1], grow_of(t.second));
+    lv_obj_center(btn_label_[0]);
+    lv_obj_center(btn_label_[1]);
+    lv_obj_update_layout(box_);
+    lv_obj_set_pos(box_, (w_ - lv_obj_get_width(box_)) / 2, std::max(0, (h_ - lv_obj_get_height(box_)) / 2));
 }
 
 void BehindDialog::paint()

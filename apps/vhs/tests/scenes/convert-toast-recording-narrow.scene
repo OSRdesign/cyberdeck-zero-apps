@@ -1,0 +1,48 @@
+# VHS P3a (ruling 7, canvas board 6): starting a recording pauses the queue at once with a toast; for 10 s after the recording stops the row says so.
+title VHS P3a recording pauses the queue at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=600,hold=420,caps=none
+env VHS_FAKE_MIC tone
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+key down
+key down
+key down
+key enter
+wait 1500
+key esc
+wait 1500
+shot 01-live
+key r
+wait 1800
+shot 02-recording
+expect textpart "Conversions paused while recording."
+key r
+wait 2500
+tap "Scenes"
+wait 2500
+key enter
+wait 900
+shot 03-queue-held
+expect textpart "a recording started. Goes on after it."
+key esc
+wait 800
+key esc
+wait 1800
+# the queue is still active: this Esc is at the top page in the landscape sizes (the question "Leaving VHS pauses the conversion." comes up, see
+# convert-leave-pause) and one level earlier in the portrait ones, so the scene ends here and the harness closes the app
+key esc
+wait 700

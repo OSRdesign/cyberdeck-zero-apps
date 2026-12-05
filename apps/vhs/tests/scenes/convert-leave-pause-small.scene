@@ -1,0 +1,74 @@
+# VHS P3a (owner ruling of 2026-12-05, "Ask first"; D2 of the board test): on a board whose launcher cannot keep VHS hidden (no multitasking: here the
+# harness has no lifecycle) Esc at the top page with a conversion going says "Leaving VHS pauses the conversion." with Stay (the focus, Enter, Esc, a
+# tap) and Leave (VHS quits, the queue is saved, the job starts again from zero at the next start). The strings are proposals (docs/decisions.md).
+title VHS P3a Esc asks before it ends VHS with a conversion going, no multitasking (Stay / Leave) at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=600,hold=420,caps=none
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+key down
+wait 300
+key down
+wait 300
+key down
+wait 300
+key enter
+wait 1500
+shot 01-queued
+expect textpart "Converting"
+key esc
+wait 1800
+shot 02-top
+expect notext "Leaving VHS pauses the conversion."
+key esc
+wait 700
+shot 03-question
+expect text "Leaving VHS pauses the conversion."
+expect text "It starts again, from the beginning, the next time VHS opens."
+expect text "Stay"
+expect text "Leave"
+expect notext "A conversion is running."
+expect key "Stay" target
+expect key "Leave" target
+key right
+wait 200
+shot 04-focus-on-leave
+key left
+wait 200
+shot 05-focus-on-stay
+# Esc is Stay
+key esc
+wait 700
+shot 06-esc-stays
+expect notext "Leaving VHS pauses the conversion."
+# Enter presses the focused button: Stay
+key esc
+wait 700
+expect text "Leaving VHS pauses the conversion."
+key enter
+wait 700
+expect notext "Leaving VHS pauses the conversion."
+# a tap on Stay
+key esc
+wait 700
+tap "Stay"
+wait 700
+expect notext "Leaving VHS pauses the conversion."
+# a tap on Leave quits
+key esc
+wait 700
+tap "Leave"
+expect quit

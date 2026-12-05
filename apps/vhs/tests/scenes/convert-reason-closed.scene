@@ -1,0 +1,33 @@
+# VHS P3a (ruling 6, canvas board 4d): a job that was running when VHS closed comes back as "VHS was closed. Goes on now." until it starts (here the
+# encoder takes 15 s to open, so the line can be seen); the queue file's other jobs wait.
+title VHS P3a a job that was running when VHS closed
+sizes 640x480 800x480 480x480 720x720 480x800 480x640
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=600,hold=420,caps=none,open_delay=15000,seed=Hike:closed:45|Sunset:wait:6
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key up
+key up
+key up
+key enter
+wait 900
+shot 01-queue
+expect whole "Tap to select, tap again to open"
+expect textpart " all"
+expect textpart "VHS was closed. Goes on now."
+expect textpart "Waiting"
+key esc
+wait 800
+key esc
+wait 1800
+# the queue is still active: this Esc is at the top page in the landscape sizes (the question "Leaving VHS pauses the conversion." comes up, see
+# convert-leave-pause) and one level earlier in the portrait ones, so the scene ends here and the harness closes the app
+key esc
+wait 700

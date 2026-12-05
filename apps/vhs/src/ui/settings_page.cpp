@@ -87,7 +87,8 @@ SettingsPage::SettingsPage(lv_obj_t *root, const CaptureLayout &geo, const Rect 
         static const Probe probes[] = {{"Smaller files available", "H.264"}, {"Camera", "UGREEN FineCam 1080P CM969"}, {"Camera controls", "Changed"},
                                        {"Folder", "~/VHS"}, {"Name prefix", "scene"}, {"Photo", "Instant"}, {"Photo size", "1920x1080"},
                                        {"Format", "MJPEG 720p"}, {"Self-timer", "10 s"}, {"Split long scenes", "at 4 GiB"},
-                                       {"Sound input", "Camera microphone"}, {"Microphone", "Changed"}, {"Playback output", "Automatic"}};
+                                       {"Sound input", "Camera microphone"}, {"Microphone", "Changed"}, {"Playback output", "Automatic"},
+                                       {"Convert to", "Small (H.264) 720p"}, {"Only while charging", "Off"}};
         auto fits = [&](int px) {
             const int inner = lay.w - 2 * lay.inset - cp0_ui_list_trail_w(&lay, CP0_UI_LIST_AFFORDANCE_EDIT);
             for (const Probe &p : probes) {

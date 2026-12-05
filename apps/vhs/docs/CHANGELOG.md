@@ -2,6 +2,41 @@
 
 Version history, newest first. [Back to the README](../README.md).
 
+- **0.5.0** (2026-12-05; P3a of report 062: the convert queue; the packages are the draft.2 build, source unchanged apart from the version; board-tested on one Pi 4B, seveninch, by key):
+  **Convert queue.** A movie's options sheet (and key **C** in Scenes) opens the **Convert** page: the targets the board offers (never larger than the scene), the size and time of each, **Speed**
+  (Background or Fast) and **Original** (Keep both, or Replace original after a question); jobs run one at a time in the background, **Queue** page, pause, resume, cancel, pauses for a recording and for heat, saved in
+  `~/.config/vhs/queue.json`; Settings has **Convert to** and, on a battery board, **Only while charging**. **Esc at the top page with a conversion running or waiting asks first** (Keep going / Stop on a multitasking
+  launcher; Stay / Leave without). **Measured on a Pi 4B** (hardware encoder, MJPEG source): 20 s of video took 9 s, 60 s took 23 s, 5 min took 109 s, a 1080p scene of 60 s took 40 s (0.4 minutes of work per minute of
+  video at 720p, 0.7 at 1080p); the other boards' times are estimates. The owner accepted all the new strings as written, key C included (2026-12-05). **Not tested on a board:** touch on the Convert and Queue pages;
+  the Zero 2 W and Pi 3A+ (x264 and Fast); the battery row "Only while charging"; H.265 and AV1 on a Pi 5; real CJK glyphs; a toast that arrives while the launcher shows its idle clock is not shown until the launcher
+  is in front (launcher side, a follow-up request). The entries below are the drafts that led to it.
+- **0.5.0~draft.2** (the first board test of draft.1, a Pi 4B, 2026-12-05; draft, not published): **The Pi 4B's times are measured** (hardware encoder, MJPEG 720p to H.264 720p: 20 s of video took 9 s, 60 s
+  took 23 s, 5 min took 109 s; a 1080p scene of 60 s took 40 s): the page now says 0.4 minutes of work per minute of video at 720p and 0.7 at 1080p (it had said "under 1 min" for a 5 minute scene that took 1.8 min); the
+  other boards' times stay estimates. **The "left" of a running job is finer:** from its own speed, to 5 seconds under 5 minutes ("about 1 min 40 s left"), whole minutes above. **Esc at the top page with a
+  conversion running or waiting asks first:** "A conversion is running. Keep it going in the background?" (Keep going hides VHS like Super; Stop ends it) on a multitasking launcher, "Leaving VHS pauses the
+  conversion." (Stay / Leave) without (strings proposed). Documents: the targets each board class offers are stated as the code has them (Pi 4B: 720p and 1080p, never above the scene); over four hours the time and
+  message are red; `queue.json` keeps the user's pauses and not the board's holds (written down).
+- **0.5.0~draft.1** (P3a of report 062: the convert queue; draft, not published; design from the owner's canvas "VHS P3a Convert queue" with
+  "Accept all recommendations (Recommended)", 2026-12-05; built and tested on the PC only, see docs/decisions.md "P3a" and the README's Known limits):
+  **Convert.** A movie's options sheet has a new row **Convert** (key **C**, also from the Scenes list) that always opens the **Convert** page: the
+  targets the board offers this scene (Small (H.264) 640x480 / 720p / 1080p on a Zero 2 W and a Pi 3A+, 720p / 1080p on a Pi 4B, 1080p / 720p on a Pi 5 class board with
+  Smaller (H.265) 1080p and Smaller (AV1) 720p when FFmpeg has libx265 and SVT-AV1; never a target larger than the scene, and a scene that is already H.264 only something smaller), each with the
+  size of the result and the time it will take on this board; the board's default chosen (720p; 1080p on a Pi 5), **Speed** (Background: 2 cores at nice 10 and
+  the idle I/O class; Fast: all cores, only on mains power, not on a Pi 4B whose hardware encoder is used) and **Original** (Keep both, the default every time;
+  Replace original, refused on a locked scene and confirmed once: "Delete the original scene?"). Over an hour the time is amber with a suggestion; over four
+  hours the page says so in red and shows the ffmpeg line to run on a PC; a disk that cannot hold the result dims Convert with "<free> free, <need> needed.".
+  **The queue.** One job runs at a time inside VHS (a worker thread, libavcodec, no daemon). A scene being converted shows "Converting 42 %" with a thin bar in
+  Scenes, and a pinned first row **Convert queue** ("2 jobs") opens the **Queue** page: **Pause all** / **Resume all**, one row per job with its state and
+  reason (a recording started, too warm, VHS was closed, not enough disk, on battery), a job's sheet (Pause or Resume, Cancel conversion; a running job asks
+  first). A recording pauses the queue at once and it goes on 10 s after; above 75 C it pauses and goes on under 65 C; a closed VHS saves the queue and the jobs go
+  on by themselves at the next start (on a multitasking board a hidden VHS keeps converting). The queue is `~/.config/vhs/queue.json`. The result is written to
+  `.<name>.part.mp4`, checked (duration within 0.5 s, first and last frame decode), synced and renamed to `<scene>-h264.mp4` (`-h265`, `-av1`), a scene of its own marked
+  "Converted"; only then, if chosen, the original goes. Toasts: done, failed, disk, recording pause; the rest shows on the queue row. **Settings** has **Convert to**
+  (the picker's starting target) and, on a board with a battery, **Only while charging**.
+  **Design QA fixes (2026-12-05).** The question "Cancel this conversion?" sizes its buttons to their text (no more "Cancel conversior" at 320 px); a
+  target row whose name would wrap beside the time puts the time under the name (480x480); the Queue footer wraps instead of being cut at 320 px; the
+  state lines of all jobs share one text size; a conversion that finishes while VHS is hidden shows its new scene when VHS is shown again.
+
 - **0.4.0** (2026-12-04; P2c and P2d of report 062: camera controls and microphone controls; design from the owner's canvas
   CC9A4LBJQ4cg8HmTc5kxjq with "Accept all recommendations", 2026-12-03; board-tested on one Pi 4B with a C270 only, see the README's Known limits for what was not tested on a board):
   **Camera controls.** Settings has a new row **Camera controls** (value Default, or Changed) under Camera, for the camera Settings

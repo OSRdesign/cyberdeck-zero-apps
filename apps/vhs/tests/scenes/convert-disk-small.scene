@@ -1,0 +1,40 @@
+# VHS P3a (ruling 14): the disk is checked at the picker: Convert is dimmed with "<free> free, <need> needed." (the estimate times 1.1 plus
+# 500 MB) and pressing it only repeats the line in a toast.
+title VHS P3a a disk too full: Convert dimmed with the reason at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=7200,src=1920x1080,hold=420,caps=none,disk=1200000000
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+shot 01-picker
+expect textpart "1.2 GB free, "
+expect textpart " needed."
+key down
+key down
+key down
+wait 300
+shot 02-convert-focus
+key enter
+wait 500
+shot 03-convert-refused
+expect textpart "1.2 GB free, "
+expect textpart " needed."
+expect textpart "Trip - 2:00:00"
+key esc
+wait 800
+key esc
+wait 1800
+key esc
+expect quit

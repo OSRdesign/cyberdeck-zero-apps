@@ -1,0 +1,37 @@
+# VHS P3a (canvas board 6): a finished conversion is a toast "Trip converted: 150 MB." and a scene of its own in the list, "Converted" next to its codec.
+title VHS P3a the toasts: done, and done with the original replaced at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=600,total=20,sleep=20,size=150000000,caps=none
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+key down
+key down
+key down
+key enter
+wait 3500
+shot 01-done
+expect textpart "Trip converted: 150 MB."
+# the result is a scene of its own, marked Converted
+key esc
+wait 1500
+tap "Scenes"
+wait 2500
+expect textpart "Converted"
+shot 02-converted-row
+key esc
+wait 1800
+key esc
+expect quit

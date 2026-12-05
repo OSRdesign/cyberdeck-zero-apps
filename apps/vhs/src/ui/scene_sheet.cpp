@@ -15,19 +15,12 @@ namespace vhs {
 namespace ui {
 namespace {
 
-const char *const kLabels[6] = {"Play", "Rename", "Lock", "Copy to a USB drive", "Send to Notes", "Delete"};
-const char *const kKeys[6] = {"Enter", "N", "L", "U", "photos only", "Del"};
+const char *const kLabels[kSheetActions] = {"Play", "Rename", "Lock", "Copy to a USB drive", "Send to Notes", "Delete", "Convert", "Pause", "Cancel conversion"};
+const char *const kKeys[kSheetActions] = {"Enter", "N", "L", "U", "photos only", "Del", "C", "P", "Del"};
 constexpr const char *kNote = "Hold a row for 1.5 s, or press Ctrl+O, to open this sheet.";
-/* the rows shown, in order: Send to Notes is hidden until it is built (owner, G6: a P2 candidate) */
-const SheetAction kShown[kSheetRows] = {SheetAction::Play, SheetAction::Rename, SheetAction::Lock, SheetAction::Copy,
-                                        SheetAction::Delete};
-
-int slot_of(int action)
-{
-    for (int s = 0; s < kSheetRows; ++s)
-        if (static_cast<int>(kShown[s]) == action) return s;
-    return -1;
-}
+/* the rows shown, in order: Send to Notes is hidden until it is built (owner, G6: a P2 candidate); Convert follows Lock (canvas board 2) */
+const int kSceneRows[kSheetRows] = {static_cast<int>(SheetAction::Play), static_cast<int>(SheetAction::Rename), static_cast<int>(SheetAction::Lock),
+                                    static_cast<int>(SheetAction::Convert), static_cast<int>(SheetAction::Copy), static_cast<int>(SheetAction::Delete)};
 
 void plain(lv_obj_t *o)
 {
@@ -97,7 +90,11 @@ SceneSheet::SceneSheet(lv_obj_t *root, const ScenesLayout &geo, std::function<vo
     lv_obj_set_scrollbar_mode(box, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_pos(box, 0, geo_.sheet_row_y);
     lv_obj_set_size(box, geo_.sheet.w, geo_.sheet_rows_h);
-    for (int i = 0; i < 6; ++i) {
+    box_ = box;
+    full_h_ = geo_.sheet.h;
+    rows_h_ = geo_.sheet_rows_h;
+    shown_rows_.assign(kSceneRows, kSceneRows + kSheetRows);
+    for (int i = 0; i < kSheetActions; ++i) {
         rows_[i] = lv_obj_create(box);
         plain(rows_[i]);
         lv_obj_add_flag(rows_[i], LV_OBJ_FLAG_CLICKABLE);
@@ -112,7 +109,8 @@ SceneSheet::SceneSheet(lv_obj_t *root, const ScenesLayout &geo, std::function<vo
         lv_label_set_text(labels_[i], kLabels[i]);
         lv_obj_align(labels_[i], LV_ALIGN_LEFT_MID, geo_.sheet_label_x, 0);
         keys_[i] = label(rows_[i], geo_.sheet_key_px, key_col);
-        if (geo_.square && i == static_cast<int>(SheetAction::Delete)) lv_obj_set_style_text_color(labels_[i], lv_color_hex(col::kDanger), 0);
+        if (geo_.square && (i == static_cast<int>(SheetAction::Delete) || i == static_cast<int>(SheetAction::JobCancel)))
+            lv_obj_set_style_text_color(labels_[i], lv_color_hex(col::kDanger), 0);
         lv_label_set_text(keys_[i], kKeys[i]);
         lv_obj_align(keys_[i], LV_ALIGN_RIGHT_MID, -geo_.sheet_key_r, 0);
     }
@@ -126,14 +124,85 @@ SceneSheet::SceneSheet(lv_obj_t *root, const ScenesLayout &geo, std::function<vo
     lv_obj_add_flag(sheet_, LV_OBJ_FLAG_HIDDEN);
 }
 
+int SceneSheet::slot_of(int action) const
+{
+    for (std::size_t s = 0; s < shown_rows_.size(); ++s)
+        if (shown_rows_[s] == action) return static_cast<int>(s);
+    return -1;
+}
+
 bool SceneSheet::enabled(SheetAction a) const
 {
     if (slot_of(static_cast<int>(a)) < 0) return false; /* not shown */
+    if (a == SheetAction::Convert) return !photo_ && can_convert_; /* a movie with a target to convert to */
     return a != SheetAction::Notes || photo_;         /* canvas: Send to Notes is for photos only */
 }
 
-void SceneSheet::open(const std::string &name, bool photo, bool locked, const std::string &detail)
+void SceneSheet::open_job(const std::string &name, const std::string &state, bool paused)
 {
+    job_ = true;
+    photo_ = false;
+    shown_rows_ = {static_cast<int>(SheetAction::JobToggle), static_cast<int>(SheetAction::JobCancel)};
+    lv_label_set_text(labels_[static_cast<int>(SheetAction::JobToggle)], paused ? "Resume" : "Pause");
+    lv_label_set_text(keys_[static_cast<int>(SheetAction::JobToggle)], paused ? "R" : "P");
+    for (int i = 0; i < kSheetActions; ++i) {
+        const int slot = slot_of(i);
+        if (slot < 0) lv_obj_add_flag(rows_[i], LV_OBJ_FLAG_HIDDEN);
+        else {
+            lv_obj_remove_flag(rows_[i], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_pos(rows_[i], 0, slot * geo_.sheet_row_h);
+        }
+    }
+    /* two rows: the sheet is as high as they need, no note */
+    const int fixed = geo_.sheet_row_y + std::max(2, static_cast<int>(2 * geo_.u));
+    const int rows_h = 2 * geo_.sheet_row_h;
+    lv_obj_set_height(box_, rows_h);
+    lv_obj_set_height(sheet_, fixed + rows_h + std::max(4, static_cast<int>(4 * geo_.u)));
+    lv_obj_add_flag(note_, LV_OBJ_FLAG_HIDDEN);
+    lv_label_set_text(head_, geo_.square ? name.c_str() : upper(name).c_str());
+    if (detail_) {
+        lv_label_set_text(detail_, state.c_str());
+        lv_point_t sz{0, 0};
+        lv_text_get_size(&sz, state.c_str(), cp0_ui_font_px(geo_.sheet_detail_px), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        const int dw = std::min(geo_.sheet_head.w * 55 / 100, sz.x + 2);
+        const int line = geo_.sheet_detail_px * 5 / 4;
+        lv_obj_set_size(detail_, dw, line);
+        lv_obj_set_pos(detail_, geo_.sheet_head.x + geo_.sheet_head.w - dw, geo_.sheet_head.y + (geo_.sheet_head.h - line) / 2);
+        const int hl = geo_.sheet_head_px * 5 / 4;
+        lv_obj_set_size(head_, std::max(1, geo_.sheet_head.w - dw - geo_.sheet_detail_px), hl);
+        lv_obj_set_pos(head_, geo_.sheet_head.x, geo_.sheet_head.y + (geo_.sheet_head.h - hl) / 2);
+    } else {
+        /* the state under the name in the header's one line: "NAME - Converting 42 %" (the canvas draws the state at the right) */
+        lv_label_set_text(head_, (upper(name) + " - " + state).c_str());
+    }
+    sel_ = static_cast<int>(SheetAction::JobToggle);
+    style_rows();
+    lv_obj_scroll_to_y(box_, 0, LV_ANIM_OFF);
+    lv_obj_remove_flag(dim_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(sheet_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(dim_);
+    lv_obj_move_foreground(sheet_);
+    shown_ = true;
+}
+
+void SceneSheet::open(const std::string &name, bool photo, bool locked, const std::string &detail, bool can_convert)
+{
+    can_convert_ = can_convert;
+    if (job_) { /* back to the scene's rows and size */
+        job_ = false;
+        shown_rows_.assign(kSceneRows, kSceneRows + kSheetRows);
+        for (int i = 0; i < kSheetActions; ++i) {
+            const int slot = slot_of(i);
+            if (slot < 0) lv_obj_add_flag(rows_[i], LV_OBJ_FLAG_HIDDEN);
+            else {
+                lv_obj_remove_flag(rows_[i], LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_pos(rows_[i], 0, slot * geo_.sheet_row_h);
+            }
+        }
+        lv_obj_set_height(box_, rows_h_);
+        lv_obj_set_height(sheet_, full_h_);
+        if (geo_.sheet_note.h > 0) lv_obj_remove_flag(note_, LV_OBJ_FLAG_HIDDEN);
+    }
     photo_ = photo;
     lv_label_set_text(head_, geo_.square ? name.c_str() : upper(name).c_str());
     if (detail_) {
@@ -172,7 +241,7 @@ void SceneSheet::close()
 
 void SceneSheet::style_rows()
 {
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < kSheetActions; ++i) {
         lv_obj_set_style_bg_opa(rows_[i], i == sel_ ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_opa(rows_[i], enabled(static_cast<SheetAction>(i)) ? LV_OPA_COVER : 115, 0); /* .45 */
     }
@@ -180,8 +249,9 @@ void SceneSheet::style_rows()
 
 void SceneSheet::move(int delta)
 {
+    const int n = static_cast<int>(shown_rows_.size());
     const int s = slot_of(sel_) < 0 ? 0 : slot_of(sel_);
-    sel_ = static_cast<int>(kShown[(s + delta + kSheetRows) % kSheetRows]);
+    sel_ = shown_rows_[static_cast<std::size_t>((s + delta + n) % n)];
     style_rows();
     lv_obj_scroll_to_view(rows_[sel_], LV_ANIM_OFF); /* when the rows' box scrolls */
 }

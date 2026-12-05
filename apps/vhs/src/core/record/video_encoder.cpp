@@ -52,6 +52,7 @@ av::CodecContext *open_context(const AvLibs &av, const EncoderPlan &plan, int w,
     if (r >= 0) r = av.opt_set_int(ctx, step = "color_range", 1, 0); /* MPEG: the video range the conversion writes */
     if (r >= 0 && plan.global_header) r = av.opt_set(ctx, step = "flags", "+global_header", 0); /* the extradata the MP4 header needs */
     if (r >= 0 && plan.kbps > 0) r = av.opt_set_int(ctx, step = "b", static_cast<std::int64_t>(plan.kbps) * 1000, 0);
+    if (r >= 0 && plan.threads > 0) r = av.opt_set_int(ctx, step = "threads", plan.threads, 0);
     if (r < 0) {
         av.free_codec_context(&ctx);
         return fail(plan.ffname + ": " + step + ": " + av.error_text(r));
@@ -59,6 +60,14 @@ av::CodecContext *open_context(const AvLibs &av, const EncoderPlan &plan, int w,
     av::Dictionary *opts = nullptr;
     if (!plan.preset.empty()) av.dict_set(&opts, "preset", plan.preset.c_str(), 0);
     if (plan.crf > 0) av.dict_set(&opts, "crf", std::to_string(plan.crf).c_str(), 0);
+    /* 0.5.0 (conversion): the other software encoders keep their own logs and thread pools small (x265's pools, SVT-AV1's parallelism) */
+    if (plan.ffname == "libx265") {
+        std::string xp = "log-level=error";
+        if (plan.threads > 0) xp += ":pools=" + std::to_string(plan.threads);
+        av.dict_set(&opts, "x265-params", xp.c_str(), 0);
+    } else if (plan.ffname == "libsvtav1" && plan.threads > 0) {
+        av.dict_set(&opts, "svtav1-params", ("lp=" + std::to_string(plan.threads)).c_str(), 0);
+    }
     r = av.open2(ctx, codec, &opts);
     av.dict_free(&opts);
     if (r < 0) {
@@ -248,6 +257,38 @@ bool H264Encoder::decode(const std::uint8_t *data, std::size_t n)
     return r >= 0;
 }
 
+int H264Encoder::push_i420(const PlanarSrc &s, std::int64_t slot)
+{
+    if (!enc_ || finished_) return -1;
+    const AvLibs &av = *av_;
+    int r = av.frame_make_writable(eframe_);
+    if (r < 0) return r;
+    I420Dst dst;
+    dst.y = av.at<std::uint8_t *>(eframe_, av.off.frame_data);
+    dst.u = av.at<std::uint8_t *>(eframe_, av.off.frame_data + 8);
+    dst.v = av.at<std::uint8_t *>(eframe_, av.off.frame_data + 16);
+    dst.ys = av.at<int>(eframe_, av.off.frame_linesize);
+    dst.us = av.at<int>(eframe_, av.off.frame_linesize + 4);
+    dst.vs = av.at<int>(eframe_, av.off.frame_linesize + 8);
+    planar_to_i420(s, w_, h_, dst);
+    return submit(slot);
+}
+
+int H264Encoder::frame_planes(I420Dst &dst)
+{
+    if (!enc_ || finished_) return -1;
+    const AvLibs &av = *av_;
+    const int r = av.frame_make_writable(eframe_);
+    if (r < 0) return r;
+    dst.y = av.at<std::uint8_t *>(eframe_, av.off.frame_data);
+    dst.u = av.at<std::uint8_t *>(eframe_, av.off.frame_data + 8);
+    dst.v = av.at<std::uint8_t *>(eframe_, av.off.frame_data + 16);
+    dst.ys = av.at<int>(eframe_, av.off.frame_linesize);
+    dst.us = av.at<int>(eframe_, av.off.frame_linesize + 4);
+    dst.vs = av.at<int>(eframe_, av.off.frame_linesize + 8);
+    return 0;
+}
+
 int H264Encoder::push(const std::uint8_t *data, std::size_t n, std::int64_t slot)
 {
     if (!enc_ || finished_) return -1;
@@ -297,6 +338,13 @@ int H264Encoder::push(const std::uint8_t *data, std::size_t n, std::int64_t slot
         s.full_range = fmt == av::kPixYuvj420p || fmt == av::kPixYuvj422p;
         planar_to_i420(s, w_, h_, dst);
     }
+    return submit(slot);
+}
+
+int H264Encoder::submit(std::int64_t slot)
+{
+    const AvLibs &av = *av_;
+    int r = 0;
     av.at<std::int64_t>(eframe_, av.off.frame_pts) = slot;
     r = av.send_frame(enc_, eframe_);
     if (r == av::kErrEagain) { /* the hardware encoder's buffers are full: take what it has, once more */

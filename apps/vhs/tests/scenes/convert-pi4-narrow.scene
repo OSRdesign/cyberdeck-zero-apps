@@ -1,0 +1,46 @@
+# VHS P3a (rulings 8 and 11): a Pi 4B converts with its hardware H.264 encoder (720p and 1080p), has no Fast (the hardware does not use more cores)
+# and offers no H.265 or AV1 even where FFmpeg has them.
+title VHS P3a Convert page on a Pi 4B: the hardware encoder, no Fast at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC pi4
+env VHS_FAKE_HW 1
+env VHS_FAKE_CONVERT dur=600,src=1920x1080,hold=420,caps=x265+av1
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+shot 01-picker
+expect text "Small (H.264) 720p"
+expect text "Default"
+expect notextpart "H.265"
+expect notextpart "AV1"
+expect notext "Speed"
+expect notext "Fast"
+# the measured rate of the hardware encoder (0.4 min per min at 720p, 0.57 for a 1080p scene to 720p, 0.7 to 1080p): 10 minutes of 1080p
+expect text "about 6 min"
+expect textpart "About 6 min in the background"
+key down
+wait 300
+expect text "Small (H.264) 1080p"
+expect text "about 7 min"
+key down
+wait 300
+shot 02-original
+expect text "Original"
+expect notext "Speed"
+key esc
+wait 800
+key esc
+wait 1800
+key esc
+expect quit

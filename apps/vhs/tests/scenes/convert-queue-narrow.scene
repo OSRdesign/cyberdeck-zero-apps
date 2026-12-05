@@ -1,0 +1,118 @@
+# VHS P3a (canvas boards 4a-4c and 4e): the Queue page: "Pause all" with the white dot, a running job (Converting 42 % - about N min left, the thin
+# gold bar, the target, the chevron), a waiting one; the job's sheet (Pause or Resume, Cancel conversion), Pause all and Resume all; a waiting job
+# cancels at once, a running job asks first (Enter keeps it), Y cancels it and an empty queue goes back to the scenes.
+title VHS P3a the Queue page: running and waiting at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=600,hold=420,caps=none
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+key down
+wait 300
+key down
+wait 300
+key down
+wait 300
+key enter
+wait 1500
+key down
+wait 300
+key down
+wait 300
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+key down
+wait 300
+key down
+wait 300
+key down
+wait 300
+key enter
+wait 1500
+key up
+wait 300
+key up
+wait 300
+key up
+wait 300
+key enter
+wait 1000
+shot 01-queue
+expect whole "Tap to select, tap again to open"
+expect text "Pause all"
+expect textpart "Converting 42 %"
+expect textpart "left"
+expect textpart "Waiting"
+expect textpart "Tap to select"
+expect textpart "Fast: off"
+expect whole "Pause all"
+# the first job's sheet
+key enter
+wait 600
+shot 02-job-sheet
+expect text "Pause"
+expect text "Cancel conversion"
+expect text "P"
+# Pause: the job holds, the sheet closes, the row says so
+key p
+wait 800
+shot 03-paused
+expect textpart "by you."
+# Pause all becomes Resume all once nothing is active
+key up
+wait 300
+key enter
+wait 800
+shot 04-pause-all
+expect text "Resume all"
+key enter
+wait 800
+shot 05-resume-all
+expect text "Pause all"
+# the second job: Cancel conversion at once (a waiting job), the row goes
+key down
+wait 300
+key down
+wait 300
+key delete
+wait 800
+shot 06-cancelled-waiting
+expect notextpart "Waiting"
+# the running job: Cancel conversion asks first, Enter keeps it
+key down
+wait 300
+key delete
+wait 800
+shot 07-ask
+expect text "Cancel this conversion?"
+expect text "The unfinished file is deleted."
+expect text "Keep"
+key esc
+wait 600
+shot 08-kept
+expect textpart "Converting 42 %"
+# Y cancels it: the queue is empty and the page goes back to the scenes
+key delete
+wait 500
+key y
+wait 2500
+shot 09-empty
+expect notext "Convert queue"
+key esc
+wait 1800
+key esc
+expect quit

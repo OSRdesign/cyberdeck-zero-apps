@@ -1,0 +1,34 @@
+# VHS P3a (ruling 11, "offer only what FFmpeg actually has"): the same Pi 5 without libx265 and SVT-AV1: only the two H.264 targets.
+title VHS P3a Convert page on a Pi 5 whose FFmpeg has no x265 and no AV1 at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC pi5
+env VHS_FAKE_CONVERT dur=600,src=1920x1080,hold=420,caps=none
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+shot 01-picker
+expect text "Small (H.264) 1080p"
+expect notextpart "H.265"
+expect notextpart "AV1"
+key down
+wait 300
+shot 02-720p
+expect text "Small (H.264) 720p"
+expect notextpart "H.265"
+key esc
+wait 800
+key esc
+wait 1800
+key esc
+expect quit

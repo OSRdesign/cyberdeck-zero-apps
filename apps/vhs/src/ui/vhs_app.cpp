@@ -10,6 +10,7 @@
 #include "core/live/clock.hpp"
 #include "list_text.hpp"
 
+#include "cp0_app_lifecycle_lvgl.h"
 #include "cp0_ui_metrics_lvgl.h"
 #include "keyboard_input.h"
 
@@ -101,6 +102,7 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
         dtap_.set_slop(in.target);
     }
 
+    closes_with_esc_ = !cp0_app_lifecycle_lvgl_active(); /* no multitasking: Esc ends VHS, and the conversions with it */
     ControllerConfig cc = controller_config(opt);
     cc.box_w = geo_.picture.w;
     cc.box_h = geo_.picture.h;
@@ -218,6 +220,8 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     power_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { power_choose(id); });
     sound_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { sound_choose(id); });
     mic_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { mic_activate(id); });
+    pick_ = std::make_unique<ConvertPage>(page_->root(), fgeo_, [this](const ConvertAct &a) { convert_act(a); });   /* 0.5.0 */
+    queue_ = std::make_unique<ConvertPage>(page_->root(), fgeo_, [this](const ConvertAct &a) { queue_act(a); });
     mic_meter_ = std::make_unique<MeterView>(page_->root());
     {
         EditActions ea;
@@ -235,6 +239,9 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     /* the "falling behind" question: last, so it lies over every page of the app */
     behind_ = std::make_unique<BehindDialog>(page_->root(), layout_.w, layout_.h, sgeo_.u, in.target, cdk::input_group(),
                                              [this] { behind_answer(false); }, [this] { behind_answer(true); });
+    leave_ = std::make_unique<BehindDialog>(page_->root(), layout_.w, layout_.h, sgeo_.u, in.target, cdk::input_group(),
+                                            [this] { leave_answer(false); }, [this] { leave_answer(true); },
+                                            DialogTexts{kLeaveRunTitle, kLeaveRunText, kLeaveRunKeep, kLeaveRunStop});
 
     std::fprintf(stderr,
                  "[vhs] page %dx%d (%s), target %d, picture box %dx%d, %s, %s, refresh %d ms, camera %s, TurboJPEG %s\n",
@@ -274,9 +281,12 @@ VhsApp::~VhsApp()
     review_.reset();
     full_.reset();
     playback_.reset();
+    leave_.reset();
     behind_.reset();
     edit_.reset();
     mic_meter_.reset();
+    pick_.reset();
+    queue_.reset();
     mic_.reset();
     sound_.reset();
     power_.reset();
@@ -377,6 +387,7 @@ void VhsApp::on_status_timer()
         /* brief 13 step 4; the view's "playing" is refreshed by step(), which does not run while hidden: ask the
          * controller (a toggle here paused at the first tick and played again at the next) */
         if (view_ == View::Playback && ctl_->playback_pause()) std::fprintf(stderr, "[vhs] hidden: playback paused\n");
+        ctl_->convert_hidden_tick(); /* 0.5.0: the queue goes on while hidden (X-Background=run); its toasts go to the launcher's own */
         if (ctl_->running()) {
             std::fprintf(stderr, "[vhs] hidden: camera released\n");
             ctl_->stop();
@@ -417,7 +428,13 @@ void VhsApp::on_status_timer()
         }
     }
     else if (view_ == View::Settings) settings_->set_notice(s.notice);
-    else if (view_ == View::Mic) {
+    else if (view_ == View::Convert) {
+        convert_refresh();
+        pick_->set_notice(s.notice);
+    } else if (view_ == View::Queue) {
+        queue_refresh();
+        queue_->set_notice(s.notice);
+    } else if (view_ == View::Mic) {
         mic_->update_rows(mic_rows());
         mic_->set_notice(s.notice);
     } else if (view_ == View::SoundPick) sound_->set_notice(s.notice);
@@ -433,6 +450,33 @@ void VhsApp::update_behind(const Snapshot &s)
     const bool want = s.rec_behind && s.recording && view_ == View::Capture;
     if (want && !behind_->shown()) behind_->show(true);
     else if (!want && behind_->shown()) behind_->hide_later();
+}
+
+/* Esc at the top page while a conversion runs or waits (owner ruling of 2026-12-05, "Ask first"). With multitasking: "A conversion is
+ * running. Keep it going in the background?" Keep going (focused; Enter, Esc) hides VHS exactly as Super does (the launcher's home: the
+ * lifecycle hides it, X-Background=run keeps the queue going), Stop ends VHS and saves the queue as it always did. Without: "Leaving VHS
+ * pauses the conversion." Stay (focused; Esc) / Leave. */
+void VhsApp::ask_leave(LeaveAsk kind)
+{
+    leave_kind_ = kind;
+    if (kind == LeaveAsk::Background) leave_->set_texts(DialogTexts{kLeaveRunTitle, kLeaveRunText, kLeaveRunKeep, kLeaveRunStop});
+    else leave_->set_texts(DialogTexts{kLeavePauseTitle, kLeavePauseText, kLeavePauseStay, kLeavePauseLeave});
+    std::fprintf(stderr, "[vhs] Esc with the queue active: asking (%s)\n", kind == LeaveAsk::Background ? "keep going in the background?" : "leaving pauses it");
+    leave_->show(true);
+}
+
+void VhsApp::leave_answer(bool second)
+{
+    leave_->hide_later();
+    if (second) { /* Stop or Leave: VHS ends, the queue is saved by the service's shutdown (a running job restarts from zero) */
+        std::fprintf(stderr, "[vhs] Esc with the queue active: %s, VHS quits\n", leave_kind_ == LeaveAsk::Background ? "Stop" : "Leave");
+        cdk::request_quit(0);
+        return;
+    }
+    if (leave_kind_ == LeaveAsk::Background) {
+        const bool sent = cdk::leave_to_home(); /* the same as Super: the launcher hides VHS (it keeps converting) and shows its home grid */
+        std::fprintf(stderr, "[vhs] Esc with the queue active: Keep going, %s\n", sent ? "VHS leaves to the home grid" : "no launcher link: VHS stays open");
+    }
 }
 
 void VhsApp::behind_answer(bool do_switch)
@@ -484,6 +528,10 @@ void VhsApp::scene_open(int index)
     const SceneRow *r = scene_at(index);
     if (!r) return;
     sheet_->close();
+    if (r->queue) { /* the pinned row: the Queue page, on the next cycle (the Enter that opened it must not act on it) */
+        later([this] { open_queue(); });
+        return;
+    }
     if (r->e.kind == SceneKind::Photo) {
         /* on the next LVGL cycle: the Enter that opened it must not also press the review's focused button */
         pending_review_ = r->e.name;
@@ -510,7 +558,7 @@ void VhsApp::scene_open(int index)
 void VhsApp::open_sheet(int index)
 {
     const SceneRow *r = scene_at(index);
-    if (!r) return;
+    if (!r || r->queue) return; /* the pinned queue row has no options */
     sheet_name_ = r->e.name;
     sheet_photo_ = r->e.kind == SceneKind::Photo;
     scenes_->select(index);
@@ -522,11 +570,16 @@ void VhsApp::open_sheet(int index)
         const std::size_t second = detail.find(" - ", first + 3);
         if (second != std::string::npos) detail.resize(second);
     }
-    sheet_->open(dot == std::string::npos ? r->e.name : r->e.name.substr(0, dot), sheet_photo_, r->e.locked, detail); /* canvas: the stem */
+    sheet_->open(dot == std::string::npos ? r->e.name : r->e.name.substr(0, dot), sheet_photo_, r->e.locked, detail,
+                 !sheet_photo_ && ctl_->convert_available(r->e.name)); /* canvas: the stem */
 }
 
 void VhsApp::sheet_act(SheetAction a)
 {
+    if (view_ == View::Queue) { /* the job's sheet */
+        job_sheet_act(a);
+        return;
+    }
     const int index = scenes_->selected();
     switch (a) {
     case SheetAction::Play: scene_open(index); break;
@@ -541,6 +594,15 @@ void VhsApp::sheet_act(SheetAction a)
         on_status_timer();
         break;
     case SheetAction::Notes: break; /* hidden until it is built (owner, G6: a P2 candidate) */
+    case SheetAction::Convert: /* 0.5.0: Convert (key C) always opens the picker, the default chosen (ruling 2) */
+        if (const SceneRow *r = scene_at(index)) {
+            const std::string name = r->e.name;
+            sheet_->close();
+            later([this, name] { open_convert(name); });
+        }
+        break;
+    case SheetAction::JobToggle:
+    case SheetAction::JobCancel: break;
     case SheetAction::Delete: ask_delete(); break;
     }
 }
@@ -566,6 +628,7 @@ void VhsApp::scenes_key(std::uint32_t code, char ch, bool ctrl)
         else if (is(KEY_N, 'n')) sheet_act(SheetAction::Rename);
         else if (is(KEY_L, 'l')) sheet_act(SheetAction::Lock);
         else if (is(KEY_U, 'u')) sheet_act(SheetAction::Copy);
+        else if (is(KEY_C, 'c')) sheet_act(SheetAction::Convert);
         else if (code == KEY_DELETE) sheet_act(SheetAction::Delete);
         return;
     }
@@ -581,15 +644,20 @@ void VhsApp::scenes_key(std::uint32_t code, char ch, bool ctrl)
     } else if (is(KEY_TAB, '\t')) {
         const ScenesView &v = ctl_->scenes();
         ctl_->scenes_set_filter(static_cast<SceneFilter>((static_cast<int>(v.filter) + 1) % 3));
-    } else if (r && is(KEY_N, 'n')) {
+    } else if (r && !r->queue && r->e.kind == SceneKind::Movie && is(KEY_C, 'c')) {
+        sheet_name_ = r->e.name;
+        sheet_act(SheetAction::Convert); /* 0.5.0: the key that opens the picker */
+    } else if (r && r->queue && is(KEY_N, 'n')) {
+        /* the pinned row has no rename */
+    } else if (r && !r->queue && is(KEY_N, 'n')) {
         sheet_name_ = r->e.name;
         sheet_photo_ = r->e.kind == SceneKind::Photo;
         ask_rename();
-    } else if (r && is(KEY_L, 'l')) {
+    } else if (r && !r->queue && is(KEY_L, 'l')) {
         ctl_->scene_toggle_lock(r->e.name);
-    } else if (r && is(KEY_U, 'u')) {
+    } else if (r && !r->queue && is(KEY_U, 'u')) {
         ctl_->copy_request(r->e.name);
-    } else if (r && code == KEY_DELETE) {
+    } else if (r && !r->queue && code == KEY_DELETE) {
         sheet_name_ = r->e.name;
         sheet_photo_ = r->e.kind == SceneKind::Photo;
         ask_delete();
@@ -698,6 +766,9 @@ std::vector<SettingsItem> VhsApp::settings_rows()
     rows.push_back({"sound", "Sound input", snd});
     rows.push_back({"mic", "Microphone", ctl_->mic_changed() ? "Changed" : "Default"}); /* 0.4.0 (P2d): right under Sound input */
     rows.push_back({"output", "Playback output", out, false, false, false});
+    /* 0.5.0 (P3a): the two queue rows (canvas board 5a); "Only while charging" only on a board with a battery */
+    rows.push_back({"convert", "Convert to", ctl_->convert_value_text()});
+    if (ctl_->convert_battery_board()) rows.push_back({"charging", "Only while charging", s.convert_only_charging ? "On" : "Off"});
     return rows;
 }
 
@@ -767,6 +838,13 @@ void VhsApp::settings_activate(const std::string &id)
         } else if (id == "mic") {
             open_mic();
             return;
+        } else if (id == "convert") {
+            head = "CONVERT TO";
+            for (const SettingsTargetRow &r : ctl_->convert_settings_rows()) c.push_back({"convert:" + r.target.id, r.target.label(), r.detail, r.chosen});
+        } else if (id == "charging") {
+            head = "ONLY WHILE CHARGING";
+            c.push_back({"charging:off", "Off", "", !cur.convert_only_charging});
+            c.push_back({"charging:on", "On", "", cur.convert_only_charging});
         } else if (id == "output") {
             head = "PLAYBACK OUTPUT";
             for (const AudioOutputRow &r : ctl_->output_rows()) c.push_back({"out:" + r.key, r.label, r.value, r.chosen, r.dimmed});
@@ -792,7 +870,9 @@ void VhsApp::settings_activate(const std::string &id)
     } else if (key == "psize") parse_size(v, s.photo_size);
     else if (key == "timer") s.self_timer_s = std::atoi(v.c_str());
     else if (key == "split") s.split = v == "on";
-    if (key == "out") ctl_->set_output(v);
+    if (key == "convert") ctl_->set_convert_target(v);
+    else if (key == "charging") ctl_->set_convert_only_charging(v == "on");
+    else if (key == "out") ctl_->set_output(v);
     else ctl_->settings_apply(s);
     settings_->close_picker();
     settings_->set_rows(settings_rows());
@@ -1115,6 +1195,10 @@ void VhsApp::on_back()
         behind_answer(false);
         return;
     }
+    if (leave_ && leave_->shown()) { /* Esc is Keep going / Stay */
+        leave_answer(false);
+        return;
+    }
     if (text_dlg_) {
         close_text();
     } else if (dlg_) {
@@ -1123,6 +1207,11 @@ void VhsApp::on_back()
         close_review();
     } else if (view_ == View::Format) {
         close_format_async();
+    } else if (view_ == View::Convert) {
+        later([this] { close_convert(); });
+    } else if (view_ == View::Queue) {
+        if (sheet_->shown()) sheet_->close();
+        else later([this] { close_queue(); });
     } else if (view_ == View::Mic) {
         later([this] { close_mic(); });
     } else if (view_ == View::SoundPick) {
@@ -1153,6 +1242,8 @@ void VhsApp::on_back()
         std::fprintf(stderr, "[vhs] Esc while recording: the scene is finished, then VHS quits\n");
         ctl_->finish_recording(RecStop::User);
         cdk::request_quit(0);
+    } else if (const LeaveAsk ask = leave_question(ctl_->convert_view().any_active, cp0_app_lifecycle_lvgl_active() != 0); ask != LeaveAsk::None) {
+        ask_leave(ask); /* a conversion runs or waits: ask before VHS ends */
     } else {
         cdk::request_quit(0);
     }
@@ -1213,6 +1304,12 @@ void VhsApp::on_key(const key_item &item)
         else if (code == KEY_ESC) behind_answer(false);
         return;
     }
+    if (leave_ && leave_->shown()) { /* the same, for the Esc question */
+        if (code == KEY_LEFT || code == KEY_RIGHT || code == KEY_TAB) leave_->move(1);
+        else if (code == KEY_ENTER || code == KEY_KPENTER) leave_->press();
+        else if (code == KEY_ESC) leave_answer(false);
+        return;
+    }
     if (dlg_) { /* the dialog takes Enter and Esc itself (its focus object); Y deletes */
         if (is(KEY_Y, 'y')) dialog_choose(true);
         else if (code == KEY_ESC) dialog_choose(false);
@@ -1226,6 +1323,14 @@ void VhsApp::on_key(const key_item &item)
     }
     if (view_ == View::Format) {
         format_key(code);
+        return;
+    }
+    if (view_ == View::Convert) {
+        convert_key(code);
+        return;
+    }
+    if (view_ == View::Queue) {
+        queue_key(code, ch);
         return;
     }
     if (view_ == View::Controls) {

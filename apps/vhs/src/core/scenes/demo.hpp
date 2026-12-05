@@ -19,6 +19,12 @@ namespace vhs {
 class FileOps;
 struct AvLibs;
 
+/* One demo movie (the tests of the conversion): colour bars rotated by `shift`, `frames` frames of w x h through the recorder (MJPEG in
+ * MKV, or H.264 in MP4 with `h264`), with a 440 Hz tone (16 kHz mono AAC) when `sound`; <folder>/<stem>.mkv|.mp4. The recorder's journal
+ * is removed (a file as it would be after a clean stop). */
+bool make_demo_movie(FileOps &ops, const AvLibs &av, const std::string &folder, const std::string &stem, int frames, int w, int h, bool sound,
+                     bool h264, int shift = 0);
+
 /* Fills an empty folder; the number of files made (0 when the folder held files already). */
 int make_demo_scenes(FileOps &ops, const std::string &folder, const AvLibs *av, const std::string &set);
 

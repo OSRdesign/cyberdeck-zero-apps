@@ -1,0 +1,39 @@
+# VHS P3a (canvas board 3f): a Pi 5 with libx265 and SVT-AV1 in FFmpeg: four targets, the board's default (Small (H.264) 1080p) first and chosen;
+# the H.265 and AV1 rows are named Smaller (ruling 11).
+title VHS P3a Convert page on a Pi 5: H.265 and AV1
+sizes 640x480 800x480 480x480 720x720 480x800 480x640
+env VHS_FAKE 1
+env VHS_SOC pi5
+env VHS_FAKE_CONVERT dur=600,src=1920x1080,hold=420,caps=x265+av1
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key ctrl+o
+wait 400
+tap "Convert"
+wait 700
+shot 01-picker
+expect textpart "Trip - 10:00 - MJPEG 1080p"
+expect text "Small (H.264) 1080p"
+expect text "Default"
+expect textpart "about 10 min"
+key down
+key down
+wait 300
+shot 02-h265
+expect text "Smaller (H.265) 1080p"
+key down
+wait 300
+shot 03-av1
+expect text "Smaller (AV1) 720p"
+key esc
+wait 800
+key esc
+wait 1800
+key esc
+expect quit

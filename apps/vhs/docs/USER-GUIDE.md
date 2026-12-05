@@ -36,6 +36,9 @@ How the app behaves in detail. [Back to the README](../README.md).
 | Scenes: filter | Tab (All, Movies, Photos) | the chips |
 | Scenes: options sheet | Ctrl+O | hold a row 1.5 s |
 | Sheet and rows: act | Enter (Play), N (Rename), L (Lock), U (Copy), Del (Delete); the letters also work on the selected row without the sheet; Up / Down move in the sheet | tap an action |
+| Scenes: convert the selected movie (0.5.0) | C, or Convert in the options sheet (Capture's C is the next camera) | Convert in the options sheet |
+| Convert page | Up / Down move (the last stop is the Convert button), Left / Right change a Speed or Original chip, Enter picks a target row, presses a chip or Convert, Esc back | a tap on a target row, a chip or Convert |
+| Queue page | Up / Down move; Enter opens the job's sheet (on Pause all it pauses or resumes every job); P or R pause / resume the selected job; Del cancels it (a running job asks: Y cancels, Enter or Esc keeps it); Esc back | tap selects a job, a second tap opens its sheet; the sheet's Pause or Resume and Cancel conversion |
 | Delete question | Y deletes, Enter or Esc cancels | the dialog's buttons |
 | Copy: pick a drive, cancel | Up / Down and Enter pick; Esc closes the list; during the copy Enter or Esc press Cancel | tap a drive; tap outside closes the list; the Cancel button (a tap outside the copy dialog does nothing) |
 | Photo review | Left / Right previous / next, Del deletes | the Previous, Next and Delete buttons |
@@ -145,6 +148,7 @@ the dependencies), `sudo dpkg -r vhs` to remove it.
 | `~/VHS/` (mode 0700; Settings > Folder) | the scenes and photos: `scene_014_20261114-185200.mkv`, parts `scene_014_20261114-185200_p2.mkv`, photos `photo_013_20261114-184710.jpg`; `nodate` in place of the date when the clock is not synchronised. One counter numbers scenes and photos and never repeats a number after a delete |
 | `~/VHS/.counter`, `.locked`, `.journal/<stem>.json` | the last number handed out; the locked names; a recording's journal (open while recording, closed after its trailer, repaired or damaged after a repair) |
 | `~/.config/vhs/settings.json` | the Settings rows and the hidden keys (`split_mib`, `min_free_mb`, `camera_id`, `camera_name`, `camera_sizes`); written atomically and only when a value changed, read tolerantly |
+| `~/.config/vhs/queue.json` | the convert queue (0.5.0); the unfinished result of a running job is `~/VHS/.<result>.part.mp4` |
 | `~/.config/vhs/output-levels` | the volume state per playback output |
 | `~/.cache/vhs/index.json`, `~/.cache/vhs/thumbs/` | the scenes' details and the row thumbnails; rebuilt when missing, a thumbnail deleted with its file |
 
@@ -208,6 +212,46 @@ picture's bottom with the Sound on lamp above it; M, or a tap on the lamp or the
 muted**, the meter goes dark); a muted scene starts muted. "No sound from <input>." comes once after 3 s of exact zeros from the input
 and never while muted.
 
+## Convert (the options sheet's Convert, key C; 0.5.0)
+
+**Convert** turns a movie into a smaller file, in the background. Open a scene's options sheet (hold the row 1.5 s, or Ctrl+O) and press **Convert** (C), or
+press C on the selected row. The **Convert** page lists what this board can make of the scene, and what a board can make depends on its class:
+
+| Board | Targets |
+|---|---|
+| Zero 2 W, Pi 3A+ | **Small (H.264)** 640x480, 720p, 1080p |
+| Pi 4B | **Small (H.264)** 720p, 1080p (its hardware encoder; no 640x480, never H.265 or AV1) |
+| Pi 5 and CM5 | **Small (H.264)** 1080p, 720p; and, only when FFmpeg has the encoders, **Smaller (H.265) 1080p** and **Smaller (AV1) 720p** |
+| other boards (the tablet) | **Small (H.264)** 1080p, 720p |
+
+A target is never larger than the scene: a 1280x720 scene is offered 720p and nothing above it (an MJPEG scene still gains at the same size: the H.264 copy is about a tenth of it), a 1080p scene on a Pi 4B is
+offered both. A scene that is already H.264 gets only something smaller (a 720p H.264 scene on a Pi 4B: "Nothing smaller to convert to."), and a scene smaller than every target keeps the board's smallest one.
+Each row has the size of the result and the time it will take here (on a Pi 4B about 0.4 minutes of work per minute of video at 720p and 0.7 at 1080p, measured; the other boards' times are estimates
+until they are measured); the board's **Default** is chosen (720p; 1080p on a Pi 5; Settings > Convert to changes the starting choice). **Speed**: Background (2 cores, low priority) or **Fast** (all cores; only on mains power: dimmed with "Needs mains power" on battery; not on a Pi 4B,
+whose hardware encoder is used). **Original**: **Keep both** (always the start) or **Replace original** (the original is deleted only after the new file is written,
+synced and checked; asked once when you press Convert; not for a locked scene). Over an hour the time is amber and the page suggests a smaller target or Fast;
+over four hours the time and the message are red and the page shows the line to run on a computer: `ffmpeg -i scene.mkv -c:v libx264 -crf 23 -c:a copy scene-h264.mp4` (use your file's name).
+A disk that cannot hold the result dims Convert with "<free> free, <need> needed.".
+
+![The Convert page, 720x720](img/convert-720x720.png)
+
+The Convert page (a PC render with the fake camera's demo scene; not a board screenshot).
+
+The scene's row then says **Converting 42 %** (a thin bar under it) or **Waiting to convert**, and a pinned row **Convert queue** ("2 jobs") appears at the top of the
+list. It opens the **Queue** page: **Pause all** / **Resume all**, a row for each job (Converting 42 % - about 9 min left; Waiting - about 6 min; Paused with its reason;
+Failed: the reason), a job's sheet (**Pause** P / **Resume** R, **Cancel conversion** Del: a waiting job goes at once, a running one asks first and its unfinished file is
+deleted). While a job runs the line says how long is left, from its own speed: "about 12 min left", and under 5 minutes to 5 seconds ("about 1 min 40 s left"). The queue pauses while you
+record (and 10 s after), above 75 C (it goes on under 65 C), while the disk is too full, and on battery when Settings > Only while charging is on.
+**Esc at the top page while a conversion is running or waiting asks before VHS ends.** On a multitasking launcher: "A conversion is running. Keep it going in the background?" with **Keep going**
+(the focus; Enter or Esc do it) which hides VHS exactly as the Super key does while the conversion goes on, and **Stop**, which ends VHS (the jobs wait for the next start and restart from the first frame). On a
+board without multitasking (a small screen, an old launcher): "Leaving VHS pauses the conversion." with **Stay** (the focus; Enter or Esc) and **Leave**. With nothing running, or only paused jobs, Esc ends VHS at once.
+A hidden VHS keeps converting on a multitasking board. The queue file (`~/.config/vhs/queue.json`) keeps your own pauses; a pause by a recording, the heat, the battery or the disk is not stored: it is looked at again
+when VHS starts. The result is a scene of its own, `scene_007_..._-h264.mp4`, marked **Converted**. Toasts: done, failed, disk full, conversions paused or going on.
+
+![The Queue page, 640x480](img/queue-640x480.png)
+
+The Queue page with a running job and a waiting one (a PC render, not a board screenshot).
+
 ## Format (Settings > Format, 0.2.0)
 
 One row decides the codec and the size, and the camera's mode follows from it. One tap on a row (or Enter) **sets it and goes back**; Esc leaves the page unchanged. A row you can choose also shows the
@@ -232,6 +276,9 @@ rows, **the Default and the smallest files first**:
   the table (x264) and the journal says so (`format: the hardware H.264 encoder is missing ...`).
 
 ## Known limits (0.3.0)
+- **The convert queue (0.5.0) was tested on a board on one Pi 4B only (seveninch, 2026-12-05, hardware encoder, by key).** Not tested on a board: touch on the Convert and Queue pages, the Zero 2 W and
+  Pi 3A+ (x264 and Fast, and their times, which are estimates), the battery row "Only while charging", H.265 and AV1 on a Pi 5, real CJK glyphs in a scene name. A toast of a finished conversion that arrives while
+  VHS is hidden and the launcher shows its idle clock is not shown until the launcher is in front (the launcher's side).
 - **Full-screen playback (0.3.0) was tested on a board on one Pi 4B (800x480) only, by key.** Not tested on a board: all touch (the
   double tap on the picture, the seek bar by tap and by drag, the Close cross, the Full screen button), a 2 minute run of sound across
   many switches (the scenes ran 21 to 30 s), the overlay's output-name line under the level, the Pi 3A+, Zero 2 W, Pi 5, HackBerry and
@@ -251,7 +298,7 @@ rows, **the Default and the smallest files first**:
   time left. A scene is cut at 4 GiB by default (about 17 minutes of 1080p, 20-34 minutes of 720p in a moving scene).
   The live view does not go full screen (only movies do). There are no camera controls but the exposure row (no focus, white balance or gain), no
   microphone controls, no zoom and no Bluetooth microphone (the sound input chooser lists ALSA capture cards only); H.265,
-  AV1, converting a scene and Edit / Merge are later phases.
+  AV1 recording and Edit / Merge are later phases (converting a scene is 0.5.0, above).
 - The **Format page has no separate Hardware / Software choice and no third "Smallest" level** (owner, 2026-12-02): the board
   decides the encoder, and the Pi 4B shows no Borderline or Too slow row (its hardware rows are OK; the software twins are
   not shown). Group labels (Video, Sound) are not in Settings yet: it is one list.

@@ -22,7 +22,8 @@ bool Settings::operator==(const Settings &o) const
            min_free_mb == o.min_free_mb && camera_id == o.camera_id && camera_name == o.camera_name &&
            camera_sizes == o.camera_sizes && sound_input == o.sound_input && format == o.format && format_hint == o.format_hint &&
            mic_gain_db == o.mic_gain_db && mic_mute == o.mic_mute && mic_low_cut == o.mic_low_cut && mic_limiter == o.mic_limiter &&
-           mic_levels == o.mic_levels;
+           mic_levels == o.mic_levels && convert_to == o.convert_to && convert_only_charging == o.convert_only_charging &&
+           convert_note_seen == o.convert_note_seen;
 }
 
 const Settings::CameraSizes *Settings::sizes_of(const std::string &key) const
@@ -119,6 +120,9 @@ void apply_settings_overrides(Settings &s, const std::string &list)
             else if (k == "mic_mute") s.mic_mute = v == "true" || v == "1";
             else if (k == "mic_low_cut") s.mic_low_cut = v == "true" || v == "1";
             else if (k == "mic_limiter") s.mic_limiter = v == "true" || v == "1";
+            else if (k == "convert_to") s.convert_to = v;       /* 0.5.0: "h264:1280x720" (the scenes) */
+            else if (k == "convert_only_charging") s.convert_only_charging = v == "true" || v == "1";
+            else if (k == "convert_note_seen") s.convert_note_seen = v == "true" || v == "1";
             else if (k == "camera_id") s.camera_id = v;       /* 0.1.2 (the scenes: a camera that is not plugged in) */
             else if (k == "camera_name") s.camera_name = v;
         }
@@ -162,6 +166,12 @@ std::string settings_to_json(const Settings &s, const json::Value *keep)
     else v.erase("format");
     if (!s.format_hint.empty()) v.set("format_hint", json::Value::string(s.format_hint));
     else v.erase("format_hint");
+    if (!s.convert_to.empty()) v.set("convert_to", json::Value::string(s.convert_to));
+    else v.erase("convert_to");
+    if (s.convert_only_charging) v.set("convert_only_charging", json::Value::boolean(true));
+    else v.erase("convert_only_charging");
+    if (s.convert_note_seen) v.set("convert_note_seen", json::Value::boolean(true));
+    else v.erase("convert_note_seen");
     if (s.mic_gain_db != 0) v.set("mic_gain_db", json::Value::number(s.mic_gain_db));
     else v.erase("mic_gain_db");
     if (s.mic_mute) v.set("mic_mute", json::Value::boolean(true));
@@ -235,6 +245,9 @@ bool settings_from_json(const std::string &text, Settings &out, json::Value *raw
     if (str("sound_input", s)) out.sound_input = s;
     if (str("format", s)) out.format = s; /* validated where it is used (modes/formats.hpp) */
     if (str("format_hint", s) && (s == "pending" || s == "done")) out.format_hint = s;
+    if (str("convert_to", s)) out.convert_to = s; /* validated where it is used (convert/targets.hpp) */
+    if (const json::Value *x = v.get("convert_only_charging"); x && x->type == json::Value::Bool) out.convert_only_charging = x->b;
+    if (const json::Value *x = v.get("convert_note_seen"); x && x->type == json::Value::Bool) out.convert_note_seen = x->b;
     num("mic_gain_db", 0, 24, out.mic_gain_db);
     if (const json::Value *x = v.get("mic_mute"); x && x->type == json::Value::Bool) out.mic_mute = x->b;
     if (const json::Value *x = v.get("mic_low_cut"); x && x->type == json::Value::Bool) out.mic_low_cut = x->b;

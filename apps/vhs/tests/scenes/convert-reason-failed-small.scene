@@ -1,0 +1,48 @@
+# VHS P3a (ruling 15, canvas board 4d): a failed job stays in the queue as "Failed: reason" until it is cancelled or run again (Resume runs it again from
+# zero); a job paused by the user shows "Paused - by you.".
+title VHS P3a a failed job stays listed at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SOC zero2
+env VHS_FAKE_CONVERT dur=600,hold=420,caps=none,seed=Clip:failed|Sunset:paused:6
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3000
+tap "Scenes"
+wait 2500
+key up
+wait 300
+key up
+wait 300
+key up
+wait 300
+key enter
+wait 900
+shot 01-queue
+expect whole "Tap to select, tap again to open"
+expect textpart " all"
+expect textpart "Failed"
+expect textpart "not enough space"
+expect textpart "by you."
+expect text "Resume all"
+key enter
+wait 600
+shot 02-sheet
+expect text "Resume"
+expect text "Cancel conversion"
+key r
+wait 1500
+shot 03-run-again
+expect textpart "Converting"
+key esc
+wait 800
+key esc
+wait 1800
+# the queue is still active: this Esc is at the top page in the landscape sizes (the question "Leaving VHS pauses the conversion." comes up, see
+# convert-leave-pause) and one level earlier in the portrait ones, so the scene ends here and the harness closes the app
+key esc
+wait 700

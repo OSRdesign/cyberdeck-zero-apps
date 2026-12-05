@@ -57,6 +57,8 @@
 #include "movie/movie.hpp"
 #include "play/audio_player.hpp"
 #include "modes/formats.hpp"
+#include "convert/service.hpp"
+#include "convert/targets.hpp"
 #include "modes/select.hpp"
 #include "modes/soc.hpp"
 #include "power/undervolt.hpp"
@@ -120,6 +122,14 @@ struct ControllerConfig {
     std::shared_ptr<PulseApi> pulse; /* tests: the sound server for the Bluetooth microphones (null: the real one, or the fake with fake_bt) */
     std::string fake_bt;           /* VHS_FAKE_BT (the fake camera only): "Evolve 80,Beats Fit Pro:off": headsets of a fake sound server; ":off" = paired, not connected */
     std::string fake_sysvol;       /* VHS_FAKE_SYSVOL (the fake camera only): "70@3000,40@6000": the launcher's volume is 70 after 3 s of playback ... */
+    /* 0.5.0 (P3a): VHS_FAKE_CONVERT (the fake camera only): the convert queue's fakes, "key=value" items: total=1000 (frames), hold=420 (the engine
+     * stalls there: 42 %), sleep=2 (ms of work per frame), fail=<frame> (the encoder stops), full=<frame> (the disk is full), size=150000000 (the
+     * finished result's bytes), temp=79 (C), power=battery|mains (battery=1 gives the board one: charging, discharging),
+     * disk=1200000000 (free bytes), caps=none|x265|av1|x265+av1 (the encoders FFmpeg "has"), dur=600 (seconds: every movie is that long for the
+     * queue), src=1920x1080 (and that size), open_delay=3000 (ms the encoder takes to open: a job
+     * is "VHS was closed" meanwhile), seed=Hike:closed:45:1280x720|Sunset:wait|Clip:failed (jobs at start: name:state[:minutes[:WxH]],
+     * state run, wait, closed, failed, paused) */
+    std::string fake_convert;
 };
 
 struct Snapshot {
@@ -214,6 +224,13 @@ struct SceneRow {
     SceneEntry e;
     std::string label, meta, date;   /* the class's form (portrait: short label, the day in the meta, no date) */
     std::shared_ptr<Picture> thumb;  /* null until made (or none for that file) */
+    /* 0.5.0 (P3a): a scene in the convert queue shows its state in place of its meta, with a thin bar under it */
+    bool converting = false;         /* a job of the queue has this scene as its source */
+    std::string conv;                /* "Converting 42 %", "Waiting to convert", "Paused 42 %", "Convert failed" */
+    int conv_permille = 0;
+    bool conv_running = false, conv_held = false, conv_failed = false;
+    /* the pinned first row "Convert queue" (shown while a job exists; no thumbnail, no options): meta holds "2 jobs" */
+    bool queue = false;
 };
 
 struct ScenesView {
@@ -221,8 +238,27 @@ struct ScenesView {
     bool loading = false;            /* the first listing is on its way */
     SceneFilter filter = SceneFilter::All;
     int movies = 0, photos = 0;      /* the whole folder */
-    std::vector<SceneRow> rows;      /* the filter's, newest first */
+    std::vector<SceneRow> rows;      /* the filter's, newest first (the pinned queue row first while a job exists) */
     std::uint64_t gen = 0;           /* +1 at every change (rows, a thumbnail) */
+};
+
+/* The Queue page (0.5.0, P3a): one row per job in the order they run. */
+struct ConvertRow {
+    std::uint32_t id = 0;
+    std::string name;            /* the scene's row name ("Trip") */
+    std::string head, tail;      /* "Converting 42 %" + " - about 9 min left"; "Paused" + " - too warm (79 C). Goes on under 65 C." */
+    std::string target;          /* "H.264 720p" */
+    int permille = 0;
+    bool running = false, held = false, failed = false, user_paused = false;
+    bool started = false;        /* the job has an encoder open (a running job, paused or not): cancelling it asks first */
+    bool fast = false;
+    std::string source;          /* the scene's file name (the row's thumbnail) */
+};
+struct ConvertView {
+    std::vector<ConvertRow> rows;
+    bool any_active = false;     /* the page's first row reads "Pause all", else "Resume all" */
+    std::string speed_note;      /* "Fast: off" (the footer's right text; empty on the Pi 4B) */
+    std::uint64_t gen = 0;
 };
 
 /* The photo review's state (brief 9.5). */
@@ -360,6 +396,30 @@ public:
     void rec_mute_toggle();
     /* The recorded sound's levels now (LVGL thread; every display refresh: the meter): false when no sound is recorded. */
     bool rec_meter(MeterSnapshot &m, bool &muted) const;
+
+    /* 0.5.0 (P3a): the convert queue (core/convert). convert_picker(): the model of the Convert page for a scene of the list (the target chosen,
+     * Speed, Replace original; -1 = the default); convert_start() queues it (a refusal says why in a toast). The queue page reads convert_view();
+     * the commands are per job and for all. The scenes list shows the state of every scene in the queue and a pinned "Convert queue" row. */
+    ConvertBoard convert_board();
+    bool convert_available(const std::string &scene_name);          /* some target is offered for this scene (the sheet's row is dimmed otherwise) */
+    PickerModel convert_picker(const std::string &scene_name, int target, Speed speed, bool replace, bool closes_with_esc);
+    void convert_note_seen();                                       /* the once line was shown */
+    bool convert_start(const std::string &scene_name, int target, Speed speed, bool replace);
+    ConvertView convert_view();
+    bool convert_pause(std::uint32_t id);
+    bool convert_resume(std::uint32_t id);
+    bool convert_cancel(std::uint32_t id);
+    void convert_pause_all();
+    void convert_resume_all();
+    bool convert_battery_board();                                   /* the board has a battery: Settings > Only while charging shows */
+    bool convert_on_battery();
+    std::vector<SettingsTargetRow> convert_settings_rows();
+    std::string convert_value_text();                               /* Settings > Convert to: "Small (H.264) 720p" */
+    void set_convert_target(const std::string &id);
+    void set_convert_only_charging(bool on);
+    /* hidden by the launcher: the notices of the queue go to the launcher's toast */
+    void convert_hidden_tick();
+    ConvertService *convert_service() { return convert_.get(); }
 
     /* The Scenes page: open (lists on the worker), the filter, the sheet's actions, close. */
     void scenes_open(int thumb_w, int thumb_h, bool short_form);
@@ -574,6 +634,39 @@ private:
     std::string cache_dir_;
     int scene_count_ = -1;
 
+    /* the convert queue (0.5.0) */
+    /* the scenes' fakes of VHS_FAKE_CONVERT (controller_convert.cpp) */
+    struct ConvertFakes {
+        FakeScript script;
+        FakeThermal thermal;
+        FakePower power;
+        FakeDisk disk;
+        bool caps_set = false;
+        bool x265 = false, av1 = false;
+        int dur_s = 0;                   /* dur=600: every movie is that long for the queue (the demo movies are 10 s) */
+        int src_w = 0, src_h = 0;        /* src=1920x1080: every movie has that picture size for the queue */
+        struct Seed {
+            std::string name, state;
+            int minutes = 10;
+            int w = 1280, h = 720;
+        };
+        std::vector<Seed> seeds;
+    };
+    void convert_init();
+    ConvSource conv_source(const SceneRow &r) const;
+    void convert_pump(bool hidden);
+    void convert_overlay(std::vector<SceneRow> &rows, int &queue_jobs);
+    bool convert_find(const std::string &scene_name, const SceneRow *&row) const;
+    std::unique_ptr<ConvertFakes> conv_fakes_;
+    std::unique_ptr<EngineFactory> conv_factory_;
+    std::unique_ptr<ThermalSource> conv_thermal_;
+    std::unique_ptr<PowerSource> conv_power_;
+    std::unique_ptr<DiskSource> conv_disk_;
+    std::unique_ptr<ConvertService> convert_;
+    ConvertBoard conv_board_;
+    bool conv_caps_known_ = false;
+    std::uint64_t conv_gen_ = 0;
+    bool conv_rescan_ = false; /* a conversion finished (or replaced a scene) while hidden: rescan the folder when shown */
     /* playback */
     std::unique_ptr<Movie> movie_;
     std::unique_ptr<AudioPlayer> audio_;

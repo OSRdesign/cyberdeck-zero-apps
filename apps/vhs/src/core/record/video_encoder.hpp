@@ -18,6 +18,7 @@
 
 #include "av_libs.hpp"
 #include "modes/formats.hpp"
+#include "pixconv.hpp"
 
 #include <cstdint>
 #include <deque>
@@ -26,7 +27,7 @@
 
 namespace vhs {
 
-enum class FrameSrc { Mjpeg, Yuyv };
+enum class FrameSrc { Mjpeg, Yuyv, I420 }; /* 0.5.0: I420 = the conversion's own frames (push_i420 / frame_planes + submit) */
 
 struct EncodedVideo {
     std::vector<std::uint8_t> data;
@@ -49,6 +50,11 @@ public:
     /* One camera frame at the given slot. 0 on success, 1 when the frame was skipped (it did not decode, or has another size:
      * counted in skipped()), negative on an encoder error. */
     int push(const std::uint8_t *data, std::size_t n, std::int64_t slot);
+    /* 0.5.0 (conversion): a frame of the planes libavcodec's decoder gave (full or video range), at the encoder's size; or the encoder's
+     * own frame to fill (frame_planes, then submit(slot)). Same results as push(). */
+    int push_i420(const PlanarSrc &s, std::int64_t slot);
+    int frame_planes(I420Dst &dst);
+    int submit(std::int64_t slot);
     /* The end: the encoder's delayed frames. */
     int finish();
     bool pop(EncodedVideo &out);

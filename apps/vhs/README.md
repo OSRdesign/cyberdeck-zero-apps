@@ -1,7 +1,7 @@
 # VHS (`vhs`)
 
 A camcorder for CyberdeckZero Launcher boards and USB cameras: live view of the whole frame, photos, movies with sound,
-playback and copy to a USB drive. Version **0.4.0** (camera and microphone controls; 0.3.0 was full-screen playback), category
+playback and copy to a USB drive. Version **0.5.0** (the convert queue; 0.4.0 was camera and microphone controls, 0.3.0 full-screen playback), category
 Tools, MIT, arm64 and amd64. Any
 screen size (portrait layout from 320x480); needs a UVC camera that sends MJPEG. Made for the UGREEN FineCam; the
 Logitech C270 is tested too. The board test of 0.1.3 was OK on the `ee524a5` build (owner, 2026-11-29); the published
@@ -25,6 +25,8 @@ Rendered on a PC by the headless harness with a fake camera (a synthetic test pi
 | 0.4.0: a control's edit page (white balance), 640x480 | 0.4.0: the Microphone page with the meter, 640x480 |
 | ![Sound input page](docs/img/sound-input-640x480.png) | ![Recording with the meter](docs/img/recording-meter-640x480.png) |
 | 0.4.0: Settings > Sound input with a Bluetooth headset, 640x480 | 0.4.0: recording with the meter and the Sound on lamp, 640x480 |
+| ![Convert page, 720x720](docs/img/convert-720x720.png) | ![Queue page, 640x480](docs/img/queue-640x480.png) |
+| 0.5.0: the Convert page (targets, Speed, Original, the bar with Convert), 720x720 | 0.5.0: the Queue page with a converting and a waiting job, 640x480 |
 
 ![Settings, portrait 480x640](docs/img/settings-480x640.png)
 
@@ -47,7 +49,12 @@ Settings, portrait 480x640.
 - **Camera controls (0.4.0)**: exposure, white balance, zoom (digital, where the camera has it) and power line, only the ones the
   camera has, applied live and kept per camera. **Microphone (0.4.0)**: level meter, input level, soft gain, mute, low cut and
   limiter, and a meter and a mute on the recording screen.
-- **Scenes**: list, play, review, rename, lock, delete, copy to a USB drive.
+- **Scenes**: list, play, review, rename, lock, convert, delete, copy to a USB drive.
+- **Convert queue (0.5.0)**: a movie scene becomes a smaller H.264 file (H.265 or AV1 on a Pi 5 class board) in the background, one job at a time, paused by a
+  recording, by heat and, if you ask, by the battery; the original stays unless you choose Replace original. The Pi 4B offers 720p and 1080p (hardware encoder, about 0.4 and 0.7 minutes of work
+  per minute of video, measured), the Zero 2 W and Pi 3A+ also 640x480, the Pi 5 class 1080p and 720p plus H.265 and AV1 when FFmpeg has them; never larger than the scene. **Esc at the top page while a conversion goes asks first**
+  ("A conversion is running. Keep it going in the background?": Keep going hides VHS like Super, Stop ends it; without multitasking "Leaving VHS pauses the conversion.": Stay / Leave). **To convert on a PC instead**, run
+  `ffmpeg -i scene.mkv -c:v libx264 -crf 23 -c:a copy scene-h264.mp4` (tested on a scene of VHS; use the name and extension of your file).
 - **Private**: no network code. The camera and microphone are open only while needed.
 
 ## Install
@@ -70,6 +77,9 @@ launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
 | Camera controls (Settings > Camera controls): edit a control | Enter; `-` `+` a step, Up / Down a big step, A Auto, D Default | the row, the step buttons, **Default**, **Reset** |
 | Microphone (Settings > Microphone): level, gain, switches | Left / Right step, Enter flips a switch | the minus and plus buttons, the switch rows |
 | Scenes: options of a row | Ctrl+O | hold the row 1.5 s |
+| Scenes: convert the selected movie (0.5.0; Capture's C is the next camera) | C (or Convert in the options sheet) | Convert in the options sheet |
+| Convert page: pick a target, Speed, Original, start | Up / Down move (the last stop is the Convert button), Left / Right change a Speed or Original chip, Enter picks a row, presses a chip or Convert, Esc back | a tap on a row, a chip or Convert |
+| Queue page (the pinned "Convert queue" row of Scenes): open a job, pause or resume it, cancel it | Up / Down, Enter (opens the job's sheet; on Pause all it pauses or resumes every job), P or R pause / resume the selected job, Del cancels it (a running job asks first: Y cancels, Enter or Esc keeps) | tap selects, a second tap opens the job's sheet |
 | Playback: pause, seek | Space, Left / Right (Shift: 30 s) | Pause / Play, the seek bar |
 | Playback: volume | Up / Down or `+` / `-` | "-" and "+" |
 | Playback: full screen (0.3.0) | F | Full screen, or a double tap on the picture |
@@ -78,7 +88,7 @@ launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
 | Full screen: play / pause, seek 5 s, volume | Space or Enter, Left / Right, Up / Down | Pause / Play, -5 s / +5 s, the seek bar, "-" / "+" |
 | Format page (Settings > Format): move, set the format and go back | Up / Down, Enter or Right (a Too slow row does nothing) | one tap on a row |
 | "Recording is falling behind" (H.264 scenes): Cancel keeps the format, Switch goes on in MJPEG | Left / Right / Tab move the ring, Enter presses the focused button (Cancel is focused first), Esc = Cancel | Cancel / Switch |
-| Back; at the root, quit | Esc | the header's Esc |
+| Back; at the root, quit (with a conversion running or waiting: the question "A conversion is running." Keep going / Stop, or "Leaving VHS pauses the conversion." Stay / Leave: Left / Right / Tab move the ring, Enter presses the focused button, Esc = Keep going / Stay) | Esc | the header's Esc |
 
 [All keys, pages and settings](docs/USER-GUIDE.md).
 
@@ -88,7 +98,7 @@ launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
   repair of a scene cut by a power pull). **Not tested on a board:** touch on the Format page, the "Recording is falling
   behind" dialog, the Borderline and Too slow rows (B16: Pi 3A+, Zero 2 W), the clap and sound sync, the x264 path on a
   Pi 5 or a HackBerry, the YUYV path (the Zero 2 W's 640x480 default), and builds against FFmpeg 7.x headers. MJPEG copy is large (720p measured at about 5.7 to 12.6 GB per hour). **Full-screen playback (0.3.0) was tested on a board on one Pi 4B (800x480) only, by key. Not tested on a board:** all touch (double tap, seek drag, the Close cross, the Full screen button), a 2 minute sound run across many switches, the overlay's output-name line, any other board (Pi 3A+, Zero 2 W, Pi 5, HackBerry), and the sanitizers after the last seek fix; the owner's touch tests are pending. No software zoom (0.4.0: the camera's own digital zoom
-  only), no converting a scene. Full screen is for movies only: the live view does not go full screen.
+  only). Full screen is for movies only: the live view does not go full screen.
 - **0.4.0 board test, and what it did not cover.** Tested on a board: one Pi 4B (seveninch, 800x480) with a Logitech C270, by key and by
   the Controller (PASS, final check on the board-seveninch3 build); the source of the published package is that build apart from the version
   strings. **Not tested on a board:** touch on all the new pages (Camera controls, the edit page, Microphone, Sound input, and the recording
@@ -97,6 +107,7 @@ launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
   Known limits: **exposure hunting** (a step runs a feedback loop of up to 6 writes on the measured picture; B79), and the Settings
   row "Camera controls" beside "Changed" is cut with dots at narrow sizes (accepted). Follow-ups that belong to the launcher's toolkit, not
   to this app: a two-line row, a label size per row, a trailing width on Info rows. [Board protocol](tests/BOARD-TESTS.md).
+- **The convert queue (0.5.0)**: board-tested on one Pi 4B (seveninch, 2026-12-05, hardware encoder, 720p and 1080p, by key: the times above are measured there). **Not tested on a board:** touch on the Convert and Queue pages; the Zero 2 W and Pi 3A+ (x264 and Fast, and their times, which are plan 5.2's estimates); the battery row "Only while charging"; H.265 and AV1 on a Pi 5 class board; real CJK glyphs in a scene name; the heat of a long conversion on a Zero 2 W; the disk floor. Toasts while VHS is hidden: VHS sends them, but the launcher shows nothing over its idle clock (a follow-up request for the launcher, "show a pending toast over the idle clock"; not in 0.5.0).
 - A camera that sends YUYV only gives a live view and nothing else. Raspberry Pi CSI cameras are not listed.
 - On the Pi 3A+ and Zero 2 W, moving the FineCam's switch needs a replug or a restart.
 - Several board tests have not been run ([status](docs/USER-GUIDE.md#requirements)).
