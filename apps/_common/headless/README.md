@@ -53,9 +53,12 @@ After the app asks to quit, only `expect` lines are read.
 | `keyboards N`, `osk auto\|off\|force` | rewrite `input.state` (gen + 1): physical keyboards present, the keyboard rule |
 | `shot NAME` / `check NAME` | settle 250 ms, save the PNG (shot only), run the layout checks |
 | `expect quit\|noquit`, `expect osk on\|off`, `expect text "T"`, `expect notext "T"` | assertions |
+| (text matching) | `expect text`, `textpart` and the other label lookups also find a label the app wrapped itself with newlines, by its text with each newline read as a space (a label "Small (H.264)", newline, "720p" is found as "Small (H.264) 720p") |
 | `expect focus "T"` | the control that has the keyboard focus (the app's input group) is, or holds, a label with exactly that text: checks that a key chain reaches a control |
 | `expect whole "T"` | the visible label with exactly that text is whole: its box not clipped by a scroll area or the screen edge, its text not cut with dots, no other visible text drawn over it (the reason goes in the failure) |
+| `expect wholeif "T" ["T2" ...]` | `expect whole` for rows that may be scrolled out of their list: a text with no label, or a label whose box a scroll area cuts, is skipped and the report says so; a label in view must be whole; `expect wholeifunder` also skips a label a notice (toast) is drawn over |
 | `expect gap "A" "B" N` | B lies under A and the black between the bottom of A's box and the first line of B's text (its top padding counts as black) is at least N px; the value goes in the report |
+| `pxmark KEY "T"`, `expect samepx KEY "T"` | `pxmark` keeps the nominal type size (px) of the visible label with exactly that text under KEY; `expect samepx` fails when the visible label "T" has another size: one kind of row, one size on every page (the px go in the report) |
 | `expect key "T" toolbar\|target` | the button labelled T is exactly the 9 mm toolbar key (`cp0_ui_toolbar_key_px`) / TARGET high and at least as wide; its size goes in the report |
 | `expect esc` | the header's Esc button follows the layout service's rule at this size: narrow portrait (320x480) TARGET wide, the bar (40 px) minus its margins high, SPACE_M from the left edge, tap area over the whole bar, no title; elsewhere the 9 mm toolbar key; its size goes in the report |
 | `say TEXT` | a line in the log |

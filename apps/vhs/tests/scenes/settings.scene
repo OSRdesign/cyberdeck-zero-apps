@@ -18,27 +18,122 @@ env VHS_CLOCK_SYNCED 0
 wait 1500
 tap "Settings"
 wait 800
+# D-18 walk begin
+# design QA D-18: every Settings label whole in both faces, the selected one (bold) and the others, down the whole list and back
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Camera"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Folder"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Name prefix"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Photo"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Photo size"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Format"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Self-timer"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Split long scenes"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Sound input"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Microphone"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Playback output"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Microphone"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Sound input"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Split long scenes"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Self-timer"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Format"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Photo size"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Photo"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Name prefix"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Folder"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Camera"
+# D-18 walk end
 shot 01-settings
+expect wholeifunder "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
 expect esc
 expect text "Folder"
 expect text "~/VHS"
 expect text "Name prefix"
 expect text "scene"
-expect text "Photo"
-expect text "Instant"
-expect text "Photo size"
-expect text "1920x1080"
-expect text "Format"
-expect text "MJPEG 720p"
-expect text "Self-timer"
-expect text "Off"
 expect notext "Quick photo"
 expect notext "Photo | Video"
+# the rows are ROW high (the list's text): four are in view at 480x320, the keys bring the others, each checked when it is selected
+key down
+key down
+key down
+wait 300
+expect text "Photo"
+expect text "Instant"
+key down
+wait 300
+expect text "Photo size"
+expect text "1920x1080"
+key down
+wait 300
+expect text "Format"
+expect text "MJPEG 720p"
+key down
+wait 300
+expect text "Self-timer"
+expect text "Off"
 
-# the Self-timer pick list (a tap selects, a second tap opens); a choice applies and closes the list
-tap "Self-timer"
-wait 200
-tap "Self-timer"
+# the Self-timer pick list (the selected row opens with Enter); a choice applies and closes the list
+key enter
 wait 400
 shot 02-self-timer-list
 expect text "SELF-TIMER"
@@ -49,6 +144,7 @@ wait 200
 tap "5 s"
 wait 400
 shot 03-self-timer-5s
+expect wholeifunder "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
 expect text "Self-timer"
 expect text "5 s"
 expect notext "SELF-TIMER"
@@ -83,6 +179,7 @@ wait 200
 key enter
 wait 600
 shot 06-prefix-saved
+expect wholeifunder "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
 expect text "Holiday"
 
 # the rows below: Split long scenes, Playback output (no chevron)
@@ -95,6 +192,7 @@ key down
 key down
 wait 400
 shot 07-bottom-rows
+expect wholeifunder "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
 expect text "Split long scenes"
 expect text "at 4 GiB"
 expect text "Playback output"

@@ -515,6 +515,63 @@ void watchdog()
     CHECK_EQ(w.asks(), 0);
 }
 
+/* the toolkit's comfortable list sizes at the harness's sizes, as the app logs them ("[vhs] list text: label L, value V, section S ... small C px;
+ * row R"): ROW token, label, value, section head, CAPTION (14 px at least). The scene check "expect samepx" compares the real ones in the harness. */
+struct TextAt {
+    int w, h, row, text, value, section, caption;
+};
+const TextAt kTextAt[] = {{640, 480, 79, 34, 32, 26, 18}, {800, 480, 64, 28, 26, 22, 18}, {720, 720, 70, 30, 28, 24, 20}, {480, 800, 60, 26, 24, 20, 18},
+                          {480, 640, 63, 28, 26, 22, 18}, {480, 480, 80, 34, 32, 26, 20}, {480, 320, 44, 20, 18, 16, 14}, {320, 480, 47, 20, 18, 16, 14}};
+
+void list_text_rules()
+{
+    /* the rule: badge and mark at the value size, never under CAPTION (14 px at least); the label floor is the value size */
+    const ListText a = make_list_text(18, 16, 12, 12);
+    CHECK_EQ(a.small_px, 14);
+    CHECK_EQ(a.badge_px(), 16);
+    CHECK_EQ(a.label_floor(), 16);
+    CHECK_EQ(a.detail_floor(), 14);
+    const ListText b = make_list_text(18, 12, 12, 9);
+    CHECK_EQ(b.badge_px(), 14); /* a value size under CAPTION: the badge takes CAPTION */
+    CHECK_EQ(b.detail_floor(), 12);
+    const ListText c = make_list_text(30, 26, 22, 20);
+    CHECK_EQ(c.small_px, 20);
+    CHECK_EQ(c.badge_px(), 26);
+    /* the fit: the largest size at which the text fits, never under the floor, never over the start (a fake metric of 0.6 px per px) */
+    auto width = [](const std::string &t, int px) { return static_cast<int>(t.size()) * px * 6 / 10; };
+    CHECK_EQ(fit_px(width, "abcdefghij", 18, 16, 200), 18); /* fits at once */
+    CHECK_EQ(fit_px(width, "abcdefghij", 18, 16, 6 * 17 + 2), 17); /* one px less */
+    CHECK_EQ(fit_px(width, "abcdefghij", 18, 16, 10), 16);  /* never under the floor: the label is cut with dots then */
+    CHECK_EQ(fit_px(width, "abcdefghij", 14, 16, 10), 14);  /* a start under the floor is kept */
+    /* the wrap breaks at spaces only (10 px per character at 16 px: width = chars * 6): "H.264" and "720p" are never split */
+    {
+        auto w10 = [](const std::string &t, int px) { return static_cast<int>(t.size()) * px * 6 / 10; };
+        const int px = 10; /* 6 px a character */
+        auto lines = [&](const char *t, int chars) { return wrap_at_spaces(w10, t, px, chars * 6); };
+        std::vector<std::string> l = lines("Small (H.264) 720p", 13); /* "Small (H.264)" is 13 characters */
+        CHECK_EQ(static_cast<int>(l.size()), 2);
+        CHECK(l[0] == "Small (H.264)");
+        CHECK(l[1] == "720p");
+        l = lines("Small (H.264) 720p", 9); /* "Small" "(H.264)" "720p": never inside the word */
+        CHECK_EQ(static_cast<int>(l.size()), 3);
+        CHECK(l[0] == "Small");
+        CHECK(l[1] == "(H.264)");
+        CHECK(l[2] == "720p");
+        l = lines("H.264 1080p", 4); /* a word wider than the room stays whole on its own line */
+        CHECK_EQ(static_cast<int>(l.size()), 2);
+        CHECK(l[0] == "H.264");
+        CHECK(l[1] == "1080p");
+        l = lines("  two   spaces ", 40); /* runs of spaces count as one, the ends are dropped */
+        CHECK_EQ(static_cast<int>(l.size()), 1);
+        CHECK(l[0] == "two spaces");
+        CHECK(lines("", 10).size() == 1);
+        CHECK(join_lines(lines("Small (H.264) 720p", 13)) == std::string("Small (H.264)") + char(10) + "720p");
+        for (int chars = 4; chars < 20; ++chars)
+            for (const std::string &x : lines("Small (H.264) 720p MJPEG-ish", chars))
+                CHECK(x.find("H.") == std::string::npos || x.find("H.264") != std::string::npos); /* the token is never cut */
+    }
+}
+
 void format_layouts()
 {
     /* the Format page's geometry at the QA sizes (tokens as the harness computes them at the densities of the scenes) */
@@ -522,7 +579,7 @@ void format_layouts()
         int w, h, body_y, target, row, list_row;
     };
     const S sizes[] = {{640, 480, 56, 79, 79, 56}, {800, 480, 56, 64, 64, 46}, {720, 720, 60, 70, 70, 50}, {480, 800, 56, 60, 60, 43},
-                       {480, 640, 56, 63, 63, 45}, {480, 480, 56, 47, 47, 34}, {480, 320, 40, 44, 44, 31}};
+                       {480, 640, 56, 63, 63, 45}, {480, 480, 56, 80, 80, 57}, {480, 320, 40, 44, 44, 31}, {320, 480, 40, 47, 47, 33}};
     for (const S &z : sizes) {
         CaptureLayoutIn in;
         in.w = z.w;
@@ -534,7 +591,14 @@ void format_layouts()
         si.base = in;
         si.row = z.row;
         si.list_row = z.list_row;
-        const FormatLayout f = format_layout(si);
+        const TextAt *ta = nullptr;
+        for (const TextAt &x : kTextAt)
+            if (x.w == z.w && x.h == z.h) ta = &x;
+        CHECK(ta != nullptr);
+        if (!ta) continue;
+        CHECK_EQ(ta->row, z.row);
+        const ListText t = make_list_text(ta->text, ta->value, ta->section, ta->caption);
+        const FormatLayout f = format_layout(si, t);
         const Rect screen{0, 0, z.w, z.h};
         auto inside = [](const Rect &a, const Rect &b) { return a.x >= b.x && a.y >= b.y && a.right() <= b.right() && a.bottom() <= b.bottom(); };
         CHECK(inside(f.panel, screen));
@@ -544,13 +608,18 @@ void format_layouts()
         CHECK(f.name_line + f.detail_line <= f.row_h);
         CHECK(f.name_line + f.detail_line + f.warn_line <= f.row_h_warn);
         CHECK(f.radio_d <= f.row_h && f.mark_h <= f.name_line + 2);
-        for (int px : {f.name_px, f.detail_px, f.warn_px, f.badge_px, f.mark_px}) CHECK(px >= 10);
-        CHECK(f.name_px >= 12 && f.detail_px >= 12 && f.badge_px >= 12);
+        /* the text is the list's: the same px as every other list row, the badge and mark never under CAPTION and never under 14 px */
+        CHECK_EQ(f.txt.text_px, t.text_px);
+        CHECK_EQ(f.txt.value_px, t.value_px);
+        CHECK(f.txt.badge_px() >= t.value_px && f.txt.badge_px() >= 14 && f.txt.badge_px() >= ta->caption);
+        CHECK_EQ(f.name_line, t.text_px * 5 / 4);
+        CHECK_EQ(f.detail_line, t.value_px * 5 / 4);
+        CHECK(f.txt.text_px >= 14 && f.txt.value_px >= 14);
         /* the text column keeps a width worth having beside the radio and the badge */
-        CHECK(f.list.w - (f.pad_l + f.radio_d + f.gap + f.badge_w + f.pad_r) >= 7 * f.name_px);
+        CHECK(f.list.w - (f.pad_l + f.radio_d + f.gap + f.badge_w + f.pad_r) >= 5 * f.txt.text_px);
         CHECK(f.square == in.square);
     }
-    /* the canvas's own numbers at the small board (44 px target): rows 50 / 66, type 16 / 12 / 12 / 14, circle 16 */
+    /* the small board (44 px target, ROW 44): the list's 18 / 16 type, rows of two lines (22 + 20 + 14) */
     CaptureLayoutIn in;
     in.w = 480;
     in.h = 320;
@@ -560,12 +629,14 @@ void format_layouts()
     si.base = in;
     si.row = 44;
     si.list_row = 31;
-    const FormatLayout f = format_layout(si);
-    CHECK_EQ(f.row_h, 50);
-    CHECK_EQ(f.row_h_warn, 68); /* 50 + a 15 px line + 2 */
-    CHECK_EQ(f.name_px, 16);
-    CHECK_EQ(f.detail_px, 12);
-    CHECK_EQ(f.badge_px, 14);
+    const FormatLayout f = format_layout(si, make_list_text(18, 16, 12, 10));
+    CHECK_EQ(f.name_line, 22);
+    CHECK_EQ(f.detail_line, 20);
+    CHECK_EQ(f.row_h, 56);
+    CHECK_EQ(f.row_h_warn, 78); /* 56 + a 20 px line + 2 */
+    CHECK_EQ(f.txt.text_px, 18);
+    CHECK_EQ(f.txt.value_px, 16);
+    CHECK_EQ(f.txt.badge_px(), 16);
     CHECK_EQ(f.radio_d, 16);
 }
 
@@ -585,5 +656,6 @@ void test_formats()
     settings_keys();
     format_to_mode();
     watchdog();
+    list_text_rules();
     format_layouts();
 }

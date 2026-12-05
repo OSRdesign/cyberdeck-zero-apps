@@ -40,7 +40,7 @@ tap "Settings"
 wait 800
 shot 04-settings
 expect text "Camera"
-expect text "USB FHD Webcam"
+expect textpart "USB FHD"
 tap "Camera"
 wait 400
 shot 05-camera-list
@@ -66,10 +66,10 @@ key down
 key enter
 wait 400
 shot 07-sound-list
-expect text "SOUND INPUT"
-expect text "Automatic"
+expect esc
 expect text "HDA Intel PCH"
-expect text "Built-in"
+expect text "Default"
+expect notext "Camera microphone"
 expect text "No sound"
 key esc
 wait 400

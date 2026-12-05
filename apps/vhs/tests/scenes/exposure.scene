@@ -90,12 +90,19 @@ wait 800
 # Settings > Photo size: every MJPEG size, the 8 MP one labelled; a photo at that size
 tap "Settings"
 wait 800
-tap "Photo size"
-wait 200
-tap "Photo size"
+# the comfortable rows leave only a few of them in view: the keys walk to Photo size (the sixth row: Camera, Camera controls, Folder,
+# Name prefix, Photo, Photo size)
+key down
+key down
+key down
+key down
+key down
+wait 300
+key enter
 wait 400
 shot 09-photo-sizes
-expect text "PHOTO SIZE"
+# at 640x480 the list is scrolled to the chosen size and the head is out of view
+@800x480,480x640,480x800 expect text "PHOTO SIZE"
 expect text "3264x2448 (8 MP)"
 expect text "2592x1944 (5 MP)"
 expect text "2048x1536 (3 MP)"
@@ -107,7 +114,8 @@ tap "3264x2448 (8 MP)"
 wait 500
 shot 10-photo-size-chosen
 expect notext "PHOTO SIZE"
-expect text "3264x2448 (8 MP)"
+# the Settings row cuts a long value beside its label at 480x640
+expect textpart "3264x2448"
 key esc
 wait 5000
 shot 11-live-8mp

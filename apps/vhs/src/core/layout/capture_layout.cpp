@@ -33,7 +33,10 @@ CaptureLayout capture_layout(const CaptureLayoutIn &in)
     const double k = o.k;
     /* a canvas-720 length in px: rounded, at least 1 */
     auto S = [k](double v) { return std::max(1, static_cast<int>(std::floor(v * k + 0.5))); };
-    /* a canvas-720 type size: rounded, never under 12 px */
+    /* a canvas-720 type size: rounded, never under 12 px (the Square class only) */
+    /* the Square class's type scales with the panel and is NOT held to CAPTION here (D-53, left open): at 480x480 (k = 0.67, CAPTION 20 px on that density) the status
+     * line, the hints and the names no longer fit; that needs a redesign of the square pages */
+    const int cap = std::max(kMinCaptionPx, in.caption); /* the other classes' smallest type: CAPTION (D-53) */
     auto F = [k](double v) { return std::max(12, static_cast<int>(std::floor(v * k + 0.5))); };
     /* canvas px in screen px, rounded down: at a TARGET a little over 44 px (6.3 to 6.7 px/mm) the canvas's 8 px
      * margins stay 8 and the picture box keeps the canvas's (and the spike's measured) 352x198 / 288x162 */
@@ -177,7 +180,7 @@ CaptureLayout capture_layout(const CaptureLayoutIn &in)
      * picture; smaller when the picture is lower than the ring would need */
     o.cd_d = std::max(16, std::min(R(96), o.picture.h - 2 * R(8)));
     o.cd_border = std::max(2, R(6) * o.cd_d / std::max(1, R(96)));
-    o.cd_px = std::max(12, R(52) * o.cd_d / std::max(1, R(96)));
+    o.cd_px = std::max(cap, R(52) * o.cd_d / std::max(1, R(96)));
     /* the recording's tags (canvas Recording-480x320) */
     o.tag_h = R(22);
     o.tag_pad = R(8);
@@ -238,7 +241,7 @@ CaptureLayout capture_layout(const CaptureLayoutIn &in)
         const int mx = o.chip_x, my = o.chip_y;
         const int w = std::min(cw, std::max(1, o.picture.w - 2 * mx));
         o.cam_chip = Rect{o.picture.x + o.picture.w - mx - w, o.picture.y + my, w, std::min(ch, std::max(1, o.picture.h - 2 * my))};
-        o.cam_chip_px = o.square ? o.button_px : std::max(10, o.button_px);
+        o.cam_chip_px = o.square ? o.button_px : std::max(cap, o.button_px);
     }
     /* the Exposure row: at the picture's bottom, centred; the label is at least 2 buttons wide */
     {
@@ -260,7 +263,7 @@ CaptureLayout capture_layout(const CaptureLayoutIn &in)
         o.exp_minus = Rect{x0, y, bw, h};
         o.exp_label = Rect{x0 + bw + gap, y, lw, h};
         o.exp_plus = Rect{x0 + bw + gap + lw + gap, y, bw, h};
-        o.exp_px = o.square ? o.button_px : std::max(10, o.button_px);
+        o.exp_px = o.square ? o.button_px : std::max(cap, o.button_px);
     }
     return o;
 }
@@ -303,7 +306,7 @@ ReviewLayout review_layout(const CaptureLayoutIn &in)
         const int tx = in_r.x + S(6), tw = in_r.w - 2 * S(6);
         o.title = Rect{tx, o.prev.bottom() + g, tw, title_h};
         o.note = Rect{tx, o.title.bottom(), tw, std::max(0, c.panel.bottom() - o.title.bottom() - S(8))};
-        o.button_px = std::max(12, S(26));
+        o.button_px = std::max(12, S(26)); /* Square class: see capture_layout() */
         o.notes_px = o.button_px;
         o.chip_x = c.chip_x;
         o.chip_y = c.chip_y;

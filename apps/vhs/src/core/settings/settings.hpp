@@ -66,6 +66,18 @@ struct Settings {
     std::string sound_input;
     std::string format;      /* 0.2.0: the recording format's id ("" = not migrated yet) */
     std::string format_hint; /* 0.2.0: "", "pending", "done" */
+    int mic_gain_db = 0;      /* 0.4.0 */
+    bool mic_mute = false;
+    bool mic_low_cut = false;
+    bool mic_limiter = false;
+    struct MicLevel {
+        std::string input; /* the card descriptor (sound_descriptor()) */
+        int percent = 0;
+        bool operator==(const MicLevel &o) const { return input == o.input && percent == o.percent; }
+    };
+    std::vector<MicLevel> mic_levels;
+    const MicLevel *level_of(const std::string &input) const;
+    void set_level(const std::string &input, int percent); /* percent < 0 forgets it */
     const CameraSizes *sizes_of(const std::string &key) const;
     /* The sizes of `key` set (replacing its entry; dropped when both are invalid). */
     void set_sizes(const std::string &key, const Size &photo, const Size &video);

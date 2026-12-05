@@ -12,6 +12,7 @@
 #include "headless.hpp"
 
 #include "app.hpp"
+#include "cp0_font_service.hpp"
 #include "cp0_ui_metrics_lvgl.h"
 #include "cp0_ui_roller.h"
 #include "cp0_ui_widgets.hpp"
@@ -315,6 +316,23 @@ long count_objects(lv_obj_t *obj)
 long top_layer_objects() { return count_objects(lv_display_get_layer_top(lv_display_get_default())); }
 long g_top_mark = -1;
 
+/* `pxmark KEY "TEXT"` keeps the nominal type size (px) of the visible label with exactly that text under KEY;
+ * `expect samepx KEY "TEXT"` fails when another visible label has another size. The way to prove that one kind of row has one size
+ * on every page of an app. The size is found by asking the toolkit which px made the label's font: the builtin Montserrat of
+ * cp0_ui_font_px(N) or the list widget's Montserrat Medium / Bold face (cp0_fonts), N = 8..96; -1 when it is none of them. */
+std::map<std::string, int> g_px_marks;
+int label_px_nominal(lv_obj_t *label)
+{
+    const lv_font_t *f = lv_obj_get_style_text_font(label, LV_PART_MAIN);
+    if (!f) return -1;
+    for (int n = 8; n <= 96; n += 2) {
+        if (n <= 48 && cp0_ui_font_px(n) == f) return n;
+        for (const char *face : {"Montserrat-Medium.ttf", "Montserrat-Bold.ttf"})
+            if (cp0_fonts().get(face, static_cast<uint16_t>(n)) == f) return n;
+    }
+    return -1;
+}
+
 void shot(Run &run, const Line &line, const std::string &name, bool save)
 {
     headless::run_for(250); /* settle: animations, the drain of posted work */
@@ -472,6 +490,13 @@ void play(Run &run, const Scene &scene)
             const int x = (a.x1 + a.x2) / 2, y = (a.y1 + a.y2) / 2;
             const int y2 = std::clamp(y + static_cast<int>(std::atof(arg(2).c_str()) * (run.size.h - 1)), 0, run.size.h - 1);
             drag_px(x, y, x, y2);
+        } else if (cmd == "pxmark") {
+            lv_obj_t *label = headless::find_label(arg(2), false);
+            if (!label) fail(run, line, "no visible text \"" + arg(2) + "\"");
+            else {
+                g_px_marks[arg(1)] = label_px_nominal(label);
+                run.report << "pxmark " << arg(1) << " \"" << arg(2) << "\" px " << g_px_marks[arg(1)] << "\n";
+            }
         } else if (cmd == "scrollmark") {
             g_scroll_mark = scroll_sum(lv_screen_active());
         } else if (cmd == "osk") {
@@ -597,6 +622,37 @@ void play(Run &run, const Scene &scene)
                 } else {
                     const std::string why = headless::label_not_whole(label);
                     if (!why.empty()) fail(run, line, "text \"" + arg(2) + "\" is not whole: " + why);
+                }
+            } else if (what == "wholeif" || what == "wholeifunder") {
+                /* expect wholeif "T1" ["T2" ...]: like whole, for rows that may be scrolled out of their list: a text with no label, or a
+                 * label whose box a scroll area cuts, is skipped (the report says so); a label in view must be whole. wholeifunder: also skips a
+                 * label that a notice (toast) is drawn over (a view with a notice laid over the bottom rows) */
+                for (size_t k = 2; k < w.size(); ++k) {
+                    lv_obj_t *label = headless::find_label(w[k], false);
+                    if (!label) {
+                        run.report << "wholeif \"" << w[k] << "\": not in view\n";
+                        continue;
+                    }
+                    const std::string why = headless::label_not_whole(label);
+                    if (why.compare(0, 4, "cut:") == 0) run.report << "wholeif \"" << w[k] << "\": partly scrolled out\n";
+                    else if (what == "wholeifunder" && why.compare(0, 13, "overlapped by") == 0)
+                        run.report << "wholeif \"" << w[k] << "\": under a notice\n";
+                    else if (!why.empty()) fail(run, line, "text \"" + w[k] + "\" is not whole: " + why);
+                    else run.report << "wholeif \"" << w[k] << "\": whole\n";
+                }
+            } else if (what == "samepx") {
+                /* expect samepx KEY "TEXT": the label's type size is the one marked under KEY */
+                lv_obj_t *label = headless::find_label(arg(3), false);
+                auto mark = g_px_marks.find(arg(2));
+                if (mark == g_px_marks.end()) {
+                    fail(run, line, "expect samepx without a pxmark " + arg(2));
+                } else if (!label) {
+                    fail(run, line, "no visible text \"" + arg(3) + "\"");
+                } else {
+                    const int now = label_px_nominal(label);
+                    run.report << "samepx " << arg(2) << " \"" << arg(3) << "\" px " << now << " (marked " << mark->second << ")\n";
+                    if (now != mark->second)
+                        fail(run, line, "\"" + arg(3) + "\" has px " + std::to_string(now) + ", " + arg(2) + " was " + std::to_string(mark->second));
                 }
             } else if (what == "focus") {
                 /* expect focus "T": the control that has the keyboard focus (the app's input group) is, or holds, a label with

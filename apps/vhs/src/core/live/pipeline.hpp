@@ -77,6 +77,8 @@ struct PipelineConfig {
     int poll_ms = 200, retry_ms = 1000, lost_retry_ms = 250;
     int buffers = 4;             /* REQBUFS (3 when ram_mb <= 512) */
     bool keep_totals = false;    /* the bench: every sample after the first interval kept for its summary */
+    /* 0.4.0 (P2c): the controls saved for the camera that opens (capture.hpp CaptureConfig::saved_controls) */
+    std::function<bool(const CameraRef &ref, SavedControls &out)> saved_controls;
 };
 
 /* Everything after the first interval (the warm-up), for the bench's summary. */

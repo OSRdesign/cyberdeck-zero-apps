@@ -384,7 +384,7 @@ void controller_recording()
         sil.start();
         CHECK(streaming(sil));
         sil.record(mono_ms());
-        CHECK(saw_notice(sil, kNoticeNoSound, 5000)); /* 3 s of exact zeros */
+        CHECK(saw_notice(sil, "No sound from UGREEN camera.", 5000)); /* 3 s of exact zeros; 0.4.0: with the input's name */
         sil.stop();
         CHECK(sil.last_recording().audio);
     }

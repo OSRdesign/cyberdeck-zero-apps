@@ -1,0 +1,101 @@
+# VHS 0.4.0 (owner ruling 2026-12-04, "Comfortable everywhere"): every list row of the app takes its text sizes from the toolkit's comfortable
+# list layout through one helper (src/ui/list_text.hpp): the label text_px, the value, the detail line, the badge and the Default mark value_px
+# (CAPTION and 14 px at least), the section head section_px. This walk visits the Settings page, the Camera controls list, the Power line
+# pick list, the Format page, the Sound input chooser and the Microphone page and asserts that the same kind of row has the same type size
+# on all of them (pxmark / expect samepx: the nominal px of the label's font; a text made smaller to fit its room is not used as a probe).
+# The toolkit's Settings list draws every label at one size and makes it smaller once for the page where a label would not fit beside its value
+# (480x640, 480x480, 320x480): there the Settings label is compared with nothing; the Controls page is the reference of the other pages.
+title VHS 0.4.0 list text: one size per kind of row on every page at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_FAKE_CTLS exposure,wb,zoom,power
+env VHS_FAKE_MIC tone,usbaudio,level
+env VHS_FAKE_BT "Evolve 80,Beats Fit Pro:off"
+env VHS_SOC zero2
+env VHS_FAKE_HW 1
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1800
+tap "Settings"
+wait 800
+shot 01-settings
+expect whole "Folder"
+@640x480,800x480,720x720,480x800,480x320 pxmark slabel "Folder"
+pxmark value "~/VHS"
+@640x480,800x480,480x800,480x640,480x320,320x480 pxmark section "VHS SETTINGS"
+
+# Camera controls list: the Settings row is the second row
+key down
+key enter
+wait 900
+shot 02-controls
+expect text "SAVED FOR THIS CAMERA"
+@640x480,800x480,480x800,480x640,480x320,320x480 expect samepx section "SAVED FOR THIS CAMERA"
+pxmark label "Zoom"
+@640x480,800x480,720x720,480x800,480x320 expect samepx slabel "Zoom"
+expect samepx value "100 %"
+# the Power line pick list (radio rows): the label is the same size
+tap "Power line"
+wait 700
+shot 03-power
+expect text "60 Hz"
+expect samepx label "60 Hz"
+key esc
+wait 700
+key esc
+wait 700
+
+# Format page: five rows down from Camera controls
+key down
+key down
+key down
+key down
+key down
+wait 300
+key enter
+wait 700
+shot 04-format
+expect text "Small (H.264) 640x480"
+expect text "Default"
+pxmark badge "Default"
+expect samepx badge "OK"
+@480x320 pxmark detail "About 0.9 GB per hour"
+key esc
+wait 700
+
+# Sound input chooser: three rows down from Format
+key down
+key down
+key down
+wait 300
+key enter
+wait 900
+shot 05-sound
+expect text "Camera microphone"
+expect samepx badge "Default"
+key down
+key down
+wait 300
+expect text "Bluetooth headset - speech quality"
+@480x320 expect samepx detail "Bluetooth headset - speech quality"
+key esc
+wait 800
+
+# Microphone page: the next row
+key down
+wait 300
+key enter
+wait 1500
+shot 06-mic
+@640x480,800x480,720x720,480x800,480x640,480x320 expect text "Input level"
+@640x480,800x480,720x720,480x800,480x640,480x320 expect samepx label "Input level"
+expect samepx value "80 %"
+key esc
+wait 800
+key esc
+wait 1500
+key esc
+expect quit

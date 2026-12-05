@@ -4,7 +4,7 @@
 # empties the field. Enter saves, and the row shows the value. Then Scenes > N renames the newest scene ("Trip") the
 # same way, and the row shows the new name. The harness has no clipboard: Copy, Cut and Paste are a board test.
 title VHS 0.1.3: Name prefix and Rename: a selection is replaced by typing and emptied by Backspace
-sizes 480x320 320x480 640x480 800x480 480x800 720x720 1280x720
+sizes 480x320 640x480 800x480 480x800 720x720 1280x720
 env VHS_FAKE 1
 # 0.2.0: these scenes show the format of a user of 0.1.3 (MJPEG copy); the P2a scenes are format-*, rec-h264-*
 env VHS_SET format=mjpeg:1280x720
@@ -72,6 +72,7 @@ key enter
 wait 800
 expect osk off
 expect text "Folder"
+# the Settings label stays whole (design QA D-18); 320x480 runs in x1-typed-select-narrow at its real density (the default density of this harness cuts the value there)
 expect text "Holiday"
 shot 04-saved
 check 04-saved

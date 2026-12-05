@@ -1,0 +1,142 @@
+# VHS 0.4.0 P2d: the Microphone page with a Bluetooth headset as the sound input (a fake sound server: 16 kHz, mono): the meter runs
+# on the headset, Input level is greyed ("Not applicable": a headset has no hardware level), Soft gain and the switches work.
+title VHS 0.4.0 P2d Microphone page on a Bluetooth headset at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_FAKE_MIC tone,level
+env VHS_FAKE_BT "Evolve 80"
+env VHS_DEBUG_METER 1
+env VHS_SET format=mjpeg:1280x720,sound_input=bt:70:BF:92:53:6B:8B
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1800
+tap "Settings"
+wait 800
+# D-18 walk begin
+# design QA D-18: every Settings label whole in both faces, the selected one (bold) and the others, down the whole list and back
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Camera"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Folder"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Name prefix"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Photo"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Photo size"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Format"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Self-timer"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Split long scenes"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Sound input"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Microphone"
+key down
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Playback output"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Microphone"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Sound input"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Split long scenes"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Self-timer"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Format"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Photo size"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Photo"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Name prefix"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Folder"
+key up
+wait 250
+expect wholeif "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect whole "Camera"
+# D-18 walk end
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 400
+shot 01-settings-evolve
+expect wholeifunder "Smaller files available" "Camera" "Camera controls" "Folder" "Name prefix" "Photo" "Photo size" "Format" "Self-timer" "Split long scenes" "Sound input" "Microphone" "Playback output"
+expect text "Evolve 80"
+key down
+key enter
+wait 2000
+shot 02-mic-bt
+expect esc
+expect text "Input level"
+expect text "Not applicable"
+expect text "Soft gain"
+expect textpart "meter "
+expect notextpart "meter 0 "
+expect whole "Not applicable"
+# the greyed row takes the highlight and does nothing
+key enter
+key right
+wait 300
+expect text "Not applicable"
+key down
+key right
+key right
+wait 600
+expect text "+2 dB"
+key esc
+wait 900
+key esc
+wait 1800
+key esc
+expect quit

@@ -8,6 +8,7 @@
 #include "app.hpp"
 #include "core/live/bench.hpp"
 #include "core/live/clock.hpp"
+#include "list_text.hpp"
 
 #include "cp0_ui_metrics_lvgl.h"
 #include "keyboard_input.h"
@@ -70,6 +71,7 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     in.body_y = layout_.body_y;
     in.target = m->tok[CP0_TOK_TARGET];
     in.square = m->cls == CP0_UI_SQUARE;
+    in.caption = std::max(kMinCaptionPx, m->text_px[CP0_TEXT_CAPTION]); /* CAPTION: the smallest type of every layout (D-53) */
     geo_ = capture_layout(in);
     rgeo_ = review_layout(in);
     ScenesLayoutIn sin;
@@ -77,7 +79,12 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     sin.row = m->tok[CP0_TOK_ROW_H];
     sin.list_row = m->tok[CP0_TOK_LIST_ROW_H];
     sgeo_ = scenes_layout(sin);
-    fgeo_ = format_layout(sin);
+    /* one geometry and one text for every list page (Format, Camera controls, Power line, Sound input, Microphone) and the Edit page: the
+     * toolkit's comfortable list sizes, CAPTION at least for the badge and the Default mark (owner, 2026-12-04, "Comfortable everywhere") */
+    ltxt_ = list_text_now();
+    fgeo_ = format_layout(sin, ltxt_);
+    std::fprintf(stderr, "[vhs] list text: label %d, value %d, section %d, badge %d, small %d px; row %d (two lines %d)\n", ltxt_.text_px,
+                 ltxt_.value_px, ltxt_.section_px, ltxt_.badge_px(), ltxt_.small_px, fgeo_.row_min, fgeo_.row_h);
     pgeo_ = playback_layout(in, m->tok[CP0_TOK_ROW_H]);
     {
         FullscreenIn fin;
@@ -89,6 +96,7 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
         fin.status_top = m->shell.status_top;
         fin.key_w = layout_.esc_w;
         fin.u = geo_.u;
+        fin.caption = in.caption;
         fsgeo_ = fullscreen_layout(fin);
         dtap_.set_slop(in.target);
     }
@@ -126,6 +134,10 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     act.exposure = [this](int d) { /* 0.1.2: the Exposure row: a stop darker / brighter, 0 = Auto */
         if (d == 0) ctl_->exposure_set(0);
         else ctl_->exposure_step(d);
+        on_status_timer();
+    };
+    act.mute = [this] { /* 0.4.0: the tag or the meter while recording: Mic muted, and back */
+        ctl_->rec_mute_toggle();
         on_status_timer();
     };
     capture_ = std::make_unique<CapturePage>(page_->root(), geo_, act);
@@ -202,6 +214,24 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     settings_ = std::make_unique<SettingsPage>(page_->root(), geo_, sgeo_.toast, sgeo_.toast_px,
                                                [this](const std::string &id) { settings_activate(id); }, [this] { close_settings(); });
     format_ = std::make_unique<FormatPage>(page_->root(), fgeo_, [this](int i) { format_choose(i); });
+    controls_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { controls_activate(id); });
+    power_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { power_choose(id); });
+    sound_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { sound_choose(id); });
+    mic_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { mic_activate(id); });
+    mic_meter_ = std::make_unique<MeterView>(page_->root());
+    {
+        EditActions ea;
+        ea.step = [this](int i) { edit_step_button(i); };
+        ea.toggle_auto = [this] {
+            ctl_->controls_set_auto(!(ctl_->control_model() && ctl_->control_model()->auto_on(edit_id_)));
+            on_status_timer();
+        };
+        ea.reset = [this] {
+            ctl_->controls_reset(edit_id_);
+            on_status_timer();
+        };
+        edit_ = std::make_unique<EditPage>(page_->root(), fgeo_.panel, in.target, m->tok[CP0_TOK_ROW_H], geo_.u, ltxt_, ea);
+    }
     /* the "falling behind" question: last, so it lies over every page of the app */
     behind_ = std::make_unique<BehindDialog>(page_->root(), layout_.w, layout_.h, sgeo_.u, in.target, cdk::input_group(),
                                              [this] { behind_answer(false); }, [this] { behind_answer(true); });
@@ -245,6 +275,12 @@ VhsApp::~VhsApp()
     full_.reset();
     playback_.reset();
     behind_.reset();
+    edit_.reset();
+    mic_meter_.reset();
+    mic_.reset();
+    sound_.reset();
+    power_.reset();
+    controls_.reset();
     format_.reset();
     settings_.reset();
     page_.reset();
@@ -304,8 +340,26 @@ void VhsApp::on_frame_timer()
         if (form_.full()) apply_overlay(); /* the 3 s are up: the overlay goes */
         return;
     }
+    if (view_ == View::Mic) { /* 0.4.0 (P2d): the meter, at the display's pace */
+        const MicView mv = ctl_->mic_view();
+        mic_meter_->set(mv.meter, mv.mute);
+        return;
+    }
+    if (view_ == View::ControlEdit) { /* 0.4.0: the small live picture of the edit page (where it has room) */
+        Pipeline &pe = ctl_->pipeline();
+        if (ctl_->running() && edit_->picture_rect().w > 0 && pe.pictures().take()) {
+            edit_->show_picture(pe.pictures().front());
+            pe.note_shown(pe.pictures().front());
+        }
+        return;
+    }
     if (view_ != View::Capture || !ctl_->running()) return;
     capture_->tick(now_ms()); /* the REC dot while a scene starts */
+    {
+        MeterSnapshot ms;
+        bool muted = false;
+        if (ctl_->rec_meter(ms, muted)) capture_->set_meter(ms, muted); /* 0.4.0: the level meter at the display's pace */
+    }
     Pipeline &pipe = ctl_->pipeline();
     if (!pipe.pictures().take()) return;
     const Picture &p = pipe.pictures().front();
@@ -327,7 +381,15 @@ void VhsApp::on_status_timer()
             std::fprintf(stderr, "[vhs] hidden: camera released\n");
             ctl_->stop();
         }
+        if (view_ == View::Mic && ctl_->mic_is_open()) { /* X-Background=run: a hidden app holds no microphone (design QA D-68) */
+            std::fprintf(stderr, "[vhs] hidden: microphone released\n");
+            ctl_->mic_close();
+        }
         return;
+    }
+    if (view_ == View::Mic && !ctl_->mic_is_open()) { /* shown again with the Microphone page open */
+        std::fprintf(stderr, "[vhs] shown: microphone reopened\n");
+        ctl_->mic_open();
     }
     if (view_ == View::Capture && !ctl_->running()) {
         std::fprintf(stderr, "[vhs] camera opened\n");
@@ -355,6 +417,11 @@ void VhsApp::on_status_timer()
         }
     }
     else if (view_ == View::Settings) settings_->set_notice(s.notice);
+    else if (view_ == View::Mic) {
+        mic_->update_rows(mic_rows());
+        mic_->set_notice(s.notice);
+    } else if (view_ == View::SoundPick) sound_->set_notice(s.notice);
+    else if (camera_view()) controls_update(s);
     else if (view_ == View::Capture) capture_->update(s);
     update_behind(s);
 }
@@ -572,6 +639,8 @@ void VhsApp::open_settings()
     capture_->show_page(false);
     ctl_->settings_open();
     ctl_->refresh_cameras(); /* 0.1.2: the Camera row's list */
+    ctl_->controls_probe();  /* 0.4.0: do the cameras have controls, and were they changed */
+    if (ctl_->settings().sound_input.compare(0, 3, "bt:") == 0) ctl_->bt_refresh(); /* the headset's name for the Sound input row */
     settings_->set_rows(settings_rows());
     settings_->show(true);
     page_->set_title({"Settings"});
@@ -611,14 +680,14 @@ std::vector<SettingsItem> VhsApp::settings_rows()
         else if (!ctl_->cameras().empty()) cam = ctl_->cameras().front().label;
         else if (!s.camera_name.empty()) cam = s.camera_name + " (not plugged in)";
     }
-    std::string snd = "Automatic";
-    for (const SoundRow &r : ctl_->sound_rows())
-        if (r.chosen) snd = r.label;
+    const std::string snd = ctl_->sound_value(); /* 0.4.0: "Camera microphone" (the Default), a card, a headset, No sound */
     std::vector<SettingsItem> rows;
     /* 0.2.0: a user of 0.1.3 sees this row once (their MJPEG copy is kept): it goes when the Format page has been opened or a
      * format picked, no separate dismiss */
     if (ctl_->format_hint_shown()) rows.push_back({"hint", "Smaller files available", "H.264", false, false, true, true});
     rows.push_back({"camera", "Camera", cam});
+    /* 0.4.0 (P2c): the controls of this camera, right under Camera; absent when it has none of the four */
+    if (ctl_->controls_available()) rows.push_back({"controls", "Camera controls", ctl_->controls_changed() ? "Changed" : "Default"});
     rows.push_back({"folder", "Folder", s.folder});
     rows.push_back({"prefix", "Name prefix", s.prefix});
     rows.push_back({"photo", "Photo", pm == PhotoMode::Light ? "Light" : "Instant"});
@@ -627,6 +696,7 @@ std::vector<SettingsItem> VhsApp::settings_rows()
     rows.push_back({"timer", "Self-timer", timer_text(s.self_timer_s)});
     rows.push_back({"split", "Split long scenes", split_text(s)});
     rows.push_back({"sound", "Sound input", snd});
+    rows.push_back({"mic", "Microphone", ctl_->mic_changed() ? "Changed" : "Default"}); /* 0.4.0 (P2d): right under Sound input */
     rows.push_back({"output", "Playback output", out, false, false, false});
     return rows;
 }
@@ -664,6 +734,9 @@ void VhsApp::settings_activate(const std::string &id)
             const bool light = (cur.have_photo_mode ? cur.photo_mode : sel.mode) == PhotoMode::Light;
             c.push_back({"photo:instant", "Instant", "", !light});
             c.push_back({"photo:light", "Light", "", light});
+        } else if (id == "controls") {
+            open_controls();
+            return;
         } else if (id == "hint" || id == "format") {
             open_format(); /* the Format page: its own page, title "Format" (the hint row leads there too) */
             return;
@@ -689,8 +762,11 @@ void VhsApp::settings_activate(const std::string &id)
             for (const CameraEntry &e : ctl_->cameras())
                 c.push_back({"camera:" + e.key, e.label, e.port.empty() ? std::string() : "USB " + e.port, e.key == now});
         } else if (id == "sound") {
-            head = "SOUND INPUT";
-            for (const SoundRow &r : ctl_->sound_rows()) c.push_back({"sound:" + r.id, r.label, r.value, r.chosen});
+            open_sound(); /* 0.4.0: the chooser is its own page, in the Format page's look */
+            return;
+        } else if (id == "mic") {
+            open_mic();
+            return;
         } else if (id == "output") {
             head = "PLAYBACK OUTPUT";
             for (const AudioOutputRow &r : ctl_->output_rows()) c.push_back({"out:" + r.key, r.label, r.value, r.chosen, r.dimmed});
@@ -1047,6 +1123,16 @@ void VhsApp::on_back()
         close_review();
     } else if (view_ == View::Format) {
         close_format_async();
+    } else if (view_ == View::Mic) {
+        later([this] { close_mic(); });
+    } else if (view_ == View::SoundPick) {
+        later([this] { close_sound(); });
+    } else if (view_ == View::ControlEdit) {
+        later([this] { close_control_edit(); });
+    } else if (view_ == View::PowerPick) {
+        later([this] { close_power_pick(); });
+    } else if (view_ == View::Controls) {
+        later([this] { close_controls(); });
     } else if (view_ == View::Settings) {
         if (settings_->in_picker()) settings_->close_picker(); /* Esc closes a pick list unchanged */
         else close_settings();
@@ -1142,6 +1228,26 @@ void VhsApp::on_key(const key_item &item)
         format_key(code);
         return;
     }
+    if (view_ == View::Controls) {
+        rows_key(*controls_, code, [this] { later([this] { close_controls(); }); });
+        return;
+    }
+    if (view_ == View::SoundPick) {
+        rows_key(*sound_, code, [this] { later([this] { close_sound(); }); });
+        return;
+    }
+    if (view_ == View::Mic) {
+        mic_key(code);
+        return;
+    }
+    if (view_ == View::PowerPick) {
+        rows_key(*power_, code, [this] { later([this] { close_power_pick(); }); });
+        return;
+    }
+    if (view_ == View::ControlEdit) {
+        edit_key(code, ch);
+        return;
+    }
     if (view_ == View::Scenes) {
         scenes_key(code, ch, ctrl);
         return;
@@ -1185,6 +1291,11 @@ void VhsApp::on_key(const key_item &item)
     } else if (ctl_->capture_mode() == CaptureMode::Photo && (code == KEY_0 || code == KEY_KP0 || (code == 0 && ch == '0'))) {
         ctl_->exposure_set(0);
         on_status_timer();
+    } else if (is(KEY_M, 'm')) {
+        if (ctl_->recording()) { /* 0.4.0: mute while recording (the tag does the same by touch) */
+            ctl_->rec_mute_toggle();
+            on_status_timer();
+        }
     } else if (is(KEY_C, 'c')) {
         ctl_->next_camera(); /* 0.1.2: the next camera (with one camera it does nothing; recording: a toast says why) */
         on_status_timer();

@@ -371,6 +371,7 @@ void Capture::run()
             continue;
         }
         if (exp_dirty_.load()) apply_exposure();
+        if (ctl_dirty_.load()) apply_controls();
         bool change, full;
         {
             std::lock_guard<std::mutex> lock(status_m_);
@@ -454,6 +455,8 @@ void Capture::run()
         }
         if (b.index < maps_.size() && cfg_.api->ioctl(fd_, VIDIOC_QBUF, &b) != 0) lost(errno, "QBUF");
     }
+    restore_found_controls();
+    found_valid_ = false; /* the next start finds the camera as it is then */
     close_device();
     photo_fail("the camera was released");
 }
@@ -474,6 +477,7 @@ void Capture::absent()
 void Capture::lost(int err, const char *where)
 {
     const bool was_streaming = streaming_;
+    found_valid_ = false; /* a camera that went away forgot its controls: the next open finds them as they are */
     close_device();
     if (err == ENODEV || err == ENXIO || err == ENOENT || err == EIO || err == EBADF || err == EPIPE || err == ESHUTDOWN) {
         if (was_streaming) {
@@ -516,6 +520,41 @@ bool Capture::open_device(const CameraRef &ref)
     if (!info.capture) return fail(CamState::Failed, "not a video capture device: " + ref.path);
     const std::vector<CamMode> listed = enumerate_modes(api, fd_);
     exp_caps_ = detect_exposure_caps(api, fd_);
+    basic_ = query_basic_controls(api, fd_);
+    if (!found_valid_ || found_path_ != ref.path) { /* the first open: what the camera holds is what it is given back (the saved values are written below) */
+        found_basic_ = basic_;
+        found_path_ = ref.path;
+        found_valid_ = true;
+    }
+    {
+        std::lock_guard<std::mutex> lock(status_m_);
+        ctl_pending_.clear(); /* steps asked while the camera was away: the saved values below are newer */
+    }
+    if (cfg_.saved_controls) { /* 0.4.0: the user's controls of this camera, again at every open (UVC forgets them) */
+        SavedControls sv;
+        if (cfg_.saved_controls(ref, sv)) {
+            std::uint64_t n = 0, bad = 0;
+            for (const CtlWrite &w : writes_for(sv, basic_)) {
+                if (write_control(api, fd_, w.cid, w.value)) ++n;
+                else ++bad;
+            }
+            if (n || bad) {
+                std::fprintf(stderr, "[vhs] controls: saved ones written (%llu), refused (%llu)\n", static_cast<unsigned long long>(n),
+                             static_cast<unsigned long long>(bad));
+                basic_ = query_basic_controls(api, fd_);
+                std::lock_guard<std::mutex> lock(status_m_);
+                status_.ctl_writes += n;
+                status_.ctl_failed += bad;
+            }
+        }
+    }
+    std::fprintf(stderr, "[vhs] %s\n", basic_controls_log(basic_).c_str());
+    {
+        std::lock_guard<std::mutex> lock(status_m_);
+        status_.by_id_name = ref.name;
+        status_.basic = basic_;
+        ++status_.basic_gen;
+    }
     {
         std::lock_guard<std::mutex> lock(status_m_);
         if (!same_camera(ref, exp_ref_) && exp_req_.manual) { /* another camera: the stop does not follow */
@@ -753,6 +792,80 @@ bool Capture::start_stream_held(const std::vector<CamMode> &listed, const CamIde
         bad = CamState::Failed;
     }
     return false;
+}
+
+void Capture::set_controls(const std::vector<CtlWrite> &writes)
+{
+    if (writes.empty()) return;
+    {
+        std::lock_guard<std::mutex> lock(status_m_);
+        ctl_pending_.insert(ctl_pending_.end(), writes.begin(), writes.end());
+    }
+    ctl_dirty_ = true;
+    sleep_cv_.notify_all();
+}
+
+void Capture::publish_basic()
+{
+    basic_ = query_basic_controls(*cfg_.api, fd_);
+    std::lock_guard<std::mutex> lock(status_m_);
+    status_.basic = basic_;
+    ++status_.basic_gen;
+}
+
+void Capture::apply_controls()
+{
+    std::vector<CtlWrite> w;
+    {
+        std::lock_guard<std::mutex> lock(status_m_);
+        w.swap(ctl_pending_);
+    }
+    ctl_dirty_ = false;
+    if (fd_ < 0 || w.empty()) return; /* a camera that is not open forgets nothing it is told: the saved values come at its open */
+    std::uint64_t n = 0, bad = 0;
+    for (const CtlWrite &c : w) {
+        if (write_control(*cfg_.api, fd_, c.cid, c.value)) ++n;
+        else {
+            ++bad;
+            std::fprintf(stderr, "[vhs] controls: writing %08x = %d failed (%s)\n", static_cast<unsigned>(c.cid), c.value, std::strerror(errno));
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lock(status_m_);
+        status_.ctl_writes += n;
+        status_.ctl_failed += bad;
+    }
+    publish_basic();
+}
+
+void Capture::restore_found_controls()
+{
+    if (fd_ < 0 || !found_valid_) return;
+    V4l2Api &api = *cfg_.api;
+    const BasicControls &f = found_basic_;
+    const BasicControls now = query_basic_controls(api, fd_);
+    std::uint64_t n = 0, bad = 0;
+    auto put = [&](std::uint32_t cid, int v) {
+        if (write_control(api, fd_, cid, v)) ++n;
+        else ++bad;
+    };
+    if (now.has_power() && f.has_power() && f.power.value != now.power.value) put(kCidPowerLineFrequency, f.power.value);
+    if (now.has_zoom() && f.has_zoom() && f.zoom.value != now.zoom.value) put(kCidZoomAbsolute, f.zoom.value);
+    if (now.has_wb() && f.has_wb()) {
+        if (now.has_wb_auto() && f.has_wb_auto()) {
+            if (f.wb_auto.value == 0) { /* it was manual: the switch off, its temperature back */
+                if (now.wb_auto.value != 0) put(kCidAutoWhiteBalance, 0);
+                if (f.wb_temp.value != now.wb_temp.value) put(kCidWhiteBalanceTemperature, f.wb_temp.value);
+            } else if (now.wb_auto.value == 0) {
+                put(kCidAutoWhiteBalance, 1);
+            }
+        } else if (f.wb_temp.value != now.wb_temp.value) { /* no switch: the temperature itself */
+            put(kCidWhiteBalanceTemperature, f.wb_temp.value);
+        }
+    }
+    if (n || bad)
+        std::fprintf(stderr, "[vhs] controls: given back as found (written %llu, refused %llu)\n", static_cast<unsigned long long>(n),
+                     static_cast<unsigned long long>(bad));
 }
 
 void Capture::apply_exposure()

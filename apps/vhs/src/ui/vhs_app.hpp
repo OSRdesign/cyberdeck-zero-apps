@@ -36,6 +36,7 @@
 #include "core/app/controller.hpp"
 #include "core/layout/capture_layout.hpp"
 #include "core/layout/format_layout.hpp"
+#include "core/layout/list_text.hpp"
 #include "core/layout/scenes_layout.hpp"
 #include "review_page.hpp"
 #include "scene_sheet.hpp"
@@ -44,6 +45,9 @@
 #include "copy_dialog.hpp"
 #include "format_page.hpp"
 #include "settings_page.hpp"
+#include "edit_page.hpp"
+#include "meter_view.hpp"
+#include "rows_page.hpp"
 
 #include "cp0_ui_roller.h"
 #include "cp0_ui_widgets.hpp"
@@ -67,7 +71,33 @@ public:
     VhsApp &operator=(const VhsApp &) = delete;
 
 private:
-    enum class View { Capture, Scenes, Review, Playback, Settings, Format };
+    enum class View { Capture, Scenes, Review, Playback, Settings, Format, Controls, ControlEdit, PowerPick, SoundPick, Mic };
+    /* 0.4.0 (P2c): the Camera controls pages (vhs_app_controls.cpp) */
+    void open_controls();
+    void close_controls();
+    void open_control_edit(CtlId id);
+    void close_control_edit();
+    void open_power_pick();
+    void close_power_pick();
+    std::vector<PageRow> controls_rows() const;
+    EditView edit_view() const;
+    void controls_activate(const std::string &id);
+    void power_choose(const std::string &id);
+    void edit_step_button(int index);
+    void edit_key(std::uint32_t code, char ch);
+    void rows_key(RowsPage &page, std::uint32_t code, std::function<void()> back);
+    void controls_update(const Snapshot &s);
+    /* 0.4.0 (P2d): the Sound input chooser and the Microphone page (vhs_app_mic.cpp) */
+    void open_sound();
+    void close_sound();
+    void sound_choose(const std::string &id);
+    void open_mic();
+    void close_mic();
+    std::vector<PageRow> mic_rows() const;
+    void mic_activate(const std::string &id);
+    void mic_key(std::uint32_t code);
+    bool camera_view() const;
+    void later(std::function<void()> fn);  /* on a later LVGL cycle (120 ms): the key that opened or closed a page is still being delivered */
     void open_format();
     void close_format();
     void close_format_async();
@@ -134,7 +164,13 @@ private:
     bool format_opening_ = false; /* the key that opened the page is still being delivered: it chooses nothing */
     bool format_closing_ = false; /* the page closes on the next LVGL cycle: the key that chose a row must not also press the Settings row under it */
     FormatLayout fgeo_;
+    ListText ltxt_;     /* the text of every list row (core/layout/list_text.hpp) */
     std::unique_ptr<FormatPage> format_;
+    std::unique_ptr<RowsPage> controls_, power_, sound_, mic_;
+    std::unique_ptr<MeterView> mic_meter_;
+    std::unique_ptr<EditPage> edit_;
+    CtlId edit_id_ = CtlId::WhiteBalance;
+    bool guard_ = false;           /* a page just opened or closed: the key still being delivered does nothing on it */
     std::unique_ptr<BehindDialog> behind_;
     std::unique_ptr<CopyDialog> copy_;
     std::string pending_play_;

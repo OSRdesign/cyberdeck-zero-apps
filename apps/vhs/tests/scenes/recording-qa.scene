@@ -23,7 +23,7 @@ shot 02-recording
 expect esc
 expect text "Photo now"
 expect text "Sound on"
-@800x480,480x800,480x640,640x480 expect text "With the camera microphone. Stop with R, Space or the red button; it asks nothing and saves the scene."
+@800x480,480x800,480x640,640x480 expect text "With sound. Stop with R, Space or the red button; it asks nothing and saves the scene."
 @480x480,720x720 expect text "Sound on"
 expect text "Scenes"
 expect text "Settings"
@@ -49,7 +49,7 @@ key space
 wait 2200
 shot 05-recording-video-mode
 expect text "Photo now"
-@800x480,480x800,480x640,640x480 expect text "With the camera microphone. Stop with R, Space or the red button; it asks nothing and saves the scene."
+@800x480,480x800,480x640,640x480 expect text "With sound. Stop with R, Space or the red button; it asks nothing and saves the scene."
 @480x480,720x720 expect text "Sound on"
 key space
 wait 1500

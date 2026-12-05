@@ -6,6 +6,7 @@
 #include "fake_camera.hpp"
 
 #include "controls.hpp"
+#include "basic_controls.hpp"
 #include "exposure.hpp"
 #include "jpeg/turbojpeg.hpp"
 #include "live/clock.hpp"
@@ -192,6 +193,28 @@ bool parse_fake_profile(const std::string &s, FakeOptions &o)
     return true;
 }
 
+bool parse_fake_ctls(const std::string &list, FakeOptions &o)
+{
+    std::size_t i = 0;
+    bool ok = true;
+    while (i <= list.size()) {
+        std::size_t j = list.find(',', i);
+        if (j == std::string::npos) j = list.size();
+        const std::string w = list.substr(i, j - i);
+        i = j + 1;
+        if (w.empty()) continue;
+        if (w == "exposure") o.exposure = true;
+        else if (w == "wb") o.wb = true;
+        else if (w == "zoom") o.zoom = true;
+        else if (w == "power") o.power = true;
+        else if (w == "power_auto") o.power = o.power_auto = true;
+        else if (w == "wb_no_auto") o.wb = o.wb_no_auto = true;
+        else if (w == "none") o.exposure = o.wb = o.zoom = o.power = o.power_auto = o.wb_no_auto = false;
+        else ok = false;
+    }
+    return ok;
+}
+
 std::unique_ptr<CameraFinder> make_fake_finder(FakeCamera &cam)
 {
     return std::make_unique<FakeFinder>(cam);
@@ -267,6 +290,8 @@ int FakeCameraBus::poll_in(int fd, int timeout_ms)
 FakeCamera::FakeCamera(FakeOptions o) : opt_(std::move(o))
 {
     if (opt_.frames < 1) opt_.frames = 1;
+    wb_auto_ = opt_.wb_auto0;
+    wb_temp_ = opt_.wb_temp0;
     /* the encoder is made here, on the constructing thread: libjpeg-turbo reads the environment (JPEGMEM, JSIMD_*) when
      * a handle is made and on its first use, which must not race with a setenv of the main thread (the harness's
      * lifecycle scenes) */
@@ -322,6 +347,40 @@ FakeCamera::FakeCamera(FakeOptions o) : opt_(std::move(o))
 }
 
 FakeCamera::~FakeCamera() = default;
+
+int FakeCamera::wb_auto() const
+{
+    std::lock_guard<std::mutex> lock(m_);
+    return wb_auto_;
+}
+int FakeCamera::wb_temp() const
+{
+    std::lock_guard<std::mutex> lock(m_);
+    return wb_temp_;
+}
+int FakeCamera::zoom_value() const
+{
+    std::lock_guard<std::mutex> lock(m_);
+    return zoom_;
+}
+int FakeCamera::power_value() const
+{
+    std::lock_guard<std::mutex> lock(m_);
+    return power_;
+}
+std::vector<std::pair<std::uint32_t, int>> FakeCamera::ctl_history() const
+{
+    std::lock_guard<std::mutex> lock(m_);
+    return ctl_hist_;
+}
+void FakeCamera::forget_controls()
+{
+    std::lock_guard<std::mutex> lock(m_);
+    wb_auto_ = 1;
+    wb_temp_ = 4600;
+    zoom_ = 100;
+    power_ = 1;
+}
 
 void FakeCamera::build_modes()
 {
@@ -516,7 +575,13 @@ void FakeCamera::unplug()
 void FakeCamera::replug()
 {
     std::lock_guard<std::mutex> lock(m_);
-    if (unplugged_) replugged_ = true;
+    if (unplugged_) {
+        replugged_ = true;
+        wb_auto_ = 1; /* a UVC camera that re-enumerates forgets its controls */
+        wb_temp_ = 4600;
+        zoom_ = 100;
+        power_ = 1;
+    }
     unplugged_ = false;
 }
 
@@ -869,12 +934,53 @@ int FakeCamera::ioctl(int fd, unsigned long req, void *arg)
     }
     case VIDIOC_QUERYMENU: {
         auto *m = static_cast<struct v4l2_querymenu *>(arg);
+        if (m->id == kCidPowerLineFrequency && opt_.power) {
+            const int top = opt_.power_auto ? 3 : 2;
+            if (m->index > static_cast<std::uint32_t>(top)) return fail(EINVAL);
+            static const char *const names[] = {"Disabled", "50 Hz", "60 Hz", "Auto"};
+            copy_name(m->name, sizeof m->name, names[m->index]);
+            return 0;
+        }
         if (m->id != kCidExposureAuto || !exposure_ || (m->index != 1 && m->index != 3)) return fail(EINVAL);
         copy_name(m->name, sizeof m->name, m->index == 1 ? "Manual Mode" : "Aperture Priority Mode");
         return 0;
     }
     case VIDIOC_QUERYCTRL: {
         auto *q = static_cast<struct v4l2_queryctrl *>(arg);
+        if ((opt_.wb && (q->id == kCidWhiteBalanceTemperature || (q->id == kCidAutoWhiteBalance && !opt_.wb_no_auto))) ||
+            (opt_.zoom && q->id == kCidZoomAbsolute) || (opt_.power && q->id == kCidPowerLineFrequency)) {
+            const std::uint32_t id = q->id;
+            std::memset(q, 0, sizeof *q);
+            q->id = id;
+            q->step = 1;
+            if (id == kCidAutoWhiteBalance) {
+                q->type = V4L2_CTRL_TYPE_BOOLEAN;
+                copy_name(q->name, sizeof q->name, "White Balance, Automatic");
+                q->maximum = 1;
+                q->default_value = 1;
+            } else if (id == kCidWhiteBalanceTemperature) {
+                q->type = V4L2_CTRL_TYPE_INTEGER;
+                copy_name(q->name, sizeof q->name, "White Balance Temperature");
+                q->minimum = opt_.wb_min;
+                q->maximum = opt_.wb_max;
+                q->step = 100;
+                q->default_value = 4600;
+                if (wb_auto_ != 0 && !opt_.wb_no_auto) q->flags |= V4L2_CTRL_FLAG_INACTIVE;
+            } else if (id == kCidZoomAbsolute) {
+                q->type = V4L2_CTRL_TYPE_INTEGER;
+                copy_name(q->name, sizeof q->name, "Zoom, Absolute");
+                q->minimum = 100;
+                q->maximum = 400;
+                q->default_value = 100;
+            } else {
+                q->type = V4L2_CTRL_TYPE_MENU;
+                copy_name(q->name, sizeof q->name, "Power Line Frequency");
+                q->minimum = 0;
+                q->maximum = opt_.power_auto ? 3 : 2;
+                q->default_value = 1;
+            }
+            return 0;
+        }
         if (exposure_ && (q->id == kCidExposureAuto || q->id == kCidExposureAbsolute)) {
             const std::uint32_t id = q->id;
             std::memset(q, 0, sizeof *q);
@@ -937,6 +1043,24 @@ int FakeCamera::ioctl(int fd, unsigned long req, void *arg)
     case VIDIOC_G_CTRL:
     case VIDIOC_S_CTRL: {
         auto *c = static_cast<struct v4l2_control *>(arg);
+        if ((opt_.wb && (c->id == kCidWhiteBalanceTemperature || (c->id == kCidAutoWhiteBalance && !opt_.wb_no_auto))) ||
+            (opt_.zoom && c->id == kCidZoomAbsolute) || (opt_.power && c->id == kCidPowerLineFrequency)) {
+            int &v = c->id == kCidAutoWhiteBalance ? wb_auto_ : c->id == kCidWhiteBalanceTemperature ? wb_temp_
+                     : c->id == kCidZoomAbsolute ? zoom_ : power_;
+            if (req == VIDIOC_G_CTRL) {
+                c->value = v;
+                return 0;
+            }
+            if (probe) return fail(EBUSY);
+            if (c->id == kCidWhiteBalanceTemperature && wb_auto_ != 0 && !opt_.wb_no_auto) return fail(EACCES); /* inactive in automatic */
+            const int lo = c->id == kCidWhiteBalanceTemperature ? opt_.wb_min : c->id == kCidZoomAbsolute ? 100 : 0;
+            const int hi = c->id == kCidWhiteBalanceTemperature ? opt_.wb_max : c->id == kCidZoomAbsolute ? 400
+                           : c->id == kCidAutoWhiteBalance ? 1 : (opt_.power_auto ? 3 : 2);
+            if (c->value < lo || c->value > hi) return fail(ERANGE);
+            v = c->value;
+            ctl_hist_.emplace_back(c->id, c->value);
+            return 0;
+        }
         if (c->id == 0x009a0922 && req == VIDIOC_G_CTRL && opt_.orientation >= 0) { /* V4L2_CID_CAMERA_ORIENTATION */
             c->value = opt_.orientation;
             return 0;

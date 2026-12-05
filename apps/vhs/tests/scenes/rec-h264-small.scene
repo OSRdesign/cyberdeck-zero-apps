@@ -1,5 +1,5 @@
 # VHS P2a: a scene recorded in H.264 (x264 through libavcodec, fragmented MP4, AAC): the format chip beside the REC timer
-# (the owner's boards 3a, 3c, 3d, variant A: "H.264 720p"), the note without the format word ("With the camera microphone.
+# (the owner's boards 3a, 3c, 3d, variant A: "H.264 720p"), the note without the format word ("With sound.
 # Stop with R, ..."), Photo now takes a photo of the recording's frame; R stops it. Board: a Pi 5 (no hardware encoder),
 # the format chosen in the settings (H.264 720p).
 title VHS P2a recording in H.264 with the format chip at 480x320 (6.3 px/mm)
@@ -23,9 +23,9 @@ expect text "H.264 720p"
 expect whole "H.264 720p"
 expect text "Sound on"
 expect text "Photo now"
-@800x480,480x800,480x640,640x480,480x320 expect text "With the camera microphone. Stop with R, Space or the red button; it asks nothing and saves the scene."
+@800x480,480x800,480x640,640x480,480x320 expect text "With sound. Stop with R, Space or the red button; it asks nothing and saves the scene."
 expect notext "MJPEG 720p"
-@800x480,480x800,480x640,640x480,480x320 expect whole "With the camera microphone. Stop with R, Space or the red button; it asks nothing and saves the scene."
+@800x480,480x800,480x640,640x480,480x320 expect whole "With sound. Stop with R, Space or the red button; it asks nothing and saves the scene."
 @800x480,640x480,480x320 expect key "Photo now" target
 tap "Photo now"
 wait 1000

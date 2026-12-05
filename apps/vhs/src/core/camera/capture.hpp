@@ -35,8 +35,10 @@
  */
 #pragma once
 
+#include "basic_controls.hpp"
 #include "camera.hpp"
 #include "controls.hpp"
+#include "controls_model.hpp"
 #include "exposure.hpp"
 #include "live/mailbox.hpp"
 #include "modes/select.hpp"
@@ -86,6 +88,11 @@ struct CaptureStatus {
     std::uint64_t exp_apply_gen = 0; /* the streaming session the last write belongs to */
     std::uint32_t exp_apply_seq = 0; /* the driver's sequence number of the last frame taken when it was written (0: none yet) */
     std::uint64_t exp_failed = 0; /* +1 at every write that failed */
+    std::string by_id_name;       /* 0.4.0: the by-id link's name of the camera open ("usb-...-video-index0"), "videoN" without one */
+    BasicControls basic;          /* 0.4.0 (P2c): white balance, zoom and power line as the camera reports them (after the saved ones were written) */
+    std::uint64_t basic_gen = 0;  /* +1 every time `basic` was read again (at open, after a write) */
+    std::uint64_t ctl_writes = 0; /* 0.4.0: controls written (saved ones at open, the page's steps) */
+    std::uint64_t ctl_failed = 0; /* 0.4.0: writes the camera refused */
     std::uint64_t gen = 0;        /* +1 at every start of streaming */
     std::uint64_t losses = 0;     /* +1 every time a streaming camera went away */
     std::uint64_t turns = 0;      /* +1 every time it came back turned */
@@ -145,6 +152,9 @@ struct CaptureConfig {
     int back_window_ms = 10000; /* back within this with the same identity: a replug or a turn */
     ModeReq want;               /* an explicit mode (--mode); not valid or not listed: the chooser */
     ModeChooser choose;
+    /* 0.4.0 (P2c): the controls saved for the camera (true and `out` filled when it has any): written at every open, because a
+     * UVC camera forgets them when it re-enumerates. Called on the capture thread. */
+    std::function<bool(const CameraRef &ref, SavedControls &out)> saved_controls;
 };
 
 class Capture {
@@ -178,6 +188,10 @@ public:
      * (never blocks the caller); kept across reopens of the same camera, dropped (Automatic) when another one opens. A
      * camera that cannot do it ignores it. Any thread. */
     void set_exposure(bool manual, int value, int gain = -1, int photo_value = -1);
+    /* 0.4.0 (P2c): the page's steps (white balance, zoom, power line): written by the capture thread at its next turn, in order, then
+     * the controls are read again (the inactive flags move with the automatic switch) and status().basic changes. Never blocks.
+     * Any thread. */
+    void set_controls(const std::vector<CtlWrite> &writes);
     /* The tap: frames of `expect` (format and size) after kWarmupFrames since their STREAMON go to `tap` until
      * clear_tap(), which returns only when no call is in progress (the tap may be destroyed then). Any thread. */
     void set_tap(FrameTap *tap, const ModeReq &expect);
@@ -205,6 +219,9 @@ private:
                            StreamTiming t, std::string &why, CamState &bad);
     void release_buffers();
     void apply_exposure();
+    void apply_controls();
+    void publish_basic();
+    void restore_found_controls(); /* white balance, zoom and power line back to what the camera held at the first open (quit, camera released) */
     bool start_stream(const ModeReq &mode, bool controls, StreamTiming t, std::string &why, CamState &bad);
     bool switch_in_place();
     void close_device();
@@ -241,6 +258,12 @@ private:
     };
     ExpReq exp_req_;                  /* status_m_ */
     std::atomic<bool> exp_dirty_{false};
+    BasicControls basic_;                   /* the thread's last reading */
+    BasicControls found_basic_;             /* what the camera held when VHS first opened it (kept across the reopens of a mode change, dropped when the camera is lost) */
+    std::string found_path_;
+    bool found_valid_ = false;
+    std::vector<CtlWrite> ctl_pending_;     /* status_m_ */
+    std::atomic<bool> ctl_dirty_{false};
     std::atomic<bool> photo_true_{false}; /* a photo is wanted with its own (longer) shutter: written, then the preview's again */
 
     /* the photo slot */

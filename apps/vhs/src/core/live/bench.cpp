@@ -97,6 +97,8 @@ ControllerConfig controller_config(const Options &o)
     c.fake_hw_h264 = o.fake_hw;
     c.fake_behind_ms = o.fake_behind_ms;
     c.fake_sysvol = o.fake_sysvol;
+    c.fake_camctl = o.fake_camctl;
+    c.fake_bt = o.fake_bt;
     c.settings_overrides = o.settings_overrides;
     c.folder = o.folder;
     c.clock_synced = o.clock_synced;
@@ -266,6 +268,12 @@ Options options_from_env(std::string *warnings)
     o.fake_opt.canned_file = getenv_s("VHS_FAKE_FILE");
     o.fake_script = getenv_s("VHS_FAKE_SCRIPT");
     o.fake_undervolt = !getenv_s("VHS_FAKE_UNDERVOLT").empty() && getenv_s("VHS_FAKE_UNDERVOLT") != "0";
+    /* 0.4.0 (P2c): the first fake camera's controls ("exposure,wb,zoom,power", fake_camera.hpp parse_fake_ctls); VHS_FAKE_CTLS2 the
+     * second camera's of VHS_FAKE_CAMERAS */
+    if (!getenv_s("VHS_FAKE_CTLS").empty() && !parse_fake_ctls(getenv_s("VHS_FAKE_CTLS"), o.fake_opt))
+        warn("VHS_FAKE_CTLS=" + getenv_s("VHS_FAKE_CTLS") + " partly ignored");
+    if (!getenv_s("VHS_FAKE_CTLS2").empty() && !o.fake_more.empty() && !parse_fake_ctls(getenv_s("VHS_FAKE_CTLS2"), o.fake_more[0]))
+        warn("VHS_FAKE_CTLS2=" + getenv_s("VHS_FAKE_CTLS2") + " partly ignored");
     if (!getenv_s("VHS_FAKE_RESTART_MS").empty()) o.fake_opt.restart_delay_ms = std::atoi(getenv_s("VHS_FAKE_RESTART_MS").c_str());
     if (!getenv_s("VHS_FAKE_START_MS").empty()) o.fake_opt.start_delay_ms = std::atoi(getenv_s("VHS_FAKE_START_MS").c_str());
     if (!getenv_s("VHS_FAKE_BUS").empty()) o.fake_opt.hc_driver = getenv_s("VHS_FAKE_BUS");
@@ -280,6 +288,8 @@ Options options_from_env(std::string *warnings)
     o.soc = getenv_s("VHS_SOC");
     o.fake_hw = getenv_s("VHS_FAKE_HW") == "1";
     o.fake_sysvol = getenv_s("VHS_FAKE_SYSVOL");
+    o.fake_camctl = getenv_s("VHS_FAKE_CAMCTL");
+    o.fake_bt = getenv_s("VHS_FAKE_BT");
     if (!getenv_s("VHS_FAKE_BEHIND").empty()) o.fake_behind_ms = std::atoi(getenv_s("VHS_FAKE_BEHIND").c_str());
     o.settings_overrides = getenv_s("VHS_SET");
     o.folder = getenv_s("VHS_FOLDER");

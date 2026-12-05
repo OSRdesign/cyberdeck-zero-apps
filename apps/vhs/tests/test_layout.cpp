@@ -14,6 +14,7 @@
 #include "layout/scenes_layout.hpp"
 
 #include <algorithm>
+#include <utility>
 
 using namespace vhs;
 
@@ -320,7 +321,13 @@ void square()
             square_pages(side, side, body, target, target, std::max(24, target * 3 / 4));
         }
     }
-    CHECK_EQ(make(480, 480, 56, 47).chip_px, 13);
+    CHECK_EQ(make(480, 480, 56, 47).chip_px, 13); /* the Square class's type is not held to CAPTION (D-53, left open: needs a redesign at 480x480) */
+    for (const auto &wh : {std::make_pair(480, 320), std::make_pair(320, 480), std::make_pair(640, 480)}) { /* the other classes: CAPTION is the floor */
+        const CaptureLayout c = make(wh.first, wh.second, 40, 44);
+        CHECK(c.cd_px >= 14);
+        CHECK(c.cam_chip_px >= 14);
+        CHECK(c.exp_px >= 14);
+    }
     CHECK_EQ(make(640, 640, 56, 47).status_px, 20);
     CHECK_EQ(make(1024, 1024, 64, 47).status_px, 31);
     CHECK_EQ(square_scale(720, 720), 1.0);

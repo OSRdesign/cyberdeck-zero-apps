@@ -102,7 +102,8 @@ void fit_label(lv_obj_t *l, int px, int room)
 std::string recording_note(const Snapshot &s)
 {
     /* 0.2.0 (the owner's board 3a, variant A): the format word is dropped, the chip beside the timer says it */
-    return std::string(s.rec_audio ? (s.rec_sound_other ? "With sound" : "With the camera microphone") : "Without sound") +
+    /* 0.4.0 (canvas boards 6a to 6c): "With sound" for every input, "Microphone muted" while it is muted */
+    return std::string(s.rec_audio ? (s.rec_muted ? "Microphone muted" : "With sound") : "Without sound") +
            ". Stop with R, Space or the red button; it asks nothing and saves the scene.";
 }
 
@@ -302,6 +303,43 @@ CapturePage::CapturePage(lv_obj_t *root, const CaptureLayout &geo, CaptureAction
     if (geo_.lamp_inset >= 0) lv_obj_align(lamp_tag_, LV_ALIGN_TOP_RIGHT, -geo_.lamp_inset, geo_.lamp_y);
     lv_label_set_text(lamp_text, "Sound on");
     {
+        /* 0.4.0 (P2d): the meter strip over the picture's bottom, the muted tag, the touch box. The canvas puts the meter under the picture;
+         * the app's picture is the P1 layout's (352x198 at 480x320), under it there is room for the note only: decisions.md. One touch box
+         * (TARGET high at least) holds the strip, the meter and, where the lamp is at the picture's bottom, both tags: a tap on any of
+         * them mutes and unmutes. */
+        const int bar_h = std::max(10, static_cast<int>(14 * geo_.u));
+        const int label_px = std::max({11, static_cast<int>(11 * geo_.u), cp0_ui_metrics_get()->text_px[CP0_TEXT_CAPTION]}); /* PEAK and TARGET: CAPTION at least (D-53) */
+        const int inset = std::max(3, static_cast<int>(4 * geo_.u));
+        meter_h_ = MeterView::needed_height(bar_h, label_px, true) + 2 * inset;
+        lamp_up_ = meter_h_ + inset;
+        const bool low_tags = geo_.lamp_inset < 0; /* the tags sit above the strip (not the Square class's top right) */
+        const int hit_h = std::min(geo_.picture.h, std::max(meter_h_ + (low_tags ? geo_.tag_h + 2 * inset : 0), std::max(geo_.toggle.h, geo_.shutter.h / 2)));
+        hit_y_ = geo_.picture.h - hit_h;
+        mute_hit_ = lv_obj_create(box_);
+        plain(mute_hit_);
+        lv_obj_add_flag(mute_hit_, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_pos(mute_hit_, 0, hit_y_);
+        lv_obj_set_size(mute_hit_, geo_.picture.w, hit_h);
+        lv_obj_add_event_cb(mute_hit_, mute_cb, LV_EVENT_CLICKED, this);
+        meter_bg_ = lv_obj_create(mute_hit_);
+        plain(meter_bg_);
+        lv_obj_set_pos(meter_bg_, 0, hit_h - meter_h_);
+        lv_obj_set_size(meter_bg_, geo_.picture.w, meter_h_);
+        lv_obj_set_style_bg_color(meter_bg_, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(meter_bg_, 140, 0);
+        meter_ = std::make_unique<MeterView>(mute_hit_);
+        meter_->place(Rect{inset * 2, hit_h - meter_h_ + inset, geo_.picture.w - 4 * inset, meter_h_ - 2 * inset}, bar_h, label_px, true);
+        meter_->show(false);
+        lv_obj_t *mute_text = nullptr;
+        mute_tag_ = make_tag(geo_.chip_x, geo_.lamp_y, geo_.tag_h, geo_.tag_pad, geo_.tag_pad, geo_.tag_gap, geo_.tag_dot, geo_.tag_px,
+                             geo_.tag_radius, col::kMuted, &mute_text);
+        if (geo_.lamp_inset >= 0) lv_obj_align(mute_tag_, LV_ALIGN_TOP_RIGHT, -geo_.lamp_inset, geo_.lamp_y);
+        lv_label_set_text(mute_text, "Mic muted");
+        if (low_tags)
+            for (lv_obj_t *t : {lamp_tag_, mute_tag_}) lv_obj_set_parent(t, mute_hit_);
+        show(mute_hit_, false);
+    }
+    {
         /* 0.2.0: the format chip beside the timer ("H.264 720p", "MJPEG 1080p"; the owner's boards 3a, 3c, 3d): a pill as high as
          * the REC tag, to its right; 18 px at 640x480 (22 px tag), 13 px at 480x320 (15 px tag) */
         const int th = geo_.square ? geo_.rec_tag_h : geo_.tag_h;
@@ -497,6 +535,12 @@ void CapturePage::button_cb(lv_event_t *e)
     if (i >= 0 && i < 9 && i != 6 && i != 7 && self->fns_[i]) self->fns_[i]();
 }
 
+void CapturePage::mute_cb(lv_event_t *e)
+{
+    auto *self = static_cast<CapturePage *>(lv_event_get_user_data(e));
+    if (self->act_.mute) self->act_.mute();
+}
+
 void CapturePage::box_cb(lv_event_t *e)
 {
     auto *self = static_cast<CapturePage *>(lv_event_get_user_data(e));
@@ -628,7 +672,25 @@ void CapturePage::update(const Snapshot &s)
         }
         show(rec_chip_, rec && !s.rec_format.empty());
     }
-    show(lamp_tag_, rec && !starting_ && s.rec_audio && s.lamp);
+    {
+        const bool snd = rec && !starting_ && s.rec_audio;
+        /* the Square class's toast lies over the picture's bottom (as the Exposure row does): the meter makes room for it */
+        const bool meter_on = snd && s.rec_meter && !(geo_.square && !s.notice.text.empty());
+        if (geo_.lamp_inset < 0) { /* the tags sit above the meter's strip, in the touch box */
+            lv_obj_set_y(lamp_tag_, geo_.lamp_y - (meter_on ? lamp_up_ : 0) - hit_y_);
+            lv_obj_set_y(mute_tag_, geo_.lamp_y - (meter_on ? lamp_up_ : 0) - hit_y_);
+        }
+        show(lamp_tag_, snd && s.lamp && !s.rec_muted);
+        show(mute_tag_, snd && s.rec_muted); /* from the first second of a scene that starts muted */
+        show(meter_bg_, meter_on);
+        show(mute_hit_, snd);
+        if (meter_on) {
+            meter_->set(s.meter, s.rec_muted);
+            meter_->show(true);
+        } else {
+            meter_->show(false);
+        }
+    }
     /* the Scenes button's number (canvas "Scenes 14"; none while the folder is empty) */
     if (scenes_sub_) {
         if (s.scene_count > 0) set_text(scenes_sub_, std::to_string(s.scene_count));

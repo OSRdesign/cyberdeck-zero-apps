@@ -16,7 +16,8 @@ FullscreenLayout fullscreen_layout(const FullscreenIn &in)
     const int T = std::max(1, in.target), W = std::max(1, in.w), H = std::max(1, in.h);
     o.u = in.u > 0 ? in.u : T / 44.0;
     auto R = [&o](double v) { return static_cast<int>(std::floor(v * o.u + 1e-9)); };
-    auto Px = [&R](double v) { return std::max(10, R(v)); };
+    const int cap = std::max(kMinCaptionPx, in.caption);
+    auto Px = [&R, cap](double v) { return std::max(cap, R(v)); };
     o.picture = Rect{0, 0, W, H};
     o.radius = std::max(2, R(8));
     o.name_px = Px(13);
@@ -38,7 +39,7 @@ FullscreenLayout fullscreen_layout(const FullscreenIn &in)
     /* the controls */
     const int w_small = std::max(T, R(44)), w_play = std::max(T, R(70)), w_pm = std::max(T, R(40));
     const int w_lev = std::max(1, R(80));
-    int w_win = std::max(T, R(62));
+    int w_win = std::max({T, R(62), o.btn_px * 11 / 2}); /* "Window" whole at the button's type size, with its margins */
     const int w_tr = 2 * w_small + w_play + 2 * g;
     const int w_vol = 2 * w_pm + w_lev + 2 * g;
     o.two_rows = w_tr + gap_g + w_vol + gap_g + w_win > avail;
@@ -86,7 +87,7 @@ FullscreenLayout fullscreen_layout(const FullscreenIn &in)
     const int rm = std::max(in.status_top, std::max(2, R(8)));
     o.close = Rect{W - rm - cw, in.status_top, cw, ch};
     o.close_ext = std::max(0, (T - std::min(ch, cw) + 1) / 2);
-    o.close_px = std::max(10, std::min(R(20), ch));
+    o.close_px = std::max(cap, std::min(R(20), ch));
     const int nh = o.name_px * 5 / 4 + 1;
     o.name = Rect{m, std::max(0, (o.top_band.h - nh) / 2), std::max(1, o.close.x - m - std::max(2, R(8))), nh};
 

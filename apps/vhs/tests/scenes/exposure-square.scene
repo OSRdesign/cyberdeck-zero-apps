@@ -87,9 +87,15 @@ wait 800
 # Settings > Photo size: every MJPEG size, the 8 MP one labelled; a photo at that size
 tap "Settings"
 wait 800
-tap "Photo size"
-wait 200
-tap "Photo size"
+# the comfortable rows leave only a few of them in view: the keys walk to Photo size (the sixth row: Camera, Camera controls, Folder,
+# Name prefix, Photo, Photo size)
+key down
+key down
+key down
+key down
+key down
+wait 300
+key enter
 wait 400
 shot 09-photo-sizes
 expect text "PHOTO SIZE"

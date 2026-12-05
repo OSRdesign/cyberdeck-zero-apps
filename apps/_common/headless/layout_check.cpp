@@ -151,12 +151,22 @@ bool visit(Walk &walk, lv_obj_t *obj, bool osk)
     return clickable || clickable_below;
 }
 
+/* The label's text as the scenes name it: an app that wraps a name itself (a newline at each break) is found by the same text
+ * with a space in place of each newline ("Small (H.264) 720p"). */
+std::string unwrapped(const char *t)
+{
+    std::string s(t);
+    for (char &c : s)
+        if (c == '\n') c = ' ';
+    return s;
+}
+
 lv_obj_t *find_label_in(lv_obj_t *obj, const std::string &text)
 {
     if (!obj || hidden(obj)) return nullptr;
     if (lv_obj_check_type(obj, &lv_label_class)) {
         const char *t = lv_label_get_text(obj);
-        if (t && text == t && !empty(visible_area(obj))) return obj;
+        if (t && (text == t || (std::strchr(t, '\n') && text == unwrapped(t))) && !empty(visible_area(obj))) return obj;
     }
     for (uint32_t i = 0; i < lv_obj_get_child_count(obj); ++i)
         if (lv_obj_t *found = find_label_in(lv_obj_get_child(obj, static_cast<int32_t>(i)), text)) return found;
@@ -180,7 +190,9 @@ lv_obj_t *find_label_part_in(lv_obj_t *obj, const std::string &part)
     if (!obj || hidden(obj)) return nullptr;
     if (lv_obj_check_type(obj, &lv_label_class)) {
         const char *t = lv_label_get_text(obj);
-        if (t && std::string(t).find(part) != std::string::npos && !empty(visible_area(obj))) return obj;
+        if (t && (std::string(t).find(part) != std::string::npos || (std::strchr(t, '\n') && unwrapped(t).find(part) != std::string::npos)) &&
+            !empty(visible_area(obj)))
+            return obj;
     }
     for (uint32_t i = 0; i < lv_obj_get_child_count(obj); ++i)
         if (lv_obj_t *found = find_label_part_in(lv_obj_get_child(obj, static_cast<int32_t>(i)), part)) return found;

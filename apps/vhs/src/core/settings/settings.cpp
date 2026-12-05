@@ -20,7 +20,9 @@ bool Settings::operator==(const Settings &o) const
            (!have_photo_mode || photo_mode == o.photo_mode) && photo_size == o.photo_size && video_size == o.video_size &&
            self_timer_s == o.self_timer_s && split == o.split && output == o.output && split_mib == o.split_mib &&
            min_free_mb == o.min_free_mb && camera_id == o.camera_id && camera_name == o.camera_name &&
-           camera_sizes == o.camera_sizes && sound_input == o.sound_input && format == o.format && format_hint == o.format_hint;
+           camera_sizes == o.camera_sizes && sound_input == o.sound_input && format == o.format && format_hint == o.format_hint &&
+           mic_gain_db == o.mic_gain_db && mic_mute == o.mic_mute && mic_low_cut == o.mic_low_cut && mic_limiter == o.mic_limiter &&
+           mic_levels == o.mic_levels;
 }
 
 const Settings::CameraSizes *Settings::sizes_of(const std::string &key) const
@@ -28,6 +30,27 @@ const Settings::CameraSizes *Settings::sizes_of(const std::string &key) const
     for (const CameraSizes &c : camera_sizes)
         if (c.key == key) return &c;
     return nullptr;
+}
+
+const Settings::MicLevel *Settings::level_of(const std::string &input) const
+{
+    for (const MicLevel &m : mic_levels)
+        if (m.input == input) return &m;
+    return nullptr;
+}
+
+void Settings::set_level(const std::string &input, int percent)
+{
+    if (input.empty()) return;
+    for (std::size_t i = 0; i < mic_levels.size(); ++i) {
+        if (mic_levels[i].input != input) continue;
+        if (percent < 0) mic_levels.erase(mic_levels.begin() + static_cast<std::ptrdiff_t>(i));
+        else mic_levels[i].percent = percent;
+        return;
+    }
+    if (percent < 0) return;
+    mic_levels.push_back(MicLevel{input, percent});
+    if (mic_levels.size() > 16) mic_levels.erase(mic_levels.begin());
 }
 
 void Settings::set_sizes(const std::string &key, const Size &photo, const Size &video)
@@ -92,6 +115,10 @@ void apply_settings_overrides(Settings &s, const std::string &list)
             else if (k == "sound_input") s.sound_input = v;   /* 0.1.2 */
             else if (k == "format") s.format = v;             /* 0.2.0: "h264:1280x720" (the scenes) */
             else if (k == "format_hint") s.format_hint = (v == "pending" || v == "done") ? v : std::string();
+            else if (k == "mic_gain_db") s.mic_gain_db = std::max(0, std::min(24, std::atoi(v.c_str()))); /* 0.4.0 */
+            else if (k == "mic_mute") s.mic_mute = v == "true" || v == "1";
+            else if (k == "mic_low_cut") s.mic_low_cut = v == "true" || v == "1";
+            else if (k == "mic_limiter") s.mic_limiter = v == "true" || v == "1";
             else if (k == "camera_id") s.camera_id = v;       /* 0.1.2 (the scenes: a camera that is not plugged in) */
             else if (k == "camera_name") s.camera_name = v;
         }
@@ -135,6 +162,21 @@ std::string settings_to_json(const Settings &s, const json::Value *keep)
     else v.erase("format");
     if (!s.format_hint.empty()) v.set("format_hint", json::Value::string(s.format_hint));
     else v.erase("format_hint");
+    if (s.mic_gain_db != 0) v.set("mic_gain_db", json::Value::number(s.mic_gain_db));
+    else v.erase("mic_gain_db");
+    if (s.mic_mute) v.set("mic_mute", json::Value::boolean(true));
+    else v.erase("mic_mute");
+    if (s.mic_low_cut) v.set("mic_low_cut", json::Value::boolean(true));
+    else v.erase("mic_low_cut");
+    if (s.mic_limiter) v.set("mic_limiter", json::Value::boolean(true));
+    else v.erase("mic_limiter");
+    if (!s.mic_levels.empty()) {
+        json::Value o = json::Value::object();
+        for (const Settings::MicLevel &m : s.mic_levels) o.set(m.input, json::Value::number(m.percent));
+        v.set("mic_levels", o);
+    } else {
+        v.erase("mic_levels");
+    }
     if (!s.camera_sizes.empty()) {
         json::Value o = json::Value::object();
         for (const Settings::CameraSizes &c : s.camera_sizes) {
@@ -193,6 +235,16 @@ bool settings_from_json(const std::string &text, Settings &out, json::Value *raw
     if (str("sound_input", s)) out.sound_input = s;
     if (str("format", s)) out.format = s; /* validated where it is used (modes/formats.hpp) */
     if (str("format_hint", s) && (s == "pending" || s == "done")) out.format_hint = s;
+    num("mic_gain_db", 0, 24, out.mic_gain_db);
+    if (const json::Value *x = v.get("mic_mute"); x && x->type == json::Value::Bool) out.mic_mute = x->b;
+    if (const json::Value *x = v.get("mic_low_cut"); x && x->type == json::Value::Bool) out.mic_low_cut = x->b;
+    if (const json::Value *x = v.get("mic_limiter"); x && x->type == json::Value::Bool) out.mic_limiter = x->b;
+    if (const json::Value *ml = v.get("mic_levels"); ml && ml->is_obj()) {
+        for (const auto &kv : ml->obj) {
+            if (kv.first.empty() || kv.second.type != json::Value::Num || !std::isfinite(kv.second.n) || out.mic_levels.size() >= 16) continue;
+            out.mic_levels.push_back({kv.first, static_cast<int>(std::lround(std::min(100.0, std::max(0.0, kv.second.n))))});
+        }
+    }
     if (const json::Value *cs = v.get("camera_sizes"); cs && cs->is_obj()) {
         for (const auto &kv : cs->obj) {
             if (!kv.second.is_obj() || kv.first.empty() || out.camera_sizes.size() >= 16) continue;

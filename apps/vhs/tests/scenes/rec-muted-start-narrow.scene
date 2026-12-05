@@ -1,0 +1,38 @@
+# VHS 0.4.0 P2d: a scene that starts muted (the setting was saved): the tag Mic muted from the first second, the meter dark; no notice
+# of silence however long it runs (a mute is not a broken microphone); unmuting brings the sound and the detector counts afresh.
+title VHS 0.4.0 P2d a scene that starts muted, and no silence notice while muted at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_FAKE_MIC silent
+env VHS_DEBUG_METER 1
+env VHS_SET format=mjpeg:1280x720,mic_mute=true
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1500
+key r
+wait 1800
+shot 01-starts-muted
+expect esc
+expect text "Mic muted"
+expect notext "Sound on"
+expect textpart "meter 0 peak 0 muted 1"
+@800x480,480x800,480x640,640x480,480x320,320x480 expect text "Microphone muted. Stop with R, Space or the red button; it asks nothing and saves the scene."
+# 4 s later: the card gives exact zeros, but nobody is told (muted)
+wait 4500
+shot 02-still-muted
+expect notext "No sound from UGREEN camera."
+expect text "Mic muted"
+# unmuted: the zeros are told after 3 s, with the input's name
+key m
+wait 4500
+shot 03-silence-notice
+expect text "No sound from UGREEN camera."
+expect notext "Mic muted"
+key r
+wait 1500
+key esc
+expect quit

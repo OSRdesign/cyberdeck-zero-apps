@@ -1,0 +1,34 @@
+# VHS 0.4.0: the Playback output chooser (Settings > Playback output, the pick list of the toolkit's list: the choices with their dots, the chosen
+# one blue). The row has no chevron (it opens Vinyl's chooser look); the list is the same comfortable list as every other page (one text size per
+# kind of row, owner ruling of 2026-12-04). On a PC without a sound server the list holds Automatic.
+title VHS 0.4.0 Playback output chooser at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1800
+tap "Settings"
+wait 800
+key end
+wait 400
+shot 01-settings-bottom
+expect text "Playback output"
+expect whole "Playback output"
+key enter
+wait 700
+shot 02-output-chooser
+expect esc
+expect text "Automatic"
+expect whole "Automatic"
+key esc
+wait 600
+expect text "Playback output"
+key esc
+wait 800
+key esc
+expect quit
