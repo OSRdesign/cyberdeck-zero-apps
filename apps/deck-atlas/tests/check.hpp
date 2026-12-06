@@ -77,4 +77,5 @@ void test_settings_gps();
 void test_lns();
 void test_ble_source();
 void test_ble_state();
+void test_chip_geom();
 void test_package();

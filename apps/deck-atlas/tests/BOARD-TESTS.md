@@ -216,6 +216,11 @@ deck-atlas` (the lines `ble: ...`, `bluez: ...`, `notice: ...`).
 
 Report: what failed, the log lines around it, and the times of steps 2 and 5.
 
+## T9. The GPS chip (0.3.1)
+
+Checked on seveninch (Pi 4B, 800x480, scale 1.5x) with real screenshots by the verifier: the dish reads (29 px high plate content), the Bluetooth sign is in proportion, the plate is one even fill
+(no darker rectangle), the status page has a gap between the chip and "3D fix", the accuracy reads with the plus-minus sign. Look again on a small panel (480x320 / 320x480) and the deck when one is at hand.
+
 ## T8 record (0.3.0~draft.2 and the owner's outdoor tests; the 0.3.0 package is a rebuild of the draft.3 code)
 
 seveninch, Pi 4B 800x480, T114-GPS firmware 0.10.0: installed OK; step 1 (choose) PASS; step 2/3 link, battery, updates PASS (no fix indoors in

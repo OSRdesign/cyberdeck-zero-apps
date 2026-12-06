@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-06T09:52:56+00:00",
+  "generated_at": "2026-12-06T13:24:31+00:00",
   "registry_id": "cyberdeck-zero-apps",
   "device_targets": [
     "CardputerZero"
@@ -124,9 +124,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.3.0",
+      "version": "0.3.1",
       "published_at": "2026-11-07T16:14:35+00:00",
-      "updated_at": "2026-12-06T09:52:56+00:00",
+      "updated_at": "2026-12-06T13:24:30+00:00",
       "review": {
         "status": "approved"
       },
@@ -135,10 +135,10 @@
       "download": {
         "type": "deb",
         "package": "deck-atlas",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/deck-atlas_0.3.0_arm64.deb",
-        "md5": "8835300f3caacd711511aa880eac33dd",
-        "sha256": "fdf3ffb82d68b9c41b77ad330a607bce06d037ba3ef96783d609237155f26e80",
-        "size": 1786646
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/deck-atlas_0.3.1_arm64.deb",
+        "md5": "efd3c39619918ca1c545800c9fb79e1d",
+        "sha256": "8a80b0c2033301b72d7228f5c2ae4cb032b824b456dd26ff57bc7f4a1beb3971",
+        "size": 1787358
       },
       "depends": "libfreetype6, libinput10, libxkbcommon0, libsqlite3-0, libcurl4t64, ca-certificates",
       "permissions": {

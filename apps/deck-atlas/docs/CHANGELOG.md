@@ -4,6 +4,14 @@ Back to the [app page](../README.md).
 
 ## Changes
 
+- **0.3.1** (2026-12-06): the **GPS chip is redrawn** (owner, on the seveninch's real screen with 0.3.0: "that GPS status pill is weird, satellite dish is small, bluetooth symbol is flattened").
+  Its measures now follow its height only (`src/core/chip_geom.*`): the dish is as high as the plate allows (29 px on the 7 inch panel, it was about 11), the Bluetooth rune keeps its
+  proportions (it was squeezed to 56 % of its width), the "!" sits after the sign, the width is the sum of the parts with even padding, and the plate is at least three quarters of a hit
+  square high (up to 36 px). The plate is an **opaque fill** (at 80 % the map showed through it, and a road or tile edge under the chip read as a darker rectangle behind the sign). On the GPS
+  status page the headline has a **gap** under the chip, and the accuracy is written with the **plus-minus sign** (`±12 m`) where the font has it (else `+-12 m`). Same meaning as before: bars =
+  quality, blue or grey sign, "!" when the link was lost, no sign for USB; the hit area is unchanged. Tests: 11,472 checks (also under ASan/UBSan and TSan), `test_chip_geom.cpp`, 18 `qa-chip-*`
+  scenes at the 7 inch panel's density, 480x320, 320x480 and the deck, and `tests/tools/check_chip_plate.py` (the plate is one fill). **Checked on seveninch (Pi 4B, 800x480) with real
+  screenshots by the verifier:** the chip, the even plate, the status page gap and the plus-minus sign. Not tested on a board: as 0.3.0 (below).
 - **0.3.0** (2026-12-06): **Bluetooth GPS** (launcher report 063, phase P1). A GPS that offers the Location and Navigation
   service, paired in the launcher, can be the position source: Settings > GPS receiver gets **GPS On/Off** (the saved value stays `gps=auto`),
   **Source** (Auto, USB, Bluetooth), **Device** (the paired devices that send a position, None; no scan; the page is titled Device) and the

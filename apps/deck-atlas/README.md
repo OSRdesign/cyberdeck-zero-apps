@@ -1,13 +1,13 @@
 # Deck Atlas (`deck-atlas`)
 
-Version 0.3.0, category Tools (arm64, amd64). An offline map viewer, by touch or keyboard: import your own maps and pan
-and zoom without a network, optionally with online tile sources and a GPS: a USB receiver, or (new in 0.3.0) a **Bluetooth
+Version 0.3.1, category Tools (arm64, amd64). An offline map viewer, by touch or keyboard: import your own maps and pan
+and zoom without a network, optionally with online tile sources and a GPS: a USB receiver, or (new in 0.3.0; 0.3.1 redraws the GPS chip) a **Bluetooth
 GPS** that is paired in the launcher and offers the Location and Navigation service (the T114-GPS), listen-only. It needs a
 screen of at least **480x320** (portrait 320x480 in PDA mode); pasting an API key needs launcher **0.10.12 or later**.
 
 **What was tried on a board.** 0.3.0 (the Bluetooth GPS) was tried on seveninch (Pi 4B, 800x480) with a T114-GPS: choosing the
 device, connecting, the link, battery and update rate on the status page, a link the launcher already holds, the words on the
-pages; the owner ran their own outdoor tests and reported "all good" (no details recorded). **Not tested on a board:** touch, a USB receiver and the Bluetooth
+pages; the owner ran their own outdoor tests and reported "all good" (no details recorded). The 0.3.1 GPS chip (a larger dish, an even opaque plate, the Bluetooth sign in proportion; the status page's gap and the plus-minus sign of the accuracy) was checked on seveninch (Pi 4B, 800x480) with real screenshots by the verifier. **Not tested on a board:** touch, a USB receiver and the Bluetooth
 GPS together (Auto), a lost pairing (bond lost), Bluetooth switched off, a phone holding the T114, the radio sharing of a
 Zero 2 W (Wi-Fi, Bluetooth keyboard and the GPS together), and the portrait boards. The PC tests (decoder, state machine,
 BlueZ backend against a mock, every page at eight screen sizes) cover those cases without radio. 0.2.1 (maps, USB GPS): board

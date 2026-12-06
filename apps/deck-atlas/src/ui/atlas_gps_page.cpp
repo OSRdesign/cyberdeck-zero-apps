@@ -251,8 +251,9 @@ void AtlasApp::build_gps_page()
     lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(head, space_s_, 0);
+    lv_obj_set_style_pad_row(head, std::max(space_s_ / 2, 3), 0);   /* the headline wraps under the chip: a gap, as between the card's rows */
     if (!gp_.built_off) {
-        const int ch = body_px_ * 5 / 2, cwid = ch * 9 / 4 + (bt || problem ? ch * 3 / 5 : 0);   /* the map chip's proportions, a little larger than there */
+        const int ch = body_px_ * 5 / 2, cwid = chip_width(ch, atlas::map_metrics(overlay_input()).pad, bt || problem);   /* the chip as on the map */   /* the map chip's proportions, a little larger than there */
         gp_.chip = lv_obj_create(head);
         plain(gp_.chip);
         lv_obj_set_size(gp_.chip, cwid, ch);
@@ -410,7 +411,16 @@ void AtlasApp::apply_gps_text(const atlas::GpsPageText &t)
         if (t.detail.empty()) lv_obj_add_flag(gp_.detail, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_remove_flag(gp_.detail, LV_OBJ_FLAG_HIDDEN);
     }
-    for (const auto &f : gp_.fields) set(f.first, t.*(f.second));
+    for (const auto &f : gp_.fields) {
+        std::string text = t.*(f.second);
+        /* the accuracy reads "+-12 m" in the core; the plus-minus sign (U+00B1) is drawn where the label's font (with its fallback chain) has it */
+        if (f.second == &atlas::GpsPageText::accuracy && text.compare(0, 2, "+-") == 0) {
+            lv_font_glyph_dsc_t dsc;
+            const lv_font_t *font = lv_obj_get_style_text_font(f.first, LV_PART_MAIN);
+            if (font && lv_font_get_glyph_dsc(font, &dsc, 0xB1, 0)) text = std::string("\xC2\xB1") + text.substr(2);
+        }
+        set(f.first, text);
+    }
     for (const auto &o : gp_.optional) {   /* a row with no text is not drawn */
         if ((t.*(o.second)).empty()) lv_obj_add_flag(o.first, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_remove_flag(o.first, LV_OBJ_FLAG_HIDDEN);

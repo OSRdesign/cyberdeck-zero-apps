@@ -8,7 +8,7 @@ An offline map viewer for the cyberdeck, by touch or keyboard: import your own m
 `z/x/y` tile folder from a tile downloader, converted on the board into one MBTiles file) from the SD card or a USB
 stick, then pan and zoom without any network. Three online tile sources come with the map engine, all **off** until you
 switch them on (OpenTopoMap, and Thunderforest and Geoapify with your own free key); the tiles you looked at stay on the
-SD card. Version **0.3.0** (2026-12-06; 0.3.0 added the Bluetooth GPS, 0.2.1 of 2026-11-30 was the last before it), category Tools. Native fullscreen app (kind A of
+SD card. Version **0.3.1** (2026-12-06; 0.3.0 added the Bluetooth GPS, 0.3.1 redraws the GPS chip, 0.2.1 of 2026-11-30 was the last before them), category Tools. Native fullscreen app (kind A of
 the guidelines: it has its own pages, lists and forms) on the launcher's `cp0_lvgl` with its **map engine**
 (`cp0_map.h`, switched on for this app only), MIT. Version 0.2.0 adds the **GPS**: a USB receiver's position as a dot on the map, follow mode and
 `position.state` for other apps (off until you switch it on in Settings; listen-only, and the position never leaves the
@@ -21,6 +21,7 @@ wsl -e sh apps/deck-atlas/build.sh host                 # unit tests (8,843 chec
 python3 apps/deck-atlas/tests/tools/check_follow_shots.py <host out dir>   # the follow button against the zoom buttons (Pillow, numpy, scipy)
 python3 apps/deck-atlas/tests/tools/check_chip_shots.py <host out dir>     # the chip's bars and colours in the GPS shots
 python3 apps/deck-atlas/tests/tools/check_status_shots.py <host out dir>   # the GPS status page: nothing clipped, the chip, the systems' colours, the sky ring round
+python3 apps/deck-atlas/tests/tools/check_chip_plate.py <host out dir>     # the chip's plate is one even fill in the qa-chip-* shots (optional: needs Pillow only; fails on a translucent plate)
 wsl -e sh apps/deck-atlas/build.sh cross                # the arm64 binary into root/
 wsl -e sh apps/deck-atlas/build.sh cross --arch amd64   # the amd64 binary into root.amd64/
 python3 tools/make_registry.py --only deck-atlas --out <dir>            # a local arm64 .deb, no registry

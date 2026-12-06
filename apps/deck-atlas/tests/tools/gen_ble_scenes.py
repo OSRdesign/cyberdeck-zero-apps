@@ -241,6 +241,37 @@ def pages(group, sizes, ppmm, kind):
     return "\n".join(L) + "\n"
 
 
+CHIPS = [   # name, DECKATLAS_BLE, source, device, extra env, wait ms
+    ("fix", "fix", "ble", "T114-GPS", {}, 3000),
+    ("search", "search", "ble", "T114-GPS", {}, 3000),
+    ("connecting", "connecting", "ble", "T114-GPS", {}, 2000),
+    ("lost", "lost", "ble", "T114-GPS", {}, 6000),
+    ("btoff", "btoff", "ble", "T114-GPS", {}, 2500),
+    ("usb", "empty", "auto", None, {"DECKATLAS_GPS_FEED": "fix3d"}, 3000),
+]
+CHIP_GROUPS = [("seven", "800x480", 520, "1.5x"),     # the 7 inch 800x480 panel (154 x 86 mm), the engine's display scale 1.5x
+               ("small", "480x320 320x480", 630, None),
+               ("deck", "640x480", None, None)]
+
+
+def chip_scene(group, sizes, ppmm, scale, name, scen, source, device, extra, wait):
+    L = ["# Deck Atlas 0.3.1, the GPS chip at the density of a real panel (%s). Synthetic only (src/core/ble_demo.cpp)." % group,
+         "# Written by tests/tools/gen_ble_scenes.py. The log line 'chip: dish N, bars WxH, rune WxH' gives the measures drawn; tests/test_chip_geom.cpp pins them.",
+         "title GPS chip: %s, %s" % (name, group), "sizes %s" % sizes]
+    if ppmm:
+        L.append("ppmm %d" % ppmm)
+    L += ["env DECKATLAS_DEMO 1", "env DECKATLAS_GPS auto", "env DECKATLAS_GPS_SOURCE %s" % source, "env DECKATLAS_BLE %s" % scen]
+    if device:
+        L.append("env DECKATLAS_BLE_DEVICE %s" % device)
+    L += ["env DECKATLAS_BLE_HINT 1", "env DECKATLAS_VIEW %s" % MAP]
+    if scale:
+        L.append("env DECKATLAS_SCALE %s" % scale)
+    for k, v in extra.items():
+        L.append("env %s %s" % (k, v))
+    L += ["", "wait %d" % wait, "shot 01-map", 'expect text "Map"', "expect esc", "key s", "wait 500", "shot 02-status"]
+    return "\n".join(L) + "\n"
+
+
 def main():
     n = 0
     for group, sizes, ppmm in GROUPS:
@@ -254,6 +285,12 @@ def main():
             fn = os.path.join(OUT, "%s-ble-%s.scene" % (group, kind))
             with open(fn, "w", encoding="utf-8", newline="\n") as f:
                 f.write(pages(group, sizes, ppmm, kind))
+            n += 1
+    for gname, gsizes, gppmm, gscale in CHIP_GROUPS:
+        for st in CHIPS:
+            fn = os.path.join(OUT, "qa-chip-%s-%s.scene" % (st[0], gname))
+            with open(fn, "w", encoding="utf-8", newline="\n") as f:
+                f.write(chip_scene(gname, gsizes, gppmm, gscale, *st))
             n += 1
     print(n, "scenes")
 

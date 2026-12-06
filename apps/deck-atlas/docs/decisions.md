@@ -141,3 +141,29 @@ Owner rulings of 2026-12-06, as the Controller gave them:
 On the GPS source page the line under the list kept describing Auto while USB or Bluetooth was highlighted. It now follows the highlighted row, whatever moved
 the highlight (Up / Down, a tap, the first open with the row in use highlighted). One text per row (`gps_source_description`, unit tested; the scene
 `qa-ble-settings` walks the three rows by keys and by a tap). The two new texts are proposed strings.
+
+### The GPS chip on the seveninch's real screen (0.3.1~draft.1, 2026-12-06)
+
+Owner, looking at the 7 inch 800x480 panel at display scale 1.5x: "that GPS status pill is weird, satellite dish is small, bluetooth symbol is flattened".
+**Root cause**, two things in `atlas_chip.cpp` of 0.3.0:
+1. The plate's width was taken from the map's zoom buttons (1.5 plates plus a fixed room for the sign), not from what the chip holds. The dish took what the
+   bars, the "!" slot and the sign left over: on a small panel the three bars and the sign (their sizes follow the plate's height) already used the width, so the
+   dish was squeezed to about 11 px in a 26 px high plate. On the PC renders (a denser panel, a wider plate) the same code looked fine, so the PC scenes did not show it.
+2. The Bluetooth rune was drawn in a box 3/8 of H wide and H high from a drawing that is 16 units wide and 24 high: one axis scaled 0.023 H per unit, the other 0.042 H, the
+   rune squeezed to 56 % of its width ("flattened").
+**Fix:** the measures are a function of the plate's height only (`atlas::chip_geom`, unit tested): the dish is H high, the bars, gaps and the "!" are fractions of H, the rune is
+drawn at one scale on both axes (90 % of H high), the width is the sum of the parts and their padding, and the plate is at least three quarters of a hit square high (at most
+36 px for that rule). Meaning unchanged; the owner-accepted blue / grey sign stays; the hit square is as before (44 px high on the small panels, 79 px on the deck).
+Renders before and after at 800x480 @ 520 px per 100 mm (the 7 inch panel, scale 1.5x), 480x320 and 320x480 @ 630, and the deck: `pkg-out-atlas-p1/qa-chip/`; scenes `qa-chip-*`.
+
+### The chip's plate, the status page gap and the accuracy sign (0.3.1~draft.2, 2026-12-06)
+
+Seen on the seveninch's real screen with 0.3.1~draft.1: a darker rectangle behind the Bluetooth sign, the "3D fix" line right under the chip's border, "+-12 m".
+- **Darker rectangle, root cause:** the plate was filled at 80 % opacity (the engine's zoom buttons are too, and 0.3.0 did the same). The map shows through a fifth of the
+  way: where a tile edge, a road or a dark area lay under the right part of the chip, that part looked like a rectangle of another shade, as if the sign had a tile of its own.
+  It does not: the chip is one drawing in one event (the object has no child, and the sign is lines only; nothing but the plate is filled except the bars and the "!").
+  The PC scenes did not show it because the fixture map is flat under the chip. **Fix:** the plate is opaque (LV_OPA_COVER). `tests/tools/check_chip_plate.py` reads the shots of
+  the `qa-chip-*` scenes and fails when the first and last row inside the plate's outline are not one exact colour; on the draft.1 shots it fails for all 24, on draft.2 it passes.
+- **Gap:** the card's headline wraps under the chip and the wrapping row had no row gap; it has half a card gap now.
+- **Accuracy:** "+-" is the core's plain ASCII text, not a design choice (the tests and `position.state` knowledge use it). The page now draws the plus-minus sign (U+00B1) when the label's font
+  (the builtin Montserrat copy with the launcher's DejaVu Sans behind it) has the glyph, else it stays "+-" (checked at run time, `lv_font_get_glyph_dsc`). The builtin Montserrat has no U+00B1; DejaVu Sans does.

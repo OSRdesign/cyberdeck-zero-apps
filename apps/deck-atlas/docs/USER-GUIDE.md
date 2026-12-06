@@ -116,8 +116,8 @@ GPS Off the app opens no port at all and the Map tab is exactly what 0.1.0 drew.
     line (Good 3D fix, Fix with weak geometry, signal lost and how long ago); the device (the USB product string, else the USB
     id), the port, the speed (9600 baud, "(auto)" when found by listening), sentences per second, the last data (N s ago), the
     count of sentences with a bad checksum, and how the port was chosen (Auto: known receiver, or Chosen by hand).
-  - **Position:** latitude and longitude (6 decimals, N S E W), altitude (MSL), the accuracy (+-m, the HDOP value the ring on the map
-    uses), speed (km/h or mph by the Units setting, m/s small), course (degrees and a compass word), the UTC date and time of the
+  - **Position:** latitude and longitude (6 decimals, N S E W), altitude (MSL), the accuracy (± m, the HDOP value the ring on the map
+    uses; written +- m when the font has no plus-minus sign), speed (km/h or mph by the Units setting, m/s small), course (degrees and a compass word), the UTC date and time of the
     fix. A hyphen where a value is unknown.
   - **Dilution of precision:** HDOP, VDOP, PDOP (from the receiver's GSA), the fix mode and the satellites used.
   - **Satellites:** in view and in the fix; a legend with a count per system (G GPS, R GLONASS, E Galileo, C BeiDou, J QZSS, S SBAS);
@@ -167,7 +167,7 @@ shows, if it asks). When it shows up as paired there, you are done in the launch
    says how it works. There is no scan: the list is what Bluetooth already knows. If your device is not listed, pair it in the
    launcher first (switch the GPS on and keep it close while you pair), then come back.
 
-**What you see.** The map's GPS chip gets a small Bluetooth sign next to the bars: **blue** while the link is up, **grey** while it
+**What you see.** The map's GPS chip (a dish as high as the chip, three bars, on one opaque plate; since 0.3.1 the same measures at every screen density) gets a Bluetooth sign next to the bars, in proportion: **blue** while the link is up, **grey** while it
 is not; a USB GPS has no sign. While Atlas is connecting the dish is shown with outlined bars, not crossed out; crossed out
 means there is nothing to connect to (no device chosen, not paired any more, Bluetooth off or missing, no answer). A tap on the chip
 opens the status page; it says why in words (see below). Small notices (4 seconds, no sound) tell what happens: "Bluetooth GPS
