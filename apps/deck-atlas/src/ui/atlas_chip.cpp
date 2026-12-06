@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace atlasui {
 
@@ -122,8 +123,8 @@ void AtlasApp::gps_layout_chip()
 {
     if (!gps_chip_) return;
     const atlas::MapMetrics mm = atlas::map_metrics(overlay_input());
-    chip_w_ = mm.plate * 3 / 2;
     chip_h_ = mm.row_h;
+    chip_w_ = mm.plate * 3 / 2 + (gps_chip_state_.bt != atlas::BtMark::None ? chip_h_ * 3 / 5 : 0);   /* the Bluetooth sign's room */
     const int vx = mm.margin, vy = mm.margin + mm.row_h + mm.margin / 2;
     const int tw = std::max(chip_w_, target_), th = std::max(chip_h_, target_);
     const int ox = std::max(0, vx + chip_w_ / 2 - tw / 2), oy = std::max(0, vy + chip_h_ / 2 - th / 2);
@@ -131,6 +132,11 @@ void AtlasApp::gps_layout_chip()
     chip_dy_ = vy - oy;
     lv_obj_set_size(gps_chip_, tw, th);
     lv_obj_set_pos(gps_chip_, ox, oy);
+    static int last_w = 0, last_h = 0, last_tw = 0, last_th = 0;
+    if (last_w != chip_w_ || last_h != chip_h_ || last_tw != tw || last_th != th) {   /* for the QA hand-off: the drawn plate and the touch square */
+        last_w = chip_w_, last_h = chip_h_, last_tw = tw, last_th = th;
+        log_line("controls: gps-chip drawn %dx%d hit %dx%d", chip_w_, chip_h_, tw, th);
+    }
     lv_obj_invalidate(gps_chip_);
 }
 
@@ -174,10 +180,11 @@ void draw_chip(lv_layer_t *layer, const lv_area_t &a, const atlas::ChipState &cs
     const int H = std::max(chip_h - 2 * vp, 8);
     const int bw = std::max(H / 5, 3), bgap = std::max(H / 10, 1), g = std::max(H / 4, 3);
     const int bars_w = 3 * bw + 2 * bgap, ex_w = std::max(bw * 2 / 3, 2);
+    const int bt_w = cs.bt != atlas::BtMark::None ? std::max(H * 3 / 8, 6) : 0, bt_room = bt_w ? g + bt_w : 0;   /* the sign: a Bluetooth link */
     int s = H;
     const int avail = chip_w - 2 * hp;
-    if (s + g + bars_w + g + ex_w > avail) s = std::max(avail - (g + bars_w + g + ex_w), 8);
-    const int group = s + g + bars_w + g + ex_w;
+    if (s + g + bars_w + g + ex_w + bt_room > avail) s = std::max(avail - (g + bars_w + g + ex_w + bt_room), 8);
+    const int group = s + g + bars_w + g + ex_w + bt_room;
     const int gx = a.x1 + (chip_w - group) / 2, gy = a.y1 + (chip_h - H) / 2;
     const bool none = cs.level == atlas::ChipLevel::NoReceiver;
     draw_dish(layer, gx, gy + (H - s) / 2, s, none ? pal::kMuted : pal::kText, cs.crossed);
@@ -195,6 +202,17 @@ void draw_chip(lv_layer_t *layer, const lv_area_t &a, const atlas::ChipState &cs
         const lv_area_t bar = {x, y1 - bh + 1, x + bw - 1, y1};
         if (i < cs.bars) fill_rect(layer, bar, colour, cs.stale ? LV_OPA_40 : LV_OPA_COVER, 0);
         else outline(layer, bar, pal::kMuted, LV_OPA_80, 1, 0);
+    }
+    if (bt_w) { /* the Bluetooth sign: the rune in a bt_w x H box after the "!" slot, blue while the link is up, grey while it is not */
+        const int x0 = bx0 + bars_w + g + ex_w + g;
+        const std::uint32_t c = cs.bt == atlas::BtMark::Up ? pal::kAccent : 0x8A8A8A;
+        const int w = std::max(H / 14, 2);
+        auto px = [&](double u, double v) { return std::pair<double, double>(x0 + u / 16.0 * (bt_w - 1), gy + v / 24.0 * (H - 1)); };
+        const double pts[6][2] = {{3, 7}, {13, 17}, {8, 22}, {8, 2}, {13, 7}, {3, 17}};
+        for (int i = 0; i < 5; ++i) {
+            const auto a1 = px(pts[i][0], pts[i][1]), b1 = px(pts[i + 1][0], pts[i + 1][1]);
+            stroke(layer, a1.first, a1.second, b1.first, b1.second, c, w);
+        }
     }
     if (cs.stale) { /* the "!": a bar and a dot */
         const int ex = bx0 + bars_w + g, top = gy + H / 8, bottom = gy + H - 1 - H / 8, dot = std::max(ex_w, 2);

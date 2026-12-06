@@ -93,7 +93,7 @@ void test_settings_gps()
 
     /* the labels of the rows */
     CHECK_EQ(std::string(gps_label(false)), std::string("Off"));
-    CHECK_EQ(std::string(gps_label(true)), std::string("Auto"));
+    CHECK_EQ(std::string(gps_label(true)), std::string("On"));   /* 0.3.0: On (the saved value stays gps=auto) */
     CHECK_EQ(gps_port_label("", false), std::string("Auto"));
     CHECK_EQ(gps_port_label("/dev/ttyACM0", true), std::string("ttyACM0"));
     CHECK_EQ(gps_port_label("/dev/ttyUSB1", false), std::string("ttyUSB1 (absent)"));

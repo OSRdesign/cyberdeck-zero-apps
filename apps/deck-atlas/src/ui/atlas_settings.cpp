@@ -25,6 +25,8 @@ enum : std::intptr_t {
     kCache,
     kClear,
     kGps,
+    kGpsSource,
+    kBleDevice,
     kGpsPort,
     kGpsSpeed,
     kGpsStatus,
@@ -71,17 +73,25 @@ std::vector<cp0::ui::ListRow> AtlasApp::settings_rows() const
     rows.push_back(ListRow::item("Saved now", usage, ValueTone::Normal, kUsage, RowAffordance::Info));
     rows.push_back(ListRow::section("GPS receiver"));
     rows.push_back(ListRow::item("GPS", atlas::gps_label(settings_.gps), ValueTone::Normal, kGps, RowAffordance::Edit));
-    rows.push_back(ListRow::item("Port",
-                                 atlas::gps_port_label(settings_.gps_port,
-                                                       std::find(gps_present_.begin(), gps_present_.end(), settings_.gps_port) !=
-                                                           gps_present_.end()),
-                                 ValueTone::Normal, kGpsPort, RowAffordance::Edit));
-    rows.push_back(ListRow::item("Speed", atlas::gps_speed_label(settings_.gps_baud), ValueTone::Normal, kGpsSpeed,
-                                 RowAffordance::Edit));
+    rows.push_back(ListRow::item("Source", atlas::gps_source_label(settings_.gps_source), ValueTone::Normal, kGpsSource,
+                                 RowAffordance::Open));
+    if (settings_.gps_source != atlas::GpsSourceMode::Usb)
+        rows.push_back(ListRow::item("Device", atlas::ble_device_label(settings_.gps_ble_name), ValueTone::Normal, kBleDevice,
+                                     RowAffordance::Open));
+    const bool usb_rows = settings_.gps_source != atlas::GpsSourceMode::Ble;
+    if (usb_rows) {
+        rows.push_back(ListRow::item("Port",
+                                     atlas::gps_port_label(settings_.gps_port,
+                                                           std::find(gps_present_.begin(), gps_present_.end(), settings_.gps_port) !=
+                                                               gps_present_.end()),
+                                     ValueTone::Normal, kGpsPort, RowAffordance::Edit));
+        rows.push_back(ListRow::item("Speed", atlas::gps_speed_label(settings_.gps_baud), ValueTone::Normal, kGpsSpeed,
+                                     RowAffordance::Edit));
+    }
     gps_row_shown_ = atlas::gps_row_value(gps_status_);
     rows.push_back(ListRow::item("Status", gps_row_shown_, ValueTone::Normal, kGpsStatus, RowAffordance::Open));
-    rows.push_back(ListRow::item("Not found by itself? Pick its port above.", "",
-                                 ValueTone::Normal, kGpsHint, RowAffordance::Info));
+    if (usb_rows)
+        rows.push_back(ListRow::item("Not found by itself? Pick its port above.", "", ValueTone::Normal, kGpsHint, RowAffordance::Info));
     rows.push_back(ListRow::section("About"));
     rows.push_back(ListRow::item("Version", kVersion, ValueTone::Normal, kVersionRow, RowAffordance::Info));
     rows.push_back(ListRow::item("Map data and credits", "", ValueTone::Normal, kAbout, RowAffordance::Open));
@@ -137,6 +147,8 @@ void AtlasApp::settings_activate(std::intptr_t id)
         settings_.gps = !settings_.gps;
         gps_apply_settings();
         break;
+    case kGpsSource: open_position_source(); return;
+    case kBleDevice: open_ble_choose(); return;
     case kGpsPort:
         gps_refresh_ports();
         settings_.gps_port = atlas::next_gps_port(settings_.gps_port, gps_present_);

@@ -74,4 +74,7 @@ void test_gps_demo();
 void test_follow();
 void test_position_state();
 void test_settings_gps();
+void test_lns();
+void test_ble_source();
+void test_ble_state();
 void test_package();

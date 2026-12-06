@@ -52,9 +52,14 @@ std::string accuracy_text(const Fix &f)
 std::string speed_text(double mps, bool miles)
 {
     if (mps < 0) return kUnknownText;
+    return speed_short_text(mps, miles) + " (" + fmt("%.1f", mps) + " m/s)";
+}
+
+std::string speed_short_text(double mps, bool miles)
+{
+    if (mps < 0) return kUnknownText;
     const double v = mps * (miles ? 2.236936 : 3.6);
-    const std::string main = fmt(v < 9.95 ? "%.1f" : "%.0f", v) + (miles ? " mph" : " km/h");
-    return main + " (" + fmt("%.1f", mps) + " m/s)";
+    return fmt(v < 9.95 ? "%.1f" : "%.0f", v) + (miles ? " mph" : " km/h");
 }
 
 const char *compass_word(double deg)
@@ -123,13 +128,119 @@ std::string per_system_text(const std::vector<SkySat> &sats)
 
 bool GpsPageText::operator==(const GpsPageText &o) const
 {
-    return off == o.off && headline == o.headline && detail == o.detail && chip == o.chip && device == o.device &&
+    return off == o.off && variant == o.variant && source == o.source && link == o.link && battery == o.battery &&
+           updates == o.updates && also_found == o.also_found && battery_low == o.battery_low && headline == o.headline && detail == o.detail && chip == o.chip && device == o.device &&
            port == o.port && speed == o.speed && rate == o.rate && last_data == o.last_data &&
            bad_checksums == o.bad_checksums && chosen == o.chosen && lat == o.lat && lon == o.lon &&
-           altitude == o.altitude && accuracy == o.accuracy && speed_over_ground == o.speed_over_ground &&
+           altitude == o.altitude && accuracy == o.accuracy && speed_over_ground == o.speed_over_ground && speed_short == o.speed_short &&
            course == o.course && utc_date == o.utc_date && utc_time == o.utc_time && hdop == o.hdop && vdop == o.vdop && pdop == o.pdop && mode == o.mode &&
            used == o.used && in_view == o.in_view && in_fix == o.in_fix && per_system == o.per_system;
 }
+
+namespace {
+
+std::string link_word(BleLink l)
+{
+    switch (l) {
+    case BleLink::Live: return "Connected";
+    case BleLink::Starting:
+    case BleLink::Connecting:
+    case BleLink::Subscribing: return "Connecting";
+    case BleLink::Lost: return "Reconnecting";
+    case BleLink::NoAnswer: return "Not answering";
+    case BleLink::NotPaired: return "Not paired";
+    case BleLink::BtOff: return "Bluetooth off";
+    case BleLink::NoBt: return "No Bluetooth";
+    case BleLink::NoService: return "No position service";
+    case BleLink::None: break;
+    }
+    return "None chosen";
+}
+
+/* The page of a Bluetooth GPS (headlines and details: the canvas' words, docs/decisions.md). */
+GpsPageText ble_page_text(const GpsStatus &s, bool miles, std::int64_t now_ms, GpsPageText t)
+{
+    const std::string dash = kUnknownText;
+    const std::string name = s.ble.name.empty() ? std::string("the Bluetooth GPS") : s.ble.name;
+    t.source = s.via_auto ? "Bluetooth GPS (Auto)" : "Bluetooth GPS";
+    t.variant = PageVariant::Ble;
+    switch (s.ble.link) {
+    case BleLink::None:
+        t.variant = PageVariant::BleProblem;
+        t.headline = "No Bluetooth GPS chosen";
+        t.detail = "Choose one in Settings > GPS receiver > Device. Pair it first in the launcher: Settings > Bluetooth.";
+        return t;
+    case BleLink::NotPaired:
+        t.variant = PageVariant::BleProblem;
+        t.headline = name + " is not paired any more";
+        t.detail = "Pair it again in the launcher: Settings > Bluetooth. Remove the old entry there first.";
+        return t;
+    case BleLink::NoAnswer:
+        t.variant = PageVariant::BleProblem;
+        t.headline = name + " does not answer";
+        t.detail = "Is it switched on and close? A Bluetooth GPS talks to one device at a time: disconnect it from your phone.";
+        return t;
+    case BleLink::BtOff:
+        t.variant = PageVariant::BleProblem;
+        t.headline = "Bluetooth is off";
+        t.detail = "Switch it on in the launcher: Settings > Bluetooth.";
+        return t;
+    case BleLink::NoBt:
+        t.variant = PageVariant::BleProblem;
+        t.headline = "No Bluetooth on this board";
+        t.detail = "Use a USB GPS receiver instead.";
+        return t;
+    case BleLink::NoService:
+        t.variant = PageVariant::BleProblem;
+        t.headline = name + " does not send a position";
+        t.detail = "It does not offer a position. Choose another device in Settings > GPS receiver > Device.";
+        return t;
+    case BleLink::Starting:
+    case BleLink::Connecting:
+    case BleLink::Subscribing:
+    case BleLink::Lost:
+    case BleLink::Live: break;
+    }
+    if (s.has_fix()) {
+        t.headline = s.kind == GpsStatus::Kind::Fix3D ? "3D fix" : "2D fix";
+        t.detail = chip_description(t.chip);
+        if (s.stale) t.detail += ", last fix " + age_text(s.fix.fix_ms, s.fix.fix_ms + s.age_ms);
+    } else if (s.ble.link == BleLink::Live) {
+        t.headline = "Searching for satellites";
+        t.detail = chip_description(t.chip);
+    } else {
+        t.headline = "Connecting to " + name;
+        t.detail = "This takes a few seconds.";
+    }
+    t.device = s.ble.name.empty() ? dash : s.ble.name;
+    t.link = link_word(s.ble.link);
+    if (s.ble.battery >= 0) {
+        t.battery = std::to_string(s.ble.battery) + " %" + (s.ble.battery <= 20 ? " (low)" : "");
+        t.battery_low = s.ble.battery <= 20;
+    }
+    t.updates = s.ble.link == BleLink::Live && s.ble.updates_per_s > 0 ? fmt("%.1f", s.ble.updates_per_s) + " per s" : dash;
+    t.last_data = age_text(s.ble.last_data_ms, now_ms);
+    t.lat = t.lon = t.altitude = t.accuracy = t.speed_over_ground = t.speed_short = t.course = t.utc_date = t.utc_time = dash;
+    if (s.has_fix()) {
+        const Fix &f = s.fix;
+        t.lat = lat_text(f.lat);
+        t.lon = lon_text(f.lon);
+        t.altitude = altitude_text(f);
+        t.accuracy = f.hdop >= 0 ? accuracy_text(f) : dash;
+        t.speed_over_ground = speed_text(f.speed_mps, miles);
+        t.speed_short = speed_short_text(f.speed_mps, miles);
+        t.course = f.speed_mps >= 0 && f.speed_mps < 3.0 / 3.6 ? dash : course_text(f.course_deg);   /* the GPS sends a course from 3 km/h */
+        t.utc_date = utc_date_text(f.utc);
+        t.utc_time = utc_time_text(f.utc);
+    }
+    t.hdop = dop_text(s.dop.hdop);
+    t.mode = s.has_fix() ? (s.kind == GpsStatus::Kind::Fix3D ? "3D" : "2D") : (s.ble.link == BleLink::Live ? "none" : dash);
+    t.used = (s.has_fix() || s.ble.link == BleLink::Live) && s.fix.sats_used >= 0 ? std::to_string(s.fix.sats_used) : dash;
+    t.in_view = (s.has_fix() || s.ble.link == BleLink::Live) && s.fix.sats_view >= 0 ? std::to_string(s.fix.sats_view) : dash;
+    return t;
+}
+
+} // namespace
 
 GpsPageText gps_page_text(const GpsStatus &s, bool miles, std::int64_t now_ms)
 {
@@ -138,9 +249,14 @@ GpsPageText gps_page_text(const GpsStatus &s, bool miles, std::int64_t now_ms)
     t.chip = chip_state(s);
     if (s.kind == GpsStatus::Kind::Off) {
         t.off = true;
+        t.variant = PageVariant::Off;
         t.headline = "GPS is off. Switch it on in Settings > GPS receiver.";
         return t;
     }
+    if (s.source == SourceKind::Ble) return ble_page_text(s, miles, now_ms, t);
+    t.variant = PageVariant::Usb;
+    if (s.ble_chosen) t.source = s.via_auto ? "USB GPS (Auto)" : "USB GPS";
+    t.also_found = s.also_found.empty() ? std::string() : s.also_found + ", not used";
     const bool port_open = !s.link.port.empty();
     switch (s.kind) {
     case GpsStatus::Kind::NoDevice:
@@ -198,7 +314,7 @@ GpsPageText gps_page_text(const GpsStatus &s, bool miles, std::int64_t now_ms)
     }
 
     /* the position (a stale fix keeps its last values) */
-    t.lat = t.lon = t.altitude = t.accuracy = t.speed_over_ground = t.course = t.utc_date = t.utc_time = dash;
+    t.lat = t.lon = t.altitude = t.accuracy = t.speed_over_ground = t.speed_short = t.course = t.utc_date = t.utc_time = dash;
     if (s.has_fix()) {
         const Fix &f = s.fix;
         t.lat = lat_text(f.lat);
@@ -206,6 +322,7 @@ GpsPageText gps_page_text(const GpsStatus &s, bool miles, std::int64_t now_ms)
         t.altitude = altitude_text(f);
         t.accuracy = f.hdop >= 0 ? accuracy_text(f) : dash;
         t.speed_over_ground = speed_text(f.speed_mps, miles);
+        t.speed_short = speed_short_text(f.speed_mps, miles);
         t.course = course_text(f.course_deg);
         t.utc_date = utc_date_text(f.utc);
         t.utc_time = utc_time_text(f.utc);
@@ -236,6 +353,21 @@ GpsPageText gps_page_text(const GpsStatus &s, bool miles, std::int64_t now_ms)
 
 std::string gps_row_value(const GpsStatus &s)
 {
+    if (s.source == SourceKind::Ble && s.kind != GpsStatus::Kind::Off) {
+        switch (s.ble.link) {
+        case BleLink::None: return "None chosen";
+        case BleLink::Starting:
+        case BleLink::Connecting:
+        case BleLink::Subscribing: return "Connecting";
+        case BleLink::Lost: return s.has_fix() ? "Reconnecting" : "Reconnecting";
+        case BleLink::NotPaired: return "Not paired";
+        case BleLink::BtOff: return "Bluetooth off";
+        case BleLink::NoBt: return "No Bluetooth";
+        case BleLink::NoAnswer: return "No answer";
+        case BleLink::NoService: return "No service";
+        case BleLink::Live: break;
+        }
+    }
     switch (s.kind) {
     case GpsStatus::Kind::Off: return "Off";
     case GpsStatus::Kind::NoDevice:

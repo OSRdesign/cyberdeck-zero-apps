@@ -1,0 +1,41 @@
+# Deck Atlas, Bluetooth GPS (P1): no Bluetooth GPS chosen. Synthetic only: src/core/ble_demo.cpp plays the GPS (an invented point).
+# Written by tests/tools/gen_ble_scenes.py. Shots: 01 the map (chip, notice), 02 the status page, 03 its second screen, 04 Settings > GPS receiver.
+title Bluetooth GPS: no Bluetooth GPS chosen
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_SOURCE ble
+env DECKATLAS_BLE two
+env DECKATLAS_BLE_HINT 1
+env DECKATLAS_VIEW 48.889643,2.269995,16
+
+wait 1500
+shot 01-map
+expect text "Map"
+expect esc
+key s
+wait 500
+shot 02-status
+expect whole "No Bluetooth GPS chosen"
+expect whole "Choose one in Settings > GPS receiver > Device. Pair it first in the launcher: Settings > Bluetooth."
+key down
+key down
+key down
+wait 300
+shot 03-status-scrolled
+key esc
+wait 300
+key tab
+key tab
+wait 600
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 300
+shot 04-settings
+expect textpart "GPS RECEIVER"

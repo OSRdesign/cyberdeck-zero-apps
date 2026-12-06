@@ -1,0 +1,40 @@
+# Deck Atlas, Bluetooth GPS (P1): Bluetooth GPS page: the chosen device is not paired any more. Synthetic only.
+# Written by tests/tools/gen_ble_scenes.py.
+title Bluetooth GPS: Bluetooth GPS page: the chosen device is not paired any more
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_SOURCE ble
+env DECKATLAS_BLE unpaired
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_BLE_HINT 1
+env DECKATLAS_VIEW 48.889643,2.269995,16
+
+wait 5800
+key tab
+key tab
+wait 600
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 300
+shot 01-settings
+expect textpart "GPS RECEIVER"
+expect whole "Source"
+key down
+key enter
+wait 1200
+shot 02-choose
+expect whole "PAIRED DEVICES"
+expect whole "T114-GPS is not paired any more"
+expect whole "Not paired"
+expect whole "None"
+key esc
+wait 400
+expect textpart "GPS RECEIVER"
+expect noquit

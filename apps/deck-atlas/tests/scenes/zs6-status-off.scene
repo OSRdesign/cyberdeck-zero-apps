@@ -23,6 +23,8 @@ key down
 key down
 key down
 key down
+key down
+key down
 wait 300
 shot settings-row
 expect text "Status"

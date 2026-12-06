@@ -70,7 +70,8 @@ characters.
 
 ## GPS (0.2.0)
 
-Settings > **GPS receiver** has three rows: **GPS** (Off, the default; Auto), **Port** (Auto, or one of the serial ports
+Settings > **GPS receiver** has these rows: **GPS** (Off, the default; On: since 0.3.0 the saved value is the same as the old "Auto"),
+**Source** (Auto, USB, Bluetooth: see [Bluetooth GPS](#bluetooth-gps-030) below), **Device** (the Bluetooth GPS), **Port** (Auto, or one of the serial ports
 present, `/dev/ttyACM*` and `/dev/ttyUSB*`, known receiver or not, one tap for the next) and **Speed** (Auto, 9600, 4800, 38400, 115200). With
 GPS Off the app opens no port at all and the Map tab is exactly what 0.1.0 drew.
 
@@ -145,6 +146,63 @@ GPS Off the app opens no port at all and the Map tab is exactly what 0.1.0 drew.
   this deck. The GPS adds no network use; the online sources keep the rules above.
 - **Not in this version:** setting the system clock from the receiver (later, as an offer with a sudo prompt), tracks, a GPS
   page with the satellites, recording while the app is hidden.
+
+## Bluetooth GPS (0.3.0)
+
+A GPS that talks Bluetooth LE and offers the standard **Location and Navigation** service (the T114-GPS, for one) can feed the map
+instead of a USB receiver. Atlas only **listens** to it.
+
+**1. Pair it in the launcher, not in Atlas.** Atlas never pairs, trusts or removes a device and never switches Bluetooth on. In the
+launcher open **Settings > Bluetooth**, switch the GPS on, keep it close, find it in the list and pair it (type the passkey the GPS
+shows, if it asks). When it shows up as paired there, you are done in the launcher.
+
+**2. Choose it in Atlas.** Settings > GPS receiver:
+
+1. **GPS**: On.
+2. **Source**: **Auto** (a USB GPS when one is plugged in, otherwise the Bluetooth GPS you chose), **USB** (never touches
+   Bluetooth) or **Bluetooth** (never opens a serial port). Port and Speed belong to a USB receiver, so they are hidden when the
+   source is Bluetooth; the Device row is hidden when the source is USB.
+3. **Device**: the page (titled "Device") lists the devices **already paired in the launcher that send a position**. Tap yours: its row says "In use" (or "Chosen" until it is connected) and
+   Atlas connects. Every row of the choice pages has a white dot, like the rows that act elsewhere. On the GPS source page the line under the list describes the row that is highlighted. **None** only stops Atlas from using the device: it stays paired. The first time you open the page a short dialog
+   says how it works. There is no scan: the list is what Bluetooth already knows. If your device is not listed, pair it in the
+   launcher first (switch the GPS on and keep it close while you pair), then come back.
+
+**What you see.** The map's GPS chip gets a small Bluetooth sign next to the bars: **blue** while the link is up, **grey** while it
+is not; a USB GPS has no sign. While Atlas is connecting the dish is shown with outlined bars, not crossed out; crossed out
+means there is nothing to connect to (no device chosen, not paired any more, Bluetooth off or missing, no answer). A tap on the chip
+opens the status page; it says why in words (see below). Small notices (4 seconds, no sound) tell what happens: "Bluetooth GPS
+connected: T114-GPS", "Bluetooth GPS lost. Trying again.", "Bluetooth GPS is back.", "T114-GPS is not paired any more.",
+"Bluetooth is off.", "T114-GPS does not answer.", "T114-GPS battery low: 18 %." and, with Auto, "Using USB GPS." or "Using Bluetooth GPS.".
+
+**Connecting.** When the GPS is On and a device is chosen, Atlas tries once a moment after the first screen, then again after
+2, 4, 8, 15 and 30 seconds, and every 30 seconds after that while Atlas is in front. No pop-up for a failed try. After 60
+seconds with no answer the page says "T114-GPS does not answer" with a hint. **A Bluetooth GPS talks to one device at a time**: if your
+phone holds it, Atlas cannot reach it (it cannot tell who holds it; disconnect it from the phone). If the launcher already
+connected the GPS (a paired device may reconnect by itself) Atlas simply shares that link and leaves it as it was when it quits; a
+link Atlas opened itself it lets go of.
+
+**The status page for a Bluetooth GPS.** Receiver: Source, Device (the name), Link (Connected, Connecting, Reconnecting, Not
+answering), Battery (only if the device has one; amber with "(low)" at 20 % or less), Updates (about 1 per second), Last data;
+Position (latitude, longitude, altitude, accuracy, speed, course: the T114 sends a course only from about 3 km/h, so it shows a
+hyphen when you stand still); Precision (HDOP, Fix, Used, In view). **There is no sky plot and no signal bars**: a Bluetooth GPS does
+not send the satellite table ("Sky and signal: Not sent by a Bluetooth GPS. Plug in a USB GPS to see the sky plot and the signal
+bars."). With Auto and a USB GPS plugged in too, the USB GPS is used and the page lists the other one as "Also found: T114-GPS, not used".
+The footer says "Atlas only listens to the Bluetooth GPS. Your position never leaves this device."
+
+**Forget or unpair** only in the launcher (Settings > Bluetooth). If the pairing is gone (you removed it, or the GPS forgot it), Atlas
+says "<name> is not paired any more": remove the old entry in the launcher and pair it again, no need to restart Atlas.
+
+**position.state** says `source=ble` for a Bluetooth GPS (never its address). The address of your device is kept in
+`~/.config/deck-atlas/settings.conf` (keys `gps_source`, `gps_ble`, `gps_ble_name`, `ble_hint`) and the log, nowhere else.
+
+**Needs:** the `bluez` package (the deck has it; the package only recommends it) and Bluetooth switched on. Without Bluetooth Atlas keeps
+working with a USB GPS. The radio of a Zero 2 W / 3A+ is shared between Wi-Fi, the Bluetooth keyboard and this link: if typing
+lags while the GPS is connected, tell us.
+
+**What was tried on a board.** The Bluetooth GPS was tried with a T114-GPS on a Pi 4B (800x480): choosing the device, connecting, the
+status page, a link the launcher already holds, and a walk outdoors. **Not tested on a board:** touch, a USB receiver together with the
+Bluetooth GPS, a lost pairing, Bluetooth switched off, a phone holding the GPS, the radio sharing of a Zero 2 W, and the portrait
+boards. If one of these misbehaves, the status page and the log (`journalctl`, lines `ble:`) say what Atlas saw.
 
 ## Map files: where they come from
 

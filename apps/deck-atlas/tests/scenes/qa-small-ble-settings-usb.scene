@@ -1,0 +1,30 @@
+# Deck Atlas, Bluetooth GPS (P1): Settings > GPS receiver with Position source USB GPS (no Bluetooth row). Synthetic only.
+# Written by tests/tools/gen_ble_scenes.py.
+title Bluetooth GPS: Settings > GPS receiver with Position source USB GPS (no Bluetooth row)
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_BLE two
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_BLE_HINT 1
+env DECKATLAS_VIEW 48.889643,2.269995,16
+
+wait 5800
+key tab
+key tab
+wait 600
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 300
+shot 01-settings
+expect textpart "GPS RECEIVER"
+expect whole "Source"
+expect notext "Device"
+expect whole "Port"

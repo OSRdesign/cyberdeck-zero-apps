@@ -8,7 +8,7 @@ An offline map viewer for the cyberdeck, by touch or keyboard: import your own m
 `z/x/y` tile folder from a tile downloader, converted on the board into one MBTiles file) from the SD card or a USB
 stick, then pan and zoom without any network. Three online tile sources come with the map engine, all **off** until you
 switch them on (OpenTopoMap, and Thunderforest and Geoapify with your own free key); the tiles you looked at stay on the
-SD card. Version **0.2.1** (published 2026-11-30), category Tools. Native fullscreen app (kind A of
+SD card. Version **0.3.0** (2026-12-06; 0.3.0 added the Bluetooth GPS, 0.2.1 of 2026-11-30 was the last before it), category Tools. Native fullscreen app (kind A of
 the guidelines: it has its own pages, lists and forms) on the launcher's `cp0_lvgl` with its **map engine**
 (`cp0_map.h`, switched on for this app only), MIT. Version 0.2.0 adds the **GPS**: a USB receiver's position as a dot on the map, follow mode and
 `position.state` for other apps (off until you switch it on in Settings; listen-only, and the position never leaves the
@@ -61,6 +61,20 @@ python3 tools/make_registry.py --only deck-atlas --arch amd64 --out <dir>
   ignored), a 260 MB MBTiles (273,063,936 bytes); 4,000 to 22,000 tiles/s on the PC (i5-12450H, WSL2) from a
   native copy of the folder (four runs: the page cache decides), 165-200 tiles/s read straight from the Windows folder
   over WSL's `/mnt/c`.
+- **Bluetooth GPS (0.3.0, phase P1).** Sources: `src/core/lns.*` (the LNS decoders and `LnsTracker`), `ble_types.*` (types and the `IBleGps`
+  interface: no pair, scan, write), `ble_source.*` (`BleGpsSource`, the state machine and the notices), `bluez_backend.*` (BlueZ over
+  sd-bus, `dlopen`ed), `ble_thread.*` (the worker thread), `position_source.*` (`PositionManager`: USB or Bluetooth, Auto), `fake_ble.hpp`
+  (the scripted peer of the tests), `ble_demo.*` (the scenes' device); UI: `src/ui/atlas_ble_pages.cpp` (the GPS source and Choose device
+  pages), `atlas_notice.cpp` (the notices), the chip's sign in `atlas_chip.cpp`, the page variants in `atlas_gps_page.cpp`.
+  Tests: `test_lns.cpp` (the frames of a real T114 with invented coordinates, `tests/lns_fixtures.hpp`), `test_ble_source.cpp` (the machine on
+  `FakeBle`, the manager, the worker thread), `test_ble_state.cpp` (settings, chip, page words, notices, position.state), and the extended
+  listen-only test in `test_package.cpp`. `tests/ble/run_mock.sh` runs the real backend against a mock BlueZ on a private D-Bus
+  (`mock_bluez.py`, `tools/ble_probe.cpp`, ASan + UBSan and once TSan; it exports every call a listener must not make and fails when one is made).
+  Scenes: `python3 -I tests/tools/gen_ble_scenes.py` writes `qa-ble-*`, `qa-small-ble-*` (480x320, ppmm 630) and `qa-narrow-ble-*` (320x480, ppmm 630)
+  for every state of the design canvas; the scene environment: `DECKATLAS_BLE=<scenario>` (see `src/core/ble_demo.hpp`: fix, weak, search,
+  lastknown, connecting, lost, back, unpaired, btoff, nobt, lowbat, nobat, two, cjk, empty, held), `DECKATLAS_BLE_DEVICE=<name>` (the device
+  chosen), `DECKATLAS_GPS_SOURCE=auto|usb|ble`, `DECKATLAS_BLE_HINT=1` (the one-time hint already shown). Build note: the harness uses
+  `-j$(nproc)`; run it with `OMP_NUM_THREADS=2` for two jobs.
 - The board protocol: [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md). The icon: `python tools/make_icon.py`
   (`--sheet <png>` for the check picture).
 

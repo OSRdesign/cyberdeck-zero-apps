@@ -15,6 +15,11 @@
  *   gps=off|auto            the GPS receiver (off: no port is ever opened)
  *   gps_port=auto|/dev/ttyXXX   which serial port (auto: the first that talks NMEA)
  *   gps_speed=auto|4800|9600|38400|115200   the receiver's speed (auto: tried in turn)
+ *   gps_source=auto|usb|ble  the position source (auto, the default, is not written: a USB receiver when one is there,
+ *                           else the Bluetooth GPS chosen)
+ *   gps_ble=AA:BB:CC:DD:EE:FF   the Bluetooth GPS chosen (a device paired in the launcher); private, only in this file
+ *   gps_ble_name=<text>     its name as chosen (1..48 bytes of UTF-8, no control characters)
+ *   ble_hint=1              the first-use hint of the Bluetooth GPS page was shown
  * API keys are never in this file: the engine keeps them in its store, mode 0600.
  *
  * The folder is $DECKATLAS_CONFIG_DIR when set (tests), else $XDG_CONFIG_HOME/deck-atlas, else ~/.config/deck-atlas.
@@ -29,6 +34,7 @@
 namespace atlas {
 
 enum class Units { Km, Mi };
+enum class GpsSourceMode { Auto, Usb, Ble };
 
 struct View {
     bool set = false;
@@ -47,6 +53,10 @@ struct Settings {
     bool gps = false;                   /* "Auto" when true: read the receiver; the default is Off */
     std::string gps_port;               /* "" = Auto, else "/dev/tty..." (valid_gps_port) */
     int gps_baud = 0;                   /* 0 = Auto, else 4800, 9600, 38400 or 115200 */
+    GpsSourceMode gps_source = GpsSourceMode::Auto;
+    std::string gps_ble;                /* "" = none chosen, else "AA:BB:CC:DD:EE:FF" */
+    std::string gps_ble_name;           /* "" unknown */
+    bool ble_hint = false;              /* the first-use hint was shown */
 };
 
 std::string serialize_settings(const Settings &s);
@@ -67,6 +77,11 @@ int next_gps_baud(int baud);                      /* Auto -> 9600 -> 4800 -> 384
 /* The next value of the Port row: Auto, then each present port in the order given, then Auto again. A chosen port that
  * is not present goes back to Auto. */
 std::string next_gps_port(const std::string &current, const std::vector<std::string> &present);
+
+/* The Bluetooth GPS settings. A name is 1..48 bytes of UTF-8 without control characters (a CJK name is fine). */
+bool valid_ble_name(const std::string &name);
+GpsSourceMode next_gps_source(GpsSourceMode m);   /* Auto -> USB GPS -> Bluetooth GPS -> Auto */
+const char *gps_source_key(GpsSourceMode m);      /* "auto" "usb" "ble" */
 
 /* Terms: accepted once per source id (switching a source off and on again does not ask again). */
 bool terms_accepted(const Settings &s, const std::string &id);

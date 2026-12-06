@@ -5,6 +5,8 @@
  */
 #include "settings.hpp"
 
+#include "ble_types.hpp"
+
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
@@ -112,6 +114,12 @@ std::string serialize_settings(const Settings &s)
     if (s.gps) out += "gps=auto\n";
     if (!s.gps_port.empty() && valid_gps_port(s.gps_port)) out += "gps_port=" + s.gps_port + "\n";
     if (s.gps_baud != 0 && valid_gps_baud(s.gps_baud)) out += "gps_speed=" + std::to_string(s.gps_baud) + "\n";
+    if (s.gps_source != GpsSourceMode::Auto) out += std::string("gps_source=") + gps_source_key(s.gps_source) + "\n";
+    if (!s.gps_ble.empty() && ble::valid_address(s.gps_ble)) {
+        out += "gps_ble=" + s.gps_ble + "\n";
+        if (valid_ble_name(s.gps_ble_name)) out += "gps_ble_name=" + s.gps_ble_name + "\n";
+    }
+    if (s.ble_hint) out += "ble_hint=1\n";
     if (!s.terms.empty()) {
         out += "terms=";
         for (std::size_t i = 0; i < s.terms.size(); ++i) out += (i ? "," : "") + s.terms[i];
@@ -163,6 +171,14 @@ Settings parse_settings(const std::string &text)
         } else if (key == "gps_speed") {
             int b = 0;
             s.gps_baud = (value != "auto" && parse_int(value, b) && valid_gps_baud(b)) ? b : 0;
+        } else if (key == "gps_source") {
+            s.gps_source = value == "usb" ? GpsSourceMode::Usb : value == "ble" ? GpsSourceMode::Ble : GpsSourceMode::Auto;
+        } else if (key == "gps_ble") {
+            s.gps_ble = ble::valid_address(value) ? value : std::string();
+        } else if (key == "gps_ble_name") {
+            s.gps_ble_name = valid_ble_name(value) ? value : std::string();
+        } else if (key == "ble_hint") {
+            s.ble_hint = value == "1";
         } else if (key == "terms") {
             s.terms.clear();
             for (const std::string &id : split(value, ','))
@@ -227,6 +243,31 @@ std::string next_gps_port(const std::string &current, const std::vector<std::str
         if (present[i] == current) return i + 1 < present.size() ? present[i + 1] : std::string();
     return std::string();
 }
+
+bool valid_ble_name(const std::string &name)
+{
+    if (name.empty() || name.size() > 48) return false;
+    for (unsigned char ch : name)
+        if (ch < 0x20 || ch == 0x7F) return false;
+    /* well formed UTF-8: no stray continuation byte, no cut sequence */
+    std::size_t i = 0;
+    while (i < name.size()) {
+        const unsigned char ch = static_cast<unsigned char>(name[i]);
+        const std::size_t n = ch < 0x80 ? 1 : (ch >> 5) == 6 ? 2 : (ch >> 4) == 14 ? 3 : (ch >> 3) == 30 ? 4 : 0;
+        if (n == 0 || i + n > name.size()) return false;
+        for (std::size_t k = 1; k < n; ++k)
+            if ((static_cast<unsigned char>(name[i + k]) & 0xC0) != 0x80) return false;
+        i += n;
+    }
+    return true;
+}
+
+GpsSourceMode next_gps_source(GpsSourceMode m)
+{
+    return m == GpsSourceMode::Auto ? GpsSourceMode::Usb : m == GpsSourceMode::Usb ? GpsSourceMode::Ble : GpsSourceMode::Auto;
+}
+
+const char *gps_source_key(GpsSourceMode m) { return m == GpsSourceMode::Usb ? "usb" : m == GpsSourceMode::Ble ? "ble" : "auto"; }
 
 bool terms_accepted(const Settings &s, const std::string &id)
 {

@@ -34,6 +34,8 @@ std::string altitude_text(const Fix &f);
 std::string accuracy_text(const Fix &f);
 /* "12 km/h (3.4 m/s)" or "7.6 mph (3.4 m/s)"; one decimal below 10, none from 10 up; unknown for a negative speed. */
 std::string speed_text(double mps, bool miles);
+/* The same without the m/s in brackets ("12 km/h"): the page uses it where the full text would wrap (two columns). */
+std::string speed_short_text(double mps, bool miles);
 /* "N", "NE", "E", ... (eight points, 45 degrees wide each, N centred on 0). */
 const char *compass_word(double deg);
 /* "70 deg NE" with the degree sign; unknown for a negative course. */
@@ -48,16 +50,24 @@ const char *fix_mode_text(int gsa_mode);
 /* "12 s ago", "3 min ago"; "no data yet" when last_ms is 0. */
 std::string age_text(std::int64_t last_ms, std::int64_t now_ms);
 
+/* Which page the text is for: GPS off, the USB receiver's, a Bluetooth GPS with a link to talk about, or a Bluetooth GPS with only a
+ * problem to report (none chosen, not paired, Bluetooth off or missing, no answer: the headline and what to do, nothing else). */
+enum class PageVariant { Off, Usb, Ble, BleProblem };
+
 /* The cards. Every field is the finished text; an equal GpsPageText needs no redraw. */
 struct GpsPageText {
     bool off = false;                  /* GPS Off: only `headline` is shown */
     std::string headline;              /* "3D fix", "Searching for satellites", ... */
     std::string detail;                /* a second, smaller line (chip_description, a hint); may be empty */
     ChipState chip;                    /* the dish chip drawn next to the headline */
+    PageVariant variant = PageVariant::Usb;
+    /* Bluetooth (and the USB page's Source and Also found rows); an empty text is a row that is not drawn */
+    std::string source, link, battery, updates, also_found;
+    bool battery_low = false;          /* the battery row in amber */
     /* receiver */
     std::string device, port, speed, rate, last_data, bad_checksums, chosen;
     /* position */
-    std::string lat, lon, altitude, accuracy, speed_over_ground, course, utc_date, utc_time;
+    std::string lat, lon, altitude, accuracy, speed_over_ground, speed_short, course, utc_date, utc_time;
     /* DOP */
     std::string hdop, vdop, pdop, mode, used;
     /* satellites */
@@ -69,7 +79,8 @@ struct GpsPageText {
 /* The texts at now_ms. miles: the Units setting (km/h or mph). */
 GpsPageText gps_page_text(const GpsStatus &s, bool miles, std::int64_t now_ms);
 
-/* The Settings row's value: "Off", "No receiver", "Searching", "2D fix", "3D fix", "Signal lost". */
+/* The Settings row's value: "Off", "No receiver", "Searching", "2D fix", "3D fix", "Signal lost"; for a Bluetooth GPS also "None chosen",
+ * "Connecting", "Reconnecting", "Not paired", "Bluetooth off", "No Bluetooth", "No answer", "No service". */
 std::string gps_row_value(const GpsStatus &s);
 
 /* "G 9  R 4  S 1" counts per constellation in view, only the non-empty ones, in the table's order. */

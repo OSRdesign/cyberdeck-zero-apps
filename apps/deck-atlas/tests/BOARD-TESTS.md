@@ -2,13 +2,16 @@
 
 For the owner (controller-led testing: Claude deploys and reads the logs, you do the physical steps). The models
 (settings, labels, the import progress, the online sources' flow, the file browser, the map geometry, the package files)
-are tested on the PC (`build.sh host`: 8,344 checks), and 30 scenes draw every page at 640x480, 480x320, 320x480 and
-480x800 (plus the zero8 density). What the PC cannot tell: **whether the map is readable on the glass**, how a real
+are tested on the PC (`build.sh host`: 9,987 checks), and the scenes (the old ones at 640x480, 480x320, 320x480 and 480x800, the Bluetooth ones
+of 0.3.0 at 640x480, 800x480, 480x480, 720x720, 480x640, 480x800, 480x320 and 320x480) draw every page. What the PC cannot tell: **whether the map is readable on the glass**, how a real
 import feels on a Zero 2 W's SD card, the memory use, and the network path. Keep it short: the main path must work.
 
 Boards: the deck (640x480, 11.3 px/mm), zero8 (480x320 3.5", 6.3 px/mm; 320x480 with PDA mode on), and the FZ-M1 tablet
-for the amd64 package. Install the `.deb` from the bundle (`sudo dpkg -i deck-atlas_0.2.1_arm64.deb`); it pulls
-`libsqlite3-0`, `libcurl4t64` and `ca-certificates`.
+for the amd64 package. The published 0.2.1 installs from Settings > Apps (or `sudo dpkg -i deck-atlas_0.2.1_arm64.deb`); it pulls
+`libsqlite3-0`, `libcurl4t64` and `ca-certificates`. The T8 build, when it is not yet in the registry, is installed by the Controller: copy
+`deck-atlas_0.3.0_arm64.deb` (amd64 for the tablet) to the board with `tools/boards/board.py` (upload, then install; `--dry-run` prints the
+commands) or by hand (`scp`, then `sudo dpkg -i`); `bluez` is only recommended, the deck has it. The older tests below were written for 0.2.x:
+their wording of the Settings rows ("Auto", "Position source") is the old one.
 
 Before: copy the tile folder (MapTileDl's `tiles`, about 276 MB) to the board, e.g. `scp -r tiles deck@zero7.local:Maps/`,
 or put it on a USB stick.
@@ -164,6 +167,62 @@ Paste and the bubble are only checked here. Use a made-up key (`testkey-12345678
    bubble may cover the text above the field or the label); **Save key** still takes one tap with a handle showing; after
    Esc or leaving the page no bubble or handle is left on the map or the lists.
 5. Cleanup: key page > **Remove key**; `cyberdeckzero-ctl clipboard clear`.
+
+## T8. Bluetooth GPS (0.3.0; 30 minutes, the real T114-GPS, the deck first, then one 800x480 board and one portrait board)
+
+For the owner (Claude deploys the `.deb` and reads the logs). The PC tests (`build.sh host`, the mock BlueZ test
+`tests/ble/run_mock.sh`) cover the decoder, the state machine, the backend against a mock BlueZ and every page at the QA sizes.
+What only the real device and radio can tell: the real BlueZ, the real T114's no-fix and last-known statuses, a reconnect after
+it restarted, the radio next to the Bluetooth keyboard and Wi-Fi on a Zero 2 W. **Before you start:** the T114 is paired in the
+launcher (Settings > Bluetooth; passkey typed there). Atlas never pairs. **The outdoor steps are the owner's** (step 4, the walk, and the times of steps 2 and 5 in the open: Claude and the Controller cannot walk with the T114); the rest the Controller can deploy, drive and read from the log. Log: `journalctl --user -u <launcher service> | grep
+deck-atlas` (the lines `ble: ...`, `bluez: ...`, `notice: ...`).
+
+1. **Choose the device.** Settings > GPS receiver: GPS On, Source **Bluetooth** (or Auto; the page is titled "GPS source" and every choice has a
+   white dot, the chosen one says "In use"; move the highlight with Up / Down or a touch: the line under the list describes the highlighted row, Auto, USB or Bluetooth), then Device > the device page opens; the first time a dialog explains how it works (OK). The
+   section "Paired devices" lists **T114-GPS** (Connected or Not connected) and **None**. No scan: nothing in the log says `Discover`. Tap
+   T114-GPS: a notice "Connecting to T114-GPS." (4 s) and its row says "Chosen" until the link is up, then "In use".
+   If the T114 is missing from the list, note it (the list is BlueZ's own cache: a paired device that never connected may lack its
+   service list).
+2. **Connect.** Esc to the map. The chip shows outlined bars and a grey Bluetooth sign while connecting, then (the notice
+   "Bluetooth GPS connected: T114-GPS") the sign turns blue and the bars show the fix: 1 red (no fix yet), 2 orange, 3 green.
+   Time it from choosing to the first fix indoors and at a window.
+3. **Fix and the status page.** Chip tap or S: Source Bluetooth GPS, Device T114-GPS, Link Connected, Battery (a percentage, the
+   T114's), Updates about 1.0 per s, Last data 0 or 1 s ago; Position (altitude without "(MSL)"), HDOP, Fix, Used, In view; no sky plot
+   ("Sky and signal: Not sent by a Bluetooth GPS ..."); footer "Atlas only listens to the Bluetooth GPS." Compare latitude and
+   longitude with the T114's own screen or a phone.
+4. **Walk (10 minutes outdoors).** Follow (G): the dot follows, the course arrow appears above about 3 km/h (the T114 sends no course
+   below that), no gaps in the dot. Note any dropout and the Link row.
+5. **Restart the T114** (reset or power it off and on): within about 10 s the chip dims with "!" and the sign goes grey, the notice
+   "Bluetooth GPS lost. Trying again."; when the T114 is back (bluetoothd may reconnect it by itself, else Atlas tries after 2, 4,
+   8, 15, 30 s) "Bluetooth GPS is back." and the fix returns. Note the time to come back. Then switch the T114 off for 70 s: the page
+   says "T114-GPS does not answer." (one notice) and the hint about the phone; switch it on: it recovers within 30 s.
+6. **Bond lost.** In the T114's menu use "Forget paired" (it erases its keys; BlueZ keeps its own). Expect "T114-GPS is not paired any more."
+   (amber), the chip crossed out, the Choose device page with the row "Not paired" in amber and the text to pair again in the launcher. Remove the old entry
+   in Settings > Bluetooth, pair again there: Atlas reconnects by itself within 30 s (no restart of Atlas).
+7. **Bluetooth off.** In the launcher Settings > Bluetooth switch Bluetooth off: the notice "Bluetooth is off.", the page "Bluetooth is off";
+   Atlas does **not** switch it on. The Device page still lists T114-GPS and **None** (clear the device with it, then choose it again). Switch it on in the launcher: Atlas connects again at once.
+8. **USB against Bluetooth.** With the T114 connected and Source Auto, plug in the u-blox puck: after it talks (a few seconds), the
+   notice "Using USB GPS.", the chip loses its Bluetooth sign, the status page shows the Source row **"USB GPS (Auto)"** and, at the bottom of
+   the Receiver card, the row **Also found** with the value **"T114-GPS, not used"**. Unplug the puck: "Using Bluetooth GPS.", the sign is
+   back and the Source row reads "Bluetooth GPS (Auto)". Source **USB**: no Bluetooth at all (the T114 stays as the launcher left it). Source
+   **Bluetooth**: the puck is not opened.
+9. **A link the launcher already holds.** If the launcher's auto-connect had the T114 before Atlas started, Atlas uses it; leave Atlas (Esc at
+   a tab): the T114 stays connected (`bluetoothctl info` or the launcher's Bluetooth page). If Atlas opened the link itself, it lets go on exit.
+10. **A phone holding the T114** (connect a phone app first): after 60 s "T114-GPS does not answer." and the hint about the phone.
+11. **Radio sharing (Zero 2 W / 3A+).** While connected, type on the Bluetooth keyboard and play audio (Cassette) for a minute: note any
+    lag or dropout of the dot. The deck's Wi-Fi stays up.
+12. **Other apps.** `cat $XDG_RUNTIME_DIR/applaunch/position.state` while connected: `source=ble`, no address, `fix=3` with a fix.
+13. **The strings.** Read the words on every page once on the deck and on the portrait board; note anything cut or unclear.
+
+Report: what failed, the log lines around it, and the times of steps 2 and 5.
+
+## T8 record (0.3.0~draft.2 and the owner's outdoor tests; the 0.3.0 package is a rebuild of the draft.3 code)
+
+seveninch, Pi 4B 800x480, T114-GPS firmware 0.10.0: installed OK; step 1 (choose) PASS; step 2/3 link, battery, updates PASS (no fix indoors in
+4 min; the owner's own outdoor tests (steps 2-4): reported "all good", no details recorded); step 9 (a link the launcher holds) PASS; step 13 (words) PASS at 800x480;
+position.state `source=ble`, no address. **Not run:** touch, step 5 (T114 restart / off 70 s), 6 (bond lost), 7 (Bluetooth off), 8 (USB against
+Bluetooth, no puck), 10 (phone holds the T114), 11 (radio sharing, not a Zero 2 W), the portrait board. Finding fixed in draft.3: the line under the
+GPS source list described Auto whatever was highlighted. Record: `pkg-out-atlas-p1/board-seveninch/REPORT.md` (outside the repository).
 
 ## T6. What to tell me
 

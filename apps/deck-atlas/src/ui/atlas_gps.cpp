@@ -10,6 +10,9 @@
 #include "atlas_app.hpp"
 #include "atlas_util.hpp"
 
+#include "ble_demo.hpp"
+#include "ble_thread.hpp"
+#include "bluez_backend.hpp"
 #include "format.hpp"
 #include "gps_demo.hpp"
 #include "gps_posix.hpp"
@@ -118,6 +121,22 @@ void AtlasApp::gps_start()
     gps_ = std::make_unique<atlas::GpsLink>(*gps_ports_);
     gps_->set_log([](const std::string &s) { log_line("%s", s.c_str()); });
 
+    /* the Bluetooth GPS: BlueZ on a thread of its own (a scripted device in demonstration mode), the state machine on this one */
+    atlas::BleTiming timing;
+    if (demo_) {
+        const char *b = std::getenv("DECKATLAS_BLE");
+        ble_backend_ = std::make_unique<atlas::ble::DemoBle>(b && *b ? b : "empty");
+        timing.first_try_ms = 300;       /* the scenes cannot wait a minute for "does not answer" */
+        timing.no_answer_ms = 6000;
+    } else {
+        auto real = std::make_unique<atlas::ble::BluezBackend>();
+        real->set_log([](const std::string &s) { log_line("%s", s.c_str()); });
+        ble_backend_ = std::make_unique<atlas::ble::BleThread>(std::move(real));
+    }
+    ble_ = std::make_unique<atlas::BleGpsSource>(*ble_backend_, timing);
+    ble_->set_log([](void *, const std::string &s) { log_line("%s", s.c_str()); }, nullptr);
+    pos_ = std::make_unique<atlas::PositionManager>(*gps_, *ble_);
+
     /* position.state: the launcher's state folder (demonstration mode: the harness's runtime folder) */
     std::string dir = atlas::position_state_dir();
     if (demo_ && dir.empty()) dir = config_dir_ + "/../state";
@@ -129,6 +148,9 @@ void AtlasApp::gps_start()
 void AtlasApp::gps_stop()
 {
     if (pos_writer_) pos_writer_->clear();
+    pos_.reset();
+    ble_.reset();       /* lets go of a link Atlas opened itself, notifications off */
+    ble_backend_.reset();
     gps_.reset();       /* closes the port (its original settings put back) before the ports layer goes */
     gps_ports_.reset();
     pos_writer_.reset();
@@ -136,12 +158,8 @@ void AtlasApp::gps_stop()
 
 void AtlasApp::gps_apply_settings()
 {
-    if (!gps_) return;
-    atlas::GpsConfig c;
-    c.on = settings_.gps;
-    c.port = settings_.gps_port;
-    c.baud = settings_.gps_baud;
-    gps_->configure(c);
+    if (!gps_ || !pos_) return;
+    pos_->configure(settings_);
     if (!settings_.gps) {
         follow_.set(false, 0, 0);
         gps_status_ = atlas::GpsStatus();
@@ -237,6 +255,13 @@ void AtlasApp::gps_layout()
     int ox = px + plate / 2 - touch / 2;
     const int oy = py + plate / 2 - touch / 2;
     if (side && ox + touch > zo.x1 && zo.x1 - touch <= px && px + plate <= zo.x1) ox = zo.x1 - touch;
+    {
+        static int last_p = 0, last_t = 0;
+        if (last_p != plate || last_t != target_) {
+            last_p = plate, last_t = target_;
+            log_line("controls: follow-button drawn %dx%d hit %dx%d", plate, plate, target_, target_);
+        }
+    }
     follow_plate_ = plate;
     follow_dx_ = px - ox;
     follow_dy_ = py - oy;
@@ -270,24 +295,19 @@ void AtlasApp::gps_show_overlays()
 
 void AtlasApp::gps_tick(std::int64_t now)
 {
-    if (!gps_) return;
-    gps_->tick(now);
+    if (!gps_ || !pos_) return;
+    pos_->tick(now);
+    notice_tick(now);
     if (!settings_.gps) return;
-    const atlas::GpsStatus st = gps_->status(now);
+    show_notices(pos_->take_notices());
+    const atlas::GpsStatus st = pos_->status(now);
     const atlas::ChipState chip = atlas::chip_state(st);
     const bool changed = st.kind != gps_status_.kind || st.stale != gps_status_.stale || st.fix.fix_ms != gps_status_.fix.fix_ms ||
-                         chip != gps_chip_state_;
+                         chip != gps_chip_state_ || st.source != gps_status_.source;
     const bool new_fix = st.has_fix() && !st.stale && st.fix.fix_ms != gps_status_.fix.fix_ms;
     gps_status_ = st;
     gps_chip_state_ = chip;
-    if (gps_->port().path.empty()) {
-        gps_source_.clear();
-    } else {
-        char buf[48];
-        if (gps_->port().vid) std::snprintf(buf, sizeof buf, "usb:%04x:%04x", gps_->port().vid, gps_->port().pid);
-        else std::snprintf(buf, sizeof buf, "serial:%s", gps_->port().tty.c_str());
-        gps_source_ = buf;
-    }
+    gps_source_ = pos_->source_tag();
     if (pos_writer_) pos_writer_->update(st, gps_source_, now);
     refresh_gps_row();
     if (!changed) {

@@ -86,6 +86,21 @@ struct GpsLinkFacts {
 /* Valid sentences arrived within kReceiverAliveMs: judged by the sentences, not by the port being open. */
 bool receiver_alive(const GpsLinkFacts &f, std::int64_t now_ms);
 
+/* Where a status comes from. */
+enum class SourceKind { None, Usb, Ble };
+
+/* The link to a Bluetooth GPS as the pages say it (ble_source.hpp keeps the machine). */
+enum class BleLink { None, Starting, Connecting, Subscribing, Live, Lost, NotPaired, BtOff, NoBt, NoAnswer, NoService };
+
+struct BleFacts {
+    BleLink link = BleLink::None;
+    std::string name;                   /* the device chosen */
+    int battery = -1;                   /* percent, < 0 the device has none (or has not said yet) */
+    double updates_per_s = 0;           /* position notifications per second */
+    std::int64_t last_data_ms = 0;      /* arrival of the newest position notification, 0 none yet */
+    bool had_link = false;              /* the link was up in this run (after a loss the last fix is kept) */
+};
+
 struct GpsStatus {
     enum class Kind { Off, NoDevice, NoReceiver, NoAccess, Searching, Fix2D, Fix3D };
     Kind kind = Kind::Off;
@@ -100,6 +115,13 @@ struct GpsStatus {
     std::vector<GsaReport> gsa;          /* the fresh GSA reports, per talker and system id */
     Dop dop;                             /* PDOP / HDOP / VDOP of the newest report that has them, -1 unknown */
     GpsLinkFacts link;
+
+    /* the source: USB (link above) or Bluetooth (ble below); Auto-chosen or by the user; the other one when both are there */
+    SourceKind source = SourceKind::None;
+    bool via_auto = false;
+    BleFacts ble;
+    std::string also_found;              /* the Bluetooth GPS that is there but not used (a USB receiver wins in Auto) */
+    bool ble_chosen = false;             /* a Bluetooth GPS is chosen in the settings (the USB page then names the source) */
 };
 
 /* The status of the tracker's fix and sky at now_ms (the link facts and receiver_alive are the link's to add: GpsLink::status). */
