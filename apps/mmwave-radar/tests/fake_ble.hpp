@@ -30,6 +30,15 @@ public:
     std::function<void(const std::string &)> diag;
     bool subscribe_ok = true;
     std::string subscribe_error = "no 0xfff1 characteristic: not an HLK-LD radar module";
+    /* The GATT model (optional, off by default: the subscription simply works or fails by subscribe_ok). On, subscribe()
+     * runs ble_plan_notify over `gatt_svcs` / `gatt_chrs` like the real backend and tries the candidates in order, a
+     * path in `failing` refusing the subscription (the fallback to 0xfff1); `chosen` is the characteristic in use. */
+    bool gatt = false;
+    std::vector<BleGattService> gatt_svcs;
+    std::vector<BleGattChr> gatt_chrs;
+    std::vector<std::string> failing;      /* characteristic paths whose subscription fails */
+    std::string chosen;                    /* "0xfff3" / "0xfff1" once subscribed, "" before */
+    std::vector<std::string> tried;        /* the paths tried, in order (all subscriptions) */
     struct Dev {
         BleDevice d;
         bool known = false;            /* BlueZ has it (cached or seen) */
@@ -66,6 +75,12 @@ public:
     void notify(const std::vector<std::uint8_t> &b)
     {
         if (subscribed && sink && !b.empty()) sink->on_notify(b.data(), b.size());
+    }
+    /* A bridge that offers both streams (the CYD): the raw frames go out on 0xfff3 and the LD2451 frame on 0xfff1; only the
+     * subscribed one reaches the sink. */
+    void notify_on(const std::string &chr, const std::vector<std::uint8_t> &b)
+    {
+        if (chosen == chr) notify(b);
     }
     /* the radio link drops (out of range, the module reset) */
     void drop()
@@ -139,8 +154,30 @@ public:
         if (!pending_sub.empty()) {
             const std::string a = pending_sub;
             pending_sub.clear();
-            subscribed = subscribe_ok && a == connected;
-            out.push_back(ev(BleEvent::Kind::SubscribeResult, a, subscribed, subscribed ? "" : subscribe_error));
+            std::string err = subscribe_error;
+            chosen.clear();
+            if (gatt && a == connected) {
+                BleNotifyPlan plan = ble_plan_notify(gatt_svcs, gatt_chrs);
+                subscribed = false;
+                if (plan.empty()) {
+                    err = plan.error;
+                } else {
+                    for (;;) {
+                        tried.push_back(plan.current());
+                        if (std::find(failing.begin(), failing.end(), plan.current()) == failing.end()) {
+                            subscribed = true;
+                            for (const BleGattChr &c : gatt_chrs)
+                                if (c.path == plan.current()) chosen = ble_short_uuid(c.uuid);
+                            break;
+                        }
+                        err = "StartNotify: org.bluez.Error.Failed";
+                        if (!plan.advance()) break;
+                    }
+                }
+            } else {
+                subscribed = subscribe_ok && a == connected;
+            }
+            out.push_back(ev(BleEvent::Kind::SubscribeResult, a, subscribed, subscribed ? "" : err));
         }
         for (BleEvent &e : queue) out.push_back(e);
         queue.clear();
@@ -202,7 +239,11 @@ public:
     }
     void set_sink(NotifySink *s) override { sink = s; }
     void set_diag(std::function<void(const std::string &)> f) override { diag = std::move(f); }
-    std::string describe() const override { return subscribed ? "notify=AcquireNotify mtu=512" : std::string(); }
+    std::string describe() const override
+    {
+        if (!subscribed) return std::string();
+        return std::string("notify=AcquireNotify") + (chosen.empty() ? "" : " chr=" + chosen) + " mtu=512";
+    }
 
 private:
     static BleEvent ev(BleEvent::Kind k, const std::string &a, bool ok, const std::string &e = std::string())

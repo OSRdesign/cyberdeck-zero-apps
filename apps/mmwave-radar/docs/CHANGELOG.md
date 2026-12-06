@@ -4,6 +4,18 @@ Back to the [app page](../README.md).
 
 ## Changes
 
+- 0.1.2: full resolution from a Bluetooth bridge that offers it. A module whose data service 0xfff0 also has the
+  characteristic 0xfff3 with the Notify flag (a homemade CYD radar: an ESP32 board with an HLK-LD2452 sending the raw
+  LD2452 / LD2450 frames `AA FF 03 00 ... 55 CC`, millimetres and cm/s, about 19 a second; from a patch from the CYD
+  radar project, reworked here) is subscribed on 0xfff3 and read by the LD2450-family decoder (Sensor type Auto or
+  LD2452 / LD2450; **not** LD2451, use Auto with a CYD). 0xfff1 (the LD2451 frame: whole metres, whole km/h) is the
+  fallback when 0xfff3 cannot notify or its subscription fails, and a real HLK-LD2451 (no 0xfff3) is unchanged. The
+  choice is one tested function (`ble_plan_notify`, by object path, per service: the data service is the first 0xfff0
+  service that has a 0xfff1; a 0xfff3 elsewhere is never used); the log and the diagnostic line say `chr=0xfff3` or
+  `chr=0xfff1`. Still listen-only: only the notification subscription (AcquireNotify / StartNotify) is sent. Board
+  test on the Pi 4B with the real CYD passed (T4d: 19-20 frames/s over 3.5 min, no bad frames); the fallback to a
+  real LD2451, touch and other boards are untested. No change to the screens. Tests: two old test bugs fixed (a log
+  sink destroyed before the rig, a pointer comparison of two strings).
 - 0.1.1: on the "No radar found" page, Connection Auto names Bluetooth: the hint "Plug the sensor in or switch on its
   Bluetooth: it is found by itself." and a Bluetooth line under TRIED (no module in range, module seen and retrying,
   not available, no radar chosen yet); USB keeps its texts. The 320x480 header follows the launcher's narrow portrait shell: a 40 px bar and the Esc 44x30 at the left

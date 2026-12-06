@@ -1,6 +1,6 @@
 # mmWave Radar (`mmwave-radar`)
 
-Version 0.1.1, category Tools (arm64, amd64). A listen-only viewer for the Hi-Link 24 GHz radars **HLK-LD2450 /
+Version 0.1.2, category Tools (arm64, amd64). A listen-only viewer for the Hi-Link 24 GHz radars **HLK-LD2450 /
 LD2452** and **HLK-LD2451** on a USB-serial adapter, or the LD2451 over Bluetooth LE: up to three targets seen from
 above, with trails, speed arrows, raw numbers and a 30 s graph. It needs a screen of at least **480x320** (portrait
 320x480), the `dialout` group, a launcher with full-screen app support, and BlueZ for Bluetooth.
@@ -54,10 +54,18 @@ The sensor needs 5 V (about 130 mA); its UART uses 3.3 V logic (LD2450 manual; a
 USB-serial adapter set to 3.3 V, never a 5 V signal. The radar sees motion: mount it still (on the deck: everything
 moves when the deck moves).
 
+### Bluetooth: the CYD radar in full resolution
+
+A homemade bridge that advertises as `HLK-LD2451_xxxx` and also offers the characteristic 0xfff3 (raw LD2452 / LD2450
+frames, millimetres and cm/s, about 19 a second) is read at full resolution automatically: no setting (Sensor type
+Auto or LD2452 / LD2450; **use Auto with a CYD**, a fixed LD2451 finds nothing in 0xfff3). A real HLK-LD2451 has only
+0xfff1 (whole metres) and works as before. A CYD serves one client at a time. Board-tested on a Pi 4B with a real CYD
+(see the [user guide](docs/USER-GUIDE.md)); the fallback to a real LD2451, touch and other boards are not.
+
 ## Known limits
 
 * Listen only: no sensor setting can be read or changed. The LD2410 presence radar is recognised but not shown.
-* Bluetooth was tested on scripted radios, not yet on a board; the frame rate on a Pi Zero 2 W is not measured.
+* Bluetooth was tested on scripted radios; the CYD full-resolution mode on one board (Pi 4B), a real LD2451 not yet on a board; the frame rate on a Pi Zero 2 W is not measured.
 * A frozen (hidden) app keeps the port and the Bluetooth link.
 * The full list: [known limits](docs/USER-GUIDE.md#known-limits).
 

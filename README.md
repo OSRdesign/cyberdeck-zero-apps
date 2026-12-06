@@ -23,7 +23,7 @@ launcher). Each app page gives its screen size, features, keys, limits and test 
 | <img src="apps/markdown-notes/icon.png" width="32" alt=""> | [**Markdown Notes**](apps/markdown-notes/README.md) | 0.2.1 | Productivity | Plain Markdown notes in a folder you can sync |
 | <img src="apps/mesh-hop/icon.png" width="32" alt=""> | [**Mesh Hop**](apps/mesh-hop/README.md) | 0.8.3 | Radio | MeshCore LoRa mesh client |
 | <img src="apps/mine-field/icon.png" width="32" alt=""> | [**Mine Field**](apps/mine-field/README.md) | 0.1.1 | Games | Mine-clearing puzzle with boards that fit the screen |
-| <img src="apps/mmwave-radar/icon.png" width="32" alt=""> | [**mmWave Radar**](apps/mmwave-radar/README.md) | 0.1.1 | Tools | Listen-only viewer for 24 GHz radar sensors |
+| <img src="apps/mmwave-radar/icon.png" width="32" alt=""> | [**mmWave Radar**](apps/mmwave-radar/README.md) | 0.1.2 | Tools | Listen-only viewer for 24 GHz radar sensors |
 | <img src="apps/net-toolbox/icon.png" width="32" alt=""> | [**Net Toolbox**](apps/net-toolbox/README.md) | 0.5.2 | Tools | Network diagnosis and tools |
 | <img src="apps/net-walk/icon.png" width="32" alt=""> | [**Net Walk**](apps/net-walk/README.md) | 0.1.0 | Games | Network-wiring puzzle |
 | <img src="apps/reticulum/icon.png" width="32" alt=""> | [**Reticulum**](apps/reticulum/README.md) | 0.3.7 | Network | Contacts, messages and connections for the Reticulum network |

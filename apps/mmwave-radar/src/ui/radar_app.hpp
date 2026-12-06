@@ -39,7 +39,7 @@ namespace mmwui {
 
 constexpr int kMinW = 480, kMinH = 320;
 constexpr int kPortraitW = 320, kPortraitH = 480;
-constexpr const char *kVersion = "0.1.1";
+constexpr const char *kVersion = "0.1.2";
 
 enum class Tab { Radar = 0, Table, Graph, Sensor };
 

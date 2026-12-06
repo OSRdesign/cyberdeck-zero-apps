@@ -7,7 +7,8 @@
  * one frame per notification and frames split over notifications; the name filter, the discovery windows, the
  * remembered radar, the connect timeout, the retry waits, a lost link and the reconnection, the clean disconnection,
  * the adapter off / absent / BlueZ missing messages, the Connection setting and the remembered file, the Auto rule, the
- * diagnostic line and the scripted demo backend.
+ * diagnostic line and the scripted demo backend; and the CYD radar's full-resolution 0xfff3 (the characteristic choice and
+ * its fallback, raw LD2450-family frames in any cutting, the Sensor type).
  */
 #include "check.hpp"
 
@@ -17,11 +18,13 @@
 #include "diag.hpp"
 #include "fake_ble.hpp"
 #include "fake_sys.hpp"
+#include "ld2450.hpp"
 #include "ld2451.hpp"
 #include "link.hpp"
 #include "mux_sys.hpp"
 #include "settings.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <functional>
 #include <map>
@@ -232,9 +235,9 @@ void test_names_and_settings()
     CHECK(serialize_settings(b).find("connection=auto\n") != std::string::npos);
     CHECK(parse_settings("connection=bogus\n").connection == Connection::Usb);
     CHECK(parse_settings("connection=bluetooth\r\n").connection == Connection::Bluetooth);
-    CHECK_EQ(connection_label(Connection::Usb), "USB");
-    CHECK_EQ(connection_label(Connection::Bluetooth), "Bluetooth");
-    CHECK_EQ(connection_label(Connection::Auto), "Auto");
+    CHECK_EQ(std::string(connection_label(Connection::Usb)), "USB");
+    CHECK_EQ(std::string(connection_label(Connection::Bluetooth)), "Bluetooth");
+    CHECK_EQ(std::string(connection_label(Connection::Auto)), "Auto");
     CHECK(next_connection(Connection::Auto) == Connection::Usb);
     CHECK(next_connection(Connection::Usb) == Connection::Bluetooth);
     CHECK(next_connection(Connection::Bluetooth) == Connection::Auto);
@@ -1026,8 +1029,8 @@ void test_diag_events()
 
     /* a full flow: the window lists the radars, the user chooses one, it connects and is found, the app ends */
     {
+        Lines l; /* declared first: destroyed last (the rig logs while it shuts down) */
         Rig r(Connection::Bluetooth);
-        Lines l;
         r.fake->add(kAddr, kName, -60, false);
         r.fake->add("C4:3A:1C:7E:A1:C3", "HLK-LD2450_A1C3", -50);
         r.fake->add("11:22:33:44:55:66", "JBL Flip", -40);
@@ -1066,8 +1069,8 @@ void test_diag_events()
     }
     /* a connect that never answers: the timeout with its duration, the cancelling disconnect, the first wait */
     {
+        Lines l; /* declared first: destroyed last (the rig logs while it shuts down) */
         Rig r(Connection::Bluetooth);
-        Lines l;
         r.fake->add(kAddr, kName, -60, true);
         r.fake->auto_connect = false;
         hook(r, l);
@@ -1087,8 +1090,8 @@ void test_diag_events()
     }
     /* a link loss: why it ended, the wait, the link's Lost, then the reconnection */
     {
+        Lines l; /* declared first: destroyed last (the rig logs while it shuts down) */
         Rig r(Connection::Bluetooth);
-        Lines l;
         r.fake->add(kAddr, kName, -60, true);
         hook(r, l);
         r.start(remembered_ble());
@@ -1114,8 +1117,8 @@ void test_diag_events()
     }
     /* a subscription that fails */
     {
+        Lines l; /* declared first: destroyed last (the rig logs while it shuts down) */
         Rig r(Connection::Bluetooth);
-        Lines l;
         r.fake->add(kAddr, kName, -60, true);
         r.fake->subscribe_ok = false;
         hook(r, l);
@@ -1150,12 +1153,12 @@ void test_diag_events()
     }
     /* a serial radar logs none of these */
     {
+        Lines l; /* declared first: destroyed last */
         FakeSys sys;
         FakePort &p = sys.add("ttyUSB0");
         p.stream[115200] = ld2451_stream();
         p.rate_bps = 120;
         Link link(sys);
-        Lines l;
         link.set_event_log(l.sink());
         link.start(0, Remembered());
         for (int i = 0; i < 700 && link.state() != LinkState::Found; ++i) {
@@ -1276,6 +1279,555 @@ void test_tried_line()
     }
 }
 
+
+/* ------------------------------------------------------------------------------------------ full resolution (0xfff3) */
+
+/* The owner's CYD radar (an ESP32 with an HLK-LD2452) advertises as an HLK-LD2451 and offers, besides 0xfff1 (the LD2451
+ * frame, whole metres), 0xfff3: the raw LD2450-family frames AA FF 03 00 ... 55 CC at full resolution, ~19 a second.
+ * Nothing here is a recording of a real CYD (none was available): the frames are made up, the layout is the LD2450
+ * family's (tests/test_frame.cpp). */
+
+const char *const kDevPath = "/org/bluez/hci0/dev_ED_2F_90_B4_49_F0";
+
+std::string u16(const char *four) { return std::string("0000") + four + "-0000-1000-8000-00805f9b34fb"; }
+
+BleGattService gsvc(const std::string &n, const std::string &uuid = u16("fff0"))
+{
+    return {std::string(kDevPath) + "/service" + n, uuid};
+}
+BleGattChr gchr(const BleGattService &s, const std::string &n, const std::string &uuid, std::vector<std::string> flags)
+{
+    return {s.path + "/char" + n, uuid, s.path, std::move(flags)};
+}
+const std::vector<std::string> kNotify = {"read", "notify"};
+
+/* a CYD: 0xfff1 and 0xfff3, 0xfff2 writable (never touched) */
+struct Cyd {
+    std::vector<BleGattService> s;
+    std::vector<BleGattChr> c;
+    std::string p1, p3;
+    explicit Cyd(bool fff1 = true, bool fff3 = true, std::vector<std::string> flags3 = kNotify)
+    {
+        const BleGattService d = gsvc("0008");
+        s.push_back(d);
+        if (fff1) c.push_back(gchr(d, "0009", u16("fff1"), kNotify));
+        c.push_back(gchr(d, "000b", u16("fff2"), {"write-without-response"}));
+        if (fff3) c.push_back(gchr(d, "000d", u16("fff3"), std::move(flags3)));
+        p1 = d.path + "/char0009";
+        p3 = d.path + "/char000d";
+    }
+};
+
+void test_notify_plan()
+{
+    /* a real HLK-LD2451: 0xfff1 only: unchanged */
+    {
+        Cyd g(true, false);
+        const BleNotifyPlan p = ble_plan_notify(g.s, g.c);
+        CHECK(!p.empty());
+        CHECK_EQ(p.paths.size(), 1u);
+        CHECK_EQ(p.current(), g.p1);
+        CHECK_EQ(p.at, 0u);
+        BleNotifyPlan q = p;
+        CHECK(!q.advance()); /* nothing to fall back to */
+    }
+    /* both: 0xfff3 first, 0xfff1 the fallback, whatever the order BlueZ lists the objects in */
+    {
+        Cyd g;
+        for (int rev = 0; rev < 2; ++rev) {
+            if (rev) {
+                std::reverse(g.c.begin(), g.c.end());
+                std::reverse(g.s.begin(), g.s.end());
+            }
+            BleNotifyPlan p = ble_plan_notify(g.s, g.c);
+            CHECK_EQ(p.paths.size(), 2u);
+            CHECK_EQ(p.current(), g.p3);
+            CHECK(p.advance());
+            CHECK_EQ(p.current(), g.p1);
+            CHECK(!p.advance());
+            CHECK_EQ(p.service, g.s[0].path);
+        }
+    }
+    /* 0xfff3 that cannot notify (read only, indicate only, no Flags at all): 0xfff1, not an error */
+    for (const std::vector<std::string> &fl : {std::vector<std::string>{"read"}, std::vector<std::string>{"indicate"},
+                                               std::vector<std::string>{}}) {
+        Cyd g(true, true, fl);
+        const BleNotifyPlan p = ble_plan_notify(g.s, g.c);
+        CHECK_EQ(p.paths.size(), 1u);
+        CHECK_EQ(p.current(), g.p1);
+        CHECK(p.error.empty());
+    }
+    /* no 0xfff1: not an HLK-LD module, even when a notifiable 0xfff3 is there; the text stays "no 0xfff1 ..." */
+    {
+        Cyd g(false, true);
+        const BleNotifyPlan p = ble_plan_notify(g.s, g.c);
+        CHECK(p.empty());
+        CHECK(p.error.find("no 0xfff1 characteristic") == 0);
+        Cyd h(false, false);
+        CHECK(ble_plan_notify(h.s, h.c).error.find("no 0xfff1 characteristic") == 0);
+    }
+    /* no 0xfff0 service at all */
+    {
+        std::vector<BleGattService> s = {gsvc("0001", u16("180f"))};
+        std::vector<BleGattChr> c = {gchr(s[0], "0002", u16("fff1"), kNotify), gchr(s[0], "0003", u16("fff3"), kNotify)};
+        const BleNotifyPlan p = ble_plan_notify(s, c);
+        CHECK(p.empty());
+        CHECK(p.error.find("no 0xfff0 service") == 0);
+    }
+    /* a 0xfff3 on another service is never used; the data service is the first 0xfff0 service WITH a 0xfff1 */
+    {
+        const BleGattService other = gsvc("0001", u16("180f")), nodata = gsvc("0004"), data = gsvc("0008"), data2 = gsvc("0010");
+        std::vector<BleGattService> s = {data2, data, nodata, other};
+        std::vector<BleGattChr> c = {gchr(other, "0002", u16("fff3"), kNotify),   /* wrong service */
+                                     gchr(nodata, "0005", u16("fff3"), kNotify),  /* 0xfff0 but no 0xfff1 */
+                                     gchr(data, "0009", u16("fff1"), kNotify),
+                                     gchr(data2, "0011", u16("fff1"), kNotify), gchr(data2, "0013", u16("fff3"), kNotify)};
+        BleNotifyPlan p = ble_plan_notify(s, c);
+        CHECK_EQ(p.service, data.path);
+        CHECK_EQ(p.paths.size(), 1u); /* the matched service has no 0xfff3: the others' are not borrowed */
+        CHECK_EQ(p.current(), data.path + "/char0009");
+        c.push_back(gchr(data, "000d", u16("fff3"), kNotify));
+        std::reverse(c.begin(), c.end());
+        p = ble_plan_notify(s, c);
+        CHECK_EQ(p.paths.size(), 2u);
+        CHECK_EQ(p.current(), data.path + "/char000d");
+    }
+    /* duplicates: the first path wins, in any listing order; upper-case UUIDs are the same UUIDs */
+    {
+        const BleGattService d = gsvc("0008");
+        std::vector<BleGattChr> c = {gchr(d, "0040", u16("fff3"), kNotify), gchr(d, "0030", u16("FFF3"), kNotify),
+                                     gchr(d, "0020", u16("fff1"), kNotify), gchr(d, "0010", u16("fff1"), kNotify)};
+        for (int rev = 0; rev < 2; ++rev) {
+            if (rev) std::reverse(c.begin(), c.end());
+            const BleNotifyPlan p = ble_plan_notify({d}, c);
+            CHECK_EQ(p.paths.size(), 2u);
+            CHECK_EQ(p.paths[0], d.path + "/char0030");
+            CHECK_EQ(p.paths[1], d.path + "/char0010");
+        }
+    }
+    CHECK_EQ(ble_short_uuid(u16("fff3")), "0xfff3");
+    CHECK_EQ(ble_short_uuid("0000FFF1-0000-1000-8000-00805F9B34FB"), "0xfff1");
+    CHECK_EQ(ble_short_uuid("6e400001-b5a3-f393-e0a9-e50e24dcca9e"), "6e400001-b5a3-f393-e0a9-e50e24dcca9e");
+}
+
+/* ---- the raw frames */
+
+std::uint16_t sign_mag(int v) { return v >= 0 ? static_cast<std::uint16_t>(0x8000 | v) : static_cast<std::uint16_t>(-v); }
+
+struct RawT {
+    bool on = false;
+    int x = 0, y = 0, v = 0, res = 0;
+};
+
+Bytes raw_frame(const RawT (&t)[3])
+{
+    Bytes b = {0xAA, 0xFF, 0x03, 0x00};
+    for (const RawT &q : t) {
+        if (!q.on) {
+            b.insert(b.end(), 8, 0);
+            continue;
+        }
+        for (int w : {static_cast<int>(sign_mag(q.x)), static_cast<int>(sign_mag(q.y)), static_cast<int>(sign_mag(q.v)), q.res}) {
+            b.push_back(static_cast<std::uint8_t>(w & 0xFF));
+            b.push_back(static_cast<std::uint8_t>(w >> 8));
+        }
+    }
+    b.push_back(0x55);
+    b.push_back(0xCC);
+    return b;
+}
+
+/* made-up targets: one walks away and sideways, a second comes and goes, resolution 360 / 450 mm */
+Bytes walk_frame(int k)
+{
+    RawT t[3];
+    t[0] = {true, -600 + 7 * k, 1500 + 9 * k, (k / 20) % 2 ? 31 : -27, 360};
+    if (k % 40 < 25) t[1] = {true, 900 - 5 * k % 1700, 2800 + 3 * (k % 40), -12, 450};
+    return raw_frame(t);
+}
+
+std::vector<Frame> raw_decode(const Bytes &d, DecoderStats *st = nullptr)
+{
+    mmw::Decoder dec;
+    std::vector<Frame> f;
+    dec.feed(d.data(), d.size(), &f);
+    if (st) *st = dec.stats();
+    return f;
+}
+
+/* Golden frames (hand-encoded: sign-magnitude, bit 15 set = positive; x y speed resolution, little endian) */
+void test_raw_golden()
+{
+    const std::string h1 = "aaff0300" "38 81 e2 84 19 00 68 01" "0000000000000000" "0000000000000000" "55cc";
+    const std::string h2 = "aaff0300" "93 00 06 89 28 80 68 01" "fc 83 93 8d 00 00 c2 01" "0000000000000000" "55cc";
+    const std::string h3 = "aaff0300" "000000000000000000000000000000000000000000000000" "55cc";
+    const std::string h4 = "aaff0300" "38 81 9c 84 1e 00 68 01" "93 00 ca 88 28 80 68 01" "fc 83 48 8d 00 00 c2 01" "55cc";
+    auto clean = [](std::string h) {
+        h.erase(std::remove(h.begin(), h.end(), ' '), h.end());
+        return h;
+    };
+    Bytes all;
+    for (const std::string &h : {h1, h2, h3, h4}) {
+        const Bytes b = hex_bytes(clean(h));
+        CHECK_EQ(b.size(), 30u);
+        all.insert(all.end(), b.begin(), b.end());
+    }
+    DecoderStats st;
+    const std::vector<Frame> f = raw_decode(all, &st);
+    CHECK_EQ(f.size(), 4u);
+    CHECK_EQ(st.frames_bad, 0u);
+    CHECK_EQ(st.good_run, 4u); /* all four plausible */
+    if (f.size() != 4) return;
+    /* frame 1: one target, approaching (negative speed), 360 mm resolution: not whole metres, not whole km/h */
+    CHECK_EQ(f[0].present_count(), 1);
+    CHECK_EQ(f[0].target[0].x_mm, 312);
+    CHECK_EQ(f[0].target[0].y_mm, 1250);
+    CHECK_EQ(f[0].target[0].speed_cm_s, -25);
+    CHECK_EQ(f[0].target[0].resolution_mm, 360);
+    CHECK_EQ(f[0].target[0].distance_mm, 1288);
+    CHECK(f[0].target[0].direction == Direction::Approaching);
+    CHECK_EQ(f[0].target[0].snr, -1); /* the LD2450 family sends none */
+    /* frame 2: two targets, one left of the sensor receding, one to the right standing still */
+    CHECK_EQ(f[1].present_count(), 2);
+    CHECK_EQ(f[1].target[0].x_mm, -147);
+    CHECK_EQ(f[1].target[0].y_mm, 2310);
+    CHECK_EQ(f[1].target[0].speed_cm_s, 40);
+    CHECK_EQ(f[1].target[0].distance_mm, 2315);
+    CHECK(f[1].target[0].direction == Direction::Receding);
+    CHECK_EQ(f[1].target[1].x_mm, 1020);
+    CHECK_EQ(f[1].target[1].y_mm, 3475);
+    CHECK_EQ(f[1].target[1].speed_cm_s, 0);
+    CHECK_EQ(f[1].target[1].resolution_mm, 450);
+    CHECK(f[1].target[1].direction == Direction::Still);
+    CHECK(!f[1].target[2].present);
+    /* frame 3: nothing in view (a valid frame, the sensor keeps sending them) */
+    CHECK_EQ(f[2].present_count(), 0);
+    /* frame 4: three targets */
+    CHECK_EQ(f[3].present_count(), 3);
+    CHECK_EQ(f[3].target[0].distance_mm, 1221);
+    CHECK_EQ(f[3].target[1].distance_mm, 2255);
+    CHECK_EQ(f[3].target[2].distance_mm, 3550);
+    CHECK_EQ(f[3].target[2].x_mm, 1020);
+    CHECK_EQ(f[3].target[2].y_mm, 3400);
+    /* the same frames however the bytes are cut (a notification is 20 bytes at the default MTU of 23) */
+    for (std::size_t chunk : {1u, 3u, 7u, 20u, 29u, 30u, 31u, 59u, 60u, 120u}) {
+        mmw::Decoder dec;
+        std::vector<Frame> g;
+        for (std::size_t i = 0; i < all.size(); i += chunk) dec.feed(all.data() + i, std::min(chunk, all.size() - i), &g);
+        CHECK(same_frames(g, f));
+        CHECK_EQ(dec.stats().frames_bad, 0u);
+        CHECK_EQ(dec.stats().garbage_bytes, 0u);
+    }
+    /* the LD2451 decoder finds nothing in them (Sensor type LD2451 on a CYD's 0xfff3): no frame, no false one */
+    Ld2451Decoder d1;
+    std::vector<Frame> none;
+    d1.feed(all.data(), all.size(), &none);
+    CHECK_EQ(none.size(), 0u);
+    CHECK_EQ(d1.stats().good_run, 0u);
+}
+
+/* How a bridge cuts its notifications: 0 one frame each, 1 pieces of 20 bytes (MTU 23), 2 odd pieces of 1..9 bytes,
+ * 3 three frames in one notification, 4 as 0 but the first notification starts 11 bytes into a frame (a subscription
+ * that came while a frame was on its way). */
+struct Cutter {
+    int mode = 0;
+    Bytes pending;
+    int pend_frames = 0;
+    std::size_t piece = 1;
+    bool first = true;
+    Bytes sent;                                  /* every byte given to the radio, in order */
+    std::vector<std::size_t> sizes;              /* the notification sizes */
+    void send(FakeBle &f, const Bytes &frame)
+    {
+        Bytes b = frame;
+        if (mode == 4 && first) b.erase(b.begin(), b.begin() + 11);
+        first = false;
+        sent.insert(sent.end(), b.begin(), b.end());
+        auto out = [&](const Bytes &x) {
+            sizes.push_back(x.size());
+            f.notify_on("0xfff3", x);
+        };
+        if (mode == 3) {
+            pending.insert(pending.end(), b.begin(), b.end());
+            if (++pend_frames == 3) {
+                out(pending);
+                pending.clear();
+                pend_frames = 0;
+            }
+            return;
+        }
+        const std::size_t step = mode == 1 ? 20 : 0;
+        for (std::size_t i = 0; i < b.size();) {
+            std::size_t k = b.size() - i;
+            if (step) k = std::min(step, k);
+            if (mode == 2) {
+                k = std::min(piece, k);
+                piece = piece % 9 + 1;
+            }
+            out(Bytes(b.begin() + static_cast<long>(i), b.begin() + static_cast<long>(i + k)));
+            i += k;
+        }
+    }
+    void flush(FakeBle &f)
+    {
+        if (pending.empty()) return;
+        sizes.push_back(pending.size());
+        f.notify_on("0xfff3", pending);
+        pending.clear();
+    }
+};
+
+/* the raw stream through BleSys alone: the bytes come back as sent, in any cutting */
+void test_raw_bytes_through_ble()
+{
+    for (int mode = 0; mode < 5; ++mode) {
+        FakeBle *fake = new FakeBle;
+        fake->add(kAddr, kName, -60, true);
+        const Cyd g;
+        fake->gatt = true;
+        fake->gatt_svcs = g.s;
+        fake->gatt_chrs = g.c;
+        BleSys ble{std::unique_ptr<BleBackend>(fake)};
+        ble.set_remembered(kAddr, kName);
+        ble.set_active(true, 0);
+        ble.set_enabled(true, 0);
+        Ms t = 0;
+        for (; t < 600 && ble.state() != BleState::Connected; t += 30) ble.poll(t);
+        CHECK(ble.state() == BleState::Connected);
+        CHECK_EQ(fake->chosen, "0xfff3");
+        OpenErr err = OpenErr::None;
+        const int h = ble.open(std::string("ble:") + kAddr, err);
+        CHECK(h >= kBleHandleBase);
+        CHECK(ble.describe(h).find("chr=0xfff3") != std::string::npos);
+        Cutter c;
+        c.mode = mode;
+        Bytes got;
+        std::uint8_t buf[64];
+        const int n = 120;
+        for (int k = 0; k < n; ++k) {
+            c.send(*fake, walk_frame(k));
+            ble.poll(t += 52);
+            long r;
+            while ((r = ble.read(h, buf, sizeof buf)) > 0) got.insert(got.end(), buf, buf + r);
+        }
+        c.flush(*fake);
+        ble.poll(t += 52);
+        long r;
+        while ((r = ble.read(h, buf, sizeof buf)) > 0) got.insert(got.end(), buf, buf + r);
+        CHECK(got == c.sent);
+        CHECK_EQ(ble.dropped_bytes(), 0u);
+        DecoderStats st;
+        const std::vector<Frame> fr = raw_decode(got, &st);
+        CHECK_EQ(fr.size(), mode == 4 ? static_cast<std::size_t>(n - 1) : static_cast<std::size_t>(n));
+        CHECK_EQ(st.frames_bad, 0u);
+        CHECK_EQ(st.frames_cut, 0u);
+        if (mode == 4) CHECK_EQ(st.garbage_bytes, 19u); /* the 19 bytes left of the cut frame, skipped */
+        else CHECK_EQ(st.garbage_bytes, 0u);
+        /* what the notifications looked like */
+        std::size_t biggest = 0, smallest = 1000;
+        for (std::size_t z : c.sizes) {
+            biggest = std::max(biggest, z);
+            smallest = std::min(smallest, z);
+        }
+        if (mode == 0) CHECK(biggest == 30u && smallest == 30u);
+        if (mode == 1) CHECK(biggest == 20u && smallest == 10u);
+        if (mode == 2) CHECK(biggest <= 9u && smallest == 1u);
+        if (mode == 3) CHECK(biggest == 90u);
+        ble.close(h);
+    }
+}
+
+/* The whole chain on a simulated CYD: both characteristics offered, the raw stream notified on 0xfff3 at ~19 a second and
+ * the LD2451 frame on 0xfff1 (never subscribed). Auto finds the LD2450 family, at full resolution. */
+void test_cyd_link()
+{
+    for (int mode = 0; mode < 5; ++mode) {
+        Rig r(Connection::Bluetooth);
+        r.fake->add(kAddr, kName, -60, true);
+        const Cyd g;
+        r.fake->gatt = true;
+        r.fake->gatt_svcs = g.s;
+        r.fake->gatt_chrs = g.c;
+        r.start(remembered_ble());
+        Cutter c;
+        c.mode = mode;
+        Ms next = r.now;
+        int k = 0, sent = 0;
+        const Ms end = r.now + 20000;
+        while (r.now < end) {
+            if (r.now >= next && r.fake->subscribed) {
+                c.send(*r.fake, walk_frame(k++));
+                r.fake->notify_on("0xfff1", ld_frame(5, 3, 1, 4)); /* what a CYD sends on 0xfff1: not subscribed, not seen */
+                ++sent;
+                next += 52;
+            }
+            r.tick();
+        }
+        c.flush(*r.fake);
+        r.run(120);
+        CHECK(r.link.state() == LinkState::Found);
+        CHECK(r.link.driver() == find_driver("ld2450"));
+        CHECK(r.link.port().transport == Transport::Ble);
+        CHECK_EQ(r.link.baud(), 0);
+        CHECK_EQ(r.fake->chosen, "0xfff3");
+        CHECK_EQ(r.fake->describe(), "notify=AcquireNotify chr=0xfff3 mtu=512");
+        CHECK_EQ(r.fake->tried.size(), 1u);
+        CHECK_EQ(r.fake->connects, 1); /* never lost: ~19 frames a second, the LD2450 family's 2 s quiet time */
+        CHECK_EQ(r.fake->disconnects, 0);
+        CHECK_EQ(r.tap.configures, 0);
+        CHECK_EQ(r.tap.flushes, 0);
+        CHECK_EQ(r.ble.dropped_bytes(), 0u);
+        CHECK(r.link.reports().size() == 1u && r.link.reports()[0].verdict == Verdict::Radar);
+        if (!r.link.reports().empty()) CHECK_EQ(r.link.reports()[0].text, "mmWave radar (LD2450 family)");
+        /* every byte arrived and decoded; the detector took the first frame (mode 3: the first three) */
+        CHECK(r.tap.all_ble() == c.sent);
+        DecoderStats st;
+        const std::vector<Frame> all = raw_decode(r.tap.all_ble(), &st);
+        CHECK_EQ(st.frames_bad, 0u);
+        CHECK_EQ(all.size(), mode == 4 ? static_cast<std::size_t>(sent - 1) : static_cast<std::size_t>(sent));
+        const LinkStats s = r.link.stats();
+        CHECK(s.frames + 3 >= all.size() && s.frames <= all.size());
+        CHECK_EQ(s.bad_frames, 0u);
+        CHECK(r.link.tracker().frames() + 4 >= all.size());
+        /* 19 frames a second (the sensor's rate) */
+        CHECK(sent >= 375 && sent <= 390);
+        CHECK(s.fps > 16.0 && s.fps < 22.0);
+        /* the values are the sensor's, not the LD2451's whole metres: a resolution of 360 / 450 mm, odd millimetres */
+        const Frame &lf = r.link.last_frame();
+        CHECK(lf.target[0].present);
+        CHECK_EQ(lf.target[0].resolution_mm, 360);
+        CHECK(lf.target[0].x_mm % 1000 != 0 || lf.target[0].y_mm % 1000 != 0);
+        CHECK(lf.target[0].speed_cm_s == 31 || lf.target[0].speed_cm_s == -27);
+        r.link.close();
+        CHECK_EQ(r.fake->count(std::string("disconnect ") + kAddr), 1);
+    }
+}
+
+/* the same CYD, every way the subscription can go */
+void test_cyd_selection_and_fallback()
+{
+    struct Case {
+        const char *what;
+        bool fff1, fff3;
+        std::vector<std::string> flags3;
+        int failing; /* bit 0: 0xfff3 refuses, bit 1: 0xfff1 refuses */
+        const char *chosen;
+        bool streams;
+        std::size_t tries;
+    };
+    const std::vector<Case> cases = {
+        {"a real LD2451 (0xfff1 only)", true, false, kNotify, 0, "0xfff1", true, 1},
+        {"a CYD", true, true, kNotify, 0, "0xfff3", true, 1},
+        {"0xfff3 cannot notify", true, true, {"read"}, 0, "0xfff1", true, 1},
+        {"0xfff3 refuses", true, true, kNotify, 1, "0xfff1", true, 2},
+        {"0xfff3 refuses and 0xfff1 too", true, true, kNotify, 3, "", false, 2},
+        {"0xfff1 refuses, nothing else", true, false, kNotify, 2, "", false, 1},
+        {"0xfff3 alone", false, true, kNotify, 0, "", false, 0},
+    };
+    for (const Case &cs : cases) {
+        Rig r(Connection::Bluetooth);
+        r.fake->add(kAddr, kName, -60, true);
+        const Cyd g(cs.fff1, cs.fff3, cs.flags3);
+        r.fake->gatt = true;
+        r.fake->gatt_svcs = g.s;
+        r.fake->gatt_chrs = g.c;
+        if (cs.failing & 1) r.fake->failing.push_back(g.p3);
+        if (cs.failing & 2) r.fake->failing.push_back(g.p1);
+        r.start(remembered_ble());
+        Ms next = r.now;
+        int k = 0;
+        const Ms end = r.now + 6000;
+        while (r.now < end) {
+            if (r.now >= next && r.fake->subscribed) {
+                /* a bridge sends both; a real LD2451 only the LD2451 frame */
+                if (cs.fff3) r.fake->notify_on("0xfff3", walk_frame(k));
+                r.fake->notify_on("0xfff1", ld_frame(5 + k % 7, 3 + (k / 10) % 4, 1, 4));
+                ++k;
+                next += cs.fff3 ? 52 : 150;
+            }
+            r.tick();
+        }
+        if (cs.streams) {
+            CHECK(r.link.state() == LinkState::Found);
+            CHECK_EQ(r.fake->chosen, cs.chosen);
+            const bool raw = std::string(cs.chosen) == "0xfff3";
+            CHECK(r.link.driver() == find_driver(raw ? "ld2450" : "ld2451"));
+            CHECK_EQ(r.fake->connects, 1);
+            CHECK_EQ(r.fake->tried.size(), cs.tries);
+            if (!r.link.reports().empty()) CHECK_EQ(r.link.reports()[0].text, raw ? "mmWave radar (LD2450 family)" : "mmWave radar (LD2451)");
+            if (!raw) CHECK_EQ(r.link.last_frame().target[0].resolution_mm, 1000); /* whole metres */
+            else CHECK_EQ(r.link.last_frame().target[0].resolution_mm, 360);
+        } else {
+            /* the subscription failed for good: the link is not kept, the reason is the real one, a retry waits */
+            CHECK(r.link.state() != LinkState::Found);
+            CHECK(r.ble.state() != BleState::Connected);
+            CHECK(r.ble.last_error().size() > 0u);
+            CHECK(r.fake->count(std::string("disconnect ") + kAddr) >= 1);
+            CHECK(r.mux.list_ports().empty());
+            if (!cs.fff1) CHECK(r.ble.last_error().find("no 0xfff1 characteristic") == 0);
+            else CHECK(r.ble.last_error().find("StartNotify") == 0);
+        }
+        if (!cs.fff1 || !cs.streams) { /* never a subscription that was not allowed */
+            CHECK(r.fake->chosen.empty());
+        }
+        r.link.close();
+    }
+}
+
+/* Sensor type: Auto and LD2452 / LD2450 read a CYD's 0xfff3; LD2451 is a fixed choice of the other decoder: the CYD's
+ * 0xfff3 is then not a radar (the verdict is "not a supported radar", the link is dropped and tried again later), and
+ * a plain LD2451 module works only with Auto or LD2451. The app does not switch characteristic by the Sensor type. */
+void test_cyd_sensor_type()
+{
+    struct Case {
+        const char *sensor;
+        bool cyd;
+        bool found;
+        const char *driver;
+    };
+    const Case cases[] = {{"auto", true, true, "ld2450"},   {"ld2450", true, true, "ld2450"},
+                          {"ld2451", true, false, nullptr}, {"auto", false, true, "ld2451"},
+                          {"ld2451", false, true, "ld2451"}, {"ld2450", false, false, nullptr}};
+    for (const Case &cs : cases) {
+        Rig r(Connection::Bluetooth);
+        r.link.set_sensor_type(cs.sensor, 0);
+        r.fake->add(kAddr, kName, -60, true);
+        const Cyd g(true, cs.cyd);
+        r.fake->gatt = true;
+        r.fake->gatt_svcs = g.s;
+        r.fake->gatt_chrs = g.c;
+        r.start(remembered_ble());
+        Ms next = r.now;
+        int k = 0;
+        const Ms end = r.now + 9000;
+        while (r.now < end) {
+            if (r.now >= next && r.fake->subscribed) {
+                if (cs.cyd) r.fake->notify_on("0xfff3", walk_frame(k));
+                r.fake->notify_on("0xfff1", ld_frame(5 + k % 7, 3, 1, 4));
+                ++k;
+                next += cs.cyd ? 52 : 150;
+            }
+            r.tick();
+            if (cs.found && r.link.state() == LinkState::Found) break;
+        }
+        CHECK_EQ(r.link.state() == LinkState::Found, cs.found);
+        if (cs.found) {
+            CHECK(r.link.driver() == find_driver(cs.driver));
+        } else {
+            bool reported = false;
+            for (const PortReport &p : r.link.reports())
+                if (p.meta.transport == Transport::Ble) {
+                    reported = true;
+                    CHECK(p.verdict == Verdict::NotRadar);
+                    CHECK(p.text.find("not a supported radar") == 0);
+                }
+            CHECK(reported);
+            CHECK(r.fake->count(std::string("disconnect ") + kAddr) >= 1);
+        }
+        r.link.close();
+    }
+}
+
 } // namespace
 
 void test_ble()
@@ -1299,4 +1851,10 @@ void test_ble()
     test_found_fast();
     test_demo_backend();
     test_tried_line();
+    test_notify_plan();
+    test_raw_golden();
+    test_raw_bytes_through_ble();
+    test_cyd_link();
+    test_cyd_selection_and_fallback();
+    test_cyd_sensor_type();
 }
