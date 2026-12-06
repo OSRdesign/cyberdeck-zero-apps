@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-06T13:24:31+00:00",
+  "generated_at": "2026-12-06T18:09:30+00:00",
   "registry_id": "cyberdeck-zero-apps",
   "device_targets": [
     "CyberdeckZero"
@@ -595,9 +595,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.1.1",
+      "version": "0.1.2",
       "published_at": "2026-11-07T14:08:19+00:00",
-      "updated_at": "2026-11-08T00:43:57+00:00",
+      "updated_at": "2026-12-06T18:09:30+00:00",
       "review": {
         "status": "approved"
       },
@@ -606,10 +606,10 @@
       "download": {
         "type": "deb",
         "package": "mmwave-radar",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/mmwave-radar_0.1.1_amd64.deb",
-        "md5": "83bb678aa1c5c410f2eeb7ecea303f7f",
-        "sha256": "b055fd4a2b4dcacf4d4c9dfe6eba8c87e2a6bed05fb077fc773fe506a9fd2360",
-        "size": 1539178
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/mmwave-radar_0.1.2_amd64.deb",
+        "md5": "3bb903537b0eb438ec60955d3299ace4",
+        "sha256": "a186df69f554273fb1a25dfc3dd5e92e51c457f793f026a98bb8b0dc04094d30",
+        "size": 1541342
       },
       "depends": "libfreetype6, libinput10, libxkbcommon0",
       "permissions": {

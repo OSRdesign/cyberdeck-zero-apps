@@ -41,7 +41,7 @@ void test_package()
     const std::string hpp = test_read_file(app + "/src/ui/radar_app.hpp");
     CHECK(has(hpp, "kMinW = 480, kMinH = 320"));
     CHECK(has(hpp, "kPortraitW = 320, kPortraitH = 480"));
-    CHECK(has(hpp, "kVersion = \"0.1.1\""));
+    CHECK(has(hpp, "kVersion = \"0.1.2\""));
     CHECK(!test_read_file(app + "/root/usr/share/APPLaunch/share/images/mmwave-radar.png").empty());
     CHECK(test_read_file(app + "/root/usr/share/APPLaunch/share/images/mmwave-radar.png") ==
           test_read_file(app + "/icon.png"));
@@ -50,7 +50,7 @@ void test_package()
     const std::string manifest = test_read_file(app + "/app.json");
     CHECK(has(manifest, "\"share_code\": \"mmwave-radar\""));
     CHECK(has(manifest, "\"package\": \"mmwave-radar\""));
-    CHECK(has(manifest, "\"version\": \"0.1.1\""));
+    CHECK(has(manifest, "\"version\": \"0.1.2\""));
     CHECK(has(manifest, "\"title\": \"mmWave Radar\""));
     CHECK(has(manifest, "\"license\": \"MIT\""));
     CHECK(has(manifest, "\"arch\": [\"arm64\", \"amd64\"]"));
@@ -84,7 +84,10 @@ void test_package()
     CHECK(has(bluez, "\"StartNotify\""));
     CHECK(has(bluez, "\"StopNotify\""));
     CHECK(has(bluez, "\"Disconnect\""));
-    CHECK(has(bluez, "kHlkDataNotify"));
+    CHECK(has(bluez, "ble_plan_notify")); /* the choice of the characteristic is the pure function of ble_sys.cpp */
+    const std::string blesys = test_read_file(app + "/src/core/ble_sys.cpp");
+    CHECK(has(blesys, "kHlkDataNotify"));
+    CHECK(has(blesys, "kHlkRawNotify"));
     /* the backend interface offers no write or read of a value at all */
     const std::string iface = test_read_file(app + "/src/core/ble_sys.hpp");
     CHECK(!has(iface, "write("));

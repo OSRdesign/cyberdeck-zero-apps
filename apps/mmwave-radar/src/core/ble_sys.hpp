@@ -7,19 +7,21 @@
  *
  * The module (measured on the owner's HLK-LD2451, README "Bluetooth"): advertises as "HLK-LD2451_xxxx" (public address,
  * connectable, no bonding needed); GATT service 0xfff0 with the characteristic 0xfff1 (notify): one whole LD2451 frame
- * per notification, a real-time mirror of the UART stream (0 to 0.5 s late). The module's other characteristics
+ * per notification, a real-time mirror of the UART stream (0 to 0.5 s late). A bridge may add 0xfff3, the raw LD2450-family
+ * frames at full resolution (the owner's CYD radar): it is subscribed instead when it can notify, 0xfff1 is the fallback
+ * (ble_plan_notify). The module's other characteristics
  * (0xfff2, 0xae01, the Device Name) are writable without authentication: this app never touches them.
  *
  * LISTEN-ONLY BY CONSTRUCTION: BleBackend has no call that changes a characteristic value or reads one, none that bonds
  * with a device, marks it as known-good or changes an adapter setting (it never powers the adapter on). The only thing
- * sent to the module is the standard notification subscription of 0xfff1 (its CCCD, through BlueZ's AcquireNotify or
+ * sent to the module is the standard notification subscription of 0xfff1 or 0xfff3 (its CCCD, through BlueZ's AcquireNotify or
  * StartNotify). BleSys has no write call either: as a Sys it only reads (tests/test_package.cpp greps these sources).
  *
  * The lifecycle:
  *   Off --set_enabled--> Starting --BlueZ answers--> Unavailable (no BlueZ / no adapter / adapter off: a message only)
  *                                                  | Idle (no target: discovery windows for the list while browsing)
  *   with a target (the remembered radar, or the one the user chose):
- *     known to BlueZ -> Connecting (Device1.Connect, up to connect_ms with the services) -> Subscribing (0xfff1 notify)
+ *     known to BlueZ -> Connecting (Device1.Connect, up to connect_ms with the services) -> Subscribing (0xfff3 or 0xfff1 notify)
  *                    -> Connected (the port "ble:<address>" is listed, notifications are its bytes)
  *     not known      -> Scanning (a discovery window) -> seen: Connecting; not seen: Idle, the next window later
  *   a failed step, a lost link or the reader letting go (the link's Lost, a detector verdict) -> the device is
@@ -48,6 +50,12 @@ using Ms = std::int64_t;
 constexpr const char *kHlkNamePrefix = "HLK-LD";
 constexpr const char *kHlkDataService = "0000fff0-0000-1000-8000-00805f9b34fb";
 constexpr const char *kHlkDataNotify = "0000fff1-0000-1000-8000-00805f9b34fb";
+/* Optional, offered by some bridges (the CYD radar): the same service's 0xfff3 notifies the raw LD2450-family frames
+ * (AA FF 03 00 ... 55 CC, 30 bytes) at full resolution (mm, cm/s). When the matched data service has it AND it can
+ * notify, it is subscribed first and 0xfff1 (the LD2451 frame: whole metres, whole km/h) is the fallback; a real
+ * HLK-LD2451 has no 0xfff3 and nothing changes for it. No setting selects it: the detector tries the LD2450-family
+ * decoder on the bytes (Sensor type Auto or LD2452 / LD2450; see ble_plan_notify). */
+constexpr const char *kHlkRawNotify = "0000fff3-0000-1000-8000-00805f9b34fb";
 /* The handles BleSys gives out (above any file descriptor and the demo's handles). */
 constexpr int kBleHandleBase = 1 << 24;
 
@@ -78,6 +86,40 @@ std::string address_tail(const std::string &address);
  * "error:<text>". */
 std::string ble_disconnect_result(const std::string &error);
 
+/* The GATT objects of one device as BlueZ lists them (UUIDs lower case), for choosing the characteristic to subscribe. */
+struct BleGattService {
+    std::string path, uuid;
+};
+struct BleGattChr {
+    std::string path, uuid, service;   /* service: the path of the GattService1 it belongs to */
+    std::vector<std::string> flags;    /* the Flags property ("read", "notify", ...); empty when BlueZ gave none */
+};
+
+/* Which characteristic to subscribe, in order of preference (a pure function: the choice does not depend on the order
+ * BlueZ lists the objects in). The data service is the FIRST (by object path) 0xfff0 service that has a 0xfff1: a
+ * module without 0xfff1 is "not an HLK-LD radar module", whatever else it has. On that service only, a 0xfff3 whose
+ * Flags include "notify" comes first and 0xfff1 second; a 0xfff3 that cannot notify (or has no Flags), or one on any
+ * other service, is ignored. Of duplicate UUIDs the first path is used. paths.empty() means no subscription is
+ * possible, `error` says why ("no 0xfff0 service: ..." or "no 0xfff1 characteristic: ..."). */
+struct BleNotifyPlan {
+    std::string service;
+    std::vector<std::string> paths;    /* the characteristics to try, best first */
+    std::string error;
+    std::size_t at = 0;                /* the one being tried */
+    bool empty() const { return paths.empty(); }
+    const std::string &current() const { return paths[at]; }
+    /* The attempt on current() failed: move to the next candidate (the 0xfff1 fallback); false when there is none. */
+    bool advance()
+    {
+        if (at + 1 >= paths.size()) return false;
+        ++at;
+        return true;
+    }
+};
+BleNotifyPlan ble_plan_notify(const std::vector<BleGattService> &services, const std::vector<BleGattChr> &chrs);
+/* "0xfff3" for a 128-bit UUID of the Bluetooth base ("0000fff3-0000-1000-8000-00805f9b34fb"), else the UUID itself. */
+std::string ble_short_uuid(const std::string &uuid);
+
 /* Why Bluetooth cannot be used here. */
 enum class BleAvail { Unknown, Ok, NoBluez, NoAdapter, Off };
 
@@ -91,7 +133,7 @@ struct BleEvent {
         ConnectResult,      /* address, ok, error: Device1.Connect answered */
         ConnectionChanged,  /* address, ok = connected */
         ServicesResolved,   /* address, ok = resolved */
-        SubscribeResult,    /* address, ok, error: the 0xfff1 notifications are on (or why not) */
+        SubscribeResult,    /* address, ok, error: the 0xfff1 (or 0xfff3) notifications are on (or why not) */
         NotifyClosed,       /* the notification channel closed (the link dropped) */
     };
     Kind kind = Kind::Ready;
@@ -108,7 +150,7 @@ public:
 };
 
 /* What BlueZ does for the app. Every call returns at once; answers come back as events from poll(). The interface
- * offers discovery, connect / disconnect and the notification subscription of 0xfff1, nothing else (see the top). */
+ * offers discovery, connect / disconnect and the notification subscription of 0xfff1 or 0xfff3, nothing else (see the top). */
 class BleBackend {
 public:
     virtual ~BleBackend() {}
@@ -127,10 +169,10 @@ public:
     virtual bool find(const std::string &address, BleDevice &out) const = 0;
     virtual void connect(const std::string &address) = 0;      /* Device1.Connect -> ConnectResult */
     virtual void disconnect(const std::string &address) = 0;   /* Device1.Disconnect (also cancels a Connect) */
-    virtual void subscribe(const std::string &address) = 0;    /* 0xfff1 notifications on -> SubscribeResult */
+    virtual void subscribe(const std::string &address) = 0;    /* 0xfff1 (or 0xfff3) notifications on -> SubscribeResult */
     virtual void unsubscribe() = 0;
     virtual void set_sink(NotifySink *sink) = 0;
-    /* "notify=AcquireNotify mtu=512" for the diagnostic log. */
+    /* "notify=AcquireNotify chr=0xfff3 mtu=512" for the diagnostic log (chr: the characteristic in use). */
     virtual std::string describe() const { return std::string(); }
     /* The diagnostic log (null = off): lines without a time stamp ("ble-disconnect addr=... result=...") for the events
      * only the backend sees, as BlueZ answers. Not set when logging is off. */

@@ -12,7 +12,7 @@ Back to the [app page](../README.md).
   30 s history, the jump rule), `units`, `csv`, `settings` (the settings file), `view` (range, orientation, arrow, label placement),
   `demo_sys` (the scripted ports of the scenes and of `MMWAVE_DEMO`), `ble_sys` (the Bluetooth radar as a listen-only
   port: discovery windows, the remembered radar, connect, subscribe, retries; a state machine over a `BleBackend`),
-  `bluez_backend` (BlueZ over sd-bus, `libsystemd.so.0` loaded at run time, asynchronous calls polled from the UI
+  `bluez_backend` (BlueZ over sd-bus, the notification subscription chooses 0xfff3 or 0xfff1 with `ble_plan_notify` of `ble_sys`, `libsystemd.so.0` loaded at run time, asynchronous calls polled from the UI
   timer: Mesh Hop's approach cut down to discovery, connect / disconnect and the notification subscription),
   `mux_sys` (the port layer by the Connection setting, and the Auto rule), `demo_ble` (the scripted radios of the
   scenes and of `MMWAVE_DEMO=ble...`).

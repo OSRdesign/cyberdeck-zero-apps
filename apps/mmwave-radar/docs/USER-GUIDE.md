@@ -4,13 +4,13 @@ Back to the [app page](../README.md).
 
 ## Install
 
-Settings > Apps (category Tools). By hand: `sudo dpkg -i mmwave-radar_0.1.1_arm64.deb`.
+Settings > Apps (category Tools). By hand: `sudo dpkg -i mmwave-radar_0.1.2_arm64.deb`.
 
 ## About
 
 A viewer for the Hi-Link HLK-LD2450 / HLK-LD2452 24 GHz tracking radar and the HLK-LD2451 24 GHz target radar on a
 USB-serial adapter, or for the HLK-LD2451 over Bluetooth LE (its built-in module): up to three targets seen from above, with trails and speed arrows, the raw numbers, a 30-second
-graph of distance and speed, and the sensor's state. Native fullscreen app on the launcher's `cp0_lvgl`, MIT, version 0.1.1, category Tools. **Listen only:** the app sends
+graph of distance and speed, and the sensor's state. Native fullscreen app on the launcher's `cp0_lvgl`, MIT, version 0.1.2, category Tools. **Listen only:** the app sends
 nothing to the sensor, not even to find it (study: launcher report 056); over Bluetooth the only thing sent is the
 standard notification subscription (see [Bluetooth](#bluetooth-hlk-ld2451)).
 
@@ -138,11 +138,37 @@ study folder, `tests/data/ble-ld2451-notify-75s.csv`):
   alone, glued to the next frame and cut in any chunking). A frame split over two notifications (another module, a
   smaller MTU) is read the same way.
 
+**A bridge with full resolution (the owner's CYD radar, 0.1.2).** An ESP32 CYD with an HLK-LD2452 advertises as
+`HLK-LD2451_xxxx` and offers the same service 0xfff0 with 0xfff1 (the LD2451 frame, converted: whole metres and km/h,
+no SNR) and a third notify characteristic 0xfff3 (the sensor's raw frames, `AA FF 03 00 ... 55 CC`, 30 bytes, in
+millimetres and cm/s, about 19 a second). The app subscribes to 0xfff3 when the data service (the first 0xfff0 service
+that has a 0xfff1) has it and its Flags include Notify; otherwise, or when its subscription fails, to 0xfff1 (a device
+with only 0xfff3 and no 0xfff1 is "not an HLK-LD radar module": the error says "no 0xfff1 characteristic"). Nothing is
+asked of the user: the detector tries the LD2450-family decoder on the bytes like any other port, and the notifications
+may be cut anywhere (one frame each, 20-byte pieces at the default MTU, several frames in one; a subscription that
+starts in the middle of a frame is resynchronised on the next header).
+- **Sensor type**: Auto and LD2452 / LD2450 read 0xfff3. **LD2451 fixed** reads only the LD2451 frame, so on a CYD it
+  finds nothing in 0xfff3: "not a supported radar", disconnected, retried after the waits. The app does not choose the
+  characteristic by the Sensor type; set Auto (or LD2452 / LD2450) for a CYD. Auto on a real LD2451 is unchanged.
+- **Which stream is in use**: the Sensor page's Sensor line says "LD2450-family tracking radar" (0xfff3) or "LD2451
+  target radar" (0xfff1), the Table's "res mm" column shows the sensor's real resolution (hundreds of millimetres)
+  instead of 1000, and the log's `bluetooth: ... notify=AcquireNotify chr=0xfff3 mtu=...` line and the diagnostic
+  `ble-subscribe ... chr=0xfff3` line name the characteristic (the screens do not name the characteristic).
+- **One client**: the CYD serves one Bluetooth client at a time: close the phone or other app first.
+- Still listen-only: only the notification subscription is sent, to 0xfff3 or 0xfff1.
+- **Use Auto with a CYD.** The app does not pick 0xfff1 for a fixed LD2451 (decided: documented, not changed).
+- Tested: on the PC with scripted devices and made-up frames (`tests/test_ble.cpp`, "full resolution"), and on a Pi 4B
+  with the owner's CYD (`tests/BOARD-TESTS.md` T4d). Not tested: touch, the fallback to a real LD2451 or a CYD
+  without 0xfff3, the Sensor type LD2451 case on hardware, other boards.
+- Known behaviour: right after leaving the app and starting it again, the first one or two connection attempts can fail
+  (`le-connection-abort-by-local`) and wait 2 s and 4 s; the third connects. The connection code is the same as in
+  0.1.1 (see the T4d record); the likely cause is the module or BlueZ still tearing down the previous link.
+
 **Safety rules (built in).** The module's writable characteristics (0xfff2, 0xae01, the Device Name) need no
 authentication: anyone in range could reconfigure the radar or rename it. The app never writes any characteristic
 value, never reads one, never bonds with the module, never marks it as known to BlueZ, registers no agent and changes
 no adapter setting (it never powers the adapter on). The only thing sent to the module is the standard notification
-subscription of 0xfff1 (its CCCD, through BlueZ's AcquireNotify, else StartNotify). The backend interface has no call
+subscription of 0xfff1, or of 0xfff3 on a bridge that offers it (its CCCD, through BlueZ's AcquireNotify, else StartNotify). The backend interface has no call
 for anything else, and `tests/test_package.cpp` greps the Bluetooth sources for the D-Bus names that would.
 
 **Finding and choosing a radar.** Discovery runs in windows of 10 s with 20 s between them, never continuously (the
@@ -151,7 +177,7 @@ soon as a connection starts. Only devices whose name starts with `HLK-LD` (any c
 the last RSSI seen. A tap (or Enter) connects one and remembers it (`remembered.conf`). With a remembered radar the app
 connects at once when BlueZ knows it, else a window looks for it and connects as soon as it is seen.
 
-**The connection.** Connect, with the services resolved, within 10 s; then the 0xfff1 subscription (5 s); the radar
+**The connection.** Connect, with the services resolved, within 10 s; then the 0xfff1 (or 0xfff3) subscription (5 s); the radar
 counts as found once the detector has heard three good frames, and as lost after the driver's quiet time (LD2451: 5 s
 without a frame). A failed step, a lost link or the radar going quiet disconnects it cleanly and tries again after 2, 4,
 8, 15 and then every 30 s, while the Radar page is visible (a link that streamed for 20 s or more starts again at 2 s).
