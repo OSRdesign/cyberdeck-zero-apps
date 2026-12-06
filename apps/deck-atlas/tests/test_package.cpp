@@ -31,7 +31,7 @@ void test_package()
     const std::string hpp = test_read_file(app + "/src/ui/atlas_app.hpp");
     CHECK(has(hpp, "kMinW = 480, kMinH = 320"));
     CHECK(has(hpp, "kPortraitW = 320, kPortraitH = 480"));
-    CHECK(has(hpp, "kVersion = \"0.2.1\""));
+    CHECK(has(hpp, "kVersion = \"0.3.1\""));
     const std::string icon = test_read_file(app + "/root/usr/share/APPLaunch/share/images/deck-atlas.png");
     CHECK(!icon.empty());
     CHECK(icon == test_read_file(app + "/icon.png"));
@@ -41,10 +41,12 @@ void test_package()
     const std::string manifest = test_read_file(app + "/app.json");
     CHECK(has(manifest, "\"share_code\": \"deck-atlas\""));
     CHECK(has(manifest, "\"package\": \"deck-atlas\""));
-    CHECK(has(manifest, "\"version\": \"0.2.1\""));
+    CHECK(has(manifest, "\"version\": \"0.3.1\""));
     CHECK(has(manifest, "\"title\": \"Deck Atlas\""));
     CHECK(has(manifest, "\"license\": \"MIT\""));
     CHECK(has(manifest, "\"arch\": [\"arm64\", \"amd64\"]"));
+    CHECK(!has(manifest, "\"draft\""));   /* published: the registry offers it */
+    CHECK(has(manifest, "\"recommends\": \"bluez\""));
     CHECK(has(manifest, "libsqlite3-0"));
     CHECK(has(manifest, "libcurl4t64"));
     CHECK(has(manifest, "ca-certificates"));
@@ -58,7 +60,13 @@ void test_package()
     const char *const gps_files[] = {"nmea.hpp", "nmea.cpp", "gps_ids.hpp", "gps_ids.cpp", "gps_fix.hpp", "gps_fix.cpp", "gps_port.hpp", "gps_link.hpp",
                                      "gps_link.cpp", "gps_posix.hpp", "gps_posix.cpp", "gps_demo.hpp", "gps_demo.cpp",
                                      "gps_page.hpp", "gps_page.cpp", "gps_chip.hpp", "gps_chip.cpp", "follow.hpp", "follow.cpp",
-                                     "../ui/atlas_gps.cpp", "../ui/atlas_gps_page.cpp", "../ui/atlas_chip.cpp"};
+                                     "../ui/atlas_gps.cpp", "../ui/atlas_gps_page.cpp", "../ui/atlas_chip.cpp",
+                                     /* the Bluetooth GPS: the decoder, the state machine, the backend, the worker thread, the choice between
+                                      * the sources, the scripted device and the pages (docs/decisions.md: subscribe only) */
+                                     "lns.hpp", "lns.cpp", "ble_types.hpp", "ble_types.cpp", "ble_source.hpp", "ble_source.cpp",
+                                     "ble_thread.hpp", "ble_thread.cpp", "bluez_backend.hpp", "bluez_backend.cpp", "position_source.hpp",
+                                     "position_source.cpp", "fake_ble.hpp", "ble_demo.hpp", "ble_demo.cpp", "../ui/atlas_ble_pages.cpp",
+                                     "../ui/atlas_notice.cpp"};
     const char *const banned[] = {"write(", "writev(", "pwrite", "fwrite(", "send(", "sendto(", "sendmsg", "O_RDWR", "O_WRONLY",
                                   "TIOCSTI", "TIOCM", "tcsendbreak", "tcdrain", "ofstream", "fputs(", "fprintf(", "dprintf("};
     for (const char *f : gps_files) {
@@ -69,6 +77,42 @@ void test_package()
             if (found) std::fprintf(stderr, "listen-only: %s contains %s\n", f, b);
             CHECK(!found);
         }
+    }
+    /* the Bluetooth sources do more than listen to bytes, but only what BlueZ needs to switch notifications on and off: no pairing,
+     * trusting, removing, scanning, agent, adapter setting or write to the device, and nothing that opens a socket */
+    const char *const ble_files[] = {"lns.hpp", "lns.cpp", "ble_types.hpp", "ble_types.cpp", "ble_source.hpp", "ble_source.cpp",
+                                     "ble_thread.hpp", "ble_thread.cpp", "bluez_backend.hpp", "bluez_backend.cpp", "position_source.hpp",
+                                     "position_source.cpp", "fake_ble.hpp", "ble_demo.hpp", "ble_demo.cpp", "../ui/atlas_ble_pages.cpp",
+                                     "../ui/atlas_notice.cpp"};
+    const char *const ble_banned[] = {"WriteValue", "AcquireWrite", "AcquireNotify", "\"Pair\"", "CancelPairing", "RemoveDevice", "StartDiscovery",
+                                      "StopDiscovery", "SetDiscoveryFilter", "RegisterAgent", "RequestDefaultAgent", "\"Trusted\"",
+                                      "\"Set\"", "\"Blocked\"", "socket(", "getaddrinfo", "curl_", "sd_bus_call_method", "sd_bus_send",
+                                      "sd_bus_emit", "add_object", "reply_method"};
+    for (const char *f : ble_files) {
+        const std::string text = test_read_file(app + "/src/core/" + f);
+        CHECK(!text.empty());
+        for (const char *b : ble_banned) {
+            const bool found = has(text, b);
+            if (found) std::fprintf(stderr, "subscribe-only: %s contains %s\n", f, b);
+            CHECK(!found);
+        }
+    }
+    {
+        const std::string backend = test_read_file(app + "/src/core/bluez_backend.cpp");
+        CHECK(has(backend, "\"StartNotify\""));
+        CHECK(has(backend, "\"StopNotify\""));
+        CHECK(has(backend, "\"ReadValue\""));
+        CHECK(has(backend, "\"Connect\""));
+        CHECK(has(backend, "\"Disconnect\""));
+        CHECK(has(backend, "dlopen(\"libsystemd.so.0\""));
+        /* the only D-Bus members the backend calls */
+        std::size_t at = 0;
+        int calls = 0;
+        while ((at = backend.find("kChr, \"", at)) != std::string::npos) {
+            ++calls;
+            at += 8;
+        }
+        CHECK(calls >= 3);
     }
     const std::string port_hpp = test_read_file(app + "/src/core/gps_port.hpp");
     CHECK(has(port_hpp, "virtual long read(int handle"));

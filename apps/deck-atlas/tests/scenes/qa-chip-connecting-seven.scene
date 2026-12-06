@@ -1,0 +1,21 @@
+# Deck Atlas 0.3.1, the GPS chip at the density of a real panel (seven). Synthetic only (src/core/ble_demo.cpp).
+# Written by tests/tools/gen_ble_scenes.py. The log line 'chip: dish N, bars WxH, rune WxH' gives the measures drawn; tests/test_chip_geom.cpp pins them.
+title GPS chip: connecting, seven
+sizes 800x480
+ppmm 520
+env DECKATLAS_DEMO 1
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_SOURCE ble
+env DECKATLAS_BLE connecting
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_BLE_HINT 1
+env DECKATLAS_VIEW 48.889643,2.269995,16
+env DECKATLAS_SCALE 1.5x
+
+wait 2000
+shot 01-map
+expect text "Map"
+expect esc
+key s
+wait 500
+shot 02-status

@@ -1,0 +1,42 @@
+# Deck Atlas, Bluetooth GPS (P1): link lost after a fix: the last values stay. Synthetic only: src/core/ble_demo.cpp plays the GPS (an invented point).
+# Written by tests/tools/gen_ble_scenes.py. Shots: 01 the map (chip, notice), 02 the status page, 03 its second screen, 04 Settings > GPS receiver.
+title Bluetooth GPS: link lost after a fix: the last values stay
+sizes 640x480 800x480 480x480 720x720 480x640 480x800
+env DECKATLAS_DEMO 1
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_SOURCE ble
+env DECKATLAS_BLE lost
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_BLE_HINT 1
+env DECKATLAS_VIEW 48.889643,2.269995,16
+
+wait 6000
+shot 01-map
+expect text "Map"
+expect esc
+key s
+wait 500
+shot 02-status
+expect whole "3D fix"
+expect textpart "signal lost"
+expect whole "Reconnecting"
+key down
+key down
+key down
+wait 300
+shot 03-status-scrolled
+key esc
+wait 300
+key tab
+key tab
+wait 600
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 300
+shot 04-settings
+expect textpart "GPS RECEIVER"

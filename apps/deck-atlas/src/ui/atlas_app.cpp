@@ -9,6 +9,7 @@
 
 #include "app.hpp"
 #include "attribution.hpp"
+#include "ble_demo.hpp"
 #include "format.hpp"
 #include "keyboard_input.h"
 
@@ -81,12 +82,26 @@ AtlasApp::AtlasApp(lv_obj_t *screen) : screen_(screen)
         }
         if (const char *u = std::getenv("DECKATLAS_UNITS"); u && *u) settings_.units = std::strcmp(u, "mi") == 0 ? atlas::Units::Mi : atlas::Units::Km;
         if (const char *g = std::getenv("DECKATLAS_GPS"); g && *g) settings_.gps = std::strcmp(g, "auto") == 0; /* the GPS scenes */
+        if (const char *m = std::getenv("DECKATLAS_GPS_SOURCE"); m && *m) /* auto | usb | ble */
+            settings_.gps_source = std::strcmp(m, "usb") == 0 ? atlas::GpsSourceMode::Usb : std::strcmp(m, "ble") == 0 ? atlas::GpsSourceMode::Ble : atlas::GpsSourceMode::Auto;
+        if (const char *d = std::getenv("DECKATLAS_BLE_DEVICE"); d && *d) { /* the device name chosen: the scenario's device */
+            settings_.gps_ble = atlas::ble::kDemoAddress;
+            settings_.gps_ble_name = d;
+        }
+        if (const char *h = std::getenv("DECKATLAS_BLE_HINT"); h && *h) settings_.ble_hint = std::strcmp(h, "1") == 0;
     }
 
     open_store();
 
     /* the launcher's page header, as in every app (the narrow portrait shell on 320x480 comes from the toolkit) */
     const cp0_ui_metrics_t *m = cp0_ui_metrics_get();
+    fonts_ = std::make_unique<Fonts>();   /* the name of a Bluetooth GPS can be in any script: DejaVu and CJK behind the toolkit's faces */
+    for (const int px : m->text_px) fonts_->cover(px);
+    {
+        cp0_ui_list_layout_t ll{};
+        cp0_ui_list_layout(m, CP0_UI_LIST_COMFORTABLE, 0, 0, m->w, m->h, &ll);
+        for (const int px : {ll.text_px, ll.value_px, ll.section_px}) fonts_->cover(px);
+    }
     cp0_ui_roller_page(m, cp0::ui::status_strip_left(), &layout_);
     page_ = std::make_unique<cp0::ui::Page>(screen_, layout_, cp0::ui::add_title, [this] { post([this] { back(); }); });
     cp0::ui::StatusStrip::add(page_->header());
@@ -225,7 +240,7 @@ void AtlasApp::open_store()
 lv_obj_t *AtlasApp::make_label(lv_obj_t *parent, int px, std::uint32_t rgb, bool wrap)
 {
     lv_obj_t *l = lv_label_create(parent);
-    lv_obj_set_style_text_font(l, cp0_ui_font_px(px), 0);
+    lv_obj_set_style_text_font(l, fonts_ ? fonts_->label(px) : cp0_ui_font_px(px), 0);
     lv_obj_set_style_text_color(l, lv_color_hex(rgb), 0);
     lv_label_set_long_mode(l, wrap ? LV_LABEL_LONG_MODE_WRAP : LV_LABEL_LONG_MODE_DOTS);
     lv_obj_remove_flag(l, LV_OBJ_FLAG_SCROLLABLE);
@@ -391,6 +406,8 @@ void AtlasApp::set_title()
     case Sub::Key: path = {"Deck Atlas", kTab[1], "API key"}; break;
     case Sub::Shown: path = {"Deck Atlas", kTab[1], "Map shows"}; break;
     case Sub::About: path = {"Deck Atlas", kTab[2], "About"}; break;
+    case Sub::PositionSource: path = {"Deck Atlas", kTab[2], "GPS source"}; break;
+    case Sub::BleChoose: path = {"Deck Atlas", kTab[2], "Device"}; break;
     case Sub::GpsStatus:
         path = {"Deck Atlas", kTab[status_nav_.origin() == atlas::StatusOrigin::Settings ? 2 : 0], "GPS status"};
         break;
@@ -407,6 +424,7 @@ void AtlasApp::clear_page_objects()
     if (page_box_) lv_obj_delete(page_box_);
     page_box_ = nullptr;
     key_status_ = nullptr;
+    note_ = nullptr;
     imp_title_ = imp_bar_ = imp_count_ = imp_rate_ = imp_result_ = imp_note_ = imp_cancel_ = imp_show_ = imp_done_ = nullptr;
     imp_shown_.clear();
     gp_ = GpsPageUi();
@@ -432,6 +450,7 @@ void AtlasApp::show_tabs(bool shown)
 void AtlasApp::set_tab(Tab t)
 {
     if (dialog_) close_dialog();
+    if (sub_ == Sub::BleChoose && ble_ && !ble_->config().on) ble_->shutdown();   /* the bus was opened only to list the paired devices */
     if (tab_ == Tab::Map && t != Tab::Map && view_dirty_) {
         save_settings();
         view_dirty_ = false;
@@ -478,7 +497,7 @@ void AtlasApp::update_tabs()
 void AtlasApp::close_sub()
 {
     const Sub was = sub_;
-    if (was == Sub::About) {
+    if (was == Sub::About || was == Sub::PositionSource || was == Sub::BleChoose) {
         set_tab(Tab::Settings);
         return;
     }
@@ -549,6 +568,7 @@ void AtlasApp::close_dialog()
 {
     if (!dialog_) return;
     dialog_.reset();
+    if (page_box_ && sub_ == Sub::BleChoose) lv_obj_remove_flag(page_box_, LV_OBJ_FLAG_HIDDEN);
     if (field_) focus(field_->focus_object());
     else if (list_) focus(list_->focus_object());
     else if (sub_ == Sub::None && tab_ == Tab::Map && map_) focus(map_);
@@ -566,6 +586,7 @@ void AtlasApp::tick()
     gps_tick(now);
     if (importing_ || sub_ == Sub::Import) update_import_page(false);
     if (sub_ == Sub::GpsStatus) update_gps_page(false);
+    if (sub_ == Sub::BleChoose) refresh_ble_choose();
     if (view_dirty_ && now - view_saved_at_ >= 30000) {
         view_saved_at_ = now;
         view_dirty_ = false;

@@ -12,7 +12,34 @@ bool fix_geometry_good(const Fix &f)
     return f.kind == 3 && f.hdop >= 0 && f.hdop <= kGoodHdopMax && f.sats_used >= kGoodSatsMin;
 }
 
+namespace {
+ChipState usb_chip_state(const GpsStatus &s);
+}
+
 ChipState chip_state(const GpsStatus &s)
+{
+    ChipState c = usb_chip_state(s);
+    if (s.source != SourceKind::Ble || s.kind == GpsStatus::Kind::Off) return c;
+    /* a Bluetooth GPS: the sign says whether the link is up; its own words for the states with no position */
+    c.bt = s.ble.link == BleLink::Live ? BtMark::Up : BtMark::Down;
+    switch (s.ble.link) {
+    case BleLink::Starting:
+    case BleLink::Connecting:
+    case BleLink::Subscribing:
+    case BleLink::Lost:
+        if (!s.has_fix()) {
+            c.level = ChipLevel::Connecting;
+            c.bars = 0;
+            c.crossed = false;
+        }
+        break;
+    default: break;
+    }
+    return c;
+}
+
+namespace {
+ChipState usb_chip_state(const GpsStatus &s)
 {
     ChipState c;
     switch (s.kind) {
@@ -44,6 +71,7 @@ ChipState chip_state(const GpsStatus &s)
     c.stale = s.stale;
     return c;
 }
+} // namespace
 
 std::string chip_description(const ChipState &c)
 {
@@ -52,6 +80,7 @@ std::string chip_description(const ChipState &c)
     case ChipLevel::Hidden: return "GPS off";
     case ChipLevel::NoReceiver: return "No GPS receiver";
     case ChipLevel::Searching: return "Receiver connected, no fix yet";
+    case ChipLevel::Connecting: return "Connecting";
     case ChipLevel::Weak: t = "Fix with weak geometry"; break;
     case ChipLevel::Good: t = "Good 3D fix"; break;
     }

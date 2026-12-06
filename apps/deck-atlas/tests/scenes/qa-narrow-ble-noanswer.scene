@@ -1,0 +1,44 @@
+# Deck Atlas, Bluetooth GPS (P1): no answer after the wait. Synthetic only: src/core/ble_demo.cpp plays the GPS (an invented point).
+# Written by tests/tools/gen_ble_scenes.py. Shots: 01 the map (chip, notice), 02 the status page, 03 its second screen, 04 Settings > GPS receiver.
+title Bluetooth GPS: no answer after the wait
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_SOURCE ble
+env DECKATLAS_BLE connecting
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_BLE_HINT 1
+env DECKATLAS_VIEW 48.889643,2.269995,16
+
+wait 8500
+shot 00-notice
+expect whole "T114-GPS does not answer."
+shot 01-map
+expect text "Map"
+expect esc
+key s
+wait 500
+shot 02-status
+expect whole "T114-GPS does not answer"
+expect whole "Is it switched on and close? A Bluetooth GPS talks to one device at a time: disconnect it from your phone."
+key down
+key down
+key down
+wait 300
+shot 03-status-scrolled
+key esc
+wait 300
+key tab
+key tab
+wait 600
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 300
+shot 04-settings
+expect textpart "GPS RECEIVER"

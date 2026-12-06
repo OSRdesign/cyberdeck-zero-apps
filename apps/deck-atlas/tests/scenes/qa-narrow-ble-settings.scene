@@ -1,0 +1,85 @@
+# Deck Atlas, Bluetooth GPS (P1): Settings > GPS receiver: the new rows, the Position source page, the Bluetooth GPS page. Synthetic only.
+# Written by tests/tools/gen_ble_scenes.py.
+title Bluetooth GPS: Settings > GPS receiver: the new rows, the Position source page, the Bluetooth GPS page
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_SOURCE ble
+env DECKATLAS_BLE two
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_BLE_HINT 1
+env DECKATLAS_VIEW 48.889643,2.269995,16
+
+wait 5800
+key tab
+key tab
+wait 600
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 300
+shot 01-settings
+expect textpart "GPS RECEIVER"
+expect whole "Source"
+expect whole "Device"
+key enter
+wait 400
+shot 02-position-source
+expect whole "Uses only the Bluetooth GPS you chose in Device. No serial port is opened."
+expect notext "Uses a USB GPS when one is plugged in, otherwise the Bluetooth GPS you chose."
+expect whole "USB"
+expect whole "Bluetooth"
+expect whole "Auto"
+key up
+wait 300
+shot 03-source-usb-highlight
+expect whole "Uses only a USB GPS. Bluetooth is never touched."
+expect notext "Uses only the Bluetooth GPS you chose in Device. No serial port is opened."
+key up
+wait 300
+shot 03b-source-auto-highlight
+expect whole "Uses a USB GPS when one is plugged in, otherwise the Bluetooth GPS you chose."
+expect notext "Uses only a USB GPS. Bluetooth is never touched."
+key down
+key enter
+wait 400
+shot 04-source-usb
+expect whole "Uses only a USB GPS. Bluetooth is never touched."
+tap "Auto"
+wait 300
+shot 05-source-tap-auto
+expect whole "Uses a USB GPS when one is plugged in, otherwise the Bluetooth GPS you chose."
+key down
+key down
+wait 300
+expect whole "Uses only the Bluetooth GPS you chose in Device. No serial port is opened."
+key enter
+wait 300
+key esc
+wait 400
+key down
+key enter
+wait 400
+shot 05-choose
+expect whole "PAIRED DEVICES"
+expect whole "T114-GPS"
+expect whole "To pair a new device, use Settings > Bluetooth in the launcher."
+expect whole "None"
+key up
+key enter
+wait 600
+shot 06-chosen-other
+key down
+key down
+key enter
+wait 600
+shot 07-chosen-none
+key esc
+wait 400
+expect textpart "GPS RECEIVER"
+expect noquit

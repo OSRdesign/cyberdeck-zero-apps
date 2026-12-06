@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-05T18:16:53+00:00",
+  "generated_at": "2026-12-06T13:24:31+00:00",
   "registry_id": "cyberdeck-zero-apps",
   "device_targets": [
     "CardputerZero"
@@ -102,19 +102,19 @@
       "share_code": "deck-atlas",
       "title": "Deck Atlas",
       "summary": "Offline maps on the deck: your MBTiles, PMTiles and tile folders.",
-      "description": "Offline maps: import MBTiles or PMTiles files, or a z/x/y tile folder, then pan and zoom by touch or keys. An optional USB GPS (listen-only) shows your position (follow mode, status page) and writes position.state for other apps; off until switched on. Online sources (OpenTopoMap, Thunderforest, Geoapify with your key) stay off until you accept their terms; never the OSM Foundation's servers. 480x320 and up (320x480 in PDA mode).",
+      "description": "Offline maps: import MBTiles or PMTiles files, or a z/x/y tile folder, then pan and zoom by touch or keys. An optional USB or Bluetooth GPS (listen-only; pair a Bluetooth one in the launcher) shows your position and writes position.state for other apps; off until switched on. Online sources (OpenTopoMap, Thunderforest and Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode).",
       "locales": {
         "en": {
           "title": "Deck Atlas",
           "summary": "Offline maps on the deck: your MBTiles, PMTiles and tile folders.",
-          "description": "Offline maps: import MBTiles or PMTiles files, or a z/x/y tile folder, then pan and zoom by touch or keys. An optional USB GPS (listen-only) shows your position (follow mode, status page) and writes position.state for other apps; off until switched on. Online sources (OpenTopoMap, Thunderforest, Geoapify with your key) stay off until you accept their terms; never the OSM Foundation's servers. 480x320 and up (320x480 in PDA mode)."
+          "description": "Offline maps: import MBTiles or PMTiles files, or a z/x/y tile folder, then pan and zoom by touch or keys. An optional USB or Bluetooth GPS (listen-only; pair a Bluetooth one in the launcher) shows your position and writes position.state for other apps; off until switched on. Online sources (OpenTopoMap, Thunderforest and Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode)."
         }
       },
       "i18n": {
         "en": {
           "title": "Deck Atlas",
           "summary": "Offline maps on the deck: your MBTiles, PMTiles and tile folders.",
-          "description": "Offline maps: import MBTiles or PMTiles files, or a z/x/y tile folder, then pan and zoom by touch or keys. An optional USB GPS (listen-only) shows your position (follow mode, status page) and writes position.state for other apps; off until switched on. Online sources (OpenTopoMap, Thunderforest, Geoapify with your key) stay off until you accept their terms; never the OSM Foundation's servers. 480x320 and up (320x480 in PDA mode)."
+          "description": "Offline maps: import MBTiles or PMTiles files, or a z/x/y tile folder, then pan and zoom by touch or keys. An optional USB or Bluetooth GPS (listen-only; pair a Bluetooth one in the launcher) shows your position and writes position.state for other apps; off until switched on. Online sources (OpenTopoMap, Thunderforest and Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode)."
         }
       },
       "categories": [
@@ -124,9 +124,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.2.1",
+      "version": "0.3.1",
       "published_at": "2026-11-07T16:14:35+00:00",
-      "updated_at": "2026-11-30T10:54:14+00:00",
+      "updated_at": "2026-12-06T13:24:30+00:00",
       "review": {
         "status": "approved"
       },
@@ -135,10 +135,10 @@
       "download": {
         "type": "deb",
         "package": "deck-atlas",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/deck-atlas_0.2.1_arm64.deb",
-        "md5": "19b0ec42a0c422027dce3fbab4daaa63",
-        "sha256": "6ac918d64fcb7d0f9624368527e4b92cc882bec5e5f00f00e2c35656cbd17edb",
-        "size": 1679788
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/deck-atlas_0.3.1_arm64.deb",
+        "md5": "efd3c39619918ca1c545800c9fb79e1d",
+        "sha256": "8a80b0c2033301b72d7228f5c2ae4cb032b824b456dd26ff57bc7f4a1beb3971",
+        "size": 1787358
       },
       "depends": "libfreetype6, libinput10, libxkbcommon0, libsqlite3-0, libcurl4t64, ca-certificates",
       "permissions": {

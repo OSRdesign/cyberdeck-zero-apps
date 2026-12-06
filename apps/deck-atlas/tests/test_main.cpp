@@ -78,6 +78,10 @@ int main()
     test_follow();
     test_position_state();
     test_settings_gps();
+    test_lns();
+    test_ble_source();
+    test_ble_state();
+    test_chip_geom();
     test_package();
     std::printf("deck-atlas core tests: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;

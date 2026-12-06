@@ -12,9 +12,12 @@
  *   Weak         a 2D fix, or a 3D fix with weak geometry (HDOP above 5, fewer than 5 satellites used, or either number
  *                unknown): 2 bars, orange.
  *   Good         a 3D fix with HDOP <= 5 and at least 5 satellites used: 3 bars, green.
+ *   Connecting   a Bluetooth GPS that is being connected (the first try, or after a loss with no fix to keep): the dish, three
+ *                outlined bars, grey, not crossed (0 lit).
  *   stale        a fix whose last valid fix sentence is older than 5 s: the bars of the level it had, dimmed to 40 %,
  *                with a small "!" mark.
  *
+ * A Bluetooth source adds a Bluetooth sign next to the bars: blue while the link is up, grey while it is not; none for USB.
  * Pure: no LVGL.
  */
 #pragma once
@@ -28,15 +31,17 @@ namespace atlas {
 constexpr double kGoodHdopMax = 5.0;   /* HDOP above this: weak geometry */
 constexpr int kGoodSatsMin = 5;        /* fewer satellites used than this: weak geometry */
 
-enum class ChipLevel { Hidden, NoReceiver, Searching, Weak, Good };
+enum class ChipLevel { Hidden, NoReceiver, Searching, Weak, Good, Connecting };
+enum class BtMark { None, Up, Down };
 
 struct ChipState {
     ChipLevel level = ChipLevel::Hidden;
     int bars = 0;               /* lit bars: 0 (NoReceiver, Hidden), 1, 2 or 3 */
     bool crossed = false;       /* the dish is crossed out (NoReceiver) */
     bool stale = false;         /* dimmed to 40 % with a "!" mark (a fix older than kStaleMs) */
+    BtMark bt = BtMark::None;   /* the Bluetooth sign (a Bluetooth source only) */
     bool operator==(const ChipState &o) const {
-        return level == o.level && bars == o.bars && crossed == o.crossed && stale == o.stale;
+        return level == o.level && bars == o.bars && crossed == o.crossed && stale == o.stale && bt == o.bt;
     }
     bool operator!=(const ChipState &o) const { return !(*this == o); }
 };

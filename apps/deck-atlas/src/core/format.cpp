@@ -80,7 +80,22 @@ std::string cache_label(int mb, std::uint64_t cap_bytes)
 
 const char *on_off(bool on) { return on ? "On" : "Off"; }
 
-const char *gps_label(bool on) { return on ? "Auto" : "Off"; }
+const char *gps_label(bool on) { return on ? "On" : "Off"; }
+const char *gps_source_label(GpsSourceMode m)
+{
+    return m == GpsSourceMode::Usb ? "USB" : m == GpsSourceMode::Ble ? "Bluetooth" : "Auto";
+}
+SourceDescription gps_source_description(GpsSourceMode m)
+{
+    switch (m) {
+    case GpsSourceMode::Usb: return {"USB", "Uses only a USB GPS. Bluetooth is never touched."};
+    case GpsSourceMode::Ble: return {"Bluetooth", "Uses only the Bluetooth GPS you chose in Device. No serial port is opened."};
+    case GpsSourceMode::Auto: break;
+    }
+    return {"Auto", "Uses a USB GPS when one is plugged in, otherwise the Bluetooth GPS you chose."};
+}
+GpsSourceMode gps_source_at(int row) { return row == 1 ? GpsSourceMode::Usb : row == 2 ? GpsSourceMode::Ble : GpsSourceMode::Auto; }
+std::string ble_device_label(const std::string &name) { return name.empty() ? std::string("None") : name; }
 std::string gps_port_label(const std::string &port, bool present)
 {
     if (port.empty()) return "Auto";

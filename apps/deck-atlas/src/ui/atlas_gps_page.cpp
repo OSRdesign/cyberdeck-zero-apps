@@ -151,7 +151,7 @@ lv_obj_t *AtlasApp::gp_card(lv_obj_t *parent, const char *title, int width)
 }
 
 /* name at the left (caption, grey), value at the right (body, white; wraps when it is long) */
-void AtlasApp::gp_row(lv_obj_t *card, const char *name, std::string atlas::GpsPageText::*field)
+lv_obj_t *AtlasApp::gp_row(lv_obj_t *card, const char *name, std::string atlas::GpsPageText::*field, bool optional)
 {
     lv_obj_t *row = lv_obj_create(card);
     plain(row);
@@ -167,6 +167,12 @@ void AtlasApp::gp_row(lv_obj_t *card, const char *name, std::string atlas::GpsPa
     lv_obj_set_flex_grow(v, 1);
     lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_RIGHT, 0);
     gp_.fields.emplace_back(v, field);
+    if (optional) {
+        gp_.optional.emplace_back(row, field);
+        lv_obj_add_flag(row, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (field == &atlas::GpsPageText::battery) gp_.battery_value = v;
+    return row;
 }
 
 /* a small stacked cell: name over value (the DOP card) */
@@ -223,18 +229,21 @@ void AtlasApp::build_gps_page()
     gp_.label_w = text_w(cap, "000") + 2;
     gp_.axis_w = text_w(cap, "50") + 6;
     gp_.built_off = !settings_.gps;
+    gp_.variant = atlas::gps_page_text(gps_status_, settings_.units == atlas::Units::Mi, mono_ms()).variant;
+    const bool usb = gp_.variant == atlas::PageVariant::Usb, bt = gp_.variant == atlas::PageVariant::Ble,
+               problem = gp_.variant == atlas::PageVariant::BleProblem, full = usb || bt;
 
     /* ---- the receiver: the dish chip beside the state in words */
     const int half = (cw - space_s_) / 2;
     lv_obj_t *top = page_box_;
-    if (wide && !gp_.built_off) {
+    if (wide && full) {
         top = lv_obj_create(page_box_);
         plain(top);
         lv_obj_set_size(top, cw, LV_SIZE_CONTENT);
         lv_obj_set_flex_flow(top, LV_FLEX_FLOW_ROW);
         lv_obj_set_style_pad_column(top, space_s_, 0);
     }
-    const int card_w = wide && !gp_.built_off ? half : cw;
+    const int card_w = wide && full ? half : cw;
     lv_obj_t *rc = gp_card(top, gp_.built_off ? "GPS" : "RECEIVER", card_w);
     lv_obj_t *head = lv_obj_create(rc);
     plain(head);
@@ -242,8 +251,9 @@ void AtlasApp::build_gps_page()
     lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(head, space_s_, 0);
+    lv_obj_set_style_pad_row(head, std::max(space_s_ / 2, 3), 0);   /* the headline wraps under the chip: a gap, as between the card's rows */
     if (!gp_.built_off) {
-        const int ch = body_px_ * 5 / 2, cwid = ch * 9 / 4;   /* the map chip's proportions, a little larger than there */
+        const int ch = body_px_ * 5 / 2, cwid = chip_width(ch, atlas::map_metrics(overlay_input()).pad, bt || problem);   /* the chip as on the map */   /* the map chip's proportions, a little larger than there */
         gp_.chip = lv_obj_create(head);
         plain(gp_.chip);
         lv_obj_set_size(gp_.chip, cwid, ch);
@@ -260,22 +270,33 @@ void AtlasApp::build_gps_page()
     gp_.detail = make_label(col, caption_px_, pal::kMuted, true);
     lv_obj_set_width(gp_.detail, lv_pct(100));
 
-    if (!gp_.built_off) {
-        gp_row(rc, "Device", &atlas::GpsPageText::device);
-        gp_row(rc, "Port", &atlas::GpsPageText::port);
-        gp_row(rc, "Speed", &atlas::GpsPageText::speed);
-        gp_row(rc, "Sentences", &atlas::GpsPageText::rate);
-        gp_row(rc, "Last data", &atlas::GpsPageText::last_data);
-        gp_row(rc, "Bad checksums", &atlas::GpsPageText::bad_checksums);
-        gp_row(rc, "Chosen", &atlas::GpsPageText::chosen);
+    if (full) {
+        if (usb) {
+            gp_row(rc, "Source", &atlas::GpsPageText::source, true);   /* only when a Bluetooth GPS is chosen too */
+            gp_row(rc, "Device", &atlas::GpsPageText::device);
+            gp_row(rc, "Port", &atlas::GpsPageText::port);
+            gp_row(rc, "Speed", &atlas::GpsPageText::speed);
+            gp_row(rc, "Sentences", &atlas::GpsPageText::rate);
+            gp_row(rc, "Last data", &atlas::GpsPageText::last_data);
+            gp_row(rc, "Bad checksums", &atlas::GpsPageText::bad_checksums);
+            gp_row(rc, "Chosen", &atlas::GpsPageText::chosen);
+            gp_row(rc, "Also found", &atlas::GpsPageText::also_found, true);
+        } else {
+            gp_row(rc, "Source", &atlas::GpsPageText::source);
+            gp_row(rc, "Device", &atlas::GpsPageText::device);
+            gp_row(rc, "Link", &atlas::GpsPageText::link);
+            gp_row(rc, "Battery", &atlas::GpsPageText::battery, true);
+            gp_row(rc, "Updates", &atlas::GpsPageText::updates);
+            gp_row(rc, "Last data", &atlas::GpsPageText::last_data);
+        }
 
         /* ---- the position */
         lv_obj_t *pc = gp_card(top, "POSITION", card_w);
         gp_row(pc, "Latitude", &atlas::GpsPageText::lat);
         gp_row(pc, "Longitude", &atlas::GpsPageText::lon);
-        gp_row(pc, "Altitude (MSL)", &atlas::GpsPageText::altitude);
+        gp_row(pc, bt ? "Altitude" : "Altitude (MSL)", &atlas::GpsPageText::altitude);
         gp_row(pc, "Accuracy", &atlas::GpsPageText::accuracy);
-        gp_row(pc, "Speed", &atlas::GpsPageText::speed_over_ground);
+        gp_row(pc, "Speed", (wide || cw < 360) ? &atlas::GpsPageText::speed_short : &atlas::GpsPageText::speed_over_ground);   /* two columns: no room for the m/s */
         gp_row(pc, "Course", &atlas::GpsPageText::course);
         gp_row(pc, "Date (UTC)", &atlas::GpsPageText::utc_date);
         gp_row(pc, "Time (UTC)", &atlas::GpsPageText::utc_time);
@@ -286,13 +307,23 @@ void AtlasApp::build_gps_page()
         plain(cells);
         lv_obj_set_size(cells, lv_pct(100), LV_SIZE_CONTENT);
         lv_obj_set_flex_flow(cells, LV_FLEX_FLOW_ROW_WRAP);
-        const int cell_w = (cw - 2 * space_s_) / 5;
+        const int cell_w = (cw - 2 * space_s_) / (bt ? 4 : 5);
         gp_cell(cells, cell_w, "HDOP", &atlas::GpsPageText::hdop);
-        gp_cell(cells, cell_w, "VDOP", &atlas::GpsPageText::vdop);
-        gp_cell(cells, cell_w, "PDOP", &atlas::GpsPageText::pdop);
+        if (usb) {
+            gp_cell(cells, cell_w, "VDOP", &atlas::GpsPageText::vdop);
+            gp_cell(cells, cell_w, "PDOP", &atlas::GpsPageText::pdop);
+        }
         gp_cell(cells, cell_w, "Fix", &atlas::GpsPageText::mode);
         gp_cell(cells, cell_w, "Used", &atlas::GpsPageText::used);
+        if (bt) gp_cell(cells, cell_w, "In view", &atlas::GpsPageText::in_view);
 
+        if (bt) { /* a Bluetooth GPS sends no satellite table: no sky plot, no bars */
+            lv_obj_t *sk = gp_card(page_box_, "SKY AND SIGNAL", cw);
+            lv_obj_t *nt = make_label(sk, caption_px_, pal::kMuted, true);
+            lv_obj_set_width(nt, lv_pct(100));
+            lv_label_set_text(nt, "Not sent by a Bluetooth GPS. Plug in a USB GPS to see the sky plot and the signal bars.");
+        }
+        if (usb) {
         /* ---- the satellites */
         lv_obj_t *sc = gp_card(page_box_, "SATELLITES", cw);
         const int inner = cw - 2 * space_s_;
@@ -357,11 +388,13 @@ void AtlasApp::build_gps_page()
         lv_obj_set_width(key, lv_pct(100));
         lv_label_set_text(key, "Filled: used in the fix. Ring or outline: in view only. Short stub: not tracked yet. "
                                "The letter is the system.");
+        }
     }
 
     lv_obj_t *foot = make_label(page_box_, caption_px_, pal::kMuted, true);
     lv_obj_set_width(foot, lv_pct(100));
-    lv_label_set_text(foot, "The app never transmits to the receiver. Your position never leaves this device.");
+    lv_label_set_text(foot, bt || problem ? "Atlas only listens to the Bluetooth GPS. Your position never leaves this device."
+                                          : "The app never transmits to the receiver. Your position never leaves this device.");
     focus(page_box_);
 }
 
@@ -378,7 +411,21 @@ void AtlasApp::apply_gps_text(const atlas::GpsPageText &t)
         if (t.detail.empty()) lv_obj_add_flag(gp_.detail, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_remove_flag(gp_.detail, LV_OBJ_FLAG_HIDDEN);
     }
-    for (const auto &f : gp_.fields) set(f.first, t.*(f.second));
+    for (const auto &f : gp_.fields) {
+        std::string text = t.*(f.second);
+        /* the accuracy reads "+-12 m" in the core; the plus-minus sign (U+00B1) is drawn where the label's font (with its fallback chain) has it */
+        if (f.second == &atlas::GpsPageText::accuracy && text.compare(0, 2, "+-") == 0) {
+            lv_font_glyph_dsc_t dsc;
+            const lv_font_t *font = lv_obj_get_style_text_font(f.first, LV_PART_MAIN);
+            if (font && lv_font_get_glyph_dsc(font, &dsc, 0xB1, 0)) text = std::string("\xC2\xB1") + text.substr(2);
+        }
+        set(f.first, text);
+    }
+    for (const auto &o : gp_.optional) {   /* a row with no text is not drawn */
+        if ((t.*(o.second)).empty()) lv_obj_add_flag(o.first, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_remove_flag(o.first, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (gp_.battery_value) lv_obj_set_style_text_color(gp_.battery_value, rgb(t.battery_low ? pal::kWarn : pal::kText), 0);
     if (gp_.chip) lv_obj_invalidate(gp_.chip);
     for (int i = 0; i < 6 && gp_.legend[i]; ++i) {
         int n = 0;
@@ -406,7 +453,7 @@ void AtlasApp::update_gps_page(bool force)
     if (!force && now - gp_at_ < 250) return;
     gp_at_ = now;
     const atlas::GpsPageText t = atlas::gps_page_text(gps_status_, settings_.units == atlas::Units::Mi, now);
-    if (!force && t.off != gp_.built_off) { /* GPS was switched while the page was open: build the other page */
+    if (!force && (t.off != gp_.built_off || t.variant != gp_.variant)) { /* GPS was switched while the page was open: build the other page */
         if (page_box_) lv_obj_delete(page_box_);
         page_box_ = nullptr;
         build_gps_page();

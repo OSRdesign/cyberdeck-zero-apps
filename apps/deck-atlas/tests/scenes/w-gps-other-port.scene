@@ -21,6 +21,8 @@ key down
 key down
 key down
 key down
+key down
+key down
 wait 400
 shot settings-port-auto
 expect text "Port"

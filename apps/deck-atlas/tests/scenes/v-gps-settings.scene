@@ -26,6 +26,8 @@ key enter
 wait 400
 shot settings-gps-auto
 key down
+key down
+key down
 key enter
 wait 300
 shot settings-port

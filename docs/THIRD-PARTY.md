@@ -26,7 +26,7 @@ System libraries are not shipped: `apt` installs them.
 | libturbojpeg (libjpeg-turbo, TurboJPEG API) | IJG License and BSD-3-Clause | dlopen | VHS |
 | libsqlite3 | public domain | dlopen | Deck Atlas, Vinyl |
 | libcurl4t64 | curl license (MIT style) | dlopen | Deck Atlas, Home Assistant |
-| libsystemd (sd-bus) | LGPL-2.1-or-later | dlopen, only for Bluetooth | Mesh Hop, mmWave Radar |
+| libsystemd (sd-bus) | LGPL-2.1-or-later | dlopen, only for Bluetooth | Mesh Hop, mmWave Radar, Deck Atlas |
 | libsdl2, libsdl2-ttf, libsdl2-gfx | zlib | linked | viz1090 |
 | librtlsdr | GPL-2.0-or-later | linked | viz1090 |
 | libusb-1.0 | LGPL-2.1-or-later | linked | viz1090 |
@@ -63,7 +63,7 @@ Walk, Serial Console and System Monitor have none beyond the libraries of the
 * **Deck Atlas** shows map data (&copy; OpenStreetMap contributors, ODbL) and, when you switch the sources on, the styles
   of OpenTopoMap (CC-BY-SA, SRTM elevation), Thunderforest and Geoapify (OpenMapTiles), each credited on the map; imported
   maps are your own, under their own terms. The OpenStreetMap Foundation's tile servers are never used. stb_image (public
-  domain or MIT) is inside its map engine; SQLite and libcurl come from the system, loaded at run time. See
+  domain or MIT) is inside its map engine; SQLite, libcurl and (for a Bluetooth GPS) `libsystemd` (sd-bus, LGPL-2.1-or-later) come from the system, loaded at run time; the launcher's fonts (Montserrat, DejaVu Sans, Noto Sans CJK) are read at run time, not shipped. See
   [its page](../apps/deck-atlas/README.md).
 * **mmWave Radar** is written from Hi-Link's published protocol documents (no code of other radar libraries) and opens
   `libsystemd` (sd-bus, LGPL-2.1-or-later) from the system at run time, only for Bluetooth; see

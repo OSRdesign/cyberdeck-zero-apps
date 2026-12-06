@@ -24,14 +24,17 @@
 #include "attribution.hpp"
 #include "follow.hpp"
 #include "gps_chip.hpp"
+#include "ble_source.hpp"
 #include "gps_link.hpp"
 #include "gps_page.hpp"
+#include "position_source.hpp"
 #include "position_state.hpp"
 #include "geo.hpp"
 #include "import_model.hpp"
 #include "settings.hpp"
 #include "source_model.hpp"
 #include "browser.hpp"
+#include "atlas_fonts.hpp"
 #include "worker.hpp"
 
 #include "cp0_map.h"
@@ -52,10 +55,10 @@ namespace atlasui {
 /* = X-MinSize / X-Portrait of root/usr/share/APPLaunch/applications/deck-atlas.desktop (tests/test_package.cpp) */
 constexpr int kMinW = 480, kMinH = 320;
 constexpr int kPortraitW = 320, kPortraitH = 480;
-constexpr const char *kVersion = "0.2.1";
+constexpr const char *kVersion = "0.3.1";
 
 enum class Tab { Map = 0, Sources, Settings };
-enum class Sub { None, FileDetail, Browser, Import, Key, Shown, About, GpsStatus };
+enum class Sub { None, FileDetail, Browser, Import, Key, Shown, About, GpsStatus, PositionSource, BleChoose };
 
 /* One imported archive as the pages show it (the engine's listing). */
 struct ArchiveItem {
@@ -140,6 +143,18 @@ private:
     void gps_apply_settings();             /* the Settings rows changed: configure the reader, show or hide the overlays */
     void gps_tick(std::int64_t now);
     void gps_refresh_ports();
+    void show_notices(const std::vector<atlas::Notice> &notices);   /* the in-app notices (atlas_notice.cpp) */
+    void notice_tick(std::int64_t now);
+    void build_notice();
+    void place_notice();
+    void open_position_source();           /* Settings > GPS receiver > Position source (atlas_ble_pages.cpp) */
+    void source_activate(std::intptr_t id);
+    void update_source_note(int index);    /* the line under the GPS source list follows the highlighted row */
+    void open_ble_choose();                /* Settings > GPS receiver > Bluetooth GPS */
+    void ble_choose_activate(std::intptr_t id);
+    void refresh_ble_choose(bool force = false);
+    void set_page_note(const std::string &head, const std::string &text, bool warn, int y);   /* a wrapped text under a list */
+    void first_use_hint();
     void gps_layout();                     /* the follow button, laid out from the engine's controls */
     void gps_layout_chip();                /* the chip's plate and touch square (atlas_chip.cpp) */
     void gps_show_overlays();              /* chip and button visibility, a redraw of the chip and the dot */
@@ -164,7 +179,7 @@ private:
     void apply_gps_text(const atlas::GpsPageText &t);
     void layout_gps_bars();
     lv_obj_t *gp_card(lv_obj_t *parent, const char *title, int width);
-    void gp_row(lv_obj_t *card, const char *name, std::string atlas::GpsPageText::*field);
+    lv_obj_t *gp_row(lv_obj_t *card, const char *name, std::string atlas::GpsPageText::*field, bool optional = false);
     void gp_cell(lv_obj_t *parent, int width, const char *name, std::string atlas::GpsPageText::*field);
     void draw_gps_sky(lv_layer_t *layer, const lv_area_t &area);
     void draw_gps_bars(lv_layer_t *layer, const lv_area_t &area);
@@ -225,6 +240,7 @@ private:
     std::string about_text() const;
 
     lv_obj_t *screen_ = nullptr;
+    std::unique_ptr<Fonts> fonts_;     /* the CJK chain behind the toolkit faces: declared first, so it outlives every widget */
     cp0_ui_roller_page_t layout_{};
     std::unique_ptr<cp0::ui::Page> page_;
     std::unique_ptr<cp0::ui::CompactList> list_;
@@ -250,6 +266,9 @@ private:
     /* GPS: the reader (a fake port in demonstration mode), position.state, follow mode, what the overlays show now */
     std::unique_ptr<atlas::GpsPortSys> gps_ports_;
     std::unique_ptr<atlas::GpsLink> gps_;
+    std::unique_ptr<atlas::ble::IBleGps> ble_backend_;     /* the real one runs on its own thread (BleThread) */
+    std::unique_ptr<atlas::BleGpsSource> ble_;
+    std::unique_ptr<atlas::PositionManager> pos_;
     std::unique_ptr<atlas::PositionStateWriter> pos_writer_;
     atlas::FollowLogic follow_;
     atlas::GpsStatus gps_status_;
@@ -265,9 +284,24 @@ private:
         lv_obj_t *headline = nullptr, *detail = nullptr, *chip = nullptr, *sky = nullptr, *bars = nullptr, *legend[6] = {};
         std::vector<std::pair<lv_obj_t *, std::string atlas::GpsPageText::*>> fields;
         bool built_off = false;
+        atlas::PageVariant variant = atlas::PageVariant::Usb;
+        std::vector<std::pair<lv_obj_t *, std::string atlas::GpsPageText::*>> optional;   /* rows that are not drawn while their text is empty */
+        lv_obj_t *battery_value = nullptr;
         int plot_h = 0, row_h = 0, bars_w = 0, axis_w = 0, label_w = 0, lh = 0;
         atlas::BarLayout layout;
     } gp_;
+    /* the in-app notice (a small label for 4 s, no sound) */
+    lv_obj_t *notice_ = nullptr, *notice_label_ = nullptr;
+    std::vector<atlas::Notice> notice_queue_;
+    std::int64_t notice_until_ = 0;
+    /* the Bluetooth GPS pages */
+    lv_obj_t *note_ = nullptr;
+    std::vector<std::string> ble_ids_;          /* the choose page's rows: the addresses, "" = None */
+    std::vector<std::string> ble_names_;
+    std::string ble_rows_sig_;
+    int ble_sel_ = 0;
+    int source_note_row_ = -1, source_note_y_ = 0;
+    bool ble_hint_pending_ = false;
     int chip_w_ = 0, chip_h_ = 0, chip_dx_ = 0, chip_dy_ = 0;   /* the chip plate's size and its offset inside its touch square */
     std::vector<std::string> gps_present_;   /* the serial ports present, for the Port row */
     lv_obj_t *gps_layer_ = nullptr, *gps_chip_ = nullptr, *follow_btn_ = nullptr;

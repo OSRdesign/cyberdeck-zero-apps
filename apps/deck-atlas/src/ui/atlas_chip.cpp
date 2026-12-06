@@ -10,10 +10,13 @@
 #include "atlas_app.hpp"
 #include "atlas_util.hpp"
 
+#include "chip_geom.hpp"
+
 #include "cp0_ui_metrics_lvgl.h"
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace atlasui {
 
@@ -122,8 +125,8 @@ void AtlasApp::gps_layout_chip()
 {
     if (!gps_chip_) return;
     const atlas::MapMetrics mm = atlas::map_metrics(overlay_input());
-    chip_w_ = mm.plate * 3 / 2;
-    chip_h_ = mm.row_h;
+    chip_h_ = std::max(mm.row_h, std::min(target_ * 3 / 4, 36));   /* never shorter than 3/4 of a hit square up to 36 px: a dish that reads on a small panel (0.3.0: the text row's height only) */
+    chip_w_ = chip_width(chip_h_, mm.pad, gps_chip_state_.bt != atlas::BtMark::None);   /* the sum of its parts (0.3.0: 1.5 zoom plates) */
     const int vx = mm.margin, vy = mm.margin + mm.row_h + mm.margin / 2;
     const int tw = std::max(chip_w_, target_), th = std::max(chip_h_, target_);
     const int ox = std::max(0, vx + chip_w_ / 2 - tw / 2), oy = std::max(0, vy + chip_h_ / 2 - th / 2);
@@ -131,6 +134,13 @@ void AtlasApp::gps_layout_chip()
     chip_dy_ = vy - oy;
     lv_obj_set_size(gps_chip_, tw, th);
     lv_obj_set_pos(gps_chip_, ox, oy);
+    static int last_w = 0, last_h = 0, last_tw = 0, last_th = 0;
+    if (last_w != chip_w_ || last_h != chip_h_ || last_tw != tw || last_th != th) {   /* for the QA hand-off: the drawn plate and the touch square */
+        last_w = chip_w_, last_h = chip_h_, last_tw = tw, last_th = th;
+        log_line("controls: gps-chip drawn %dx%d hit %dx%d", chip_w_, chip_h_, tw, th);
+        const atlas::ChipGeom cg = atlas::chip_geom(chip_h_, mm.pad, gps_chip_state_.bt != atlas::BtMark::None);
+        log_line("chip: dish %d, bars %dx%d, rune %dx%d (line %d)", cg.H, cg.bw, cg.H, cg.bt_w, cg.bt_h, cg.stroke);
+    }
     lv_obj_invalidate(gps_chip_);
 }
 
@@ -162,25 +172,23 @@ void AtlasApp::draw_gps_chip(lv_layer_t *layer, const lv_area_t &o)
     draw_chip(layer, a, cs, lv_obj_has_state(gps_chip_, LV_STATE_PRESSED), radius, mm.pad);
 }
 
-/* The chip in the plate area a: plate and outline, then the dish, the bars and a slot for the stale "!" (always reserved,
- * so the chip does not shift between states). The map's chip and the status page's both come here. */
+int chip_width(int chip_h, int pad, bool bluetooth) { return atlas::chip_geom(chip_h, pad, bluetooth).w; }
+
+/* The chip in the plate area a: plate and outline, then the dish (as high as the chip allows), the three bars, the Bluetooth sign
+ * and a slot at the right end for the stale "!" (always reserved, so nothing shifts between states). The measures come from the
+ * chip's height only (core/chip_geom.hpp). The map's chip and the status page's both come here; the group is centred in the area. */
 void draw_chip(lv_layer_t *layer, const lv_area_t &a, const atlas::ChipState &cs, bool pressed, int radius, int pad)
 {
     const int chip_w = a.x2 - a.x1 + 1, chip_h = a.y2 - a.y1 + 1;
-    fill_rect(layer, a, pressed ? pal::kAccent : kPlateRgb, LV_OPA_80, radius);
+    /* an opaque plate: at 80 % the map shows through, and a tile edge or a road under the chip reads as a darker rectangle behind a part of it (seveninch, 0.3.1~draft.1) */
+    fill_rect(layer, a, pressed ? pal::kAccent : kPlateRgb, LV_OPA_COVER, radius);
     outline(layer, a, pal::kText, LV_OPA_30, 1, radius);
 
-    const int vp = std::max(pad / 2, 2), hp = std::max(pad / 2, 2);
-    const int H = std::max(chip_h - 2 * vp, 8);
-    const int bw = std::max(H / 5, 3), bgap = std::max(H / 10, 1), g = std::max(H / 4, 3);
-    const int bars_w = 3 * bw + 2 * bgap, ex_w = std::max(bw * 2 / 3, 2);
-    int s = H;
-    const int avail = chip_w - 2 * hp;
-    if (s + g + bars_w + g + ex_w > avail) s = std::max(avail - (g + bars_w + g + ex_w), 8);
-    const int group = s + g + bars_w + g + ex_w;
-    const int gx = a.x1 + (chip_w - group) / 2, gy = a.y1 + (chip_h - H) / 2;
+    const bool bt = cs.bt != atlas::BtMark::None;
+    const atlas::ChipGeom c = atlas::chip_geom(chip_h, pad, bt);
+    const int gx = a.x1 + (chip_w - c.content) / 2, gy = a.y1 + (chip_h - c.H) / 2;
     const bool none = cs.level == atlas::ChipLevel::NoReceiver;
-    draw_dish(layer, gx, gy + (H - s) / 2, s, none ? pal::kMuted : pal::kText, cs.crossed);
+    draw_dish(layer, gx, gy, c.H, none ? pal::kMuted : pal::kText, cs.crossed);
 
     std::uint32_t colour = pal::kMuted;
     switch (cs.level) {
@@ -189,17 +197,31 @@ void draw_chip(lv_layer_t *layer, const lv_area_t &a, const atlas::ChipState &cs
     case atlas::ChipLevel::Good: colour = kGreen; break;
     default: break;
     }
-    const int bx0 = gx + s + g;
+    const int bx0 = gx + c.H + c.g;
     for (int i = 0; i < 3; ++i) {
-        const int bh = std::max(H * (i + 1) / 3, 2), x = bx0 + i * (bw + bgap), y1 = gy + H - 1;
-        const lv_area_t bar = {x, y1 - bh + 1, x + bw - 1, y1};
+        const int bh = std::max(c.H * (i + 1) / 3, 2), x = bx0 + i * (c.bw + c.bgap), y1 = gy + c.H - 1;
+        const lv_area_t bar = {x, y1 - bh + 1, x + c.bw - 1, y1};
         if (i < cs.bars) fill_rect(layer, bar, colour, cs.stale ? LV_OPA_40 : LV_OPA_COVER, 0);
         else outline(layer, bar, pal::kMuted, LV_OPA_80, 1, 0);
     }
-    if (cs.stale) { /* the "!": a bar and a dot */
-        const int ex = bx0 + bars_w + g, top = gy + H / 8, bottom = gy + H - 1 - H / 8, dot = std::max(ex_w, 2);
-        fill_rect(layer, lv_area_t{ex, top, ex + ex_w - 1, bottom - dot - 1}, pal::kWarn, LV_OPA_COVER, 0);
-        fill_rect(layer, lv_area_t{ex, bottom - dot + 1, ex + ex_w - 1, bottom}, pal::kWarn, LV_OPA_COVER, 0);
+    int ex = bx0 + c.bars_w;   /* where the next part starts */
+    if (bt) { /* the Bluetooth rune after the bars: blue while the link is up, grey while it is not; one scale on both axes */
+        const int x0 = ex + c.g, y0 = gy + (c.H - c.bt_h) / 2;
+        const std::uint32_t col = cs.bt == atlas::BtMark::Up ? pal::kAccent : 0x8A8A8A;
+        auto px = [&](double u, double v) {
+            return std::pair<double, double>(x0 + c.stroke / 2.0 + (u - 3.0) * c.bt_k10 / 10.0, y0 + v * c.bt_k10 / 10.0);
+        };
+        const double pts[6][2] = {{3, 7}, {13, 17}, {8, 22}, {8, 2}, {13, 7}, {3, 17}};
+        for (int i = 0; i < 5; ++i) {
+            const auto p = px(pts[i][0], pts[i][1]), q = px(pts[i + 1][0], pts[i + 1][1]);
+            stroke(layer, p.first, p.second, q.first, q.second, col, c.stroke);
+        }
+        ex = x0 + c.bt_w;
+    }
+    if (cs.stale) { /* the "!": a bar and a dot, in the slot at the right end */
+        const int xe = ex + c.g / 2, top = gy + c.H / 8, bottom = gy + c.H - 1 - c.H / 8, dot = std::max(c.ex_w, 2);
+        fill_rect(layer, lv_area_t{xe, top, xe + c.ex_w - 1, bottom - dot - 1}, pal::kWarn, LV_OPA_COVER, 0);
+        fill_rect(layer, lv_area_t{xe, bottom - dot + 1, xe + c.ex_w - 1, bottom}, pal::kWarn, LV_OPA_COVER, 0);
     }
 }
 
