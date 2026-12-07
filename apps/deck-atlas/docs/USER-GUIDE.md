@@ -5,7 +5,7 @@ Back to the [app page](../README.md).
 ## Install
 
 Settings > Apps > Available > Deck Atlas (category Tools), or by hand:
-`sudo dpkg -i deck-atlas_0.4.0_arm64.deb` (`_amd64` on an x86-64 PC), then `sudo apt-get -f install` if a dependency is
+`sudo dpkg -i deck-atlas_0.4.1_arm64.deb` (`_amd64` on an x86-64 PC), then `sudo apt-get -f install` if a dependency is
 missing. Remove with `sudo dpkg -r deck-atlas` (your maps and settings stay).
 
 ## What it does
@@ -204,7 +204,7 @@ status page, a link the launcher already holds, and a walk outdoors. **Not teste
 Bluetooth GPS, a lost pairing, Bluetooth switched off, a phone holding the GPS, the radio sharing of a Zero 2 W, and the portrait
 boards. If one of these misbehaves, the status page and the log (`journalctl`, lines `ble:`) say what Atlas saw.
 
-## Places (0.4.0)
+## Places (0.4.0, Rename 0.4.1)
 
 Places are spots you name and keep: a car park, a camp, a view. They show on the map as pins, they are listed on a page of their own, and
 they can come in from and go out to GPX files. They stay on this device; nothing is sent anywhere (no Bluetooth, no network).
