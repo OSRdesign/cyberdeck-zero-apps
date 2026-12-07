@@ -909,7 +909,7 @@ void AtlasApp::ask_rename(std::uint32_t id)
 {
     const atlas::Place *p = places_->find(id);
     if (!p) return;
-    ask_text_dialog(atlas::txt::kRenameTitle, {}, p->name, false, atlas::txt::kRenameHint, atlas::txt::kSave, [this, id](const std::string &text) -> std::string {
+    ask_text_dialog(atlas::txt::kRenameTitle, {}, p->name, true, atlas::txt::kRenameHint, atlas::txt::kSave, [this, id](const std::string &text) -> std::string {
         if (atlas::clean_name(text).empty()) return atlas::txt::kNameNeeded;
         const atlas::StoreResult r = places_->rename(id, text);
         if (r != atlas::StoreResult::Ok) return atlas::txt::kNoticeReadOnly;

@@ -1,6 +1,6 @@
 # Deck Atlas (`deck-atlas`)
 
-Version 0.4.0 (2026-12-07), category Tools (arm64, amd64). An offline map viewer, by touch or keyboard: import your own maps and pan
+Version 0.4.1~draft.1 (2026-12-07, a draft: not published; 0.4.0 is the published version; 0.4.1 makes Rename select the old name, like Add place), category Tools (arm64, amd64). An offline map viewer, by touch or keyboard: import your own maps and pan
 and zoom without a network, with **Places** (0.4.0: named spots on the map, a list, GPX import and export), optionally with online tile sources and a GPS: a USB receiver, or (new in 0.3.0; 0.3.1 redraws the GPS chip) a **Bluetooth
 GPS** that is paired in the launcher and offers the Location and Navigation service (the T114-GPS), listen-only. It needs a
 screen of at least **480x320** (portrait 320x480 in PDA mode); pasting an API key needs launcher **0.10.12 or later**.

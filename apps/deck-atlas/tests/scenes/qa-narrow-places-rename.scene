@@ -26,7 +26,7 @@ expect text "Rename"
 expect text "Cancel"
 expect text "Save"
 expect textpart "Up to 100 characters."
-type " by the old railway station"
+type "Cafe by the old railway station"
 wait 400
 shot 02-rename-t114
 expect textpart "The T114 keeps 24 bytes."

@@ -235,7 +235,7 @@ Before: put the sample file on the board, `scp apps/deck-atlas/tests/fixtures/pl
    centre, Import GPX, GPS status, Follow me and "Esc closes" (no Export row while there is nothing to export). With a keyboard: Ctrl+O does the same, the rows show P, N, Shift+N, S, G. Esc closes it.
 2. **Add here.** Menu > Add here (or N): "Add place", the field says "Place 1" selected, "Your position: ..." and the elevation line (3D fix). Enter: the notice "Place 1 added",
    a pin with a bubble (name, "0 m, ..." ). Without the GPS (or without a fix): Add here says why ("GPS is off" / "No position yet") and offers "Add at centre".
-3. **Add at map centre** (Shift+N, or the Menu): a red crosshair marks the centre; Add; a second pin. Rename the first one right away: Places > its row > Rename.
+3. **Add at map centre** (Shift+N, or the Menu): a red crosshair marks the centre; Add; a second pin. Rename the first one right away: Places > its row > Rename (the old name is selected: typing replaces it; Left or End keeps it and edits it).
 4. **Import.** Menu > Import GPX > Home folder > sample.gpx (tap the row twice, or Enter). The preview: "10 places", "4 skipped", New 10, Already here 1, No position 3;
    "Only places are read..." Import 10: the notice "10 places added, 4 skipped". Import it again: "0 places", "14 skipped", Import is dimmed; Esc.
 5. **List.** Menu > Places (or P): "12 of 2000 places". The Sort row cycles Nearest, Name, Newest (Nearest only with a fix). With a keyboard: just type "ca" (the letters go to the search field even with the highlight on the Sort row; Sort does not change): with the sample file
