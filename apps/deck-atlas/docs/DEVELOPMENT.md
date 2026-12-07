@@ -8,16 +8,16 @@ An offline map viewer for the cyberdeck, by touch or keyboard: import your own m
 `z/x/y` tile folder from a tile downloader, converted on the board into one MBTiles file) from the SD card or a USB
 stick, then pan and zoom without any network. Three online tile sources come with the map engine, all **off** until you
 switch them on (OpenTopoMap, and Thunderforest and Geoapify with your own free key); the tiles you looked at stay on the
-SD card. Version **0.3.1** (2026-12-06; 0.3.0 added the Bluetooth GPS, 0.3.1 redraws the GPS chip, 0.2.1 of 2026-11-30 was the last before them), category Tools. Native fullscreen app (kind A of
+SD card. Version **0.4.0** (2026-12-07; **Places**: markers, list, place page, GPX import and export; 0.3.1 redrew the GPS chip, 0.3.0 added the Bluetooth GPS, 0.2.1 of 2026-11-30 was the last before them; published: 0.4.0; before it 0.3.1), category Tools. Native fullscreen app (kind A of
 the guidelines: it has its own pages, lists and forms) on the launcher's `cp0_lvgl` with its **map engine**
 (`cp0_map.h`, switched on for this app only), MIT. Version 0.2.0 adds the **GPS**: a USB receiver's position as a dot on the map, follow mode and
 `position.state` for other apps (off until you switch it on in Settings; listen-only, and the position never leaves the
-deck). Places and tracks come after that.
+deck). Places came in 0.4.0; tracks come after that.
 
 ## Build and test
 
 ```sh
-wsl -e sh apps/deck-atlas/build.sh host                 # unit tests (8,843 checks) and 38 scenes (sheets in ~/cdk-build/deck-atlas/host/out/sheets)
+wsl -e sh apps/deck-atlas/build.sh host                 # unit tests (32,941 checks at 0.4.0, plain; the sanitizer runs of the drafts are in decisions.md) and the scenes (sheets in ~/cdk-build/deck-atlas/host/out/sheets)
 python3 apps/deck-atlas/tests/tools/check_follow_shots.py <host out dir>   # the follow button against the zoom buttons (Pillow, numpy, scipy)
 python3 apps/deck-atlas/tests/tools/check_chip_shots.py <host out dir>     # the chip's bars and colours in the GPS shots
 python3 apps/deck-atlas/tests/tools/check_status_shots.py <host out dir>   # the GPS status page: nothing clipped, the chip, the systems' colours, the sky ring round
@@ -76,6 +76,16 @@ python3 tools/make_registry.py --only deck-atlas --arch amd64 --out <dir>
   lastknown, connecting, lost, back, unpaired, btoff, nobt, lowbat, nobat, two, cjk, empty, held), `DECKATLAS_BLE_DEVICE=<name>` (the device
   chosen), `DECKATLAS_GPS_SOURCE=auto|usb|ble`, `DECKATLAS_BLE_HINT=1` (the one-time hint already shown). Build note: the harness uses
   `-j$(nproc)`; run it with `OMP_NUM_THREADS=2` for two jobs.
+- **Places (0.4.0, report 063 P3).** Core (MIT, no GPL code): `src/core/place.*` (model and text rules), `places_gpx.*` (the safe XML reader and the GPX 1.1 writer),
+  `places_store.*` (the store: `FileIo` interface, atomic write, backup, damaged file, 2000 limit, import plan, sort, search), `places_geo.*` (distance, direction), `places_model.*`
+  (every decision a page makes; pure), `places_text.hpp` (every fixed string), `places_demo.*` (the scenes' made-up places). UI: `src/ui/atlas_places.cpp` (list, place page, sheets,
+  dialogs, keys, the hold), `atlas_places_io.cpp` (import, export), `atlas_markers.cpp` (marker layer, bubble, Menu button, taps). Tests: `test_places_gpx.cpp` (text rules, geodesy, time, the
+  sample and golden files in `tests/fixtures/places`, dialects, 24 broken inputs, every truncation of the sample, hostile XML, 4000 mutations), `test_places_store.cpp` (store, failures with a
+  fake disk, limits, duplicates, ordering, a real folder, a load on a thread), `test_places_model.cpp`, `test_places_demo.cpp`. Scenes: `python3 -I tests/tools/gen_places_scenes.py` writes
+  `qa-places-*` (QA sizes), `qa-small-places-*` (480x320, ppmm 630) and `qa-narrow-places-*` (320x480, ppmm 630); the scene environment (demonstration mode only): `DECKATLAS_PLACES=<scenario>` (sample, n47,
+  cjk, long, many, full, one, damaged), `DECKATLAS_PLACE_SELECT=<name>`, `DECKATLAS_PLACES_DELAY_MS=<ms>` (a slow card), `DECKATLAS_VIEW_FIXTURE=<zoom>` and `DECKATLAS_PLACES_AT=fix` (the view and the places
+  round the demonstration GPS's invented point), `DECKATLAS_EXPORT=stick|fail`, `DECKATLAS_BROWSE=<folder>`; Ctrl+Alt+H stands for the 3 s hold on the map (the harness cannot press at a point). The engine's marker layer
+  draws the pins and labels; the zoom rule, the bubble, the taps and the hold are the app's (`atlas_markers.cpp`, `docs/decisions.md` "Places, P3").
 - The board protocol: [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md). The icon: `python tools/make_icon.py`
   (`--sheet <png>` for the check picture).
 
@@ -83,5 +93,5 @@ python3 tools/make_registry.py --only deck-atlas --arch amd64 --out <dir>
 
 1. **GPS, next steps**: set the system clock from the receiver (an offer with a sudo prompt, never automatic),
    `X-Background=run` for recording. (The GPS status page with satellites, DOP and the receiver's name is in 0.2.0.)
-2. Places and tracks (record, list, show, GPX export); the area download (Geoapify).
+2. Tracks (record, list, show, GPX export); the area download (Geoapify). (Places, with GPX import and export: 0.4.0.)
 3. Mesh Hop shows its nodes on the same engine and store (read-only, report 054 6.2).

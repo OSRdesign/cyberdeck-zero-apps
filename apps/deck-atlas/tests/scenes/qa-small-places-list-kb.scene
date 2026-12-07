@@ -1,0 +1,48 @@
+# Deck Atlas, Places (0.4.0): Places list with a keyboard: search, sort, count, options. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Places list with a keyboard: search, sort, count, options
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_PLACES n47
+
+wait 2800
+keyboards 1
+key p
+wait 800
+shot 01-list
+expect whole "Add"
+expect whole "Sort"
+expect textpart "47 of 2000 places"
+expect textpart "Ctrl+O: options"
+key enter
+wait 500
+shot 02-sort-name
+expect text "Name"
+type ca
+wait 600
+shot 03-search
+expect textpart "3 of 47 match"
+key esc
+wait 500
+shot 04-search-cleared
+expect textpart "47 of 2000 places"
+type zzz
+wait 500
+shot 05-no-match
+expect text "No place matches."
+key esc
+wait 300
+key enter
+wait 300
+key down
+key ctrl+o
+wait 600
+shot 06-options
+expect text "Show on map"
+expect text "Esc closes"

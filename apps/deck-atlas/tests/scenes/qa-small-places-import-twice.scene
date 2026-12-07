@@ -1,0 +1,45 @@
+# Deck Atlas, Places (0.4.0): Import GPX twice: the second time everything is already here. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Import GPX twice: the second time everything is already here
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+
+wait 1500
+keyboards 1
+key ctrl+o
+wait 500
+key down
+key down
+key down
+key enter
+wait 800
+key enter
+wait 900
+tap "sample.gpx"
+tap "sample.gpx"
+wait 1000
+key enter
+wait 1200
+key ctrl+o
+wait 500
+key down
+key down
+key down
+key enter
+wait 800
+key enter
+wait 900
+tap "sample.gpx"
+tap "sample.gpx"
+wait 1000
+shot 01-preview-nothing-new
+expect whole "0 places"
+expect whole "14 skipped"
+expect whole "Import"
+expect whole "Cancel"
+key esc
+wait 600
+shot 02-back-in-browser

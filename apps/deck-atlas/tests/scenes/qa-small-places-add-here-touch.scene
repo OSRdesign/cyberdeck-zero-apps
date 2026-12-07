@@ -1,0 +1,26 @@
+# Deck Atlas, Places (0.4.0): Add here without a keyboard: the on-screen keyboard, the dialog moves up. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Add here without a keyboard: the on-screen keyboard, the dialog moves up
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_PLACES sample
+
+wait 2800
+tap "Menu"
+wait 500
+tap "Add here"
+tap "Add here"
+wait 800
+wait 700
+shot 01-add-osk
+expect osk on
+expect text "Add place"
+expect text "Enter saves"
+expect notext "Cancel"
+expect notext "Your position:"

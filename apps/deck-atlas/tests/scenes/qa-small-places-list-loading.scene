@@ -1,0 +1,20 @@
+# Deck Atlas, Places (0.4.0): Places list while the file is read (a slow card), then loaded. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Places list while the file is read (a slow card), then loaded
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_PLACES sample
+env DECKATLAS_PLACES_DELAY_MS 4000
+
+wait 300
+key p
+wait 800
+shot 01-loading
+expect whole "Add"
+expect textpart "Reading places..."
+wait 4500
+shot 02-loaded
+expect textpart "9 of 2000 places"

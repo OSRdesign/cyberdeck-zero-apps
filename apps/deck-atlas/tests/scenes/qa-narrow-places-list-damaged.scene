@@ -1,0 +1,15 @@
+# Deck Atlas, Places (0.4.0): Places file damaged: kept as .damaged, the list starts empty and says so. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Places file damaged: kept as .damaged, the list starts empty and says so
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_PLACES damaged
+
+wait 1500
+key p
+wait 800
+shot 01-damaged
+expect textpart "places.gpx was damaged"

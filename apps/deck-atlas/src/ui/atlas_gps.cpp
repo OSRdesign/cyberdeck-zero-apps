@@ -414,6 +414,7 @@ void AtlasApp::gps_layer_cb(lv_event_t *e)
     lv_area_t a;
     lv_obj_get_coords(self->gps_layer_, &a);
     self->draw_gps(lv_event_get_layer(e), a);
+    self->draw_marker_extras(lv_event_get_layer(e), a);   /* the bubble, the hold ring, the crosshair (atlas_markers.cpp) */
 }
 
 /* Fresh fix: an accuracy ring (HDOP x 5 m, 3..100 m, only when it is wider than the dot), a heading wedge above 1 m/s

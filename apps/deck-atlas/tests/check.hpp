@@ -78,4 +78,8 @@ void test_lns();
 void test_ble_source();
 void test_ble_state();
 void test_chip_geom();
+void test_places_gpx();
+void test_places_store();
+void test_places_model();
+void test_places_demo();
 void test_package();

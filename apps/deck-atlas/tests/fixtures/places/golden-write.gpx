@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Deck Atlas" xmlns="http://www.topografix.com/GPX/1/1">
+  <wpt lat="12.345600" lon="65.432100">
+    <ele>412.0</ele>
+    <time>2026-12-05T21:56:03Z</time>
+    <name>Cafe</name>
+    <desc>Meet here at six.</desc>
+    <sym>Restaurant</sym>
+  </wpt>
+  <wpt lat="-3.500000" lon="-170.250000">
+    <name>Camp &amp; &lt;fire&gt; &quot;x&quot; &apos;y&apos;</name>
+    <desc>Line1
+Line2</desc>
+  </wpt>
+  <wpt lat="0.000000" lon="0.000000">
+    <ele>-12.5</ele>
+    <time>1970-01-01T00:00:00Z</time>
+    <name>カフェ 東口</name>
+  </wpt>
+</gpx>

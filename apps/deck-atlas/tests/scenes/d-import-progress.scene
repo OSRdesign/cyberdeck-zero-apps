@@ -14,6 +14,8 @@ key enter
 wait 800
 key enter
 wait 800
+# the fixtures folder holds places before tiles: one down to tiles
+key down
 key enter
 wait 800
 key enter

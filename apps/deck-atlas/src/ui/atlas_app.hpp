@@ -32,17 +32,22 @@
 #include "geo.hpp"
 #include "import_model.hpp"
 #include "settings.hpp"
+#include "places_model.hpp"
+#include "places_store.hpp"
 #include "source_model.hpp"
 #include "browser.hpp"
 #include "atlas_fonts.hpp"
 #include "worker.hpp"
 
 #include "cp0_map.h"
+#include "cp0_map_widget.h"
 #include "cp0_ui_roller.h"
 #include "cp0_ui_widgets.hpp"
 #include "lvgl/lvgl.h"
 
+#include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -55,10 +60,13 @@ namespace atlasui {
 /* = X-MinSize / X-Portrait of root/usr/share/APPLaunch/applications/deck-atlas.desktop (tests/test_package.cpp) */
 constexpr int kMinW = 480, kMinH = 320;
 constexpr int kPortraitW = 320, kPortraitH = 480;
-constexpr const char *kVersion = "0.3.1";
+constexpr const char *kVersion = "0.4.0";
 
 enum class Tab { Map = 0, Sources, Settings };
-enum class Sub { None, FileDetail, Browser, Import, Key, Shown, About, GpsStatus, PositionSource, BleChoose };
+enum class Sub { None, FileDetail, Browser, Import, Key, Shown, About, GpsStatus, PositionSource, BleChoose,
+                 Places, Place, EditPos, GpxBrowser, ImportPreview, ImportReading, Export, FolderBrowser };
+/* where the Places pages that can start from several places (Import, Export) return to */
+enum class Origin { Map, List, Place };
 
 /* One imported archive as the pages show it (the engine's listing). */
 struct ArchiveItem {
@@ -143,7 +151,7 @@ private:
     void gps_apply_settings();             /* the Settings rows changed: configure the reader, show or hide the overlays */
     void gps_tick(std::int64_t now);
     void gps_refresh_ports();
-    void show_notices(const std::vector<atlas::Notice> &notices);   /* the in-app notices (atlas_notice.cpp) */
+    void show_notices(const std::vector<atlas::Notice> &notices, bool log = true);   /* the in-app notices (atlas_notice.cpp) */
     void notice_tick(std::int64_t now);
     void build_notice();
     void place_notice();
@@ -228,6 +236,90 @@ private:
     static void import_cancel_cb(lv_event_t *e);
     static void import_show_cb(lv_event_t *e);
     static void import_done_cb(lv_event_t *e);
+
+
+    /* ---- Places (atlas_places.cpp, atlas_places_io.cpp, atlas_markers.cpp) */
+    void places_start();                                   /* the store's folder, the demonstration data, the read on the worker */
+    void places_loaded(atlas::LoadState st);
+    bool places_ready() const { return places_ready_; }
+    void places_changed();                                 /* a place was added, moved, renamed, deleted or imported: markers, lists */
+    void open_places(bool keep_state);                     /* the list page */
+    void build_places_list();
+    void refill_places_list(bool reset);
+    void places_activate(std::intptr_t id);
+    std::vector<cp0::ui::ListRow> places_rows() const;
+    void places_header_text();
+    void places_search_changed(const std::string &text);
+    void places_cycle_sort();
+    void open_place(std::uint32_t id, bool from_map);
+    void build_place_page();
+    void place_activate(std::intptr_t id);
+    void place_back();
+    void show_place_on_map(std::uint32_t id);
+    void confirm_delete(std::uint32_t id);
+    void delete_place(std::uint32_t id);
+    void ask_text_dialog(const std::string &title, const std::vector<std::string> &lines, const std::string &text, bool select_all,
+                         const std::string &hint, const std::string &primary, std::function<std::string(const std::string &)> submit);
+    void close_text_dialog();
+    void ask_rename(std::uint32_t id);
+    void ask_add(const std::vector<std::string> &lines, double lat, double lon, bool has_ele, double ele);
+    void begin_add(bool here);                             /* Add here / Add at map centre, with the gates (limit, fix) */
+    void add_at_point(double lat, double lon);             /* the hold sheet's "Add place here" */
+    void open_edit_position(std::uint32_t id);
+    void edit_pos_set(double lat, double lon, bool has_ele, double ele);
+    void style_delete_focus();
+    void edit_pos_save();
+    void open_sheet(const std::string &title, std::vector<cp0::ui::ListRow> rows, std::function<void(std::intptr_t)> on_row);
+    void close_sheet(bool refocus_after = true);
+    void open_map_menu();
+    void open_hold_sheet(double lat, double lon);
+    void open_list_sheet(std::uint32_t id);                /* a row's options (id 0: the list's own: import, export) */
+    void notice(const std::string &text, bool error = false);
+    bool physical_keyboard();
+    std::string where_text(double lat, double lon);
+    bool have_position(double &lat, double &lon) const;    /* a live fix (not stale), else false */
+    void open_import(Origin from);
+    void open_gpx_browser(const std::string &path);
+    void gpx_browser_loaded(const std::string &path, std::vector<atlas::BrowserRow> rows, const std::string &error);
+    void gpx_browser_activate(std::intptr_t id);
+    void gpx_browser_back();
+    void start_gpx_read(const std::string &path);
+    void show_import_preview();
+    void do_import();
+    void open_export(Origin from, std::uint32_t one_id);
+    void build_export_page();
+    void export_activate(std::intptr_t id);
+    void export_save();
+    void open_folder_browser(const std::string &path);
+    void folder_browser_activate(std::intptr_t id);
+    void show_places_error(const std::string &title, const std::string &text);
+    void io_back(); /* Esc on the import, export and folder pages */
+    /* markers, selection, the bubble, the Menu button, the tap and the hold on the map */
+    void build_markers();
+    void sync_markers(bool force);
+    void update_marker_style(bool force);
+    void select_marker(std::uint32_t id, bool centre);
+    void step_selection(int dir);
+    bool marker_screen(const atlas::Place &p, double &sx, double &sy) const;
+    bool screen_to_latlon(double sx, double sy, double &lat, double &lon) const;
+    void draw_marker_extras(lv_layer_t *layer, const lv_area_t &area);   /* the bubble and the hold ring, in the GPS layer */
+    void build_menu_button();
+    void layout_menu_button();
+    void draw_menu_button(lv_layer_t *layer, const lv_area_t &area);
+    static void menu_draw_cb(lv_event_t *e);
+    static void menu_click_cb(lv_event_t *e);
+    static void map_input_cb(lv_event_t *e);
+    void on_map_input(lv_event_code_t code);
+    void pointer_poll(std::int64_t now);                   /* the 3 s hold on the map and on a list row (the pointer, polled) */
+    void hold_fired_at(int x, int y);
+    void refocus();
+    void drop_cut_values(const cp0_ui_list_layout_t &ll, std::vector<cp0::ui::ListRow> &rows) const;   /* a grey value that would cut its label is left out */
+    void make_list_below(cp0::ui::CompactListEvents ev);
+    std::string places_note_text() const;                  /* the amber line under the hint: damaged file, no position */
+    std::string fit_value(const cp0_ui_list_layout_t &ll, const std::string &label, const std::string &value) const;   /* a value shortened so its label stays whole */
+    void osk_cover();                                      /* while a text dialog has the on-screen keyboard up, nothing of the page lies under it */
+    bool places_key(const key_item &item);
+    void request_markers_redraw();
 
     /* ---- Settings tab (atlas_settings.cpp) */
     void build_settings();
@@ -370,6 +462,93 @@ private:
     } prog_;
     std::string imp_shown_;
     std::int64_t imp_updated_ = 0;
+
+
+    /* Places (0.4.0) */
+    atlas::PosixFileIo place_io_;
+    std::unique_ptr<atlas::PlacesStore> places_;
+    bool places_ready_ = false;
+    atlas::LoadState places_state_ = atlas::LoadState::Missing;
+    std::atomic<int> places_progress_{0};
+    std::int64_t places_load_delay_ms_ = 0;     /* demonstration mode: a slow card */
+    atlas::SortMode sort_ = atlas::SortMode::Newest;
+    bool sort_chosen_ = false;                  /* the user picked a sort: it is kept while the page is open */
+    std::string search_;
+    std::vector<std::uint32_t> list_ids_;       /* the rows' places, in the order shown */
+    std::vector<std::uint32_t> sorted_ids_;     /* every place in the chosen order (the search filters this) */
+    std::int64_t list_refreshed_ = 0;
+    std::unique_ptr<cp0::ui::TextField> search_field_;
+    lv_obj_t *places_count_ = nullptr, *places_hint_ = nullptr, *places_add_ = nullptr, *places_note_ = nullptr;
+    lv_obj_t *place_dist_ = nullptr;
+    bool hold_latched_ = false;                 /* the finger that held is still down */
+    double hold_lat_ = 0, hold_lon_ = 0;        /* the point the hold sheet is about */
+    bool cross_on_ = false;                     /* the crosshair of an Add dialog */
+    double cross_lat_ = 0, cross_lon_ = 0;
+    bool stepping_ = false;                     /* ] and [ are walking the places from step_lat_, step_lon_ */
+    double step_lat_ = 0, step_lon_ = 0;
+    bool tap_ok_ = false;                       /* a press on the map that has not moved yet */
+    lv_obj_t *empty_note_ = nullptr;
+    lv_obj_t *menu_name_ = nullptr;             /* demonstration mode: the Menu button's name for the scenes */
+    bool covered_ = false;
+    bool places_note_shown_ = false;            /* the amber line was counted in the list's layout */
+    std::int64_t nav_ms_ = 0;                   /* when a tab or a page last changed */
+    std::uint32_t delete_id_ = 0;               /* the place a delete dialog is about */
+    double demo_lat_ = 0, demo_lon_ = 0;        /* demonstration mode: where the made-up places are put round */
+    int list_top_ = 0;
+    std::uint32_t place_id_ = 0, sel_id_ = 0;   /* the place page's place, the selected marker's place */
+    bool place_from_map_ = false;
+    Origin io_origin_ = Origin::Map;
+    std::uint32_t export_one_id_ = 0;
+    lv_obj_t *place_head_ = nullptr;
+    /* the sheet (the map menu, a row's options) and the text dialog */
+    lv_obj_t *sheet_ = nullptr;
+    std::unique_ptr<cp0::ui::CompactList> sheet_list_;
+    std::function<void(std::intptr_t)> sheet_action_;
+    std::unique_ptr<cp0::ui::Dialog> tdlg_;
+    std::unique_ptr<cp0::ui::TextField> tfield_;
+    std::function<std::string(const std::string &)> tsubmit_;
+    std::function<void()> dialog_esc_;          /* a dialog whose Esc and Enter are not the toolkit's (delete: Enter cancels) */
+    bool dialog_enter_cancels_ = false;
+    /* edit position */
+    std::unique_ptr<cp0::ui::TextField> pos_field_;
+    std::string pos_orig_text_, pos_fill_text_;
+    bool pos_orig_has_ele_ = false, pos_filled_ = false, pos_fill_has_ele_ = false, delete_focus_ = false, places_ctx_set_ = false;
+    double pos_orig_ele_ = 0, pos_fill_ele_ = 0;
+    int places_saved_ctx_ = 0;
+    bool pos_err_ = false, pos_caption_ = false, tcompact_ = false;
+    lv_obj_t *pos_act_ = nullptr, *pos_cancel_ = nullptr, *pos_save_ = nullptr;
+    bool pos_user_scroll_ = false;
+    int pos_pad_[3] = {-1, -1, -1};   /* the page body's own top, bottom and row padding, kept while the on-screen keyboard squeezes the page */
+    std::vector<lv_obj_t *> tinfo_;
+    std::string thint_;
+    lv_obj_t *pos_status_ = nullptr, *pos_use_a_ = nullptr, *pos_use_b_ = nullptr;
+    /* the markers and the map's own input */
+    cp0_map_layer_t *markers_ = nullptr;
+    std::vector<cp0_map_marker_t> marker_buf_;
+    std::vector<std::uint32_t> marker_ids_;
+    atlas::MarkerStyle marker_style_;
+    bool marker_style_set_ = false;
+    lv_obj_t *menu_btn_ = nullptr;
+    int menu_plate_ = 0, menu_dx_ = 0, menu_dy_ = 0, menu_w_ = 0;
+    atlas::HoldTracker hold_;
+    lv_point_t press_pt_{0, 0};
+    bool pressing_map_ = false, hold_fired_ = false;
+    lv_area_t bubble_area_{0, 0, -1, -1};
+    /* the import */
+    atlas::GpxResult parsed_;
+    atlas::ImportPlan plan_;
+    std::string import_path_, import_dir_, import_error_;
+    std::vector<atlas::BrowserRow> gpx_rows_;
+    int gpx_req_ = 0;
+    std::atomic<int> read_progress_{0};
+    std::atomic<int> read_cancel_{0};
+    int read_req_ = 0;
+    lv_obj_t *read_count_ = nullptr;
+    /* the export */
+    std::string export_dir_, export_file_;
+    atlas::ExportTarget export_default_;
+    std::vector<atlas::BrowserRow> folder_rows_;
+    std::vector<atlas::BrowserRow> export_roots_;
 
     /* the cache statistics (Settings) */
     bool stats_known_ = false, stats_busy_ = false, clearing_ = false;

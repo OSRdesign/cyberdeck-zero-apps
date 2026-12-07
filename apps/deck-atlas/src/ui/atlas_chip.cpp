@@ -127,7 +127,7 @@ void AtlasApp::gps_layout_chip()
     const atlas::MapMetrics mm = atlas::map_metrics(overlay_input());
     chip_h_ = std::max(mm.row_h, std::min(target_ * 3 / 4, 36));   /* never shorter than 3/4 of a hit square up to 36 px: a dish that reads on a small panel (0.3.0: the text row's height only) */
     chip_w_ = chip_width(chip_h_, mm.pad, gps_chip_state_.bt != atlas::BtMark::None);   /* the sum of its parts (0.3.0: 1.5 zoom plates) */
-    const int vx = mm.margin, vy = mm.margin + mm.row_h + mm.margin / 2;
+    const int vx = mm.margin + menu_w_, vy = mm.margin + mm.row_h + mm.margin / 2;   /* right of the Menu button */
     const int tw = std::max(chip_w_, target_), th = std::max(chip_h_, target_);
     const int ox = std::max(0, vx + chip_w_ / 2 - tw / 2), oy = std::max(0, vy + chip_h_ / 2 - th / 2);
     chip_dx_ = vx - ox;

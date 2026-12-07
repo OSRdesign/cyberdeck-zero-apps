@@ -1,0 +1,57 @@
+# Deck Atlas, Places (0.4.0): Edit position by keys only: Up reaches Use my position and Use map centre, Left and Right move between them, Enter fills, Down reaches Cancel and Save. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Edit position by keys only: Up reaches Use my position and Use map centre, Left and Right move between them, Enter fills, Down reaches Cancel and Save
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED follow
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_PLACES sample
+
+wait 1500
+keyboards 1
+key p
+wait 700
+tap "Cafe"
+tap "Cafe"
+wait 600
+key down
+key down
+key enter
+wait 900
+shot 01-position
+expect whole "Latitude, longitude"
+key up
+wait 300
+shot 02-ring-mine
+key left
+wait 300
+shot 03-ring-centre
+key right
+wait 300
+key enter
+wait 700
+shot 04-filled-mine
+key up
+key up
+wait 300
+shot 05-ring-centre-again
+key enter
+wait 700
+shot 06-filled-centre
+key down
+wait 300
+shot 07-ring-cancel
+key right
+wait 300
+shot 08-ring-save
+key left
+wait 300
+key enter
+wait 800
+shot 09-back-on-the-place
+expect wholeif "Show on map" "Rename" "Edit position"
+expect notext "Latitude, longitude"

@@ -1,11 +1,11 @@
 # Deck Atlas (`deck-atlas`)
 
-Version 0.3.1, category Tools (arm64, amd64). An offline map viewer, by touch or keyboard: import your own maps and pan
-and zoom without a network, optionally with online tile sources and a GPS: a USB receiver, or (new in 0.3.0; 0.3.1 redraws the GPS chip) a **Bluetooth
+Version 0.4.0 (2026-12-07), category Tools (arm64, amd64). An offline map viewer, by touch or keyboard: import your own maps and pan
+and zoom without a network, with **Places** (0.4.0: named spots on the map, a list, GPX import and export), optionally with online tile sources and a GPS: a USB receiver, or (new in 0.3.0; 0.3.1 redraws the GPS chip) a **Bluetooth
 GPS** that is paired in the launcher and offers the Location and Navigation service (the T114-GPS), listen-only. It needs a
 screen of at least **480x320** (portrait 320x480 in PDA mode); pasting an API key needs launcher **0.10.12 or later**.
 
-**What was tried on a board.** 0.3.0 (the Bluetooth GPS) was tried on seveninch (Pi 4B, 800x480) with a T114-GPS: choosing the
+**What was tried on a board.** 0.4.0 (Places) was tried on seveninch (Pi 4B, 800x480) with a keyboard, by the owner and the verifier (`tests/BOARD-TESTS.md` T10): its keyboard steps passed after the findings of the draft builds were fixed; the keyboard focus ring was checked only in headless scenes, not on a board. **Not tested on a board (0.4.0):** the P3 touch steps (the 3 s hold, the Menu button, the taps), a real export to a USB stick, a 2000-place stress test, a damaged `places.gpx` on a board, Alt+Tab, and the portrait boards. 0.3.0 (the Bluetooth GPS) was tried on seveninch (Pi 4B, 800x480) with a T114-GPS: choosing the
 device, connecting, the link, battery and update rate on the status page, a link the launcher already holds, the words on the
 pages; the owner ran their own outdoor tests and reported "all good" (no details recorded). The 0.3.1 GPS chip (a larger dish, an even opaque plate, the Bluetooth sign in proportion; the status page's gap and the plus-minus sign of the accuracy) was checked on seveninch (Pi 4B, 800x480) with real screenshots by the verifier. **Not tested on a board:** touch, a USB receiver and the Bluetooth
 GPS together (Auto), a lost pairing (bond lost), Bluetooth switched off, a phone holding the T114, the radio sharing of a
@@ -22,13 +22,18 @@ Board captures where said; the others are PC renders.
 | ![Map](screenshots/01-map-800x480-pi4b.png) Map, Pi 4B, 800x480 (board) | ![Portrait map](screenshots/02-map-480x800-pi3a.png) Map with the GPS chip, Pi 3A+, 480x800 (board) |
 | ![Sources](screenshots/03-sources-480x800-pi3a.png) Sources, Pi 3A+ (board) | ![GPS sky](screenshots/05-gps-sky-480x800-pi3a.png) GPS sky plot, Pi 3A+ (board) |
 | ![GPS chip states](screenshots/07-gps-chip-states.png) GPS chip states (render) | ![Source terms](screenshots/08-terms-640x480.png) Terms of an online source (render) |
-| ![GPS status](screenshots/10-gps-status-480x800.png) GPS status, 480x800 (render, invented position) | |
+| ![GPS status](screenshots/10-gps-status-480x800.png) GPS status, 480x800 (render, invented position) | ![Places map](screenshots/11-places-map-640x480.png) Places on the map, 640x480 (render, synthetic map, made-up places) |
+| ![Places list](screenshots/12-places-list-640x480.png) The Places list, 640x480 (render, made-up places) | ![GPX import](screenshots/13-places-import-640x480.png) GPX import preview, 640x480 (render, made-up file) |
 
 ## Key features
 
 * Import **MBTiles**, **PMTiles** (raster) or a `z/x/y` tile folder from the SD card or a USB stick.
 * Three online sources, all **off** by default: OpenTopoMap, and Thunderforest and Geoapify with your own free key.
   Viewed tiles are cached; offline mode stops every request.
+* **Places** (0.4.0): name a spot at your position, at the map centre, or at a point held for 3 s; pins on the map (dots below zoom 14, names from 14,
+  none when more than 30 are in view); a list (sort Nearest / Name / Newest, search with a keyboard, 2000 at most); a page per place (rename, edit
+  position, delete); **import and export GPX** with a preview. The Menu button at the top left of the map (or Ctrl+O) opens the Map menu. They are kept in
+  `~/.local/share/cyberdeckzero/places/places.gpx`. See the [user guide](docs/USER-GUIDE.md#places-040).
 * **GPS** (off by default, listen-only): position dot, follow mode, status page, `position.state` for other apps. The
   position never leaves the deck. A **USB** receiver, or 0.3.0 a **Bluetooth** one paired in the launcher: Settings > GPS
   receiver > Source (Auto, USB, Bluetooth). Atlas never pairs: see the
@@ -51,6 +56,14 @@ Three tabs: **Map**, **Sources**, **Settings**.
 | Follow the GPS position (GPS on) | G (on / off), Home (on, recentre) | the crosshair button under the zoom buttons |
 | GPS status page (GPS on) | S | the dish chip at the top left; Settings > GPS receiver > Status (also with GPS Off) |
 | Scroll the GPS status page | Up / Down, Home / End | drag |
+| Map menu (Places, Add here, Add at map centre, Import, Export, GPS status, Follow me) | Ctrl+O | the Menu button at the top left of the map; a hold of 3 s on a map point offers the same for that point |
+| Places list, Add here, Add at map centre | P, N, Shift+N | the Menu button |
+| Select the next / previous place; open it; deselect | ], [ ; Enter; Esc | a tap on a pin; a tap on its bubble; a tap elsewhere |
+| Options of a place (Show on map, Rename, Edit position, Export, Delete) | Ctrl+O on its row, Ctrl+R renames | hold a row 3 s; its page has the same rows |
+| Edit a place's position | The ring walks Use map centre, Use my position, the field, Cancel, Save: Tab / Shift+Tab step (and wrap), Down / Up step, Left / Right move between the two buttons of a row; Enter acts on the ring (a fill returns to the field; in the field Enter saves, as the caption says); Esc ends the editing, a second Esc cancels | Tap a button or the field; with the on-screen keyboard up Cancel and Save are away (the keyboard's Enter saves, its Esc cancels) and the ring walks Use map centre, Use my position, the field |
+| Add from the Places list | Ctrl+N (the Add button: a place at the map centre) | the Add button |
+| Delete a place (its dialog) | Tab, Right or Down moves to Delete, Enter confirms; Enter alone cancels; Left, Up, Shift+Tab or Esc back | a tap on Delete or Cancel |
+| Search the places | just type in the list (only with a physical keyboard) | (Sort by Name) |
 | Pan | arrows (Shift: half a view); the deck's F / X / Z / C aliases | drag |
 | Zoom in / out | + (=, keypad +) or Page Up / - (keypad -) or Page Down | the + / - buttons, a double tap (in) |
 | Move in a list, open, act | Up / Down, Enter or Right | a tap selects a row, a tap on the selected row acts |
@@ -63,12 +76,12 @@ Three tabs: **Map**, **Sources**, **Settings**.
 | Type a key | the keyboard; Enter saves; Ctrl+V pastes ([the field](docs/USER-GUIDE.md#the-api-key-field)) | the on-screen keyboard (only without a keyboard, the shared rule), Save key |
 
 Every list row carries its marker (the launcher's row rule): a chevron on rows that open a page or change a value,
-a dot on rows that act (Show on map, Remove, Import this tile folder, an archive, Clear saved tiles; blue while the
+a dot on rows that act (Show on map, Remove, Import this tile folder, an archive, Clear saved tiles, Add here, Delete; blue while the
 clearing runs), none on information rows.
 
 ## Known limits
 
-* Raster tiles only; one source on the map at a time; no places, tracks or area download yet.
+* Raster tiles only; one source on the map at a time; no tracks or area download yet. Places: GPX waypoints only (tracks and routes are not read), 2000 at most, no symbols (every place is a pin), no undo for a delete (one backup file), nothing is sent to a T114 yet.
 * Street labels are small on the 640x480 deck; keep the display scale on Auto.
 * The GPS and `position.state` work only while the app is in front.
 * You are responsible for the terms of the maps you import and of the online sources.
@@ -78,7 +91,7 @@ clearing runs), none on information rows.
 
 * [User guide](docs/USER-GUIDE.md): every page and option, requirements, files the app keeps, all known limits.
 * [All screenshots](docs/SCREENSHOTS.md).
-* [Test fixtures](tests/fixtures/README.md).
+* [Test fixtures](tests/fixtures/README.md) and the [made-up sample places](tests/fixtures/places/README.md) (`sample.gpx`).
 * [Development](docs/DEVELOPMENT.md): internals, build and test.
 * [Changes and status history](docs/CHANGELOG.md).
 * [Board test protocol and records](tests/BOARD-TESTS.md).

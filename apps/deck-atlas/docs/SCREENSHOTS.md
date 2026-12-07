@@ -6,8 +6,8 @@ Back to the [app page](../README.md).
 
 The first five were captured on a Raspberry Pi 4B (800x480) and a Raspberry Pi 3A+ (480x800 portrait). Their maps are
 OpenTopoMap relief tiles fetched through the app's opt-in online source, with its credit on the bottom edge; no own tiles,
-no position. The last four were rendered on a PC by the headless harness (`build.sh host`) over synthetic feeds (an
-invented position and satellites, `tests/tools/gen_nmea.py`). The Store shows nine pictures, in the order of their file names; the last one, the GPS status page, was rendered on
+no position. The other seven were rendered on a PC by the headless harness (`build.sh host`) over synthetic feeds (an
+invented position and satellites, `tests/tools/gen_nmea.py`). The Store shows twelve pictures, in the order of their file names; the last three are the Places renders of 0.4.0 (2026-12-07, the headless scenes `qa-places-map`, `qa-places-list-touch` and `qa-places-import`, synthetic data only, no real position); the one before them, the GPS status page, was rendered on
 2026-11-30 at 0.2.1 with an invented position in the open ocean (30 N, 40 W).
 
 | | |
@@ -24,3 +24,7 @@ invented position and satellites, `tests/tools/gen_nmea.py`). The Store shows ni
 | The same terms on 320x480 (PDA mode), rendered on a PC | |
 | ![GPS status page](../screenshots/10-gps-status-480x800.png) | |
 | GPS status page: receiver, position and dilution of precision, 480x800, rendered on a PC | |
+| ![Places map](../screenshots/11-places-map-640x480.png) | ![Places list](../screenshots/12-places-list-640x480.png) |
+| Places (0.4.0) on the map: a pin with its bubble, the Menu button at the top left, 640x480, rendered on a PC over the synthetic test map; the places are made up | The Places list, 640x480, rendered on a PC; made-up places |
+| ![GPX import](../screenshots/13-places-import-640x480.png) | |
+| The GPX import preview, 640x480, rendered on a PC from the made-up sample file | |

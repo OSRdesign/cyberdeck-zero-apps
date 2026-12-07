@@ -20,8 +20,11 @@ key enter
 wait 800
 shot browse-folder
 expect text "tiles"
-@640x480,480x320,480x800 expect text "broken.mbtiles"
+# (480x320 shows three rows of the fixtures folder: broken.mbtiles is below the fold since places was added)
+@640x480,480x800 expect text "broken.mbtiles"
 expect notext "README.md"
+# the fixtures folder now holds places (0.4.0) before tiles: one down to tiles
+key down
 key enter
 wait 800
 shot browse-tile-folder
@@ -51,6 +54,7 @@ key enter
 wait 800
 key enter
 wait 800
+key down
 key down
 wait 300
 shot browse-broken

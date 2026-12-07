@@ -1,0 +1,17 @@
+# Deck Atlas, Places (0.4.0): Places list, first use: no places yet. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Places list, first use: no places yet
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+
+wait 1200
+key p
+wait 800
+shot 01-list-empty
+expect whole "Add"
+expect whole "No places yet"
+expect textpart "0 of 2000 places"
+expect textpart "Add one from the map menu"

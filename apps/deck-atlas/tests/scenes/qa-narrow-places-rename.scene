@@ -1,0 +1,38 @@
+# Deck Atlas, Places (0.4.0): Rename with a keyboard: one field, Enter saves, Esc cancels, the T114 note while typing. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Rename with a keyboard: one field, Enter saves, Esc cancels, the T114 note while typing
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_PLACES sample
+
+wait 2800
+keyboards 1
+key p
+wait 700
+tap "Cafe"
+tap "Cafe"
+wait 600
+key down
+key enter
+wait 700
+shot 01-rename
+expect text "Rename"
+expect text "Cancel"
+expect text "Save"
+expect textpart "Up to 100 characters."
+type " by the old railway station"
+wait 400
+shot 02-rename-t114
+expect textpart "The T114 keeps 24 bytes."
+key enter
+wait 700
+shot 03-renamed
+expect textpart "Renamed"
+key esc
+wait 500
