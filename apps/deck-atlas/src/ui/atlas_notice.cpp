@@ -76,10 +76,10 @@ static std::string fit_notice(const std::string &text, const lv_font_t *font, in
     return out + line;
 }
 
-void AtlasApp::show_notices(const std::vector<atlas::Notice> &notices)
+void AtlasApp::show_notices(const std::vector<atlas::Notice> &notices, bool log)
 {
     for (const atlas::Notice &n : notices) {
-        log_line("notice: %s", n.text.c_str());
+        if (log) log_line("notice: %s", n.text.c_str());
         if (notice_queue_.size() < kNoticeQueueMax) notice_queue_.push_back(n);
     }
     notice_tick(mono_ms());

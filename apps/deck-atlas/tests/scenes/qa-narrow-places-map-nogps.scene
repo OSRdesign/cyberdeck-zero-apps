@@ -1,0 +1,14 @@
+# Deck Atlas, Places (0.4.0): map with place markers, the GPS off: the bubble has the name only. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: map with place markers, the GPS off: the bubble has the name only
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_PLACES sample
+env DECKATLAS_PLACE_SELECT Cafe
+
+wait 1800
+shot 01-map-no-position
+expect esc

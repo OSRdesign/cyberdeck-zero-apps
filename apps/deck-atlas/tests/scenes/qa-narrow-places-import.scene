@@ -1,0 +1,46 @@
+# Deck Atlas, Places (0.4.0): Import GPX: the file browser, the preview, the result. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Import GPX: the file browser, the preview, the result
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+
+wait 1500
+keyboards 1
+key ctrl+o
+wait 500
+key down
+key down
+key down
+key enter
+wait 800
+shot 01-picker
+expect whole "WHERE IS YOUR GPX FILE?"
+expect wholeif "Sample places"
+key enter
+wait 900
+shot 02-files
+expect wholeif "sample.gpx" "broken.gpx" "golden-write.gpx" "tracks-only.gpx" "Up one level" "Only .gpx files are shown."
+tap "sample.gpx"
+tap "sample.gpx"
+wait 1200
+shot 03-preview
+expect whole "10 places"
+expect whole "4 skipped"
+expect whole "Import 10"
+expect whole "Cancel"
+expect whole "New"
+expect whole "Already here"
+expect whole "No position"
+expect textpart "Only places are read."
+key enter
+wait 900
+shot 04-imported
+expect textpart "10 places added, 4 skipped"
+keyboards 1
+key ctrl+o
+wait 400
+shot 05-menu-after
+expect text "Places (10)"

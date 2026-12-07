@@ -1,0 +1,36 @@
+# Deck Atlas, Places (0.4.0): typing in the Places list with a keyboard: the letters of the deck's navigation aliases (c = Right) are text, the Sort row stays as it was. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: typing in the Places list with a keyboard: the letters of the deck's navigation aliases (c = Right) are text, the Sort row stays as it was
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_PLACES n47
+
+wait 2800
+keyboards 1
+key p
+wait 800
+expect text "Nearest"
+key c
+key a
+wait 700
+shot 01-typed-ca
+expect textpart "3 of 47 match"
+expect text "Nearest"
+key esc
+wait 500
+shot 02-cleared
+expect text "Nearest"
+expect textpart "47 of 2000 places"
+key f
+key x
+key z
+wait 500
+shot 03-aliases-typed
+expect text "Nearest"
+expect textpart "0 of 47 match"

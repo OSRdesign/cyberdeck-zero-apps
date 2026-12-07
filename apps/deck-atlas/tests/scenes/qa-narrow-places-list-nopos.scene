@@ -1,0 +1,18 @@
+# Deck Atlas, Places (0.4.0): Places list with no position: distances hidden, sorted by newest, said in amber. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Places list with no position: distances hidden, sorted by newest, said in amber
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_PLACES sample
+
+wait 1500
+key p
+wait 800
+shot 01-list-no-position
+expect whole "Add"
+expect whole "Sort"
+expect textpart "9 of 2000 places"
+expect textpart "No position, so no distances."

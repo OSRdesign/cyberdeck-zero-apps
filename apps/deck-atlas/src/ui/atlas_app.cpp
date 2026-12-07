@@ -12,6 +12,7 @@
 #include "ble_demo.hpp"
 #include "format.hpp"
 #include "keyboard_input.h"
+#include "places_text.hpp"
 
 #include "cp0_map_widget.h"
 #include "cp0_ui_metrics_lvgl.h"
@@ -92,6 +93,22 @@ AtlasApp::AtlasApp(lv_obj_t *screen) : screen_(screen)
     }
 
     open_store();
+    hold_ = atlas::HoldTracker(std::max(8, target_ / 4));
+    if (demo_) {
+        /* the scenes of the Places pages: the view on the middle of the fixture map at the zoom named, no coordinate in a scene file */
+        if (const char *z = std::getenv("DECKATLAS_VIEW_FIXTURE"); z && *z && !archives_.empty() && archives_.front().has_bounds) {
+            const atlas::Box &b = archives_.front().bounds;
+            demo_lat_ = (b.south + b.north) / 2;
+            demo_lon_ = (b.west + b.east) / 2;
+            /* at the demonstration GPS's invented point (tests/tools/gen_nmea.py: tile 16590.62, 11268.55 of zoom 15), so the places are near the dot */
+            if (const char *at = std::getenv("DECKATLAS_PLACES_AT"); at && std::strcmp(at, "fix") == 0)
+                atlas::from_world_px(16590.62 * 256.0, 11268.55 * 256.0, 15, demo_lat_, demo_lon_);
+            settings_.view.set = true;
+            settings_.view.lat = demo_lat_;
+            settings_.view.lon = demo_lon_;
+            settings_.view.zoom = std::atoi(z);
+        }
+    }
 
     /* the launcher's page header, as in every app (the narrow portrait shell on 320x480 comes from the toolkit) */
     const cp0_ui_metrics_t *m = cp0_ui_metrics_get();
@@ -102,6 +119,8 @@ AtlasApp::AtlasApp(lv_obj_t *screen) : screen_(screen)
         cp0_ui_list_layout(m, CP0_UI_LIST_COMFORTABLE, 0, 0, m->w, m->h, &ll);
         for (const int px : {ll.text_px, ll.value_px, ll.section_px}) fonts_->cover(px);
     }
+    /* the sizes the Places pages draw with, made now: the face of a size is loaded here, never in the middle of a draw */
+    for (const int px : {body_px_, body_px_ + 2, body_px_ + 4, caption_px_, caption_px_ + 1, caption_px_ + 2}) (void)fonts_->label(px);
     cp0_ui_roller_page(m, cp0::ui::status_strip_left(), &layout_);
     page_ = std::make_unique<cp0::ui::Page>(screen_, layout_, cp0::ui::add_title, [this] { post([this] { back(); }); });
     cp0::ui::StatusStrip::add(page_->header());
@@ -117,6 +136,7 @@ AtlasApp::AtlasApp(lv_obj_t *screen) : screen_(screen)
     build_map();
     build_tabs();
     worker_ = std::make_unique<Worker>();
+    places_start();
 
     first_view();
     /* after the first view: the callback's first call would only repeat it */
@@ -145,6 +165,12 @@ AtlasApp::~AtlasApp()
     lv_async_call_cancel(posted_cb, this);
     if (map_ && store_) save_settings();
     if (LV_EVENT_KEYBOARD != 0 && lv_obj_is_valid(screen_)) lv_obj_remove_event_cb_with_user_data(screen_, keyboard_cb, this);
+    if (places_ctx_set_) cp0_keyboard_set_input_context(static_cast<cp0_keyboard_input_context_t>(places_saved_ctx_));
+    tfield_.reset();
+    tdlg_.reset();
+    search_field_.reset();
+    pos_field_.reset();
+    sheet_list_.reset();
     dialog_.reset();
     field_.reset();
     text_.reset();
@@ -309,6 +335,8 @@ void AtlasApp::build_map()
          * reader; until then no fix is ever set */
         cp0_map_set_position(map_, nullptr);
     }
+    build_markers();   /* the places: the engine's marker layer, under the dot (atlas_markers.cpp) */
+    if (map_) lv_obj_add_event_cb(map_, map_input_cb, LV_EVENT_ALL, this);
     build_gps_layer(); /* the dot's layer over the map, under the bottom row and the chips */
     build_credit();    /* the scale bar and the credit at the view's bottom edge (atlas_credit.cpp) */
 
@@ -329,6 +357,7 @@ void AtlasApp::build_map()
     lv_obj_center(chip_);
     lv_obj_add_flag(chip_, LV_OBJ_FLAG_HIDDEN);
     build_gps_controls();
+    build_menu_button();   /* the Menu button at the top left, the chip moves right of it */
 }
 
 void AtlasApp::build_tabs()
@@ -408,6 +437,14 @@ void AtlasApp::set_title()
     case Sub::About: path = {"Deck Atlas", kTab[2], "About"}; break;
     case Sub::PositionSource: path = {"Deck Atlas", kTab[2], "GPS source"}; break;
     case Sub::BleChoose: path = {"Deck Atlas", kTab[2], "Device"}; break;
+    case Sub::Places: path = {"Deck Atlas", atlas::txt::kTitlePlaces}; break;
+    case Sub::Place: path = {"Deck Atlas", atlas::txt::kTitlePlaces, atlas::txt::kTitlePlace}; break;
+    case Sub::EditPos: path = {"Deck Atlas", atlas::txt::kTitlePlaces, atlas::txt::kTitlePosition}; break;
+    case Sub::GpxBrowser:
+    case Sub::ImportPreview:
+    case Sub::ImportReading: path = {"Deck Atlas", atlas::txt::kTitlePlaces, atlas::txt::kTitleImport}; break;
+    case Sub::Export: path = {"Deck Atlas", atlas::txt::kTitlePlaces, atlas::txt::kTitleExport}; break;
+    case Sub::FolderBrowser: path = {"Deck Atlas", atlas::txt::kTitlePlaces, atlas::txt::kTitleExport, atlas::txt::kTitleFolder}; break;
     case Sub::GpsStatus:
         path = {"Deck Atlas", kTab[status_nav_.origin() == atlas::StatusOrigin::Settings ? 2 : 0], "GPS status"};
         break;
@@ -417,6 +454,20 @@ void AtlasApp::set_title()
 
 void AtlasApp::clear_page_objects()
 {
+    if (sheet_) close_sheet(false);
+    search_field_.reset();
+    if (places_ctx_set_) {
+        cp0_keyboard_set_input_context(static_cast<cp0_keyboard_input_context_t>(places_saved_ctx_));
+        places_ctx_set_ = false;
+    }
+    pos_field_.reset();
+    pos_status_ = pos_use_a_ = pos_use_b_ = pos_act_ = pos_cancel_ = pos_save_ = nullptr;
+    pos_pad_[0] = pos_pad_[1] = pos_pad_[2] = -1;
+    pos_caption_ = false;
+    places_count_ = places_hint_ = places_add_ = places_note_ = place_dist_ = read_count_ = nullptr;
+    if (empty_note_) lv_obj_delete(empty_note_);
+    empty_note_ = nullptr;
+    hold_.release();
     list_.reset();
     field_.reset();
     text_.reset();
@@ -449,6 +500,8 @@ void AtlasApp::show_tabs(bool shown)
 
 void AtlasApp::set_tab(Tab t)
 {
+    nav_ms_ = mono_ms();
+    if (tdlg_) close_text_dialog();
     if (dialog_) close_dialog();
     if (sub_ == Sub::BleChoose && ble_ && !ble_->config().on) ble_->shutdown();   /* the bus was opened only to list the paired devices */
     if (tab_ == Tab::Map && t != Tab::Map && view_dirty_) {
@@ -501,6 +554,17 @@ void AtlasApp::close_sub()
         set_tab(Tab::Settings);
         return;
     }
+    switch (was) {
+    case Sub::Places: set_tab(Tab::Map); return;
+    case Sub::Place: place_back(); return;
+    case Sub::EditPos: open_place(place_id_, place_from_map_); return;
+    case Sub::GpxBrowser: gpx_browser_back(); return;
+    case Sub::ImportPreview: open_gpx_browser(import_dir_); return;
+    case Sub::ImportReading: read_req_++; open_gpx_browser(import_dir_); return;
+    case Sub::Export: io_back(); return;
+    case Sub::FolderBrowser: build_export_page(); return;
+    default: break;
+    }
     if (was == Sub::GpsStatus) { /* Esc: back to where the page was opened from (Settings or the map) */
         const atlas::StatusOrigin from = status_nav_.leave();
         set_tab(from == atlas::StatusOrigin::Settings ? Tab::Settings : Tab::Map);
@@ -511,12 +575,22 @@ void AtlasApp::close_sub()
 
 void AtlasApp::back()
 {
+    if (tdlg_) {
+        close_text_dialog();
+        return;
+    }
+    if (sheet_) {
+        close_sheet();
+        return;
+    }
     if (dialog_) {
-        dialog_->cancel();
+        if (dialog_esc_) dialog_esc_();
+        else dialog_->cancel();
         return;
     }
     switch (sub_) {
     case Sub::None:
+        log_line("quit: a short Esc at a tab (tab %d, place selected %u)", static_cast<int>(tab_), sel_id_);
         cdk::request_quit(0); /* a short Esc at a tab ends the app (owner decision 2026-10-13) */
         return;
     case Sub::Browser: browser_back(); return;
@@ -568,6 +642,8 @@ void AtlasApp::close_dialog()
 {
     if (!dialog_) return;
     dialog_.reset();
+    dialog_esc_ = nullptr;
+    delete_id_ = 0;
     if (page_box_ && sub_ == Sub::BleChoose) lv_obj_remove_flag(page_box_, LV_OBJ_FLAG_HIDDEN);
     if (field_) focus(field_->focus_object());
     else if (list_) focus(list_->focus_object());
@@ -584,6 +660,34 @@ void AtlasApp::tick()
     if (worker_) worker_->poll();
     if (credit_pending_) update_attribution();
     gps_tick(now);
+    pointer_poll(now);
+    osk_cover();
+    if (read_count_ && sub_ == Sub::ImportReading) {
+        const std::string t = atlas::count_label(static_cast<std::uint64_t>(read_progress_.load())) + " places so far   " + atlas::txt::kEscCancels;
+        lv_label_set_text(read_count_, t.c_str());
+    }
+    if (sub_ == Sub::Places && !places_ready_ && places_count_) {
+        const std::string t = std::string(atlas::txt::kLoading) + "   " + atlas::count_label(static_cast<std::uint64_t>(places_progress_.load()));
+        lv_label_set_text(places_count_, t.c_str());
+    }
+    if (now - list_refreshed_ >= 10000) { /* the distances follow the GPS every 10 s, without reordering */
+        list_refreshed_ = now;
+        if (sub_ == Sub::Places && list_ && places_ready_ && !sheet_ && !dialog_ && !tdlg_) {
+            std::vector<cp0::ui::ListRow> rows = places_rows();
+            list_->set_rows(rows);
+        }
+        if (sub_ == Sub::Place && place_dist_ && places_ready_) {
+            if (const atlas::Place *p = places_->find(place_id_)) {
+                double plat = 0, plon = 0;
+                const bool has_pos = have_position(plat, plon);
+                const std::string d2 = atlas::bubble_text(*p, has_pos, plat, plon, settings_.units).line2;
+                lv_label_set_text(place_dist_, d2.c_str());
+                if (d2.empty()) lv_obj_add_flag(place_dist_, LV_OBJ_FLAG_HIDDEN);
+                else lv_obj_remove_flag(place_dist_, LV_OBJ_FLAG_HIDDEN);
+            }
+        }
+        if (sel_id_ && gps_layer_) lv_obj_invalidate(gps_layer_);   /* the bubble's distance */
+    }
     if (importing_ || sub_ == Sub::Import) update_import_page(false);
     if (sub_ == Sub::GpsStatus) update_gps_page(false);
     if (sub_ == Sub::BleChoose) refresh_ble_choose();
@@ -685,6 +789,7 @@ void AtlasApp::view_cb(void *user, double lat, double lon, int zoom)
     if (self->gps_layer_ && self->settings_.gps) lv_obj_invalidate(self->gps_layer_); /* the dot moves with the map */
     if (self->credit_) lv_obj_invalidate(self->credit_); /* the scale bar follows the zoom and the latitude */
     self->update_chip();
+    self->update_marker_style(false);
 }
 
 /* What the engine draws as the credit, as far as the app can tell (the same source choice as its update_attribution:
@@ -777,7 +882,13 @@ void AtlasApp::tab_cb(lv_event_t *e)
 void AtlasApp::map_key_cb(lv_event_t *e)
 {
     auto *self = static_cast<AtlasApp *>(lv_event_get_user_data(e));
-    if (lv_event_get_key(e) == LV_KEY_ESC) self->post([self] { self->back(); });
+    if (lv_event_get_key(e) == LV_KEY_ESC) {
+        /* the Esc that closed a page may repeat to the map that just got the focus: it is not a second press (a hold of the key is the launcher's) */
+        log_line("esc on the map: place selected %u, %lld ms after the last page change", self->sel_id_, static_cast<long long>(mono_ms() - self->nav_ms_));
+        if (mono_ms() - self->nav_ms_ < 400) return;
+        if (self->sel_id_) self->post([self] { self->select_marker(0, false); });   /* Esc deselects first, then it goes back */
+        else self->post([self] { self->back(); });
+    }
 }
 
 void AtlasApp::keyboard_cb(lv_event_t *e)
@@ -790,19 +901,20 @@ void AtlasApp::keyboard_cb(lv_event_t *e)
 void AtlasApp::on_keyboard(const key_item &item)
 {
     if (item.key_state != KBD_KEY_PRESSED) return;
+    if (places_key(item)) return;
     if (item.mods & (KBD_MOD_CTRL | KBD_MOD_ALT | KBD_MOD_LOGO)) return;
     /* + and - typed without a key code (the on-screen keyboard's path): the widget reads key codes only */
-    if (item.key_code == 0 && map_ && sub_ == Sub::None && tab_ == Tab::Map && !dialog_ && item.utf8[0] && !item.utf8[1]) {
+    if (item.key_code == 0 && map_ && sub_ == Sub::None && tab_ == Tab::Map && !dialog_ && !tdlg_ && !sheet_ && item.utf8[0] && !item.utf8[1]) {
         const char c = item.utf8[0];
         if (gps_key(0, c)) return;
         if (c == '+' || c == '=') cp0_map_handle_key(map_, KEY_EQUAL, 0);
         else if (c == '-') cp0_map_handle_key(map_, KEY_MINUS, 0);
         return;
     }
-    if (map_ && sub_ == Sub::None && tab_ == Tab::Map && !dialog_ && gps_key(item.key_code, 0)) return;
+    if (map_ && sub_ == Sub::None && tab_ == Tab::Map && !dialog_ && !tdlg_ && !sheet_ && gps_key(item.key_code, 0)) return;
     if (item.key_code != KEY_TAB) return;
     /* Tab / Shift+Tab: the next / previous tab, only at a tab (a form uses Tab between its fields) */
-    if (sub_ != Sub::None || dialog_) return;
+    if (sub_ != Sub::None || dialog_ || tdlg_ || sheet_) return;
     const int dir = (item.mods & KBD_MOD_SHIFT) ? 2 : 1;
     const Tab next = static_cast<Tab>((static_cast<int>(tab_) + dir) % 3);
     post([this, next] { set_tab(next); });

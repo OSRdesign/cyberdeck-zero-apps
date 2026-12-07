@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up places for the tests and the docs: 12.34 N, 65.43 E is open sea. No real place, no real name. -->
+<gpx version="1.1" creator="Sample maker" xmlns="http://www.topografix.com/GPX/1/1" xmlns:ext="http://example.invalid/ext">
+  <metadata>
+    <name>Sample places</name>
+    <time>2026-11-01T08:00:00Z</time>
+  </metadata>
+  <wpt lat="12.345600" lon="65.432100">
+    <ele>412.0</ele>
+    <time>2026-12-05T21:56:03Z</time>
+    <name>Cafe</name>
+    <desc>Meet here at six.</desc>
+    <sym>Restaurant</sym>
+  </wpt>
+  <wpt lat="12.347100" lon="65.430500">
+    <time>2026-12-04T10:00:00+02:00</time>
+    <name>Car park</name>
+    <sym>Parking Area</sym>
+    <extensions><ext:colour>blue</ext:colour><ext:level>3</ext:level></extensions>
+  </wpt>
+  <wpt lat="12.348800" lon="65.436200">
+    <ele>8.5</ele>
+    <name>Bench by the river</name>
+    <cmt>Quiet in the morning.</cmt>
+  </wpt>
+  <wpt lat="12.341000" lon="65.428000">
+    <name>Camp &amp; fire &lt;site&gt;</name>
+    <desc><![CDATA[Water <tap> near the gate.
+Second line.]]></desc>
+    <sym>Campground</sym>
+  </wpt>
+  <wpt lat="12.350500" lon="65.440000">
+    <name>Lookout</name>
+    <sym>Flag, Blue</sym>
+  </wpt>
+  <wpt lat="12.343300" lon="65.425500">
+    <name>  Old
+       mill  </name>
+  </wpt>
+  <wpt lat="12.351000" lon="65.426000">
+    <name>カフェ 東口</name>
+    <time>2026-12-05T08:30:00Z</time>
+  </wpt>
+  <wpt lat="12.352000" lon="65.427000">
+    <name>咖啡馆北门</name>
+    <desc>公園のベンチの隣</desc>
+  </wpt>
+  <wpt lat="12.353000" lon="65.428000">
+    <name>Car park behind the old railway station, level 3 (the blue one) with a very long name</name>
+  </wpt>
+  <wpt lat="12.354000" lon="65.429000"/>
+  <wpt lat="95.000000" lon="65.429000"><name>Over the pole</name></wpt>
+  <wpt lon="65.429000"><name>No latitude</name></wpt>
+  <wpt lat="abc" lon="1"><name>Not a number</name></wpt>
+  <wpt lat="12.345600" lon="65.432100"><name>cafe</name></wpt>
+  <rte><name>A route</name><rtept lat="12.30" lon="65.40"><name>Not a place</name></rtept></rte>
+  <trk><name>A track</name><trkseg><trkpt lat="12.30" lon="65.40"/><trkpt lat="12.31" lon="65.41"/></trkseg></trk>
+</gpx>

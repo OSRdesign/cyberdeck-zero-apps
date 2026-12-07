@@ -31,7 +31,7 @@ void test_package()
     const std::string hpp = test_read_file(app + "/src/ui/atlas_app.hpp");
     CHECK(has(hpp, "kMinW = 480, kMinH = 320"));
     CHECK(has(hpp, "kPortraitW = 320, kPortraitH = 480"));
-    CHECK(has(hpp, "kVersion = \"0.3.1\""));
+    CHECK(has(hpp, "kVersion = \"0.4.0\""));
     const std::string icon = test_read_file(app + "/root/usr/share/APPLaunch/share/images/deck-atlas.png");
     CHECK(!icon.empty());
     CHECK(icon == test_read_file(app + "/icon.png"));
@@ -41,11 +41,11 @@ void test_package()
     const std::string manifest = test_read_file(app + "/app.json");
     CHECK(has(manifest, "\"share_code\": \"deck-atlas\""));
     CHECK(has(manifest, "\"package\": \"deck-atlas\""));
-    CHECK(has(manifest, "\"version\": \"0.3.1\""));
+    CHECK(has(manifest, "\"version\": \"0.4.0\""));
     CHECK(has(manifest, "\"title\": \"Deck Atlas\""));
     CHECK(has(manifest, "\"license\": \"MIT\""));
     CHECK(has(manifest, "\"arch\": [\"arm64\", \"amd64\"]"));
-    CHECK(!has(manifest, "\"draft\""));   /* published: the registry offers it */
+    CHECK(!has(manifest, "\"draft\""));   /* 0.4.0 is published: a draft entry would keep it out of the registry */
     CHECK(has(manifest, "\"recommends\": \"bluez\""));
     CHECK(has(manifest, "libsqlite3-0"));
     CHECK(has(manifest, "libcurl4t64"));
@@ -124,6 +124,37 @@ void test_package()
         CHECK(!has(text, "gps_port.hpp"));
         CHECK(!has(text, "gps_posix.hpp"));
     }
+    /* Places (0.4.0): no Bluetooth, no socket, no network in any of its sources (it only reads and writes GPX files), and no "Send to T114" (P2) */
+    const char *const places_files[] = {"place.hpp", "place.cpp", "places_gpx.hpp", "places_gpx.cpp", "places_store.hpp", "places_store.cpp",
+                                        "places_geo.hpp", "places_geo.cpp", "places_model.hpp", "places_model.cpp", "places_text.hpp",
+                                        "places_demo.hpp", "places_demo.cpp", "../ui/atlas_places.cpp", "../ui/atlas_places_io.cpp",
+                                        "../ui/atlas_markers.cpp"};
+    const char *const places_banned[] = {"bluez", "BlueZ", "ble_source", "ble_types", "GATT", "WriteValue", "socket(", "getaddrinfo", "curl_", "Send to T114",
+                                         "popen(", "system(", "execv", "fork("};
+    for (const char *f : places_files) {
+        const std::string text = test_read_file(app + "/src/core/" + f);
+        CHECK(!text.empty());
+        for (const char *b : places_banned) {
+            const bool found = has(text, b);
+            if (found) std::fprintf(stderr, "places: %s contains %s\n", f, b);
+            CHECK(!found);
+        }
+    }
+    /* privacy: no log line of the Places pages holds a position, a name or a path (the journal of a deck is read by others) */
+    for (const char *f : {"../ui/atlas_places.cpp", "../ui/atlas_places_io.cpp", "../ui/atlas_markers.cpp"}) {
+        const std::string text = test_read_file(app + "/src/core/" + f);
+        std::size_t at = 0;
+        while ((at = text.find("log_line(", at)) != std::string::npos) {
+            const std::size_t end = text.find(";\n", at);
+            const std::string call = text.substr(at, end - at);
+            const bool leak = has(call, "%.6f") || has(call, "c_str()") || has(call, ", lat") || has(call, ", lon") || has(call, "name") || has(call, "path");
+            if (leak) std::fprintf(stderr, "places log leaks: %s\n", call.c_str());
+            CHECK(!leak);
+            at += 9;
+        }
+    }
+    /* the sample file and the fixtures of the places are made up: the open sea, no real address */
+    for (const char *f : {"sample.gpx", "golden-write.gpx", "broken.gpx", "tracks-only.gpx"}) CHECK(!test_read_file(app + "/tests/fixtures/places/" + f).empty());
     /* no tile server of the OSM Foundation anywhere in the app's sources */
     for (const char *f : {"/src/ui/atlas_app.cpp", "/src/ui/atlas_sources.cpp", "/src/ui/atlas_import.cpp",
                           "/src/ui/atlas_settings.cpp", "/src/core/source_model.cpp"})

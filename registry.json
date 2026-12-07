@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-06T18:09:30+00:00",
+  "generated_at": "2026-12-07T01:12:49+00:00",
   "registry_id": "cyberdeck-zero-apps",
   "device_targets": [
     "CardputerZero"
@@ -102,19 +102,19 @@
       "share_code": "deck-atlas",
       "title": "Deck Atlas",
       "summary": "Offline maps on the deck: your MBTiles, PMTiles and tile folders.",
-      "description": "Offline maps: import MBTiles or PMTiles files, or a z/x/y tile folder, then pan and zoom by touch or keys. An optional USB or Bluetooth GPS (listen-only; pair a Bluetooth one in the launcher) shows your position and writes position.state for other apps; off until switched on. Online sources (OpenTopoMap, Thunderforest and Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode).",
+      "description": "Offline maps: import MBTiles or PMTiles files or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, list them, import and export GPX. An optional USB or Bluetooth GPS shows your position and writes position.state for other apps; off until switched on. Online sources (OpenTopoMap, Thunderforest and Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode).",
       "locales": {
         "en": {
           "title": "Deck Atlas",
           "summary": "Offline maps on the deck: your MBTiles, PMTiles and tile folders.",
-          "description": "Offline maps: import MBTiles or PMTiles files, or a z/x/y tile folder, then pan and zoom by touch or keys. An optional USB or Bluetooth GPS (listen-only; pair a Bluetooth one in the launcher) shows your position and writes position.state for other apps; off until switched on. Online sources (OpenTopoMap, Thunderforest and Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode)."
+          "description": "Offline maps: import MBTiles or PMTiles files or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, list them, import and export GPX. An optional USB or Bluetooth GPS shows your position and writes position.state for other apps; off until switched on. Online sources (OpenTopoMap, Thunderforest and Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode)."
         }
       },
       "i18n": {
         "en": {
           "title": "Deck Atlas",
           "summary": "Offline maps on the deck: your MBTiles, PMTiles and tile folders.",
-          "description": "Offline maps: import MBTiles or PMTiles files, or a z/x/y tile folder, then pan and zoom by touch or keys. An optional USB or Bluetooth GPS (listen-only; pair a Bluetooth one in the launcher) shows your position and writes position.state for other apps; off until switched on. Online sources (OpenTopoMap, Thunderforest and Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode)."
+          "description": "Offline maps: import MBTiles or PMTiles files or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, list them, import and export GPX. An optional USB or Bluetooth GPS shows your position and writes position.state for other apps; off until switched on. Online sources (OpenTopoMap, Thunderforest and Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode)."
         }
       },
       "categories": [
@@ -124,9 +124,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.3.1",
+      "version": "0.4.0",
       "published_at": "2026-11-07T16:14:35+00:00",
-      "updated_at": "2026-12-06T13:24:30+00:00",
+      "updated_at": "2026-12-07T01:12:48+00:00",
       "review": {
         "status": "approved"
       },
@@ -135,10 +135,10 @@
       "download": {
         "type": "deb",
         "package": "deck-atlas",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/deck-atlas_0.3.1_arm64.deb",
-        "md5": "efd3c39619918ca1c545800c9fb79e1d",
-        "sha256": "8a80b0c2033301b72d7228f5c2ae4cb032b824b456dd26ff57bc7f4a1beb3971",
-        "size": 1787358
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/deck-atlas_0.4.0_arm64.deb",
+        "md5": "4b0082671b9716b46fde8244dbe680cc",
+        "sha256": "0a3e50e5b4c68b40ebb8e7e80356bee28498bab20db9e9e422cd6859660b9189",
+        "size": 1930804
       },
       "depends": "libfreetype6, libinput10, libxkbcommon0, libsqlite3-0, libcurl4t64, ca-certificates",
       "permissions": {
@@ -161,7 +161,10 @@
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/07-gps-chip-states.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/08-terms-640x480.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/09-terms-320x480.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/10-gps-status-480x800.png"
+          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/10-gps-status-480x800.png",
+          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/11-places-map-640x480.png",
+          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/12-places-list-640x480.png",
+          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/13-places-import-640x480.png"
         ]
       },
       "icon": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/icon.png",
@@ -174,7 +177,10 @@
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/07-gps-chip-states.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/08-terms-640x480.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/09-terms-320x480.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/10-gps-status-480x800.png"
+        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/10-gps-status-480x800.png",
+        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/11-places-map-640x480.png",
+        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/12-places-list-640x480.png",
+        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/13-places-import-640x480.png"
       ],
       "min_size": "480x320",
       "portrait_min_size": "320x480"

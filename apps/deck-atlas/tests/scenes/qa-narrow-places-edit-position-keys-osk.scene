@@ -1,0 +1,40 @@
+# Deck Atlas, Places (0.4.0): Edit position by keys with the on-screen keyboard up: the fills are reached and used by keys, Cancel and Save are away. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Edit position by keys with the on-screen keyboard up: the fills are reached and used by keys, Cancel and Save are away
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED follow
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_PLACES sample
+
+wait 1500
+key p
+wait 700
+tap "Cafe"
+tap "Cafe"
+wait 600
+key down
+key down
+key enter
+wait 1200
+shot 01-osk
+expect osk on
+key up
+wait 400
+shot 02-ring-mine
+key enter
+wait 800
+shot 03-filled-mine
+expect osk on
+key up
+key up
+wait 400
+key enter
+wait 800
+shot 04-filled-centre
+expect osk on
+expect notext "Cancel"

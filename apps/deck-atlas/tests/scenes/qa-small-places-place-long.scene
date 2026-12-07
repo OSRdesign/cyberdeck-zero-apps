@@ -1,0 +1,23 @@
+# Deck Atlas, Places (0.4.0): Place page with a 63 character name (two lines), the T114 note. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Place page with a 63 character name (two lines), the T114 note
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_PLACES long
+
+wait 2800
+key p
+wait 700
+key down
+key down
+key enter
+wait 600
+shot 01-place-long
+expect textpart "The T114 keeps 24 bytes. It shows:"
+expect wholeif "Latitude" "Longitude" "Elevation" "Created" "Show on map" "Rename" "Edit position" "Delete"

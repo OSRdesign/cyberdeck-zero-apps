@@ -167,3 +167,179 @@ Seen on the seveninch's real screen with 0.3.1~draft.1: a darker rectangle behin
 - **Gap:** the card's headline wraps under the chip and the wrapping row had no row gap; it has half a card gap now.
 - **Accuracy:** "+-" is the core's plain ASCII text, not a design choice (the tests and `position.state` knowledge use it). The page now draws the plus-minus sign (U+00B1) when the label's font
   (the builtin Montserrat copy with the launcher's DejaVu Sans behind it) has the glyph, else it stays "+-" (checked at run time, `lv_font_get_glyph_dsc`). The builtin Montserrat has no U+00B1; DejaVu Sans does.
+
+## Places, P3 (0.4.0~draft.1, 2026-12-06)
+
+Design: the owner-approved canvas (launcher report 063 sections B4, C3-C5, P3; the canvas "Atlas P3 Places"). Rulings recorded here as the owner gave
+them to the Controller, in the owner's own words where they were words:
+
+- **"Accept 1-5"** (1) Map menu = a visible Menu button + Ctrl+O + a 3 s hold. (2) "Send to T114" is **absent** in P3: no row, no button; only the
+  grey 24-byte name note stays. (3) Import duplicates: skip when the name and the position (within 5 m) match a stored place, counted "Already
+  here". (4) Unknown GPX tags are dropped; only name, position, elevation, time, symbol and note are kept; the original file is never changed.
+  (5) No undo for delete: it asks first with the focus on Cancel; one backup, `places.gpx.bak`.
+- **"Accept 6-10"** (6) Default name "Place 7" (the next free number). (7) Add here without a position refuses and says why, offers "Add at centre";
+  a last-known position is never treated as a fix. (8) Markers: no clusters, dots below zoom 14, names from 14, names dropped when more than about
+  30 places are in view, 2000 at most, a 7 mm hit area. (9) Search only with a physical keyboard; touch users get Sort by Name. (10) Export goes to
+  the first USB stick or card, else the home folder; a "Where" row changes it.
+- **"Add only; Import/Export in the menu"**: the list's bar has only **Add**; Import and Export live in menus (so more rows are visible at 480x320).
+- Earlier rulings kept: Places is a **page** from the Map menu (not a tab); GPX files are the canonical store in
+  `~/.local/share/cyberdeckzero/places/` (a small sync file later); Atlas does no Bluetooth writes in P3; text entry is the toolkit's TextField
+  (no virtual keyboard while a physical one is present); P1's "Shorter words", no cut fixed labels, the row rule (chevron opens a page, a dot acts,
+  grey is information), Esc 9 mm, touch targets of 7 mm or more.
+
+### What was built
+
+- **Core (MIT, written fresh, no GPL code):** `place.*` (the model, the text rules: control characters, bidirectional marks and invalid UTF-8 out, names of 1
+  to 100 characters, the default name, the 24 byte T114 cut), `places_gpx.*` (a small safe XML reader and the GPX 1.1 writer), `places_store.*` (the
+  store, atomic writes, the backup, the damaged file, the 2000 limit, the import plan with the duplicate rule, sorting and search), `places_geo.*`
+  (distance, direction and their words), `places_model.*` (what the pages decide: the sort cycle, counts, rows, the place page, the marker rules, the 3 s
+  hold, a typed position, the Add here gate, the import preview, the export names and target, the GPX and folder browsers' rows), `places_text.hpp`
+  (every fixed string), `places_demo.*` (the scenes' made-up places).
+- **Pages (`src/ui`):** `atlas_places.cpp` (the list, the place page, the sheets, Add / Rename / Position / Delete), `atlas_places_io.cpp` (GPX import and
+  export, the folder chooser), `atlas_markers.cpp` (the markers, the bubble, the Menu button, taps and the hold on the map).
+- **The map markers.** The engine's marker layer draws the pins (kind WAYPOINT, red), the grown selected pin, and the labels (31 bytes). What the engine
+  cannot do, the app does: **no zoom rule** (the app swaps the kind to the engine's small GENERIC dot below zoom 14 and switches the names off with
+  `cp0_map_markers_label_zoom` when more than 30 places are in view, the selected one never labelled by the engine), **no bubble** (drawn by the app in its own
+  layer over the map: name, distance and direction, a tap on it opens the place), **no tap on a marker** (the app projects the places with the
+  same Web Mercator numbers the position dot uses and takes the nearest within a TARGET wide circle), **no hold** (the app polls the pointer: 3 s
+  without moving more than a quarter of a touch square; a ring fills from half a second). These are limits of the engine, not requests: nothing in the
+  launcher was changed.
+
+### Departures from the canvas (and why)
+
+- **Import and Export in the menus, not on the bar** (owner ruling above). They are rows of the Map menu ("Import GPX", "Export places") and of the list's options
+  sheet ("Import GPX", "Export all places", after a row's own actions), so every path is reachable by touch without the hold.
+- **The symbols** (pin, flag, home, camp, parking, cafe) are **not drawn**: the engine's marker layer has five fixed kinds and the toolkit's list rows have
+  no icon. Every place is the engine's pin (a dot below zoom 14). The GPX `sym` text is kept as it is and exported unchanged. Open point for a later version.
+- **The Sort row is the first row of the list** (it scrolls with the list); the canvas keeps it fixed above the rows. The count and the hint line are fixed above the list.
+- **No search icon in the field**; the placeholder says "Search".
+- **The place page:** the head (name up to two lines, distance, note up to two lines, the T114 note) is fixed above the list of rows; the canvas scrolls the whole page. The
+  note shows two lines then dots (the toolkit's list rows are one line). **Delete** shows the word "Asks" in red where the canvas draws a red dot (the list has one dot colour).
+- **Edit position** uses buttons (Use map centre, Use my position, Cancel, Save) in a row under the field, as the API key page does; the canvas draws dot rows.
+- **Import preview:** the counts are lines of text and the two actions are list rows ("Import 38", "Cancel") instead of two buttons, so the keyboard has one focus.
+- **Menu rows show their key letters only with a physical keyboard** (as the canvas shows them for the list's sheet); the canvas draws them on every Map menu frame.
+- **Reading places** has no progress bar: the count line says "Reading places...   1200"; the bar has no toolkit widget here.
+- **`places.sync` is not written in P3.** "Place n" is the number after the highest stored one, so deleting the highest frees its number (the canvas's rule D6, as written).
+- **Added strings** (not on the canvas): "Import GPX", "Export places", "Export all places" (the menu rows), "Use this folder" and "Folder" (the folder chooser of Export > Where),
+  "Asks" (Delete's marker), "It is bigger than 16 MB. Nothing was changed." and "It has no places. Nothing was changed." (two more import errors), the damaged and unreadable
+  `places.gpx` notes, "Cannot save: read-only" for a failed save (the canvas lists it among the notices), "Point: <lat>  <lon>" in the hold's Add dialog.
+
+### Rules in the code (what the tests pin)
+
+- **Limits.** 2000 places (store, markers, import); a GPX file of at most 16 MB; the reader holds at most 20,000 waypoints (the rest are only counted, "Over the limit");
+  element depth 64; names 100 characters; notes 2000 bytes; symbol text 64 bytes.
+- **Saving.** Every change writes the whole `places.gpx` through a temporary file, `fsync`, `rename`, after copying the old file to `places.gpx.bak`. A write that fails
+  leaves the memory and the file as they were (the page says "Cannot save: read-only"). A file that cannot be read as GPX is copied to `places.gpx.damaged`; a file that
+  cannot be read at all, or is over the limit, is never replaced (saves are refused).
+- **Duplicate rule (import).** Same name (trimmed, ignoring ASCII case) and within 5 m of a stored place, or of an earlier place of the same file; a nameless waypoint is
+  compared with the places that have a default name. Importing a file twice adds nothing the second time.
+- **Add here** needs a 2D or 3D fix that is not stale and not older than 10 s; elevation only from a 3D fix.
+
+### Strings (every fixed string is in `src/core/places_text.hpp`)
+
+| Where | String |
+| --- | --- |
+| Titles | Places, Place, Position, Import, Export, Folder |
+| Map menu | Map (title) / Places (47), Add here, Add at map centre, Import GPX, Export places, GPS status, Follow me / Esc closes |
+| Hold sheet | This point: 12.345600, 65.432100 / Add place here, Add at my position, Places (47) / Esc closes |
+| List | Add / Sort: Nearest, Name, Newest / Search / 47 of 2000 places, 3 of 47 match / Hold 3 s: options, Ctrl+O: options / No place matches. |
+| List states | No position, so no distances. Sorted by newest. / No places yet; Add one from the map menu or with Add, or import a GPX file. Places stay on this device. / Reading places... / places.gpx was damaged; a copy is kept next to it as places.gpx.damaged. |
+| Options of a row | Show on map, Rename, Edit position, Export this place, Delete (Asks), Import GPX, Export all places / Esc closes |
+| Place page | Latitude, Longitude, Elevation (412 m, unknown), Created (2026-12-05 21:56, unknown), NOTE / Show on map, Rename, Edit position, Delete / The T114 keeps 24 bytes. It shows: <cut>. Atlas keeps the full name. |
+| Delete | Delete <name>? (Delete this place?) / It is removed from Atlas. A copy on the T114 is not touched. / This cannot be undone. / Cancel, Delete / <name> deleted |
+| Rename | Rename / Up to 100 characters. / A name is needed. / Cancel, Save / Renamed |
+| Add | Add place / Your position: 12.345600 N  65.432100 E (Map centre: ..., Point: ...) / Elevation 412 m, accuracy 8 m. (No elevation.) / Cancel, Add / Place 7 added |
+| No position | GPS is off: The GPS is off. Turn it on in Settings > GPS receiver, or add the place at the map centre. / No position yet: Waiting for a fix. Try again in a moment, or add the place at the map centre. / Position is old: The last fix is more than 10 s old. Try again in a moment, or add the place at the map centre. / Add at centre, OK |
+| Full | Places are full / 2000 places is the limit. Delete some places, then try again. (list: 2000 is the limit. Delete some places, then add more.) / OK |
+| Position | Latitude, longitude / Two numbers, latitude then longitude. Example: 12.3456, 65.4321. Signs or N S E W. / Use map centre, Use my position / Not a position. Use two numbers: 12.3456, 65.4321. / Latitude must be from -90 to 90. / Longitude must be from -180 to 180. / Position changed |
+| Import | Where is your GPX file? / Only .gpx files are shown. / No folders or .gpx files here / 38 places, 9 skipped (9 skipped: the list is full) / New, Already here, No position, Over the limit / Only places are read. Tracks, routes and extra tags are left out. The file is never changed. / Import 38, Cancel / Reading file, Esc cancels / 38 places added, 9 skipped |
+| Import errors | Cannot read this file: It is not a valid GPX file, or it is damaged. Nothing was changed. (It is bigger than 16 MB. Nothing was changed.) / No places in this file: It has tracks or routes only. Atlas reads places (waypoints) for now. (It has no places. Nothing was changed.) |
+| Export | A GPX 1.1 file with name, position, elevation, time, symbol and note of each place. / What (All places (47), a place's name), Where (USB stick, Home folder, a path), File, Save file / Use this folder |
+| Export result | Saved: 47 places on the USB stick as places-2026-12-06.gpx. / 1 place in the Home folder as cafe.gpx. / Cannot save the file: The stick is full or read-only. Nothing was written. Choose another place. |
+| Notices | Cannot save: read-only |
+
+### Engine and launcher limits found (nothing was changed in the launcher; no request is open)
+
+- The marker layer has five fixed kinds (no symbols), no zoom rule, no tap on a marker, no bubble and no selected state beyond a larger pin: the app does the rest (above). A marker label is at most 31 bytes.
+- `CompactList` has no row icon, no red dot, no hold event and rows that are one line: the symbols, the red delete dot, the 3 s hold on a row (the app polls the pointer) and the multi-line note of the place page are the app's.
+- The headless harness cannot press at a point of the map: the hold on the map is checked by the unit tests of the tracker and, in the scenes, by Ctrl+Alt+H (demonstration mode), which opens the same sheet at the map's centre.
+- The demonstration GPS and map are the fixture's (an invented point inside the synthetic tiles); the renders therefore show that point's numbers (as the earlier GPS renders do). Every file this version adds
+  (`tests/fixtures/places/*`, the unit tests, the docs) uses made-up places in the open sea.
+
+### Verified and not verified
+
+- Verified on the PC: 32,868 checks (plain, ASan + UBSan, TSan: 0 failed, none skipped); 126 Places scenes at the QA sizes, 480x320 and 320x480 (`expect whole` on the fixed words of every page, `expect text` inside dialogs and sheets), `i-notice` and `j-nocontract`.
+- Not verified: anything on a board (the touch hold on a finger, the feel of the markers, a real USB stick, a real Zero 2 W reading 2000 places), the crosshair's look over the dialog (the dialog covers the middle of the small screens), Bluetooth (not used).
+
+### Design QA, first round on Places (0.4.0~draft.2, 2026-12-06)
+
+Owner rulings, as the Controller gave them (the owner's picks, quoted):
+- **"Accept"**: the Menu button and the GPS chip are drawn 5.2 mm with a 7 mm hit area at 480x320 and 320x480.
+- **"Chevron on GPS status; no marker on Cancel/Back"**: the Map menu's GPS status row (it opens a page) is a chevron row, not a dot; the import preview's Cancel row and the browser's "Back to the start" row have no marker.
+  ("Up one level" keeps the chevron it has in the map importer's browser: not named in the ruling.)
+- **"Accept as is"**: a short notice may cover a row's text, as in 0.3.0.
+- **"No hint, Menu button is enough"**: the map has no hold hint line.
+- **"Accept"** (round 2): the place page of a long-named place shows only 3 rows under its head at 640x480 and 800x480 (the head is fixed above the list). (Round 1 had noted this as not raised with the owner.)
+
+Fixed for the QA's findings: D-18a the T114 note wraps (five lines at most) and its cut has no stray blank before the full stop; D-18b Edit position's Save row at 480x480 (the column's row gap is tighter);
+D-18c a list is a whole number of rows high, so no half row shows at its edge (the "dash" under the note was the top of a scrolled row); D-39 with the on-screen keyboard, Edit position hides its hint and its four buttons (an error stays visible) so
+nothing of the page lies under the keyboard: the field stays, the keyboard's own Enter saves, its Esc and the header's Esc cancel (no room for a button row above a keyboard that is half the screen); the buttons are two to a row; D-45 the chevrons above; D-01 the three `map-cjk` scenes render (the scene file's `env` line takes one word, so the CJK scene selects its place as `#1`, the first stored; the PC has no CJK font in its resource folder, so the PC renders show the CJK characters as boxes, as the 0.3.0 CJK renders do: the board has the launcher's Noto Sans CJK).
+
+### Design QA, second round on Places (0.4.0~draft.3, 2026-12-06)
+
+Owner rulings, as the Controller gave them (the owner's picks, quoted):
+- **"Put the two buttons above the field"** (D-28): on Edit position, Use map centre and Use my position lie above the field, so they stay reachable by touch while the on-screen keyboard is up; Cancel and Save go
+  (keyboard Enter saves, keyboard Esc and the header's Esc cancel).
+- **"Yes, Enter saves"**: a short caption "Enter saves" above the field while the keyboard is up. It is the field's label on Edit position (it reads "Latitude, longitude" again when the keyboard goes); where the label's line does not fit above the keyboard (480x320) it is the header's title for that time and the message line of a
+  text dialog (Add place, Rename); the same words in both places.
+- **"Yes, same treatment"** (D-18): the Add place card (and Rename) with the on-screen keyboard hides its info lines and its button row; keyboard Enter adds (saves), Esc cancels. The Add card has no fill buttons.
+- **"Accept"**: the long-name place page shows 3 rows under its head at 640x480 and 800x480 (above).
+
+Also fixed: the folder browser's grey value ("USB stick or card", a file size) is left out when it would cut its row's name ("usb0"); the Export File row shortens a name that does not fit in its middle (`places-...-05.gpx` at 480x480 and 320x480; nothing else could be done without a design change: a second line under the note costs a list row on those screens); the Saved dialog names the whole file.
+- **Unfixed, by size:** Edit position with the on-screen keyboard at 640x480 (the deck's size): the keyboard takes 300 of the 480 px, 124 px are left, and the field (79 px, a 7 mm row) with its caption leaves no room for the 79 px fill buttons: they scroll above the field (a drag reaches them), the harness reports them cut. The deck normally has a physical keyboard. The other sizes fit.
+New string: `Enter saves`.
+
+### Design QA, third round on Places (0.4.0~draft.4, 2026-12-06)
+
+Owner rulings, as the Controller gave them (the owner's picks, quoted):
+- **"Reach them by drag, waive D-28 here"**: Edit position at 640x480 with the on-screen keyboard up: the two fill buttons are reachable only by a drag down (no room: 124 px above the keyboard for a 79 px field and 79 px buttons). Waiver recorded; the 640x480 deck normally has a physical keyboard.
+- **"Accept"**: the "Enter saves" caption is the field's label at some sizes and the page's title slot at 640x480, 480x480 and 480x320 while the keyboard is up, as the toolkit's own dialogs do.
+
+Fixed: at 640x480 with the keyboard up the field is whole with its top at the body's top (the body is scrolled to it for the first moments after the keyboard shows); the fills lie above it. The scene drags (`drag 0.5 0.20 0.5 0.46`) and then taps a fill at 640x480; before the drag it asserts the fills are not in view (`expect notext`), so a hidden problem cannot pass as "partly scrolled"; the other sizes assert `expect whole` for both fills.
+The touch scene plays the walking GPS feed (the fix moves 12 m a second), so "Use my position" (the GPS point) differs from "Use map centre": the two fills' shots differ (checked by file comparison).
+
+### Board test T10 on seveninch (0.4.0~draft.4) and 0.4.0~draft.5 (2026-12-06)
+
+No test failed on the board; the findings, with the owner's rulings as the Controller gave them:
+- **"Allow keys: Tab/Right moves to Delete, Enter confirms"**: in the delete dialog the focus starts on Cancel (a ring, blue from draft.8; Enter alone still cancels); Tab, Right and Down move it to Delete, Enter confirms; Left, Up and Shift+Tab move it back
+  (`delete_dialog_key`, unit tested; the scene `place` walks it; the demonstration key Ctrl+Alt+Y is gone).
+- **"Clear it on a typed move; Use my position sets it from the fix"**: editing the position by typing clears the place's elevation; Use map centre clears it; Use my position sets it from the fix when it is a 3D fix, else clears it; saving the unchanged text keeps it
+  (`elevation_after_edit`, `PlacesStore::set_position(id, lat, lon, has_ele, ele)`, unit tested). The page shows a cleared elevation as "unknown" (the canvas's word), not "-".
+- **Search and Sort:** typing "ca" with the highlight on the Sort row changed Sort. Root cause: the deck's keyboard maps F, X, Z, C to Up, Down, Left, Right in the navigation context, so the "c" arrived as Right on the Sort row and activated it (the
+  letters were also taken for the search, so both happened). **Chosen:** while the list shows a search field (a physical keyboard) the input context is Text, so the navigation aliases are off on that page: letters are text, the arrows, Enter and Esc navigate, Ctrl+O and
+  Ctrl+R stay; the context is restored when the page is left. Typing in the search field never triggers a shortcut (the map's P, N, [ and ] and the list's keys are ignored while a field edits). The scene `list-keys-search` types c, a (with key codes, as a real keyboard does), then f, x, z, and checks Sort stays Nearest.
+- **Privacy:** the log no longer holds a position or a name: `place added (n of 2000)`, `place deleted (n left)`, `places: n read`, `export: n place(s) written`, `import: counts`; notices (which can hold a name) are not logged; no file path is logged. Checked by grep over the Places sources (no `lat`/`lon`/name/path argument to `log_line`).
+- **"Accept"** (QA D-39 WARN): at 640x480 after the drag the field is half covered by the keyboard.
+
+### Design QA on 0.4.0~draft.5 and 0.4.0~draft.6 (2026-12-06)
+
+- **D-61, the reading:** in the delete dialog Enter confirms the button that has the focus, and the focus starts on Cancel (the safe default), per the owner's "Allow keys: Tab/Right moves to Delete, Enter confirms". So Enter alone cancels; Tab, Right or Down then Enter deletes.
+- **D-36:** the delete dialog's keys ignore a key held with Ctrl, Alt or Logo (`delete_dialog_key_of`, unit tested): Alt+Tab stays the launcher's. No other Places key handler uses Tab (the app's own Tab / Shift+Tab tab switch already returns for Ctrl, Alt and Logo); the list's search context (Text) leaves Tab to the toolkit.
+- Scenes: `delete-touch` taps Cancel (the place stays) and Delete (it goes) at every size; in demonstration mode the dialog's red button is named "Delete " (a blank at the end, nothing shows) so a scene can tell it from the page's own "Delete" row.
+
+### Edit position by key: a fix after the board retest of 0.4.0~draft.6 (0.4.0~draft.7, 2026-12-06)
+
+Board retest on seveninch: everything passed except one gap: Use my position and Use map centre had no key path (D-28: every function needs one); the focus stayed in the field. No owner ruling was needed beyond "every function has a key path".
+**The key map chosen** (`pos_focus_key`, a pure function, unit tested; the scenes `edit-position-keys` and `edit-position-keys-osk`):
+- The four buttons join the input group around the field, in the page's own order, top to bottom: **Use map centre, Use my position, the field, Cancel, Save**, with a ring (white in draft.7, blue from draft.8; the toolkit's keyboard-focus state) on the focused button.
+- **Tab / Shift+Tab** step through them and wrap; **Down / Up** step without wrapping; **Left / Right** move between the two buttons of a row (the fills; Cancel and Save) and do nothing on the field, where they are the caret. **Enter** acts on the ring: a fill sets the field and returns the focus to it, editing (as a tap does), Cancel goes back, Save saves; in the field it begins editing, and while editing it saves ("Enter saves"). **Esc** ends the editing; with the ring on a button it leaves the page.
+- **While the field edits** Tab, Up and Down also move out to the buttons: the toolkit's own text field steps the input group with them, and they are never letters, so no typed character is swallowed; this is consistent with the search fix (the Text context keeps the F X Z C aliases off, so those letters are typed). Left, Right, Home, End stay the caret's; Esc and Enter keep their meaning.
+- With the on-screen keyboard up Cancel and Save are hidden and leave the walk (the keyboard's Enter saves, its Esc cancels); the walk is then Use map centre, Use my position, the field. At 640x480 the fills are then scrolled above the field: the ring can reach and use them by key.
+**Other Places pages checked for the same gap:** the Add and Rename dialogs (Enter = the primary button, Esc = Cancel: both buttons by key), the delete dialog (since draft.5), the import preview, Export, the folder chooser, the row options sheet, the place page and the Map menu (lists: Up / Down / Enter) are fully key-reachable. **The Places list's Add button had no key**: it is now **Ctrl+N** (README). Not key-reachable by design: the 3 s hold (the Menu button and Ctrl+O do the same) and the zoom buttons' touch squares (the + and - keys).
+
+### Focus ring: colour, room, gap (0.4.0~draft.8, 2026-12-06)
+
+Design QA on draft.7: READY with three warnings, all fixed; the board retest on seveninch passed.
+- **Owner ruling, in the owner's words: "Blue ring everywhere, incl. delete dialog".** The keyboard focus ring is the accent blue the toolkit's text field uses for its focus (`0x2D9CDB`, the home grid's selection blue; the toolkit keeps it private, so `pal::kFocus` in `atlas_util.hpp` repeats it, with that source named in its comment; no colour was invented). It is used on the Edit position buttons and in the delete dialog. The Add and Rename dialogs have no ring of their own: their buttons are touch-only (Enter is Save, Esc is Cancel, the toolkit's rule) and the focus ring there is the text field's own blue border.
+- **Ring clipped:** the 3 px ring was cut by the button rows. It is now drawn inside the button (outline offset -3), so no container can clip it, at every size; the delete dialog uses the same inset ring.
+- **Page gap:** with the on-screen keyboard up the body had no top padding and the top buttons sat flush under the header (y 57 against the header's 56 at 640x480, 64 at 720x720). The body now keeps a 6 px gap (ring width 3 plus a margin) there; when the ring is on a fill above the field, the page scrolls to the top (never past it), and back to the field when the ring returns.

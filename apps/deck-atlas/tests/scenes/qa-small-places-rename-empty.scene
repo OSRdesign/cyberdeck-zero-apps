@@ -1,0 +1,29 @@
+# Deck Atlas, Places (0.4.0): Rename with an empty name: Save does nothing, the hint says why. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Rename with an empty name: Save does nothing, the hint says why
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_PLACES sample
+
+wait 2800
+keyboards 1
+key p
+wait 700
+tap "Cafe"
+tap "Cafe"
+wait 600
+key down
+key enter
+wait 700
+key ctrl+a
+key backspace
+key enter
+wait 500
+shot 01-name-needed
+expect textpart "A name is needed."

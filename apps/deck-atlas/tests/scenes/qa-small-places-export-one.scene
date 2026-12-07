@@ -1,0 +1,32 @@
+# Deck Atlas, Places (0.4.0): Export one place (from the row options). Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Export one place (from the row options)
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_PLACES sample
+
+wait 1500
+keyboards 1
+key p
+wait 700
+key down
+key ctrl+o
+wait 600
+key down
+key down
+key down
+key enter
+wait 800
+shot 01-export-one
+expect whole "What"
+expect whole "Where"
+expect whole "File"
+expect whole "Save file"
+expect textpart "cafe.gpx"
+tap "Save file"
+wait 800
+shot 02-saved-one
+expect textpart "1 place in the Home folder as cafe.gpx."

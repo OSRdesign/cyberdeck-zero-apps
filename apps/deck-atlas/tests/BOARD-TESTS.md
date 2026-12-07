@@ -221,6 +221,43 @@ Report: what failed, the log lines around it, and the times of steps 2 and 5.
 Checked on seveninch (Pi 4B, 800x480, scale 1.5x) with real screenshots by the verifier: the dish reads (29 px high plate content), the Bluetooth sign is in proportion, the plate is one even fill
 (no darker rectangle), the status page has a gap between the chip and "3D fix", the accuracy reads with the plus-minus sign. Look again on a small panel (480x320 / 320x480) and the deck when one is at hand.
 
+## T10. Places (0.4.0; 10 minutes, the deck first, then one touch board and the 480x320 or 320x480 board)
+
+The PC tests cover the logic (the GPX reader on broken and hostile files, the store, the duplicate rule, sorting, the typed position, the 3 s hold) and the
+scenes draw every page at eight sizes. What the PC cannot tell: **the 3 s hold on a real finger, the feel of the markers on the glass, a real USB stick, and a
+real fix** for Add here. Steps marked (touch) are the owner's; the Controller does the others and reads the log (`[deck-atlas] places: ...`, `place added`,
+`import: ...`, `export: ...`).
+
+Before: put the sample file on the board, `scp apps/deck-atlas/tests/fixtures/places/sample.gpx deck@zero7.local:` (14 made-up waypoints in the open sea:
+12.34 N, 65.43 E; 11 have a position, 3 do not, one is a duplicate of "Cafe"). The GPS is on and has a fix for steps 2 and 5. Optional: a USB stick.
+
+1. **Menu.** On the map there is a plate with three lines at the top left (the GPS chip is right of it). (touch) Tap it: the Map menu lists Places (0), Add here, Add at map
+   centre, Import GPX, GPS status, Follow me and "Esc closes" (no Export row while there is nothing to export). With a keyboard: Ctrl+O does the same, the rows show P, N, Shift+N, S, G. Esc closes it.
+2. **Add here.** Menu > Add here (or N): "Add place", the field says "Place 1" selected, "Your position: ..." and the elevation line (3D fix). Enter: the notice "Place 1 added",
+   a pin with a bubble (name, "0 m, ..." ). Without the GPS (or without a fix): Add here says why ("GPS is off" / "No position yet") and offers "Add at centre".
+3. **Add at map centre** (Shift+N, or the Menu): a red crosshair marks the centre; Add; a second pin. Rename the first one right away: Places > its row > Rename.
+4. **Import.** Menu > Import GPX > Home folder > sample.gpx (tap the row twice, or Enter). The preview: "10 places", "4 skipped", New 10, Already here 1, No position 3;
+   "Only places are read..." Import 10: the notice "10 places added, 4 skipped". Import it again: "0 places", "14 skipped", Import is dimmed; Esc.
+5. **List.** Menu > Places (or P): "12 of 2000 places". The Sort row cycles Nearest, Name, Newest (Nearest only with a fix). With a keyboard: just type "ca" (the letters go to the search field even with the highlight on the Sort row; Sort does not change): with the sample file
+   the names that hold "ca" are Cafe, Car park, "Camp & fire <site>" and the long "Car park behind the old railway station..." (a place you added with "ca" in its name counts too): "4 of 12 match" (Esc clears; Enter in the
+   search field moves the focus to the list, a second Enter opens the highlighted place). Without a keyboard there is no search field. Open "Cafe": Latitude 12.345600 N, Elevation 412 m, Created, the note "Meet here at six.".
+   Show on map: the map centres there at zoom 16 (the fixture or your own map may say "No map here": the places are in the open sea; that is expected) and the pin is selected.
+6. **Delete.** On a place's page: Delete. The dialog's focus (a blue ring) is on Cancel: Enter alone cancels. By key: Tab (or Right, Down) moves the ring to Delete, Enter deletes ("<name> deleted"); Left, Up or
+   Shift+Tab move it back to Cancel. (touch) Tap Delete: the same; the count drops by one.
+   Edit position afterwards (page > Edit position): typing a new position clears the elevation ("unknown" on the page); Use map centre clears it; Use my position (a 3D fix) sets it from the fix.
+7. **Long and CJK names.** Rename a place to a 100 character name, and another to a CJK name: the list row, the page and the bubble end in dots where they must; the pin's label is cut
+   at 31 bytes; nothing overflows. The T114 note ("The T114 keeps 24 bytes. It shows: ...") shows on the page and while typing; the stored name is never cut.
+8. **Export.** Menu > Export places: What "All places (n)", Where "USB stick" (with a stick) or "Home folder", File "places-<today>.gpx". Save file: "Saved", the result names the file.
+   Check it on the board: `head -12 <file>` is GPX 1.1, `creator="Deck Atlas"`. Where > pick a folder > Use this folder. Pull the stick and save again: "Cannot save the file ... Nothing was written." (and no `.tmp` file is left).
+   One place: the list's options (Ctrl+O or hold 3 s on a row) > Export this place: `<name>.gpx`.
+9. **Hold (touch).** On the map, hold one finger on a point 3 s without moving: a ring fills from half a second, then the sheet "This point: <lat>, <lon>" with Add place here, Add at my position,
+   Places. Moving the finger or lifting it cancels. On a list row: the row's options sheet after 3 s.
+10. **Persistence.** Leave the app (Esc) and open it again: the places and the selected view are there. `ls ~/.local/share/cyberdeckzero/places/` holds `places.gpx` and `places.gpx.bak`.
+    `places.gpx` is the whole store: copy it to the PC and open it in any GPX viewer.
+11. **No Bluetooth writes.** With a Bluetooth GPS connected, nothing in Places sends to it (Send to T114 comes later): the log has no write.
+
+Not tested without a board: the touch hold on a finger, a stick pulled out during a save, a Zero 2 W reading 2000 places from the SD card (about 400 KB: expected under a second).
+
 ## T8 record (0.3.0~draft.2 and the owner's outdoor tests; the 0.3.0 package is a rebuild of the draft.3 code)
 
 seveninch, Pi 4B 800x480, T114-GPS firmware 0.10.0: installed OK; step 1 (choose) PASS; step 2/3 link, battery, updates PASS (no fix indoors in

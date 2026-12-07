@@ -1,0 +1,27 @@
+# Deck Atlas, Places (0.4.0): Export to a stick that cannot be written: nothing is written, the words say so. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Export to a stick that cannot be written: nothing is written, the words say so
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_PLACES sample
+env DECKATLAS_EXPORT fail
+
+wait 1500
+keyboards 1
+key ctrl+o
+wait 500
+key down
+key down
+key down
+key down
+key enter
+wait 800
+tap "Save file"
+wait 800
+shot 01-cannot-save
+expect text "Cannot save the file"
+expect text "OK"
+expect textpart "The stick is full or read-only. Nothing was written."

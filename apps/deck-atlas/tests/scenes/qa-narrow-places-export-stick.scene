@@ -1,0 +1,33 @@
+# Deck Atlas, Places (0.4.0): Export all places to the first USB stick. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Export all places to the first USB stick
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_PLACES sample
+env DECKATLAS_EXPORT stick
+
+wait 1500
+keyboards 1
+key ctrl+o
+wait 500
+key down
+key down
+key down
+key down
+key enter
+wait 800
+shot 01-export-stick
+expect whole "What"
+expect whole "Where"
+expect whole "File"
+expect whole "Save file"
+expect textpart "USB stick"
+tap "Save file"
+wait 800
+shot 02-saved-stick
+expect text "Saved"
+expect text "OK"
+expect textpart "9 places on the USB stick as places-2026-12-05.gpx."

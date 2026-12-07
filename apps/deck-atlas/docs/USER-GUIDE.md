@@ -5,12 +5,12 @@ Back to the [app page](../README.md).
 ## Install
 
 Settings > Apps > Available > Deck Atlas (category Tools), or by hand:
-`sudo dpkg -i deck-atlas_0.2.1_arm64.deb` (`_amd64` on an x86-64 PC), then `sudo apt-get -f install` if a dependency is
+`sudo dpkg -i deck-atlas_0.4.0_arm64.deb` (`_amd64` on an x86-64 PC), then `sudo apt-get -f install` if a dependency is
 missing. Remove with `sudo dpkg -r deck-atlas` (your maps and settings stay).
 
 ## What it does
 
-Three tabs, switched by the strip at the bottom (or Tab / Shift+Tab):
+Three tabs, switched by the strip at the bottom (or Tab / Shift+Tab); the Map tab also has the Menu button (Places: see [Places](#places-040)):
 
 - **Map.** The engine's map widget over the whole area. Drag to pan (or the arrow keys: an eighth of the view, a half
   with Shift); zoom with the + / - buttons at the right edge, the + and - keys, Page Up / Page Down, or a double tap.
@@ -204,6 +204,63 @@ status page, a link the launcher already holds, and a walk outdoors. **Not teste
 Bluetooth GPS, a lost pairing, Bluetooth switched off, a phone holding the GPS, the radio sharing of a Zero 2 W, and the portrait
 boards. If one of these misbehaves, the status page and the log (`journalctl`, lines `ble:`) say what Atlas saw.
 
+## Places (0.4.0)
+
+Places are spots you name and keep: a car park, a camp, a view. They show on the map as pins, they are listed on a page of their own, and
+they can come in from and go out to GPX files. They stay on this device; nothing is sent anywhere (no Bluetooth, no network).
+
+**What was tried on a board.** Places was tried on seveninch (Pi 4B, 800x480) with a keyboard. **Not tested on a board:** the touch steps (the 3 s hold, the Menu button, the taps), a real export to a USB stick, 2000 places at once, a damaged `places.gpx`, Alt+Tab, the keyboard focus ring (checked only in headless scenes), and the portrait boards.
+
+**The Menu button.** On the map there is a plate with three lines at the top left (the GPS chip, when it shows, is right of it). A tap on it
+(or Ctrl+O, or a hold of 3 s on a point of the map) opens the **Map menu**: Places (with how many), Add here, Add at map centre, Import GPX, Export
+places (when there is something to export), and, with the GPS on, GPS status and Follow me. With a keyboard the rows show their keys (P, N,
+Shift+N, S, G). Esc, or a tap outside the sheet, closes it.
+
+**On the map.** Each place is a pin with its name from zoom 14. Below zoom 14 the pins become small dots without names. When more than about 30
+places are in view the names are left off (the pins stay), so a crowded map stays readable. A tap on a pin (the touch area is 7 mm wide) selects
+it: a bubble shows its name and, with a GPS fix, the distance and direction ("120 m, west"; miles when Settings says so). A tap on the bubble, or
+Enter, opens the place; a tap elsewhere on the map, or Esc, deselects. With a keyboard, ] and [ select the next and the previous place around the centre of the map.
+
+**Hold 3 s on the map.** Keep one finger still on a point for 3 seconds (a ring fills from half a second; moving or lifting cancels): the sheet
+"This point: <latitude>, <longitude>" offers **Add place here**, **Add at my position** and **Places**. Everything the hold does is also in the
+Menu button, so a finger without patience is never stuck.
+
+**Add.** Add here (N) puts a place at your position: it needs a live fix (a 2D or 3D fix that is not stale and not older than 10 s; a last-known
+position is never used). The name is the next free "Place 7" (selected: typing replaces it, Enter keeps it), the dialog shows your position and, from a
+3D fix, the elevation. Without a position it says why ("GPS is off", "No position yet", "Position is old") and offers **Add at centre**. Add at map
+centre (Shift+N) works without a GPS: a red crosshair marks the centre while the dialog is open, there is no elevation. A name is 1 to 100 characters;
+control characters are removed.
+
+**The list.** Places > Places. The bar has **Add**; beside it "47 of 2000 places" (amber at 2000); under it the hint ("Hold 3 s: options", or "Ctrl+O:
+options" with a keyboard). The first row is **Sort**: Nearest (needs a position), Name, Newest; Enter or a tap on it gives the next value. Without a
+position the list is sorted by newest and says so in amber. With a physical keyboard there is a **Search** field: just type (it matches names and notes,
+ignoring case, at once; Esc clears the text, a second Esc goes back). Without a keyboard there is no search field: use Sort by Name. Each row is the name (cut
+with dots), the distance in green, and a chevron. The order is computed when the page opens and when Sort or the search changes, never under your finger; the
+distances refresh every 10 s.
+**Options of a row** (Ctrl+O, or a hold of 3 s on the row): Show on map, Rename (Ctrl+R), Edit position, Export this place, Delete (it asks), then Import GPX and Export all
+places. Ctrl+O on an empty list offers the last two. The list can hold **2000** places; at 2000 Add is dimmed and the map menu's Add rows say "Places are full".
+
+**The place page.** The name (two lines at most), the distance and direction, the note when there is one, and, for a name over 24 bytes, a grey line "The T114 keeps 24 bytes. It shows: ... Atlas keeps the full name." (a
+note for later: nothing is sent to a T114 in this version, and the stored name is never cut). Rows: Latitude, Longitude, Elevation, Created (UTC, grey information), then
+**Show on map** (centres the place at zoom 16 or closer, selects it, switches Follow off), **Rename**, **Edit position**, **Delete**.
+**Delete** asks with the focus on Cancel (Enter alone cancels; Tab, Right or Down moves the ring to Delete and Enter confirms; Left, Up or Shift+Tab go back; a tap works too) and cannot be undone; Atlas keeps one backup, `places.gpx.bak`.
+**Edit position:** one field, "latitude, longitude": `12.3456, 65.4321`, `N 12.3456 E 65.4321`, `12.3456 S, 65.4321 W` (signs or N S E W); Use map centre and Use my position fill it;
+a wrong text is explained in one line and the field stays. By keys: Tab / Shift+Tab or Down / Up walk a blue ring over Use map centre, Use my position, the field, Cancel and Save; Left / Right move between the two buttons of a row; Enter acts (in the field it saves). Typing a new position or Use map centre clears the place's elevation (it shows "unknown"); Use my position sets it from a 3D fix (else clears it).
+**Rename and Add use the toolkit's text field:** with a physical keyboard you type and press Enter; without one the on-screen keyboard shows by itself (no button summons it).
+
+**Import GPX.** Menu > Import GPX: the file browser (your home folder and every USB stick or card; folders and `.gpx` files only). Choosing a file reads it and shows a **preview**
+before anything is written: "38 places", "9 skipped", and the reasons: **New**, **Already here**, **No position**, **Over the limit** (when the list would pass 2000). Import 38 adds the
+new ones in one save; Cancel (or Esc) adds nothing. A place is "Already here" when a stored place has the same name (ignoring case) within 5 m; so importing the same file twice adds nothing the second time.
+Only places (waypoints) are read, with name, position, elevation, time, symbol and note; tracks, routes and every other tag are left out, and the file you chose is never changed.
+A file that is not GPX, is cut or damaged, or is over 16 MB says so and changes nothing; a file with tracks only says "No places in this file".
+
+**Export.** Menu > Export places (or "Export this place" in a row's options): a GPX 1.1 file with name, position, elevation, time, symbol and note of each place. **What**: all places or the one;
+**Where**: the first USB stick or card, else your home folder (the row opens a folder chooser to change it); **File**: `places-2026-12-06.gpx`, or `<name>.gpx` for one place (a name that exists gets -2, -3...). Save file
+writes it through a temporary file and tells you where it went. If the stick is full or read-only it says so, and nothing is left behind.
+
+**Where the places are kept.** `~/.local/share/cyberdeckzero/places/places.gpx` is the whole store (any GPX viewer opens it); `places.gpx.bak` is the file as it was before your last change. Every change
+is written whole through a temporary file and a rename, so a power cut leaves the old file. A damaged `places.gpx` is kept next to the new one as `places.gpx.damaged`. Atlas has no setting for Places.
+
 ## Map files: where they come from
 
 - **MBTiles** (SQLite, raster PNG or JPEG tiles, 256 or 512 px): QGIS (*Generate XYZ tiles (MBTiles)*), `gdal_translate`
@@ -251,9 +308,10 @@ import page and the record of each file say so. Deck Atlas never downloads areas
 | --- | --- |
 | `~/.config/deck-atlas/settings.conf` | units, display scale, cache size, offline mode, what the map shows, the last view, the sources whose terms you accepted, the GPS rows (only when changed from Off / Auto / Auto) (key=value lines, written atomically, mode 0600) |
 | `$APPLAUNCH_STATE_DIR/position.state` | the deck's position for other apps, while the GPS is on (above); removed at exit |
+| `~/.local/share/cyberdeckzero/places/places.gpx` | your places, a GPX 1.1 file (the whole store); `places.gpx.bak` is the file before your last change, `places.gpx.damaged` a copy of an unreadable one; written atomically, only by a change you make |
 | `~/.local/share/cyberdeckzero/maps/` | the shared map store of the engine (any app may read it; Mesh Hop will): `archives/` (imported files and their records), `tiles/` (the saved online tiles, one MBTiles per source, within the cache cap), `sources/` (your switches and keys), `state/` (daily counts and pauses) |
 
-Reset: delete `~/.config/deck-atlas` (settings) and `~/.local/share/cyberdeckzero/maps` (every map, key and saved tile).
+Reset: delete `~/.config/deck-atlas` (settings) and `~/.local/share/cyberdeckzero/maps` (every map, key and saved tile). Your places are in `~/.local/share/cyberdeckzero/places`: keep a copy of `places.gpx` before you delete the folder.
 
 ## Multitasking
 
@@ -273,7 +331,7 @@ comes with the recording of tracks.
   length, and 2x is the engine's largest scale (the one over-zoom level magnifies further, blurred). Keep Auto; zoom
   15 is the first level with street names, 16-17 for house numbers. Sharper text on the deck needs 512 px ("@2x")
   tiles in the imported file (the engine draws them 1:1 at 2x) or the vector rendering of a later phase.
-- No places or tracks yet; no area download (the engine's phase 0.2, Geoapify only).
+- No tracks yet; no area download (the engine's phase 0.2, Geoapify only). **Places:** GPX waypoints only (tracks, routes and every other tag are left out of an import and not kept), at most 2000, a file of at most 16 MB; every place is a pin (the GPX symbol text is kept and exported, not drawn); no undo for a delete (the one backup is the file before the last change); names compare ignoring ASCII case only; the 3 s hold needs a still finger (a trembling one cancels it: the Menu button does the same); search only with a physical keyboard; nothing is sent to a T114 or any Bluetooth device.
 - One source on the map at a time (all files, one file, or one online source); no overlay of an online source over a
   file.
 - Vector tiles (pbf), WebP and brotli / zstd PMTiles directories are refused (raster first).

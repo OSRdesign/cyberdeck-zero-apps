@@ -1,0 +1,32 @@
+# Deck Atlas, Places (0.4.0): Map menu opened by Ctrl+O (keyboard: the keys are shown), and the 3 s hold sheet. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Map menu opened by Ctrl+O (keyboard: the keys are shown), and the 3 s hold sheet
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_PLACES n47
+
+wait 2800
+keyboards 1
+key ctrl+o
+wait 600
+shot 01-menu-keys
+expect text "Places (47)"
+expect text "Add here"
+expect text "Esc closes"
+expect wholeif "Add at map centre" "Import GPX" "Export places" "GPS status" "Follow me"
+key esc
+wait 300
+key ctrl+alt+h
+wait 600
+shot 02-hold-sheet
+expect text "Add place here"
+expect text "Add at my position"
+expect text "Esc closes"
+expect wholeif "Places (47)"
+expect textpart "This point:"

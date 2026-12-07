@@ -1,0 +1,32 @@
+# Deck Atlas, Places (0.4.0): Import GPX into a full list: everything is skipped, Import is disabled. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Import GPX into a full list: everything is skipped, Import is disabled
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_PLACES full
+
+wait 2000
+keyboards 1
+key ctrl+o
+wait 500
+key down
+key down
+key down
+key enter
+wait 800
+key enter
+wait 900
+tap "sample.gpx"
+tap "sample.gpx"
+wait 1200
+shot 01-preview-full
+expect whole "0 places"
+expect whole "Import"
+expect whole "Cancel"
+expect textpart "the list is full"
+key enter
+wait 400
+shot 02-nothing-happens

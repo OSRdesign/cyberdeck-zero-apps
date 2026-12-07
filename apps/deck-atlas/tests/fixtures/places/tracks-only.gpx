@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Sample maker">
+  <trk><name>A track, made up</name><trkseg>
+    <trkpt lat="12.300000" lon="65.400000"/>
+    <trkpt lat="12.310000" lon="65.410000"/>
+  </trkseg></trk>
+</gpx>

@@ -1,0 +1,36 @@
+# Deck Atlas, Places (0.4.0): Export: the Where row opens the folder browser. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Export: the Where row opens the folder browser
+sizes 640x480 800x480 480x480 720x720 480x640 480x800
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_PLACES sample
+env DECKATLAS_EXPORT stick
+
+wait 1500
+keyboards 1
+key ctrl+o
+wait 500
+key down
+key down
+key down
+key down
+key enter
+wait 800
+tap "Where"
+tap "Where"
+wait 900
+shot 01-folder-browser
+expect wholeif "Where"
+key enter
+wait 900
+shot 02-folders
+expect wholeif "Use this folder"
+key enter
+wait 600
+shot 03-back-in-export
+expect whole "What"
+expect whole "Where"
+expect whole "File"
+expect whole "Save file"

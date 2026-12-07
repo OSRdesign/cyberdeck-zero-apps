@@ -1,0 +1,44 @@
+# Deck Atlas, Places (0.4.0): Edit position without a keyboard: the fills with the keyboard up (a drag first at 640x480). Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Edit position without a keyboard: the fills with the keyboard up (a drag first at 640x480)
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED follow
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_PLACES sample
+
+wait 1500
+key p
+wait 700
+tap "Cafe"
+tap "Cafe"
+wait 600
+key down
+key down
+key enter
+wait 1200
+shot 01-position-osk
+expect osk on
+expect whole "Enter saves"
+@800x480,720x720,480x640,480x800,480x480,480x320,320x480 expect whole "Use map centre"
+@800x480,720x720,480x640,480x800,480x480,480x320,320x480 expect whole "Use my position"
+@640x480 expect notext "Use map centre"
+@640x480 drag 0.5 0.20 0.5 0.46
+@640x480 wait 400
+@640x480 shot 01b-after-drag
+@640x480 expect whole "Use map centre"
+@640x480 expect whole "Use my position"
+tap "Use map centre"
+wait 600
+shot 02-fill-with-keyboard-up
+expect osk on
+tap "Use my position"
+wait 600
+shot 03-fill-mine
+expect osk on
+expect notext "Cancel"
+expect notext "Save"
