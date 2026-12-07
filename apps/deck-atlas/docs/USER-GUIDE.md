@@ -5,7 +5,7 @@ Back to the [app page](../README.md).
 ## Install
 
 Settings > Apps > Available > Deck Atlas (category Tools), or by hand:
-`sudo dpkg -i deck-atlas_0.4.0_arm64.deb` (`_amd64` on an x86-64 PC), then `sudo apt-get -f install` if a dependency is
+`sudo dpkg -i deck-atlas_0.4.1_arm64.deb` (`_amd64` on an x86-64 PC), then `sudo apt-get -f install` if a dependency is
 missing. Remove with `sudo dpkg -r deck-atlas` (your maps and settings stay).
 
 ## What it does
@@ -204,7 +204,7 @@ status page, a link the launcher already holds, and a walk outdoors. **Not teste
 Bluetooth GPS, a lost pairing, Bluetooth switched off, a phone holding the GPS, the radio sharing of a Zero 2 W, and the portrait
 boards. If one of these misbehaves, the status page and the log (`journalctl`, lines `ble:`) say what Atlas saw.
 
-## Places (0.4.0)
+## Places (0.4.0, Rename 0.4.1)
 
 Places are spots you name and keep: a car park, a camp, a view. They show on the map as pins, they are listed on a page of their own, and
 they can come in from and go out to GPX files. They stay on this device; nothing is sent anywhere (no Bluetooth, no network).
@@ -246,7 +246,7 @@ note for later: nothing is sent to a T114 in this version, and the stored name i
 **Delete** asks with the focus on Cancel (Enter alone cancels; Tab, Right or Down moves the ring to Delete and Enter confirms; Left, Up or Shift+Tab go back; a tap works too) and cannot be undone; Atlas keeps one backup, `places.gpx.bak`.
 **Edit position:** one field, "latitude, longitude": `12.3456, 65.4321`, `N 12.3456 E 65.4321`, `12.3456 S, 65.4321 W` (signs or N S E W); Use map centre and Use my position fill it;
 a wrong text is explained in one line and the field stays. By keys: Tab / Shift+Tab or Down / Up walk a blue ring over Use map centre, Use my position, the field, Cancel and Save; Left / Right move between the two buttons of a row; Enter acts (in the field it saves). Typing a new position or Use map centre clears the place's elevation (it shows "unknown"); Use my position sets it from a 3D fix (else clears it).
-**Rename and Add use the toolkit's text field:** with a physical keyboard you type and press Enter; without one the on-screen keyboard shows by itself (no button summons it).
+**Rename and Add use the toolkit's text field:** with a physical keyboard you type and press Enter; without one the on-screen keyboard shows by itself (no button summons it). Rename opens with the old name selected, like Add place: typing replaces it; press Left, Right, Home or End to keep the name and edit it.
 
 **Import GPX.** Menu > Import GPX: the file browser (your home folder and every USB stick or card; folders and `.gpx` files only). Choosing a file reads it and shows a **preview**
 before anything is written: "38 places", "9 skipped", and the reasons: **New**, **Already here**, **No position**, **Over the limit** (when the list would pass 2000). Import 38 adds the

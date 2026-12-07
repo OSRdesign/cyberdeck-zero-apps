@@ -1,0 +1,37 @@
+# Deck Atlas, Places (0.4.0): Rename with the old name selected: Left deselects and moves the cursor, Backspace clears, Esc cancels. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Written by tests/tools/gen_places_scenes.py.
+title Places: Rename with the old name selected: Left deselects and moves the cursor, Backspace clears, Esc cancels
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_PLACES sample
+
+wait 2800
+keyboards 1
+key p
+wait 700
+tap "Cafe"
+tap "Cafe"
+wait 600
+key down
+key enter
+wait 700
+key left
+type "X"
+wait 300
+shot 01-left-deselects
+expect text "XCafe"
+key ctrl+a
+key backspace
+wait 300
+shot 02-cleared
+expect notext "XCafe"
+key esc
+wait 600
+shot 03-cancelled
+expect wholeif "Rename" "Edit position"

@@ -137,8 +137,24 @@ scene("place-nopos", "Place page with no position: no distance line", {"DECKATLA
 RENAME_FLOW = OPEN_CAFE + [DOWN, "key enter", "wait 700"]   # the highlight starts on Show on map: one down is Rename, two Edit position
 scene("rename", "Rename with a keyboard: one field, Enter saves, Esc cancels, the T114 note while typing", {"DECKATLAS_PLACES": "sample"},
       FIRST + ["keyboards 1"] + RENAME_FLOW + ["shot 01-rename"] + T("Rename", "Cancel", "Save") + TP("Up to 100 characters.") +
-      ["type \" by the old railway station\"", "wait 400", "shot 02-rename-t114"] + TP("The T114 keeps 24 bytes.") +
+      ["type \"Cafe by the old railway station\"", "wait 400", "shot 02-rename-t114"] + TP("The T114 keeps 24 bytes.") +
       ["key enter", "wait 700", "shot 03-renamed"] + TP("Renamed") + ["key esc", "wait 500"], gps=True)
+scene("rename-select", "Rename selects the old name, like Add place: typing replaces it", {"DECKATLAS_PLACES": "sample"},
+      FIRST + ["keyboards 1"] + RENAME_FLOW + ["shot 01-old-name-selected"] + T("Rename", "Cafe") + ["type \"Bakery\"", "wait 400", "shot 02-typed-replaces"] +
+      T("Bakery") + ["key enter", "wait 700", "shot 03-renamed"] + TP("Renamed") + T("Bakery") + ["expect notext \"Cafe\"", "key esc", "wait 500"], gps=True)
+scene("rename-select-keys", "Rename with the old name selected: Left deselects and moves the cursor, Backspace clears, Esc cancels", {"DECKATLAS_PLACES": "sample"},
+      FIRST + ["keyboards 1"] + RENAME_FLOW + ["key left", "type \"X\"", "wait 300", "shot 01-left-deselects"] + T("XCafe") +
+      ["key ctrl+a", "key backspace", "wait 300", "shot 02-cleared", "expect notext \"XCafe\"", "key esc", "wait 600", "shot 03-cancelled"] + WIF("Rename", "Edit position"), gps=True)
+OPEN_LONG = ["key p", "wait 700", DOWN, DOWN, "key enter", "wait 600", DOWN, "key enter", "wait 700"]   # the 63 character name, then Rename
+scene("rename-select-long", "Rename selects a 63 character name that overflows the field: typing replaces all of it, Enter saves", {"DECKATLAS_PLACES": "long"},
+      FIRST + ["keyboards 1"] + OPEN_LONG + ["shot 01-long-selected"] + T("Rename") + TP("Car park behind") + ["type \"Short bakery\"", "wait 400", "shot 02-typed-replaces"] +
+      T("Short bakery") + ["expect notext \"Car park behind\"", "key enter", "wait 700", "shot 03-renamed"] + TP("Renamed") + T("Short bakery") + ["expect notext \"Car park behind\"", "key esc", "wait 500"], gps=True)
+scene("rename-select-cjk", "Rename selects a long CJK name that overflows the field: typing replaces all of it, Enter saves", {"DECKATLAS_PLACES": "cjk"},
+      FIRST + ["keyboards 1", "key p", "wait 700"] + [DOWN] * 6 + ["key enter", "wait 600", DOWN, "key enter", "wait 700", "shot 01-cjk-selected"] + T("Rename") +
+      ["type \"パン屋 東口\"", "wait 400", "shot 02-typed-replaces"] + T("パン屋 東口") +
+      ["key enter", "wait 700", "shot 03-renamed"] + TP("Renamed") + T("パン屋 東口") + ["key esc", "wait 500"], gps=True)
+scene("rename-select-tap", "Rename with the old name selected: a tap on the field (what the selection does), then typing", {"DECKATLAS_PLACES": "sample"},
+      FIRST + ["keyboards 1"] + RENAME_FLOW + ["shot 01-old-name-selected", 'tap "Cafe"', "wait 400", "shot 02-after-tap", 'type "X"', "wait 300", "shot 03-typed-after-tap", "key esc", "wait 500"], gps=True)
 scene("rename-touch", "Rename without a keyboard: the on-screen keyboard shows by itself", {"DECKATLAS_PLACES": "sample"},
       FIRST + RENAME_FLOW + ["shot 01-rename-osk", "expect osk on"] + T("Rename") + ["keyboards 1", "wait 1600", "shot 02-keyboard-gone", "expect osk off"], gps=True)
 scene("rename-empty", "Rename with an empty name: Save does nothing, the hint says why", {"DECKATLAS_PLACES": "sample"},
