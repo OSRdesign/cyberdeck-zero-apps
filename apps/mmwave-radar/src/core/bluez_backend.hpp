@@ -16,8 +16,9 @@
  *   Adapter1.SetDiscoveryFilter({Transport: "le"}) (this client's filter, gone with its discovery), StartDiscovery,
  *   StopDiscovery                                                                      (discovery windows)
  *   Device1.Connect, Device1.Disconnect                                                (the link)
- *   GattCharacteristic1.AcquireNotify of 0xfff1 (a socket: one read = one notification, HUP when the link drops), else
- *   StartNotify + PropertiesChanged "Value"; StopNotify                                (the subscription)
+ *   GattCharacteristic1.AcquireNotify of 0xfff3 (a bridge's full-resolution stream, only when its Flags say notify) or
+ *   0xfff1 (a socket: one read = one notification, HUP when the link drops), else StartNotify + PropertiesChanged
+ *   "Value"; StopNotify; when 0xfff3 cannot be subscribed, 0xfff1 is tried (the subscription; ble_plan_notify)
  * Nothing else: no agent, no call that bonds, no property is set, no characteristic value is sent or fetched.
  */
 #pragma once

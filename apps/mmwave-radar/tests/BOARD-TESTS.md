@@ -72,6 +72,35 @@ plot look smooth? Is the touch still quick (tabs, pause)?
 5. Connection **Auto** with the USB adapter plugged: the USB radar is used, Bluetooth stays off (`bluetoothctl info`:
    not connected); unplug it: after the scan the Bluetooth radar is connected. Back to **USB** at the end.
 
+## T4d. Bluetooth, the CYD radar at full resolution (5 min, the owner's CYD)
+
+Version 0.1.2. The CYD (ESP32-2432S028 + HLK-LD2452) runs the firmware that offers 0xfff3 beside 0xfff1; a phone or
+another client must not hold it (one client at a time). Connection **Bluetooth** (or Auto), Sensor type **Auto**.
+
+1. The row `HLK-LD2451_xxxx` appears; tap it. The plot comes within about 10 s. The Sensor page says Sensor "LD2450-family
+   tracking radar" and Frames/s about **19** (a real LD2451 shows its 1.4 s / 0.15 s rhythm instead).
+2. Walk slowly toward and away from the CYD: the distance changes **smoothly**, with no steps of a whole metre (an
+   LD2451 frame would step), the Table shows millimetre-level x / y and speeds in cm/s, and the
+   "res mm" column shows hundreds of millimetres, not 1000.
+3. The log (`journalctl --user -u <launcher service> -f | grep mmwave-radar`) says `Found HLK-LD2451_xxxx (Bluetooth)` and
+   the `bluetooth:` line says `notify=... chr=0xfff3`. With the diagnostic marker, `mmwave.log` has `ble-subscribe ... result=ok
+   notify=... chr=0xfff3 mtu=...`; note the MTU (a 30-byte frame may arrive in 20-byte pieces at MTU 23: it must still
+   look identical). `bluetoothctl info <address>` shows one connection (the deck).
+4. Fallback: Sensor type **LD2451** on the CYD: "not a supported radar" and retries (documented, expected); back to
+   **Auto**. Then connect a real HLK-LD2451 (if you have one): it streams as before (whole metres, `chr=0xfff1`), or flash
+   the CYD without 0xfff3 and see the same.
+5. Esc: `bluetoothctl info` says `Connected: no`; the CYD accepts the phone again.
+
+Report: Frames/s shown, any dropouts ("Signal lost"), the MTU and the `chr=` seen.
+
+**Record (0.1.2 draft, seveninch, Pi 4B, the owner's CYD): PASS.** Connected on 0xfff3 with mtu 185; 19-20 frames/s for
+3.5 min, frames=3629, bad=0; resolution 330 mm, distances not whole metres; no Lost, no reconnect loop. Esc then start
+again reconnects, but attempts 1 and 2 right after Esc failed with `le-connection-abort-by-local` and backed off 2 s and
+4 s; attempt 3 connected. The speeds seen in the log were only 0 and +-17 cm/s, probably the sensor's own quantisation.
+Not tested: touch; the fallback to a real LD2451 or a CYD without 0xfff3; the Sensor type LD2451 case on hardware
+(PC-tested only; the owner decided to document "use Auto"); the Pi's frame-rate headroom beyond the 3.5 min run; other
+boards.
+
 ## T5. Exit (30 s)
 
 Esc key and the header's Esc end the app; the port is free again (Serial Console can open it).

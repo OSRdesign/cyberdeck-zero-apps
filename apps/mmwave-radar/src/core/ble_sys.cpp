@@ -27,7 +27,60 @@ std::string secs(Ms ms)
 
 std::string rssi_text(const BleDevice &d) { return d.has_rssi ? std::to_string(d.rssi) : std::string("-"); }
 
+std::string lower(std::string s)
+{
+    for (char &c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+bool has_flag(const BleGattChr &c, const char *flag)
+{
+    return std::find(c.flags.begin(), c.flags.end(), flag) != c.flags.end();
+}
+
 } // namespace
+
+std::string ble_short_uuid(const std::string &uuid)
+{
+    static const char *const kBase = "0000-1000-8000-00805f9b34fb";
+    const std::string u = lower(uuid);
+    if (u.size() == 36 && u.compare(0, 4, "0000") == 0 && u[8] == '-' && u.compare(9, 27, kBase) == 0)
+        return "0x" + u.substr(4, 4);
+    return uuid;
+}
+
+BleNotifyPlan ble_plan_notify(const std::vector<BleGattService> &services, const std::vector<BleGattChr> &chrs)
+{
+    BleNotifyPlan plan;
+    /* the object paths decide, never the order BlueZ (or a std::map) happened to list the objects in */
+    std::vector<const BleGattService *> svcs;
+    for (const BleGattService &s : services)
+        if (lower(s.uuid) == kHlkDataService) svcs.push_back(&s);
+    std::sort(svcs.begin(), svcs.end(), [](const BleGattService *a, const BleGattService *b) { return a->path < b->path; });
+    if (svcs.empty()) {
+        plan.error = "no 0xfff0 service: not an HLK-LD radar module";
+        return plan;
+    }
+    std::vector<const BleGattChr *> all;
+    for (const BleGattChr &c : chrs) all.push_back(&c);
+    std::sort(all.begin(), all.end(), [](const BleGattChr *a, const BleGattChr *b) { return a->path < b->path; });
+    auto first_of = [&](const BleGattService &s, const char *uuid) -> const BleGattChr * {
+        for (const BleGattChr *c : all)
+            if (c->service == s.path && lower(c->uuid) == uuid) return c;
+        return nullptr;
+    };
+    for (const BleGattService *s : svcs) {
+        const BleGattChr *plain = first_of(*s, kHlkDataNotify);
+        if (!plain) continue; /* not the data service: a 0xfff3 here is not looked at */
+        plan.service = s->path;
+        const BleGattChr *raw = first_of(*s, kHlkRawNotify);
+        if (raw && has_flag(*raw, "notify")) plan.paths.push_back(raw->path);
+        plan.paths.push_back(plain->path);
+        return plan;
+    }
+    plan.error = "no 0xfff1 characteristic: not an HLK-LD radar module";
+    return plan;
+}
 
 std::string ble_disconnect_result(const std::string &error)
 {
@@ -345,7 +398,7 @@ void BleSys::begin_attempt(Ms now)
     else be_->connect(target_addr_);
 }
 
-/* the link is up and its services known: the notifications of 0xfff1 on */
+/* the link is up and its services known: the notifications of 0xfff1 (or 0xfff3) on */
 void BleSys::start_subscribe(Ms now)
 {
     connect_done("ok", now);

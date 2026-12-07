@@ -173,6 +173,7 @@ struct BluezBackend::Impl {
     };
     struct Chr {
         std::string uuid, service;
+        std::vector<std::string> flags;    /* the Flags property: "notify" is needed to use 0xfff3 */
         int mtu = 0;
     };
 
@@ -191,6 +192,7 @@ struct BluezBackend::Impl {
     std::list<std::unique_ptr<Call>> calls;
 
     std::string notify_dev, notify_path;
+    BleNotifyPlan plan;             /* the characteristics to subscribe, best first (0xfff3, then 0xfff1) */
     std::uint32_t gatt_seq = 0;
     int notify_fd = -1;
     bool notify_props = false;      /* StartNotify: the values come as PropertiesChanged */
@@ -326,6 +328,7 @@ struct BluezBackend::Impl {
             if (auto it = p.find("UUID"); it != p.end()) c.uuid = lower(it->second.s);
             if (auto it = p.find("Service"); it != p.end()) c.service = it->second.s;
             if (auto it = p.find("MTU"); it != p.end()) c.mtu = static_cast<int>(it->second.i);
+            if (auto it = p.find("Flags"); it != p.end()) c.flags = it->second.as;
         }
     }
 
@@ -423,6 +426,31 @@ struct BluezBackend::Impl {
         emit(BleEvent::Kind::SubscribeResult, address, ok, error);
     }
 
+    /* "0xfff3" of a characteristic path, for the logs */
+    std::string chr_name(const std::string &path) const
+    {
+        auto it = chrs.find(path);
+        return it == chrs.end() ? std::string("?") : ble_short_uuid(it->second.uuid);
+    }
+
+    /* The subscription to the current characteristic failed (neither AcquireNotify nor StartNotify, or no usable socket):
+     * with 0xfff3 first, fall back to 0xfff1 (listen-only as before: still only the subscription); with nothing left,
+     * the failure is the result. */
+    void fail_chr(const std::string &address, const std::string &why)
+    {
+        const std::string was = chr_name(notify_path);
+        close_notify();
+        if (plan.advance()) {
+            notify_path = plan.current();
+            say(was + ": " + why + ", falling back to " + chr_name(notify_path));
+            if (diag) diag("ble-subscribe-note " + was + " failed (" + why + "), falling back to " + chr_name(notify_path));
+            if (call(notify_path, kChr, "AcquireNotify", Op::AcquireNotify, address,
+                     [this](sd::message *mm) { return append_empty_dict(mm); }, 10 * kSec))
+                return;
+        }
+        subscribed(address, false, why);
+    }
+
     void reply(Call &c, sd::message *m)
     {
         const std::string err = error_text(m);
@@ -469,20 +497,21 @@ struct BluezBackend::Impl {
             }
             read_objects(m, false);
             const std::string dev = device_path(adapter, c.address);
-            std::string svc;
+            std::vector<BleGattService> dsvcs; /* this device's services and their characteristics */
+            std::vector<BleGattChr> dchrs;
             for (const auto &kv : svcs)
-                if (kv.second.device == dev && kv.second.uuid == kHlkDataService) svc = kv.first;
-            if (svc.empty()) {
-                subscribed(c.address, false, "no 0xfff0 service: not an HLK-LD radar module");
-                return;
-            }
-            notify_path.clear();
+                if (kv.second.device == dev) dsvcs.push_back({kv.first, kv.second.uuid});
             for (const auto &kv : chrs)
-                if (kv.second.service == svc && kv.second.uuid == kHlkDataNotify) notify_path = kv.first;
-            if (notify_path.empty()) {
-                subscribed(c.address, false, "no 0xfff1 characteristic: not an HLK-LD radar module");
+                for (const BleGattService &sv : dsvcs)
+                    if (kv.second.service == sv.path) dchrs.push_back({kv.first, kv.second.uuid, kv.second.service, kv.second.flags});
+            plan = ble_plan_notify(dsvcs, dchrs);
+            notify_path.clear();
+            if (plan.empty()) {
+                subscribed(c.address, false, plan.error);
                 return;
             }
+            notify_path = plan.current();
+            if (diag && plan.paths.size() > 1) diag("ble-subscribe-note " + chr_name(notify_path) + " offered, tried first");
             call(notify_path, kChr, "AcquireNotify", Op::AcquireNotify, c.address,
                  [this](sd::message *mm) { return append_empty_dict(mm); }, 10 * kSec);
             return;
@@ -490,25 +519,25 @@ struct BluezBackend::Impl {
         case Op::AcquireNotify: {
             if (c.seq != gatt_seq) return; /* unsubscribed meanwhile: the socket goes with the message */
             if (!err.empty()) {
-                say("AcquireNotify: " + err + ", using StartNotify");
-                if (diag) diag("ble-subscribe-note AcquireNotify failed (" + err + "), using StartNotify");
+                say("AcquireNotify " + chr_name(notify_path) + ": " + err + ", using StartNotify");
+                if (diag) diag("ble-subscribe-note AcquireNotify " + chr_name(notify_path) + " failed (" + err + "), using StartNotify");
                 call(notify_path, kChr, "StartNotify", Op::StartNotify, c.address, nullptr, 10 * kSec);
                 return;
             }
             int fd = -1;
             std::uint16_t m16 = 0;
             if (api.read_basic(m, 'h', &fd) <= 0 || fd < 0 || api.read_basic(m, 'q', &m16) <= 0) {
-                subscribed(c.address, false, "AcquireNotify gave no socket");
+                fail_chr(c.address, "AcquireNotify gave no socket");
                 return;
             }
             notify_fd = ::fcntl(fd, F_DUPFD_CLOEXEC, 3); /* the message owns fd */
             if (notify_fd < 0) {
-                subscribed(c.address, false, std::string("dup: ") + std::strerror(errno));
+                fail_chr(c.address, std::string("dup: ") + std::strerror(errno));
                 return;
             }
             ::fcntl(notify_fd, F_SETFL, ::fcntl(notify_fd, F_GETFL) | O_NONBLOCK);
             mtu = m16;
-            say("notify acquired, MTU " + std::to_string(m16));
+            say("notify acquired on " + chr_name(notify_path) + ", MTU " + std::to_string(m16));
             subscribed(c.address, true, std::string());
             return;
         }
@@ -518,7 +547,7 @@ struct BluezBackend::Impl {
                 return;
             }
             if (!err.empty()) {
-                subscribed(c.address, false, "StartNotify: " + err);
+                fail_chr(c.address, "StartNotify: " + err);
                 return;
             }
             notify_props = true;
@@ -749,6 +778,7 @@ struct BluezBackend::Impl {
         why.clear();
         notify_dev.clear();
         notify_path.clear();
+        plan = BleNotifyPlan();
         mtu = 0;
         ++gatt_seq;
     }
@@ -898,14 +928,16 @@ void BluezBackend::unsubscribe()
     if (d.notify_props && !d.notify_path.empty()) d.call(d.notify_path, kChr, "StopNotify", Impl::Op::Ignore, "", nullptr, 5 * kSec);
     d.notify_props = false;
     d.notify_path.clear();
+    d.plan = BleNotifyPlan();
     d.notify_dev.clear();
     d.mtu = 0;
 }
 
 std::string BluezBackend::describe() const
 {
-    if (d_->notify_fd >= 0) return "notify=AcquireNotify mtu=" + std::to_string(d_->mtu);
-    if (d_->notify_props) return "notify=StartNotify mtu=" + std::to_string(d_->mtu);
+    if (d_->notify_fd >= 0)
+        return "notify=AcquireNotify chr=" + d_->chr_name(d_->notify_path) + " mtu=" + std::to_string(d_->mtu);
+    if (d_->notify_props) return "notify=StartNotify chr=" + d_->chr_name(d_->notify_path) + " mtu=" + std::to_string(d_->mtu);
     return std::string();
 }
 
