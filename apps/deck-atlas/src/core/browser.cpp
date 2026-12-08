@@ -9,9 +9,12 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
+#include <fstream>
+#include <sstream>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 
@@ -40,6 +43,62 @@ bool PosixLister::list(const std::string &path, std::vector<DirEntry> &out, std:
     }
     ::closedir(d);
     return true;
+}
+
+bool PosixLister::is_mount(const std::string &path)
+{
+    std::ifstream in("/proc/self/mountinfo");
+    if (in) {
+        std::stringstream ss;
+        ss << in.rdbuf();
+        if (path_in_mountinfo(ss.str(), path)) return true;
+    }
+    struct stat a, b;
+    if (::stat(path.c_str(), &a) != 0 || ::stat(path_join(path, "..").c_str(), &b) != 0) return false;
+    return a.st_dev != b.st_dev;
+}
+
+bool path_in_mountinfo(const std::string &mountinfo, const std::string &path)
+{
+    std::stringstream lines(mountinfo);
+    std::string line;
+    while (std::getline(lines, line)) {
+        std::stringstream f(line);
+        std::string tok;
+        for (int i = 0; i < 5; ++i)
+            if (!(f >> tok)) {
+                tok.clear();
+                break;
+            }
+        if (tok.empty()) continue;
+        std::string mp;   /* an escape is a backslash and three octal digits (a blank is \040) */
+        for (std::size_t i = 0; i < tok.size(); ++i) {
+            if (tok[i] == '\\' && i + 3 < tok.size() && std::isdigit(static_cast<unsigned char>(tok[i + 1])) && std::isdigit(static_cast<unsigned char>(tok[i + 2])) &&
+                std::isdigit(static_cast<unsigned char>(tok[i + 3]))) {
+                mp += static_cast<char>((tok[i + 1] - '0') * 64 + (tok[i + 2] - '0') * 8 + (tok[i + 3] - '0'));
+                i += 3;
+            } else {
+                mp += tok[i];
+            }
+        }
+        if (mp == path) return true;
+    }
+    return false;
+}
+
+bool stick_gone(Lister &lister, const std::string &path)
+{
+    for (const char *base : {"/media/", "/run/media/", "/mnt/"}) {
+        const std::string b = base;
+        if (path.compare(0, b.size(), b) != 0) continue;
+        std::string p = path;
+        while (p.size() > b.size()) {   /* /media/deck/STICK/maps: /media/deck/STICK/maps, /media/deck/STICK, /media/deck */
+            if (lister.is_mount(p)) return false;
+            p = path_parent(p);
+        }
+        return true;
+    }
+    return false;
 }
 
 std::string path_join(const std::string &dir, const std::string &name)
@@ -160,6 +219,7 @@ std::vector<BrowserRow> browser_roots(Lister &lister, const std::string &home, c
             if (!e.dir || e.name.empty() || e.name[0] == '.') continue;
             const std::string p = path_join(base, e.name);
             if (per_user_level && e.name == user) continue; /* /media/<user> is listed one level down */
+            if (!lister.is_mount(p)) continue;               /* an empty mount point (/mnt/cyberdeck without a stick) is no stick */
             rows.push_back({RowKind::Root, e.name, "USB stick or card", p});
         }
     };

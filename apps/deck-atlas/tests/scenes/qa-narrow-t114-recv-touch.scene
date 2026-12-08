@@ -1,0 +1,58 @@
+# Deck Atlas, T114 waypoints (0.5.0): Receive by touch: a tap toggles a box, the None button, Add. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: Receive by touch: a tap toggles a box, the None button, Add
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 ok
+env DECKATLAS_PLACES sample
+
+wait 900
+tap "Menu"
+wait 500
+tap "T114 waypoints"
+wait 400
+tap "T114 waypoints"
+wait 2600
+tap "Receive from T114"
+wait 400
+tap "Receive from T114"
+wait 700
+shot 01-preview
+expect text "5 to add"
+expect text "New"
+expect text "Marks made on the T114"
+expect text "Already here"
+expect text "No position"
+expect text "Cancel"
+expect text "None"
+expect text "Add 5 to Places"
+expect textpart "of 8 on the T114"
+tap "☑ Water point"
+wait 300
+shot 02-one-unticked
+expect text "4 to add"
+expect text "All"
+tap "All"
+wait 300
+expect text "5 to add"
+expect text "None"
+tap "None"
+wait 300
+shot 03-none
+expect text "0 to add"
+expect text "All"
+tap "☐ Water point"
+wait 300
+expect text "1 to add"
+tap "Add 1 to Places"
+wait 900
+shot 04-added
+expect text "Added"
+expect textpart "1 added to Places."
+tap "OK"
+wait 1500
+shot 05-page

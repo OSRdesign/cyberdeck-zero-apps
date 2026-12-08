@@ -68,6 +68,9 @@ void BleThread::connect(const std::string &a) { submit([a](IBleGps &b) { b.conne
 void BleThread::disconnect(const std::string &a) { submit([a](IBleGps &b) { b.disconnect(a); }); }
 void BleThread::open_gatt(const std::string &a) { submit([a](IBleGps &b) { b.open_gatt(a); }); }
 void BleThread::close_gatt() { submit([](IBleGps &b) { b.close_gatt(); }); }
+void BleThread::open_navlink(const std::string &a) { submit([a](IBleGps &b) { b.open_navlink(a); }); }
+void BleThread::navlink_put(const Bytes &f) { submit([f](IBleGps &b) { b.navlink_put(f); }); }
+void BleThread::close_navlink() { submit([](IBleGps &b) { b.close_navlink(); }); }
 
 void BleThread::run()
 {

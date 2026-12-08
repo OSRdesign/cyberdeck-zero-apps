@@ -28,3 +28,7 @@ invented position and satellites, `tests/tools/gen_nmea.py`). The Store shows tw
 | Places (0.4.0) on the map: a pin with its bubble, the Menu button at the top left, 640x480, rendered on a PC over the synthetic test map; the places are made up | The Places list, 640x480, rendered on a PC; made-up places |
 | ![GPX import](../screenshots/13-places-import-640x480.png) | |
 | The GPX import preview, 640x480, rendered on a PC from the made-up sample file | |
+| ![T114 page](../screenshots/14-t114-page-640x480.png) | ![Send preview](../screenshots/15-t114-send-preview-640x480.png) |
+| The T114 page (0.5.0 draft), 640x480, rendered on a PC against the harness's scripted T114: the link card (with the battery the Bluetooth GPS gave) and the three rows; every value is invented | Send to T114, the preview, 640x480, rendered on a PC: what a send of 15 made-up places would do (nothing is written before Send) |
+| ![Receive](../screenshots/16-t114-receive-480x800.png) | ![Pick places](../screenshots/17-t114-pick-480x320.png) |
+| Receive from T114, 480x800, rendered on a PC: new waypoints and the marks made on the T114 ticked, the ones already in Places greyed | Pick places to send, 480x320, rendered on a PC; made-up places |

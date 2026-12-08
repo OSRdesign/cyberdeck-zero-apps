@@ -11,13 +11,22 @@ AgentManager1.RegisterAgent / RequestDefaultAgent, Properties.Set, WriteValue, A
 forbidden= (none).
 
     python3 mock_bluez.py [--connected] [--powered off] [--no-adapter] [--no-lns] [--auth-fail] [--no-battery]
-                          [--drop-after S --away S] [--silent-after S] [--report FILE]
+                          [--drop-after S --away S] [--silent-after S] [--no-navlink] [--navlink-denied] [--mtu N] [--report FILE]
 
 --connected: bluetoothd already holds the link (the launcher's auto-connect): the device starts Connected and resolved.
 --drop-after S --away S: the GPS goes out of range S s after the notifications start (the link drops, Connect fails) for --away s.
 --silent-after S: the GPS stays connected but stops sending positions after S s.  --auth-fail: Connect answers
 AuthenticationFailed (the key no longer fits).  --no-adapter: no Adapter1 object.  All coordinates are invented.
 On SIGTERM the report (one key=value per line) goes to --report.
+
+NavLink (0.5.0, T114 waypoints): the device also has the NavLink service (62d85b40-fb67-4348-9685-fee25e6a0001, RX ...0002 write, TX
+...0003 notify) behind a small NavLink server in Python (HELLO, WP_PUT2, WP_LIST2 of firmware 0.11, the framing of docs/NAVLINK.md
+written again here from the spec, not from the C++), so the real backend and the real client talk to something that is not their own
+code. The ONLY write the mock allows is WriteValue on the RX characteristic with type "request"; a WriteValue on any other
+characteristic is `forbidden`. --no-navlink: no NavLink service (firmware before 0.4). --navlink-denied: StartNotify on TX answers
+NotPermitted (the link is not authenticated). --mtu N: the MTU property of the characteristics (and the size of a notification, N - 3).
+The report counts navlink_writes (GATT writes), navlink_bad_options (a write that was not a "request"), navlink_hello, navlink_puts,
+navlink_lists, navlink_store (waypoints held), navlink_bad_frames (frames dropped for CRC or COBS), navlink_max_write.
 """
 import argparse
 import signal
@@ -46,8 +55,12 @@ class Bad(dbus.exceptions.DBusException):
         self._dbus_error_name = name
 
 
+NAVSVC = "62d85b40-fb67-4348-9685-fee25e6a0001"
+NRX, NTX = "62d85b40-fb67-4348-9685-fee25e6a0002", "62d85b40-fb67-4348-9685-fee25e6a0003"
+
 report = {"connects": 0, "disconnects": 0, "start_notify": 0, "stop_notify": 0, "reads": 0, "forbidden": [], "drops": 0,
-          "notifications": 0, "calls": []}
+          "notifications": 0, "calls": [], "navlink_writes": 0, "navlink_bad_options": 0, "navlink_hello": 0, "navlink_puts": 0,
+          "navlink_lists": 0, "navlink_store": 0, "navlink_bad_frames": 0, "navlink_max_write": 0}
 
 
 def forbid(name):
@@ -61,6 +74,153 @@ def frame(step, status=1):
     e = 41200 + step * 3
     b += bytes([e & 255, (e >> 8) & 255, (e >> 16) & 255]) + struct.pack("<H", 10800) + struct.pack("<HBBBBB", 2026, 12, 5, 21, 56, step % 60)
     return b
+
+
+# ---------------------------------------------------------------- the NavLink server (docs/NAVLINK.md, written from the spec)
+def crc16(data, crc=0xFFFF):
+    for b in data:
+        crc ^= b << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
+    return crc
+
+
+def cobs_encode(data):
+    out, block, code = bytearray(), bytearray(), 1
+    for b in data:
+        if b == 0:
+            out.append(code)
+            out += block
+            block.clear()
+            code = 1
+        else:
+            block.append(b)
+            code += 1
+            if code == 0xFF:
+                out.append(code)
+                out += block
+                block.clear()
+                code = 1
+    out.append(code)
+    out += block
+    return bytes(out)
+
+
+def cobs_decode(data):
+    out, i = bytearray(), 0
+    while i < len(data):
+        code = data[i]
+        if code == 0 or i + code > len(data):
+            raise ValueError("cobs")
+        out += data[i + 1:i + code]
+        i += code
+        if code != 0xFF and i < len(data):
+            out.append(0)
+    return bytes(out)
+
+
+def nl_frame(mtype, seq, payload):
+    body = bytes([mtype, seq & 255]) + payload
+    body += struct.pack("<H", crc16(body))
+    return bytes([0xC0]) + cobs_encode(body) + b"\x00"
+
+
+class Nav:
+    """A T114 on firmware 0.11: HELLO, WP_PUT2 (stores by id), WP_LIST2. Notifications go out in pieces of mtu - 3 bytes."""
+
+    def __init__(self, world, mtu):
+        self.world = world
+        self.mtu = mtu
+        self.store = []        # dicts: id, lat, lon, alt, radius, symbol, flags, name (bytes), time
+        self.buf = None
+        self.tx = None
+
+    def feed(self, data):
+        for b in data:
+            if self.buf is None:
+                if b == 0xC0:
+                    self.buf = bytearray()
+                continue
+            if b != 0:
+                self.buf.append(b)
+                if len(self.buf) > 300:
+                    self.buf = None
+                continue
+            raw, self.buf = bytes(self.buf), None
+            try:
+                body = cobs_decode(raw)
+                if len(body) < 4 or crc16(body[:-2]) != struct.unpack("<H", body[-2:])[0]:
+                    raise ValueError("crc")
+            except ValueError:
+                report["navlink_bad_frames"] += 1
+                continue
+            self.request(body[0], body[1], body[2:-2])
+
+    def reply(self, mtype, seq, status, body=b""):
+        data = nl_frame(mtype | 0x80, seq, bytes([status]) + body)
+        step = max(20, self.mtu - 3)
+        for i in range(0, len(data), step):
+            self.world.notify_value(self.tx, data[i:i + step])
+
+    def request(self, mtype, seq, p):
+        if mtype == 0x01:
+            report["navlink_hello"] += 1
+            name = b"T114"
+            fw = b"0.11.0"
+            body = struct.pack("<BHIHHHHHII", 1, 240, 0x35F, 128, 16, 1000, len(self.store), 0, len(self.store), 150000)
+            body += bytes(range(0xB0, 0xB8)) + bytes([len(name)]) + name + bytes([len(fw)]) + fw
+            self.reply(mtype, seq, 0, body)
+        elif mtype == 0x13:
+            report["navlink_puts"] += 1
+            n, i, recs = p[0], 1, []
+            try:
+                for _ in range(n):
+                    ln = p[i]
+                    rec = p[i + 1:i + 1 + ln]
+                    if len(rec) != ln:
+                        raise IndexError
+                    i += 1 + ln
+                    wid, lat, lon, alt, radius, sym, flags, nl = struct.unpack_from("<IiihHBBB", rec, 0)
+                    name = rec[19:19 + nl]
+                    (tm,) = struct.unpack_from("<I", rec, 19 + nl)
+                    if not (-900000000 <= lat <= 900000000 and -1800000000 <= lon <= 1800000000 and 1 <= nl <= 24):
+                        raise ValueError
+                    recs.append(dict(id=wid, lat=lat, lon=lon, alt=alt, radius=radius, symbol=sym, flags=flags, name=name, time=tm))
+            except (IndexError, struct.error):
+                self.reply(mtype, seq, 2)
+                return
+            except ValueError:
+                self.reply(mtype, seq, 3)
+                return
+            for r in recs:
+                for k, old in enumerate(self.store):
+                    if old["id"] == r["id"]:
+                        self.store[k] = r
+                        break
+                else:
+                    if len(self.store) >= 128:
+                        self.reply(mtype, seq, 6)
+                        return
+                    self.store.append(r)
+            report["navlink_store"] = len(self.store)
+            self.reply(mtype, seq, 0, bytes([len(recs)]))
+        elif mtype == 0x14:
+            report["navlink_lists"] += 1
+            start, mx = struct.unpack("<HB", p[:3])
+            recs, used = b"", 0
+            n = 0
+            for r in self.store[start:]:
+                body = struct.pack("<IiihHBBB", r["id"], r["lat"], r["lon"], r["alt"], r["radius"], r["symbol"], r["flags"], len(r["name"]))
+                body += r["name"] + struct.pack("<I", r["time"])
+                rec = bytes([len(body)]) + body
+                if used + len(rec) > 240 - 4 - 1 - 3 or n >= (mx or 255):
+                    break
+                recs += rec
+                used += len(rec)
+                n += 1
+            self.reply(mtype, seq, 0, struct.pack("<HB", len(self.store), n) + recs)
+        else:
+            self.reply(mtype, seq, 1)
 
 
 class Obj(dbus.service.Object):
@@ -144,10 +304,10 @@ class Adapter(Obj):
 
 
 class Chr(Obj):
-    def __init__(self, bus, world, path, svc, uuid, flags, value=b""):
+    def __init__(self, bus, world, path, svc, uuid, flags, value=b"", mtu=247):
         super().__init__(bus, path, {"org.bluez.GattCharacteristic1": {
             "UUID": uuid, "Service": dbus.ObjectPath(svc), "Flags": dbus.Array(flags, signature="s"), "Notifying": False,
-            "MTU": dbus.UInt16(247)}})
+            "MTU": dbus.UInt16(mtu)}})
         self.world = world
         self.uuid = uuid
         self.value = value
@@ -161,6 +321,14 @@ class Chr(Obj):
 
     @dbus.service.method("org.bluez.GattCharacteristic1", in_signature="aya{sv}")
     def WriteValue(self, value, options):
+        if self.uuid == NRX and self.world.nav is not None:      # the one write Atlas makes: the NavLink RX characteristic
+            data = bytes(bytearray(int(b) for b in value))
+            report["navlink_writes"] += 1
+            report["navlink_max_write"] = max(report["navlink_max_write"], len(data))
+            if str(options.get("type", "")) != "request" or len(data) > max(20, self.world.nav.mtu - 3):
+                report["navlink_bad_options"] += 1
+            self.world.nav.feed(data)
+            return
         forbid("WriteValue " + self.uuid[4:8])
 
     @dbus.service.method("org.bluez.GattCharacteristic1", in_signature="a{sv}", out_signature="hq")
@@ -175,6 +343,9 @@ class Chr(Obj):
 
     @dbus.service.method("org.bluez.GattCharacteristic1")
     def StartNotify(self):
+        if self.uuid == NTX and self.world.args.navlink_denied:
+            report["calls"].append("StartNotify refused " + self.uuid[-4:])
+            raise Bad("org.bluez.Error.NotPermitted", "Not permitted")
         report["start_notify"] += 1
         report["calls"].append("StartNotify " + self.uuid[4:8])
         self.set("org.bluez.GattCharacteristic1", Notifying=True)
@@ -194,6 +365,8 @@ class Chr(Obj):
 class Device(Obj):
     def __init__(self, bus, world, args):
         uuids = [] if args.no_lns else [LNS, BAT, DIS, "00001800-0000-1000-8000-00805f9b34fb"]
+        if not args.no_navlink:
+            uuids.append(NAVSVC)
         props = {"Address": ADDR, "AddressType": "random", "Name": "T114-GPS", "Alias": "T114-GPS", "Paired": True, "Bonded": True,
                  "Trusted": True, "Connected": False, "ServicesResolved": False, "Adapter": dbus.ObjectPath(ADAPTER),
                  "UUIDs": dbus.Array(uuids, signature="s")}
@@ -249,6 +422,7 @@ class World:
         self.dev = None if args.no_adapter else Device(bus, self, args)
         self.gatt = []
         self.ls = None
+        self.nav = None
         if self.dev and args.connected:
             self.dev.props["org.bluez.Device1"].update(Connected=True)
             self.resolve()
@@ -257,20 +431,26 @@ class World:
         return ([self.adapter, self.dev] if self.adapter else []) + self.gatt
 
     def resolve(self):
-        if self.args.no_lns:
+        if self.args.no_lns and self.args.no_navlink:
             self.dev.set("org.bluez.Device1", ServicesResolved=True)
             return
         if not self.gatt:
             def svc(path, uuid):
                 return Obj(self.bus, path, {"org.bluez.GattService1": {"UUID": uuid, "Device": dbus.ObjectPath(DEV), "Primary": True}})
-            s1, s2, s3 = DEV + "/service0025", DEV + "/service0019", DEV + "/service000e"
-            self.ls = Chr(self.bus, self, s1 + "/char0027", s1, LS, ["notify"])
-            pq = Chr(self.bus, self, s1 + "/char002a", s1, PQ, ["read", "notify"], bytes([0xA3, 0, 6, 14, 14]))
-            ft = Chr(self.bus, self, s1 + "/char002d", s1, FEAT, ["read"], bytes([0xDD, 0x8E, 0x10, 0]))
-            self.gatt = [svc(s1, LNS), self.ls, pq, ft]
-            if not self.args.no_battery:
-                self.gatt += [svc(s2, BAT), Chr(self.bus, self, s2 + "/char001a", s2, BATL, ["read", "notify"], bytes([95]))]
-            self.gatt += [svc(s3, DIS), Chr(self.bus, self, s3 + "/char0010", s3, SW, ["read"], b"0.10.0")]
+            s1, s2, s3, s4 = DEV + "/service0025", DEV + "/service0019", DEV + "/service000e", DEV + "/service0040"
+            if not self.args.no_lns:
+                self.ls = Chr(self.bus, self, s1 + "/char0027", s1, LS, ["notify"])
+                pq = Chr(self.bus, self, s1 + "/char002a", s1, PQ, ["read", "notify"], bytes([0xA3, 0, 6, 14, 14]))
+                ft = Chr(self.bus, self, s1 + "/char002d", s1, FEAT, ["read"], bytes([0xDD, 0x8E, 0x10, 0]))
+                self.gatt = [svc(s1, LNS), self.ls, pq, ft]
+                if not self.args.no_battery:
+                    self.gatt += [svc(s2, BAT), Chr(self.bus, self, s2 + "/char001a", s2, BATL, ["read", "notify"], bytes([95]))]
+                self.gatt += [svc(s3, DIS), Chr(self.bus, self, s3 + "/char0010", s3, SW, ["read"], b"0.10.0")]
+            if not self.args.no_navlink:
+                self.nav = Nav(self, self.args.mtu)
+                rx = Chr(self.bus, self, s4 + "/char0042", s4, NRX, ["write", "write-without-response"], mtu=self.args.mtu)
+                self.nav.tx = Chr(self.bus, self, s4 + "/char0044", s4, NTX, ["notify"], mtu=self.args.mtu)
+                self.gatt += [svc(s4, NAVSVC), rx, self.nav.tx]
             for o in self.gatt:
                 self.root.InterfacesAdded(o.path, o.props)
         self.dev.set("org.bluez.Device1", ServicesResolved=True)
@@ -330,6 +510,9 @@ def main():
     ap.add_argument("--no-lns", action="store_true")
     ap.add_argument("--no-battery", action="store_true")
     ap.add_argument("--auth-fail", action="store_true")
+    ap.add_argument("--no-navlink", action="store_true")
+    ap.add_argument("--navlink-denied", action="store_true")
+    ap.add_argument("--mtu", type=int, default=247)
     ap.add_argument("--drop-after", type=float, default=0)
     ap.add_argument("--away", type=float, default=3)
     ap.add_argument("--silent-after", type=float, default=0)

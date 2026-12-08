@@ -1,0 +1,40 @@
+# Deck Atlas, T114 waypoints (0.5.0): Send by touch: Send 12, the progress, the result. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: Send by touch: Send 12, the progress, the result
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 ok+slow
+env DECKATLAS_PLACES t114
+
+wait 2800
+tap "Menu"
+wait 500
+tap "T114 waypoints"
+wait 400
+tap "T114 waypoints"
+wait 2600
+@640x480,800x480,720x720,480x640,480x800,480x320,320x480 tap "Send places to T114"
+@480x480 tap "Send places"
+wait 600
+tap "All places"
+wait 3600
+tap "Send 12"
+wait 900
+shot 01-progress
+expect text "Sending to the T114"
+expect text "Cancel"
+wait 6500
+shot 02-result
+expect text "Sent"
+expect text "OK"
+tap "OK"
+wait 2200
+shot 03-page
+expect textpart "20 of 128"

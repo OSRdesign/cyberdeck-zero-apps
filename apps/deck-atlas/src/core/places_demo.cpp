@@ -93,6 +93,21 @@ std::vector<Place> demo_places(const std::string &scenario, double lat, double l
             p.time = kBase - static_cast<std::int64_t>(k) * 60;
             v.push_back(p);
         }
+    } else if (scenario == "t114") {
+        /* the send preview of the design canvas (4a): 15 places, of which 9 new, 3 with a name over 24 bytes, 2 that a demonstration T114 already
+         * holds (Cafe, Home: src/ui/atlas_t114_demo.cpp), and 1 the same place twice (a second Cafe 2 m away) */
+        int i = 0;
+        for (const Spec &s : kSample) v.push_back(make(lat, lon, s, i++));
+        const Spec extra[] = {{"Water tower", 4100, 60, ""},
+                              {"Church path", 4700, 300, ""},
+                              {"Car park behind the old railway station, level 3", 2000, 100, ""},
+                              {"Cafe on the corner of the old market street", 1500, 330, ""},
+                              {"Bakery by the old stone bridge near the mill", 3900, 15, ""}};
+        for (const Spec &s : extra) v.push_back(make(lat, lon, s, i++));
+        Place twice = v[0];
+        offset_point(v[0].lat, v[0].lon, 90, 2.0, twice.lat, twice.lon);
+        twice.time -= 600;
+        v.push_back(twice);
     } else if (scenario == "full") {
         for (int k = 0; k < kPlacesMax; ++k) {
             Place p;

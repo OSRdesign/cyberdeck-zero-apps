@@ -6,7 +6,11 @@
  *
  * Atlas only LISTENS to a Bluetooth GPS that the launcher paired (Settings > Bluetooth): it never pairs, trusts, removes a
  * device or switches the adapter on, it does not scan, and it writes nothing to the GPS except what BlueZ writes to switch
- * notifications on (and off again). IBleGps therefore has no pair, scan, remove or write call at all.
+ * notifications on (and off again). IBleGps therefore has no pair, scan or remove call at all.
+ * One exception, added in 0.5.0 (T114 waypoints): the NavLink service. open_navlink / navlink_put / close_navlink reach the
+ * T114's NavLink characteristics (RX to write, TX to subscribe) and nothing else; the bytes written are the frames of
+ * navlink_client, which only writes after the user has confirmed a preview. The LNS calls (open_gatt) still write nothing.
+ * A NavLink session uses an IBleGps instance of its own (another sd-bus connection): the events of the two never mix.
  *
  * Every call returns at once; answers come back as events from poll(). The real backend (bluez_backend.cpp) talks to
  * BlueZ with sd-bus loaded at run time and runs on its own thread (ble_thread.hpp); the tests use FakeBle.
@@ -67,11 +71,17 @@ struct BleEvent {
         Notify,            /* chr (0x2A67 ...), data */
         ReadResult,        /* chr, ok, data */
         NotifyClosed,      /* the notifications stopped (link lost, BlueZ gone) */
+        NavlinkOpen,       /* answer to open_navlink: ok (mtu), missing (no NavLink service: old firmware), denied (not paired), error */
+        NavlinkData,       /* data: bytes the T114 notified on its TX characteristic */
+        NavlinkWritten,    /* the bytes of one navlink_put went out: ok, or error (denied: not authenticated) */
+        NavlinkClosed,     /* the NavLink notifications stopped (link lost, BlueZ gone) */
     };
     Kind kind = Kind::DeviceUpdated;
     std::string address;
     bool ok = false;
     bool missing = false;
+    bool denied = false;           /* NavlinkOpen / NavlinkWritten: the link is not authenticated (not bonded) */
+    int mtu = 0;                   /* NavlinkOpen: ATT MTU of the link, 0 when BlueZ did not say */
     std::uint16_t chr = 0;
     std::string error;
     BleDevice dev;
@@ -97,6 +107,16 @@ public:
     virtual void open_gatt(const std::string &address) = 0;
     /* Notifications off again. */
     virtual void close_gatt() = 0;
+
+    /* NavLink (0.5.0): finds the NavLink service of the connected device (62d85b40-fb67-4348-9685-fee25e6a0001), switches the
+     * notifications of its TX characteristic on and remembers its RX characteristic. Answers with NavlinkOpen; then NavlinkData
+     * for every notification. Not pure: a backend without NavLink (the GPS scripts) does nothing. */
+    virtual void open_navlink(const std::string &address) { (void)address; }
+    /* One frame for the RX characteristic, cut into pieces of MTU - 3 bytes and written in order; NavlinkWritten when the last
+     * piece went out. Only the NavLink client calls it, and only after the user confirmed a preview. */
+    virtual void navlink_put(const Bytes &frame) { (void)frame; }
+    /* Notifications off again (the link is not touched). */
+    virtual void close_navlink() {}
 };
 
 } // namespace ble

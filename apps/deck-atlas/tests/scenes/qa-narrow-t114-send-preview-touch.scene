@@ -1,0 +1,42 @@
+# Deck Atlas, T114 waypoints (0.5.0): Send, step 2 by touch: the Cancel and Send buttons. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: Send, step 2 by touch: the Cancel and Send buttons
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 ok
+env DECKATLAS_PLACES t114
+
+wait 2800
+tap "Menu"
+wait 500
+tap "T114 waypoints"
+wait 400
+tap "T114 waypoints"
+wait 2600
+@640x480,800x480,720x720,480x640,480x800,480x320,320x480 tap "Send places to T114"
+@480x480 tap "Send places"
+wait 600
+tap "All places"
+wait 3600
+shot 01-preview
+expect text "12 to send"
+expect text "New"
+expect text "Name cut to 24 bytes"
+expect text "Already there"
+expect text "Skipped"
+expect text "Cancel"
+expect text "Send 12"
+expect textpart "of 15 places"
+@640x480,800x480,720x720,480x640,480x800,480x320,320x480 expect text "No room (128 limit)"
+tap "Cancel"
+wait 700
+shot 02-back-on-choose
+expect text "WHICH PLACES?"
+expect text "All places"

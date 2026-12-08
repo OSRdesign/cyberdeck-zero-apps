@@ -41,6 +41,25 @@ ListRow browse_row(const atlas::BrowserRow &r, std::intptr_t id)
     }
 }
 
+/* The scenes' mounts (DECKATLAS_EXPORT=nostick): /mnt holds an empty folder "cyberdeck" and nothing is mounted on it, as on a board with no stick */
+class DemoMountLister : public atlas::PosixLister {
+public:
+    bool list(const std::string &path, std::vector<atlas::DirEntry> &out, std::string *why) override
+    {
+        out.clear();
+        if (path == "/mnt") {
+            atlas::DirEntry e;
+            e.name = "cyberdeck";
+            e.dir = true;
+            out.push_back(e);
+            return true;
+        }
+        if (why) *why = "No such file or directory";
+        return false;
+    }
+    bool is_mount(const std::string &) override { return false; }
+};
+
 std::int64_t export_clock(bool demo) { return demo ? 1796507763 : static_cast<std::int64_t>(std::time(nullptr)); }
 
 } // namespace
@@ -328,7 +347,14 @@ void AtlasApp::open_export(Origin from, std::uint32_t one_id)
     if (one_id == 0 && places_->size() == 0) return;
     io_origin_ = from;
     export_one_id_ = one_id;
-    /* the first USB stick or card, else the home folder */
+    export_for_t114_ = false;
+    prepare_export_target();
+    build_export_page();
+}
+
+/* The Where choice: the first USB stick or card, else the home folder (the Export page's, and Back up the T114's). */
+void AtlasApp::prepare_export_target()
+{
     atlas::PosixLister lister;
     std::string home = home_;
     if (demo_) {
@@ -339,7 +365,12 @@ void AtlasApp::open_export(Origin from, std::uint32_t one_id)
         export_roots_.clear();
         if (!home.empty()) export_roots_.push_back({atlas::RowKind::Root, "Home folder", "~", home});
         const char *e = std::getenv("DECKATLAS_EXPORT");
-        if (e && std::string(e) == "fail") {   /* a stick that cannot be written (the error dialog's scene) */
+        if (e && (std::string(e) == "nostick" || std::string(e) == "gone")) {
+            /* the real rule on a scripted mount table: an empty /mnt/cyberdeck is not a stick, so Where is the Home folder */
+            DemoMountLister dl;
+            export_roots_ = atlas::browser_roots(dl, home, user_);
+            if (std::string(e) == "gone") export_roots_.push_back({atlas::RowKind::Root, "usb0", "USB stick or card", "/mnt/deck-atlas-gone/usb0"});   /* a stick pulled since */
+        } else if (e && std::string(e) == "fail") {   /* a stick that cannot be written (the error dialog's scene) */
             export_roots_.push_back({atlas::RowKind::Root, "usb0", "USB stick or card", "/nonexistent-deck-atlas/usb0"});
         } else if (e && std::string(e) == "stick") {
             const std::string usb = base + "/usb0";
@@ -351,7 +382,13 @@ void AtlasApp::open_export(Origin from, std::uint32_t one_id)
     }
     export_default_ = atlas::default_export_target(export_roots_, home);
     export_dir_ = export_default_.dir;
-    build_export_page();
+}
+
+/* The Where browser is done (a folder chosen, or Esc): back to the page it came from. */
+void AtlasApp::export_return()
+{
+    if (export_for_t114_) build_t114_backup();
+    else build_export_page();
 }
 
 void AtlasApp::build_export_page()
@@ -411,6 +448,16 @@ void AtlasApp::export_activate(std::intptr_t id)
     else if (id == kExpSaveRow) export_save();
 }
 
+std::string AtlasApp::save_fail_text(const std::string &dir)
+{
+    if (demo_) {
+        const char *e = std::getenv("DECKATLAS_EXPORT");
+        return e && std::string(e) == "gone" ? std::string(atlas::txt::kNoStickText) : std::string(atlas::txt::kSaveFailText);
+    }
+    atlas::PosixLister lister;
+    return atlas::stick_gone(lister, dir) ? atlas::txt::kNoStickText : atlas::txt::kSaveFailText;
+}
+
 void AtlasApp::export_save()
 {
     using namespace atlas;
@@ -432,7 +479,7 @@ void AtlasApp::export_save()
     const bool ok = place_io_.write_atomic(path, data);
     if (!ok) {
         log_line("export: cannot write the file");
-        show_places_error(txt::kSaveFailTitle, txt::kSaveFailText);
+        show_places_error(txt::kSaveFailTitle, save_fail_text(export_dir_));
         return;
     }
     log_line("export: %d place(s) written", count);
@@ -514,7 +561,7 @@ void AtlasApp::folder_browser_activate(std::intptr_t id)
         break;
     case atlas::RowKind::ImportFolder:
         export_dir_ = r.path;
-        build_export_page();
+        export_return();
         break;
     default: break;
     }

@@ -129,6 +129,7 @@ constexpr const char *kExpWhereHome = "Home folder";
 constexpr const char *kUseFolder = "Use this folder";
 constexpr const char *kSavedTitle = "Saved";
 constexpr const char *kSaveFailTitle = "Cannot save the file";
+constexpr const char *kNoStickText = "No USB stick found. Choose another place.";   /* a save under /mnt, /media or /run/media where nothing is mounted */
 constexpr const char *kSaveFailText = "The stick is full or read-only. Nothing was written. Choose another place.";
 
 /* notices */

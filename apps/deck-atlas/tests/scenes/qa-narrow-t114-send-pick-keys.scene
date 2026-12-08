@@ -1,0 +1,71 @@
+# Deck Atlas, T114 waypoints (0.5.0): Send, step 1: pick places by keys (Space toggles, Ctrl+A all or none, Tab to the buttons, Enter on Next). Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: Send, step 1: pick places by keys (Space toggles, Ctrl+A all or none, Tab to the buttons, Enter on Next)
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 ok
+env DECKATLAS_PLACES n47
+
+wait 2800
+keyboards 1
+key t
+wait 2600
+key enter
+wait 600
+key down
+key down
+key enter
+wait 700
+shot 01-pick
+expect textpart "0 picked of 47"
+expect textpart "Space picks"
+expect text "Cancel"
+expect text "All"
+expect text "Next, 0"
+key space
+key down
+key down
+key space
+wait 400
+shot 02-two-picked
+expect textpart "2 picked of 47"
+expect text "Next, 2"
+key ctrl+a
+wait 400
+shot 03-all
+expect text "None"
+expect textpart "47 picked of 47"
+key ctrl+a
+wait 400
+shot 04-none
+expect text "All"
+expect textpart "0 picked of 47"
+key enter
+wait 300
+shot 05-enter-with-none
+expect text "Next, 0"
+expect textpart "0 picked of 47"
+key space
+key tab
+key tab
+key tab
+wait 300
+shot 06-ring-on-next
+expect text "Next, 1"
+key enter
+wait 3000
+shot 07-preview
+expect text "Send 1"
+expect text "Cancel"
+expect textpart "of 1 place"
+key esc
+wait 700
+shot 08-back-on-pick
+expect textpart "1 picked of 47"

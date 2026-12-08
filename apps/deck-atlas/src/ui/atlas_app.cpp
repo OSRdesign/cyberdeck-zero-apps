@@ -13,6 +13,7 @@
 #include "format.hpp"
 #include "keyboard_input.h"
 #include "places_text.hpp"
+#include "t114_text.hpp"
 
 #include "cp0_map_widget.h"
 #include "cp0_ui_metrics_lvgl.h"
@@ -157,6 +158,7 @@ AtlasApp::~AtlasApp()
     /* the order matters: the import is told to stop and the worker joined; the view saved; the widgets (the map
      * widget and its tile thread) deleted; then the store flushed and closed */
     import_cancel_ = 1;
+    t114_end();
     if (map_) cp0_map_on_view_change(map_, nullptr, nullptr);
     if (worker_) worker_->shutdown();
     if (timer_) lv_timer_delete(timer_);
@@ -444,7 +446,20 @@ void AtlasApp::set_title()
     case Sub::ImportPreview:
     case Sub::ImportReading: path = {"Deck Atlas", atlas::txt::kTitlePlaces, atlas::txt::kTitleImport}; break;
     case Sub::Export: path = {"Deck Atlas", atlas::txt::kTitlePlaces, atlas::txt::kTitleExport}; break;
-    case Sub::FolderBrowser: path = {"Deck Atlas", atlas::txt::kTitlePlaces, atlas::txt::kTitleExport, atlas::txt::kTitleFolder}; break;
+    case Sub::FolderBrowser:
+        if (export_for_t114_) path = {"Deck Atlas", atlas::txt::kTitleT114, atlas::txt::kTitleBackupT114, atlas::txt::kTitleFolder};
+        else path = {"Deck Atlas", atlas::txt::kTitlePlaces, atlas::txt::kTitleExport, atlas::txt::kTitleFolder};
+        break;
+    case Sub::T114: path = {"Deck Atlas", atlas::txt::kTitleT114}; break;
+    case Sub::T114Choose: path = {"Deck Atlas", atlas::txt::kTitleT114, atlas::txt::kTitleSendT114}; break;
+    case Sub::T114Pick: path = {"Deck Atlas", atlas::txt::kTitleT114, atlas::txt::kTitleSendT114, atlas::txt::kTitlePickPlaces}; break;
+    case Sub::T114Preview:
+    case Sub::T114Run:
+        path = {"Deck Atlas", atlas::txt::kTitleT114, t114_.goal == T114Goal::Send ? atlas::txt::kTitleSendT114
+                                                       : t114_.goal == T114Goal::Receive ? atlas::txt::kTitleReceiveT114 : atlas::txt::kTitleBackupT114};
+        break;
+    case Sub::T114Recv: path = {"Deck Atlas", atlas::txt::kTitleT114, atlas::txt::kTitleReceiveT114}; break;
+    case Sub::T114Backup: path = {"Deck Atlas", atlas::txt::kTitleT114, atlas::txt::kTitleBackupT114}; break;
     case Sub::GpsStatus:
         path = {"Deck Atlas", kTab[status_nav_.origin() == atlas::StatusOrigin::Settings ? 2 : 0], "GPS status"};
         break;
@@ -479,6 +494,13 @@ void AtlasApp::clear_page_objects()
     imp_title_ = imp_bar_ = imp_count_ = imp_rate_ = imp_result_ = imp_note_ = imp_cancel_ = imp_show_ = imp_done_ = nullptr;
     imp_shown_.clear();
     gp_ = GpsPageUi();
+    for (lv_obj_t *o : {t114_.bar_box, t114_.line})   /* the T114 pages' objects outside the page box (the button bar, the bottom line) */
+        if (o) lv_obj_delete(o);
+    t114_.bar = t114_.count = t114_.head = t114_.hint = t114_.cur = t114_.cap = t114_.bar_box = t114_.line = nullptr;
+    t114_.buttons.clear();
+    t114_.acts.clear();
+    t114_.primary = -1;
+    t114_.tap = -1;
 }
 
 void AtlasApp::make_list(bool with_tabs, cp0::ui::CompactListEvents ev)
@@ -562,7 +584,18 @@ void AtlasApp::close_sub()
     case Sub::ImportPreview: open_gpx_browser(import_dir_); return;
     case Sub::ImportReading: read_req_++; open_gpx_browser(import_dir_); return;
     case Sub::Export: io_back(); return;
-    case Sub::FolderBrowser: build_export_page(); return;
+    case Sub::FolderBrowser: export_return(); return;
+    case Sub::T114: t114_leave(); return;
+    case Sub::T114Choose: t114_open_page(); return;
+    case Sub::T114Pick: open_t114_choose(); return;
+    case Sub::T114Preview:
+        if (t114_.back == T114Back::Pick) open_t114_pick();
+        else if (t114_.back == T114Back::Choose) open_t114_choose();
+        else t114_leave();
+        return;
+    case Sub::T114Run: t114_cancel(); return;
+    case Sub::T114Recv:
+    case Sub::T114Backup: t114_open_page(); return;
     default: break;
     }
     if (was == Sub::GpsStatus) { /* Esc: back to where the page was opened from (Settings or the map) */
@@ -647,6 +680,11 @@ void AtlasApp::close_dialog()
     if (page_box_ && sub_ == Sub::BleChoose) lv_obj_remove_flag(page_box_, LV_OBJ_FLAG_HIDDEN);
     if (field_) focus(field_->focus_object());
     else if (list_) focus(list_->focus_object());
+    else if (!t114_.buttons.empty()) {   /* a T114 page without a list (a preview, a run): the ring goes back to its primary button */
+        const int at = t114_.primary >= 0 && t114_.primary < static_cast<int>(t114_.buttons.size()) ? t114_.primary : 0;
+        lv_obj_t *b = t114_.buttons[static_cast<std::size_t>(at)];
+        if (!lv_obj_has_state(b, LV_STATE_DISABLED)) t114_focus_button(b);
+    }
     else if (sub_ == Sub::None && tab_ == Tab::Map && map_) focus(map_);
 }
 
@@ -688,6 +726,7 @@ void AtlasApp::tick()
         }
         if (sel_id_ && gps_layer_) lv_obj_invalidate(gps_layer_);   /* the bubble's distance */
     }
+    if (t114_.session && !t114_family()) t114_end();   /* the link is let go when the T114 pages are left */
     if (importing_ || sub_ == Sub::Import) update_import_page(false);
     if (sub_ == Sub::GpsStatus) update_gps_page(false);
     if (sub_ == Sub::BleChoose) refresh_ble_choose();

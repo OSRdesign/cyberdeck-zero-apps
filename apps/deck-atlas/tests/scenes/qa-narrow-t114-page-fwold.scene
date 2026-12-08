@@ -1,0 +1,24 @@
+# Deck Atlas, T114 waypoints (0.5.0): T114 page, firmware older than 0.10.0: Firmware too old; a press says which firmware. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: T114 page, firmware older than 0.10.0: Firmware too old; a press says which firmware
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 fwold
+env DECKATLAS_PLACES n47
+
+wait 900
+keyboards 1
+key t
+wait 2600
+shot 01-page
+expect text "Firmware too old"
+key enter
+wait 600
+shot 02-dialog
+expect text "Firmware too old"
+expect text "OK"
+expect textpart "This T114 has firmware 0.9.2. Atlas needs 0.10.0 or newer to send places."

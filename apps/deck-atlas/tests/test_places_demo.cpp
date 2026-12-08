@@ -24,6 +24,7 @@ void test_places_demo()
     CHECK_EQ(static_cast<int>(demo_places("n47", lat, lon).size()), 47);
     CHECK_EQ(static_cast<int>(demo_places("cjk", lat, lon).size()), 7);
     CHECK_EQ(static_cast<int>(demo_places("long", lat, lon).size()), 2);
+    CHECK_EQ(static_cast<int>(demo_places("t114", lat, lon).size()), 15);
     CHECK_EQ(static_cast<int>(demo_places("many", lat, lon).size()), 60);
     CHECK_EQ(static_cast<int>(demo_places("full", lat, lon).size()), kPlacesMax);
     const std::vector<Place> s = demo_places("sample", lat, lon);
@@ -34,7 +35,7 @@ void test_places_demo()
     CHECK_NEAR(distance_m(lat, lon, s[8].lat, s[8].lon), 9000.0, 40.0);
     CHECK(s[0].has_ele && s[0].has_time && !s[0].note.empty());
     /* every scenario is valid for the store: positions, names of 1..100 characters, no duplicates of the same name and place */
-    for (const char *name : {"sample", "n47", "cjk", "long", "many", "full"}) {
+    for (const char *name : {"sample", "n47", "cjk", "long", "t114", "many", "full"}) {
         const std::vector<Place> v = demo_places(name, lat, lon);
         std::set<std::string> seen;
         for (const Place &p : v) {

@@ -1,0 +1,35 @@
+# Deck Atlas, T114 waypoints (0.5.0): Back up: the Where row opens the folder chooser (the Export one), and comes back to Back up. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: Back up: the Where row opens the folder chooser (the Export one), and comes back to Back up
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 ok
+env DECKATLAS_PLACES sample
+env DECKATLAS_EXPORT stick
+
+wait 900
+keyboards 1
+key t
+wait 2600
+key down
+key down
+key enter
+wait 800
+tap "Where"
+wait 400
+tap "Where"
+wait 900
+shot 01-where
+expect wholeif "Where"
+key enter
+wait 900
+shot 02-folders
+expect wholeif "Use this folder"
+key enter
+wait 700
+shot 03-back-in-backup
+expect wholeif "What" "Where" "File" "Save file"

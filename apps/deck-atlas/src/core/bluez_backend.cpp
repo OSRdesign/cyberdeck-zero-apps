@@ -14,6 +14,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <dlfcn.h>
 #include <list>
 #include <map>
@@ -44,6 +45,10 @@ constexpr const char *kAdapter = "org.bluez.Adapter1";
 constexpr const char *kChr = "org.bluez.GattCharacteristic1";
 constexpr const char *kSvc = "org.bluez.GattService1";
 constexpr std::uint64_t kSec = 1000000;   /* microseconds */
+/* NavLink (docs/NAVLINK.md 4.1): the service of a T114, its RX characteristic (written) and TX characteristic (notified) */
+constexpr const char *kNavSvc = "62d85b40-fb67-4348-9685-fee25e6a0001";
+constexpr const char *kNavRx = "62d85b40-fb67-4348-9685-fee25e6a0002";
+constexpr const char *kNavTx = "62d85b40-fb67-4348-9685-fee25e6a0003";
 
 struct Api {
     void *lib = nullptr;
@@ -57,6 +62,7 @@ struct Api {
     int (*new_method_call)(sd::bus *, sd::message **, const char *, const char *, const char *, const char *) = nullptr;
     sd::message *(*msg_unref)(sd::message *) = nullptr;
     int (*append_basic)(sd::message *, char, const void *) = nullptr;
+    int (*append_array)(sd::message *, char, const void *, size_t) = nullptr;
     int (*open_container)(sd::message *, char, const char *) = nullptr;
     int (*close_container)(sd::message *) = nullptr;
     int (*read_basic)(sd::message *, char, void *) = nullptr;
@@ -94,6 +100,7 @@ struct Api {
         sym(new_method_call, "sd_bus_message_new_method_call");
         sym(msg_unref, "sd_bus_message_unref");
         sym(append_basic, "sd_bus_message_append_basic");
+        sym(append_array, "sd_bus_message_append_array");
         sym(open_container, "sd_bus_message_open_container");
         sym(close_container, "sd_bus_message_close_container");
         sym(read_basic, "sd_bus_message_read_basic");
@@ -136,7 +143,7 @@ std::string lower(std::string s)
 } // namespace
 
 struct BluezBackend::Impl {
-    enum class Op { Objects, Ignore, Connect, GattObjects, NotifyMain, NotifyOpt, Read };
+    enum class Op { Objects, Ignore, Connect, GattObjects, NotifyMain, NotifyOpt, Read, NavObjects, NavNotify, NavPut };
     struct Call {
         Impl *self = nullptr;
         Op op = Op::Ignore;
@@ -144,12 +151,18 @@ struct BluezBackend::Impl {
         std::uint16_t chr = 0;
         std::uint32_t seq = 0;
         bool done = false;
+        bool last = false;   /* NavPut: the last piece of its frame */
     };
     struct Svc {
         std::string uuid, device;
     };
     struct Chr {
         std::string uuid, service;
+        int mtu = 0;         /* the characteristic's MTU property (BlueZ 5.62 and later), 0 when it did not say */
+    };
+    struct Piece {
+        Bytes data;
+        bool last = false;
     };
 
     Api api;
@@ -166,6 +179,13 @@ struct BluezBackend::Impl {
     std::string gatt_dev;
     std::map<std::string, std::uint16_t> notifying;   /* characteristic path -> its short UUID, while notifications are on */
     std::uint32_t gatt_seq = 0;
+
+    /* NavLink: the device, its two characteristics, whether the notifications are on, the pieces waiting to be written */
+    std::string nl_dev, nl_tx, nl_rx;
+    int nl_mtu = 23;
+    bool nl_on = false, nl_busy = false;
+    std::uint32_t nl_seq = 0;
+    std::deque<Piece> nl_queue;
 
     std::function<void(const std::string &)> log;
 
@@ -308,6 +328,7 @@ struct BluezBackend::Impl {
             Chr &c = chrs[path];
             if (auto it = p.find("UUID"); it != p.end()) c.uuid = lower(it->second.s);
             if (auto it = p.find("Service"); it != p.end()) c.service = it->second.s;
+            if (auto it = p.find("MTU"); it != p.end()) c.mtu = static_cast<int>(it->second.i);
         }
     }
 
@@ -350,7 +371,7 @@ struct BluezBackend::Impl {
     using Builder = std::function<bool(sd::message *)>;
 
     bool call(const std::string &path, const char *iface, const char *member, Op op, const std::string &address, const Builder &build,
-              std::uint64_t timeout_us, std::uint16_t chr = 0)
+              std::uint64_t timeout_us, std::uint16_t chr = 0, bool last = false)
     {
         if (!bus) return false;
         sd::message *m = nullptr;
@@ -370,7 +391,8 @@ struct BluezBackend::Impl {
         c->address = address;
         c->path = path;
         c->chr = chr;
-        c->seq = gatt_seq;
+        c->seq = (op == Op::NavObjects || op == Op::NavNotify || op == Op::NavPut) ? nl_seq : gatt_seq;
+        c->last = last;
         r = api.call_async(bus, nullptr, m, &Impl::on_reply, c.get(), timeout_us);
         api.msg_unref(m);
         if (r < 0) {
@@ -412,6 +434,90 @@ struct BluezBackend::Impl {
                 if (c.second.service == s.first && lns::uuid_is(c.second.uuid, chr)) return c.first;
         }
         return "";
+    }
+
+    /* the characteristic with this (lower case, 128 bit) UUID of the service with this UUID of the device: "" when there is none */
+    std::string find_chr_uuid(const std::string &dev_path, const char *service, const char *chr) const
+    {
+        for (const auto &s : svcs) {
+            if (s.second.device != dev_path || s.second.uuid != service) continue;
+            for (const auto &c : chrs)
+                if (c.second.service == s.first && c.second.uuid == chr) return c.first;
+        }
+        return "";
+    }
+
+    static bool is_denied(const std::string &err)
+    {
+        const std::string e = lower(err);
+        for (const char *w : {"permit", "authori", "authentic", "encrypt"})
+            if (e.find(w) != std::string::npos) return true;
+        return false;
+    }
+
+    void nav_open_result(const std::string &address, bool ok, bool missing, bool denied, const std::string &err, int mtu)
+    {
+        BleEvent e;
+        e.kind = BleEvent::Kind::NavlinkOpen;
+        e.address = address;
+        e.ok = ok;
+        e.missing = missing;
+        e.denied = denied;
+        e.error = err;
+        e.mtu = mtu;
+        emit(std::move(e));
+    }
+
+    void nav_written(bool ok, bool denied, const std::string &err)
+    {
+        BleEvent e;
+        e.kind = BleEvent::Kind::NavlinkWritten;
+        e.address = nl_dev;
+        e.ok = ok;
+        e.denied = denied;
+        e.error = err;
+        emit(std::move(e));
+    }
+
+    /* the next piece of a frame to the RX characteristic (one at a time, in order) */
+    void nav_pump()
+    {
+        if (nl_queue.empty() || nl_rx.empty()) {
+            nl_busy = false;
+            return;
+        }
+        nl_busy = true;
+        Piece p = std::move(nl_queue.front());
+        nl_queue.pop_front();
+        const bool last = p.last;
+        Bytes data = std::move(p.data);
+        const bool sent = call(nl_rx, kChr, "WriteValue", Op::NavPut, nl_dev,
+                               [this, data](sd::message *m) {
+                                   if (api.append_array(m, 'y', data.data(), data.size()) < 0) return false;
+                                   if (api.open_container(m, 'a', "{sv}") < 0 || api.open_container(m, 'e', "sv") < 0) return false;
+                                   if (api.append_basic(m, 's', "type") < 0 || api.open_container(m, 'v', "s") < 0) return false;
+                                   if (api.append_basic(m, 's', "request") < 0) return false;
+                                   return api.close_container(m) >= 0 && api.close_container(m) >= 0 && api.close_container(m) >= 0;
+                               },
+                               15 * kSec, 0, last);
+        if (!sent) {
+            nl_queue.clear();
+            nl_busy = false;
+            nav_written(false, false, "the D-Bus call failed");
+        }
+    }
+
+    /* the NavLink side forgotten (the link or BlueZ went away, or the session ended); StopNotify only when asked to */
+    void nav_reset(bool stop_notify)
+    {
+        ++nl_seq;
+        if (stop_notify && nl_on && !nl_tx.empty()) call(nl_tx, kChr, "StopNotify", Op::Ignore, "", nullptr, 5 * kSec);
+        nl_on = false;
+        nl_busy = false;
+        nl_queue.clear();
+        nl_tx.clear();
+        nl_rx.clear();
+        nl_dev.clear();
     }
 
     void reply(Call &c, sd::message *m)
@@ -497,6 +603,52 @@ struct BluezBackend::Impl {
                 say("StartNotify of 0x" + hex4(c.chr) + " refused: " + err);
             }
             return;
+        case Op::NavObjects: {
+            if (c.seq != nl_seq) return;
+            if (!err.empty()) {
+                nav_open_result(c.address, false, false, is_denied(err), err, 0);
+                return;
+            }
+            read_objects(m, false);
+            const std::string dev = device_path(adapter, c.address);
+            const std::string tx = find_chr_uuid(dev, kNavSvc, kNavTx), rx = find_chr_uuid(dev, kNavSvc, kNavRx);
+            if (tx.empty() || rx.empty()) {
+                nav_open_result(c.address, false, true, false, "no NavLink service on the device", 0);
+                return;
+            }
+            nl_tx = tx;
+            nl_rx = rx;
+            const int mtu = chrs[rx].mtu >= 23 ? chrs[rx].mtu : (chrs[tx].mtu >= 23 ? chrs[tx].mtu : 23);
+            nl_mtu = mtu > 517 ? 517 : mtu;
+            if (!call(tx, kChr, "StartNotify", Op::NavNotify, c.address, nullptr, 15 * kSec))
+                nav_open_result(c.address, false, false, false, "the D-Bus call failed", 0);
+            return;
+        }
+        case Op::NavNotify:
+            if (c.seq != nl_seq) {                   /* closed meanwhile: undo */
+                if (err.empty()) call(c.path, kChr, "StopNotify", Op::Ignore, "", nullptr, 5 * kSec);
+                return;
+            }
+            if (!err.empty()) {
+                nl_tx.clear();
+                nl_rx.clear();
+                nav_open_result(c.address, false, false, is_denied(err), "StartNotify: " + err, 0);
+                return;
+            }
+            nl_on = true;
+            nav_open_result(c.address, true, false, false, "", nl_mtu);
+            return;
+        case Op::NavPut:
+            if (c.seq != nl_seq) return;
+            if (!err.empty()) {
+                nl_queue.clear();
+                nl_busy = false;
+                nav_written(false, is_denied(err), err);
+                return;
+            }
+            if (c.last) nav_written(true, false, "");
+            nav_pump();
+            return;
         case Op::Read: {
             if (c.seq != gatt_seq) return;
             BleEvent e;
@@ -569,6 +721,12 @@ struct BluezBackend::Impl {
             e.dev = d;
             emit(std::move(e));
             if (conn) emit(BleEvent::Kind::ConnectionChanged, d.address, d.connected);
+            if (conn && !d.connected && !nl_dev.empty() && d.address == nl_dev) {
+                const bool was_on = nl_on;
+                const std::string addr = nl_dev;
+                nav_reset(false);
+                if (was_on) emit(BleEvent::Kind::NavlinkClosed, addr, false);
+            }
             if (res) emit(BleEvent::Kind::ServicesResolved, d.address, d.services_resolved);
         } else if (i == kAdapter && path == adapter) {
             bool on = false;
@@ -578,6 +736,16 @@ struct BluezBackend::Impl {
             }
         } else if (i == kChr) {
             auto it = changed.find("Value");
+            if (nl_on && path == nl_tx) {
+                if (it != changed.end() && !it->second.ay.empty()) {
+                    BleEvent e;
+                    e.kind = BleEvent::Kind::NavlinkData;
+                    e.address = nl_dev;
+                    e.data = it->second.ay;
+                    emit(std::move(e));
+                }
+                return;
+            }
             auto n = notifying.find(path);
             if (n != notifying.end() && it != changed.end() && !it->second.ay.empty()) {
                 BleEvent e;
@@ -621,6 +789,12 @@ struct BluezBackend::Impl {
             } else if (iface == kChr) {
                 self->chrs.erase(path);
                 self->notifying.erase(path);
+                if (path == self->nl_tx || path == self->nl_rx) {
+                    const bool was_on = self->nl_on;
+                    const std::string addr = self->nl_dev;
+                    self->nav_reset(false);
+                    if (was_on) self->emit(BleEvent::Kind::NavlinkClosed, addr, false);
+                }
             } else if (iface == kAdapter && path == self->adapter) {
                 self->adapter.clear();
                 self->ready = self->powered = false;
@@ -652,6 +826,9 @@ struct BluezBackend::Impl {
     void bluez_gone()
     {
         const bool had_notify = !notifying.empty();
+        const bool nav_was_on = nl_on;
+        const std::string nav_addr = nl_dev;
+        nav_reset(false);
         notifying.clear();
         devs.clear();
         svcs.clear();
@@ -660,6 +837,7 @@ struct BluezBackend::Impl {
         adapter.clear();
         error = "BlueZ (bluetoothd) is not running";
         if (had_notify) emit(BleEvent::Kind::NotifyClosed, gatt_dev, false);
+        if (nav_was_on) emit(BleEvent::Kind::NavlinkClosed, nav_addr, false);
         emit(BleEvent::Kind::AdapterPowered, "", false);
     }
 
@@ -668,6 +846,7 @@ struct BluezBackend::Impl {
         if (!bus) return;
         for (const auto &n : notifying) call(n.first, kChr, "StopNotify", Op::Ignore, "", nullptr, 2 * kSec);
         notifying.clear();
+        nav_reset(true);
         api.flush(bus);
         for (sd::slot *s : slots) api.slot_unref(s);
         slots.clear();
@@ -682,6 +861,8 @@ struct BluezBackend::Impl {
         adapter.clear();
         gatt_dev.clear();
         ++gatt_seq;
+        nl_dev.clear();
+        ++nl_seq;
     }
 };
 
@@ -795,6 +976,37 @@ void BluezBackend::close_gatt()
     d.notifying.clear();
     d.gatt_dev.clear();
 }
+
+void BluezBackend::open_navlink(const std::string &address)
+{
+    Impl &d = *d_;
+    close_navlink();
+    d.nl_dev = address;
+    if (!d.call("/", kObjMgr, "GetManagedObjects", Impl::Op::NavObjects, address, nullptr, 10 * kSec))
+        d.nav_open_result(address, false, false, false, "the D-Bus call failed", 0);
+}
+
+/* The only write to a device Atlas makes: a frame of the NavLink client, to the RX characteristic found by open_navlink, in pieces of
+ * MTU - 3 bytes (a write with response each, one after the other). */
+void BluezBackend::navlink_put(const Bytes &frame)
+{
+    Impl &d = *d_;
+    if (!d.nl_on || d.nl_rx.empty() || frame.empty()) {
+        d.nav_written(false, false, "NavLink is not open");
+        return;
+    }
+    const std::size_t piece = static_cast<std::size_t>(d.nl_mtu > 23 ? d.nl_mtu - 3 : 20);
+    for (std::size_t at = 0; at < frame.size(); at += piece) {
+        Impl::Piece p;
+        const std::size_t n = std::min(piece, frame.size() - at);
+        p.data.assign(frame.begin() + static_cast<std::ptrdiff_t>(at), frame.begin() + static_cast<std::ptrdiff_t>(at + n));
+        p.last = at + n >= frame.size();
+        d.nl_queue.push_back(std::move(p));
+    }
+    if (!d.nl_busy) d.nav_pump();
+}
+
+void BluezBackend::close_navlink() { d_->nav_reset(true); }
 
 } // namespace ble
 } // namespace atlas

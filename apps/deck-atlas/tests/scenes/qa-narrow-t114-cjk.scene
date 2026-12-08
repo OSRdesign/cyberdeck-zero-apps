@@ -1,0 +1,69 @@
+# Deck Atlas, T114 waypoints (0.5.0): CJK text: a CJK device name on the card, CJK place names in the pick list, the preview, the progress, the result and the Receive list. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: CJK text: a CJK device name on the card, CJK place names in the pick list, the preview, the progress, the result and the Receive list
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_BLE_DEVICE T114-衛星
+env DECKATLAS_T114 ok+slow+cjk
+env DECKATLAS_PLACES cjk
+
+wait 900
+keyboards 1
+key t
+wait 2600
+shot 01-page
+expect text "Connected"
+expect textpart "T114-衛星"
+expect wholeif "Send places to T114" "Receive from T114" "Back up the T114 to a file"
+key enter
+wait 600
+shot 02-choose
+expect wholeif "T114-衛星: connected, 8 of 128" "connected, 8 of 128" "8 of 128"
+expect textpart "8 of 128"
+key down
+key down
+key enter
+wait 700
+shot 03-pick
+expect textpart "カフェ 東口"
+key space
+key down
+key space
+key down
+key space
+wait 300
+shot 04-picked
+key tab
+key tab
+key tab
+key enter
+wait 3800
+shot 05-preview
+expect text "Send 3"
+key enter
+wait 700
+shot 06-progress
+expect text "Sending to the T114"
+expect text "Now"
+expect textpart "咖啡馆北门"
+wait 3500
+shot 07-result
+expect text "Sent"
+expect text "OK"
+expect textpart "3 sent."
+key enter
+wait 2500
+key ctrl+r
+wait 3500
+shot 08-receive
+key down
+wait 400
+shot 09-receive-second
+expect textpart "水飲み場"
+key down
+wait 400
+shot 10-receive-third
+expect textpart "展望台"

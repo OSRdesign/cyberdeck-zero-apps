@@ -1,0 +1,37 @@
+# Deck Atlas, T114 waypoints (0.5.0): Place page: the Send to T114 row after Edit position; Enter opens the T114 page, which goes on to the preview of this place. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: Place page: the Send to T114 row after Edit position; Enter opens the T114 page, which goes on to the preview of this place
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 empty
+env DECKATLAS_PLACES sample
+
+wait 1500
+key p
+wait 700
+tap "Cafe"
+wait 400
+tap "Cafe"
+wait 600
+key down
+key down
+key down
+wait 400
+shot 01-place
+expect wholeif "Show on map" "Rename" "Edit position" "Send to T114" "Delete"
+key enter
+wait 800
+shot 02-connecting
+wait 2800
+shot 03-preview
+expect text "Cancel"
+expect text "Send 1"
+expect textpart "of 1 place"
+key esc
+wait 800
+shot 04-back-on-the-place
+expect wholeif "Send to T114"

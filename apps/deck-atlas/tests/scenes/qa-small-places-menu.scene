@@ -16,6 +16,7 @@ tap "Menu"
 wait 600
 shot 01-menu
 expect text "Places (47)"
+expect text "T114 waypoints"
 expect text "Add here"
 expect text "Esc closes"
 expect wholeif "Add at map centre" "Import GPX" "Export places" "GPS status" "Follow me"

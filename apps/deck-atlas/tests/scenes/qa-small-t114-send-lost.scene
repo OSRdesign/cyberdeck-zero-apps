@@ -1,0 +1,39 @@
+# Deck Atlas, T114 waypoints (0.5.0): Send: the link goes down half-way: Link lost, the count that is stored, Send again goes to a new preview. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: Send: the link goes down half-way: Link lost, the count that is stored, Send again goes to a new preview
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 lost
+env DECKATLAS_PLACES t114
+
+wait 2800
+keyboards 1
+key t
+wait 2600
+key enter
+wait 600
+key enter
+wait 3600
+key enter
+wait 4500
+shot 01-lost
+expect text "Link lost"
+expect text "Close"
+expect text "Send again"
+expect textpart "of 12 sent; the rest was not sent. Sending again is safe."
+key esc
+wait 800
+shot 02-closed
+wait 3000
+shot 03-page
+expect wholeif "Send places to T114" "Receive from T114" "Back up the T114 to a file"
+key enter
+wait 3000
+shot 04-after-try

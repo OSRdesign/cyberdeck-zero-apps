@@ -255,6 +255,10 @@ void BleGpsSource::handle(const BleEvent &e, std::int64_t now)
     case K::NotifyClosed:
         if (phase_ == Phase::Live || phase_ == Phase::Opening) drop("notifications closed", now);
         break;
+    case K::NavlinkOpen:      /* NavLink (T114 waypoints) runs on a backend of its own: these never reach the GPS */
+    case K::NavlinkData:
+    case K::NavlinkWritten:
+    case K::NavlinkClosed: break;
     }
     if (battery_ >= 0 && battery_ <= kBatteryLowPercent && !battery_noticed_ && phase_ == Phase::Live) {
         battery_noticed_ = true;

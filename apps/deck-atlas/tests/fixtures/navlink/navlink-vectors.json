@@ -1,0 +1,900 @@
+{
+ "about": "NavLink v1 and v1.1 byte vectors (docs/NAVLINK.md section 5.6a; v1.1 entries from wp_put2_two on). All integers little endian. framed = 0xC0 + COBS(body) + 0x00; body = type, seq, payload, crc16 (low byte first); payload of a response = status byte + body. Responses are device output, requests are what produced them.",
+ "produced_by": "tools/test/navlink_vectors.py: the real C++ server (lib/navlink, built with NAVLINK_MAX_WP=128, NAVLINK_MAX_RT=16, state limit 159744) driven by the requests in order through tools/test/navlink_sim.cpp; decoded fields come from the independent Python reference codec. Not captured from a physical device. Entries depend on the ones before them (order matters).",
+ "firmware": "0.11.0 (v1 frozen, v1.1 additions)",
+ "simulator_values": "device_id a0a1a2a3a4a5a6a7, model sim, fw test; free_bytes follows from the 159744 byte limit; times use a virtual clock starting at 1700000000",
+ "vectors": [
+  {
+   "name": "hello_empty",
+   "what": "HELLO on a device with no waypoints, routes or track",
+   "request": {
+    "type": 1,
+    "seq": 1,
+    "payload": "0107766563746f7273",
+    "body": "01010107766563746f72737a9e",
+    "framed": "c00e01010107766563746f72737a9e00"
+   },
+   "response": {
+    "type": 129,
+    "seq": 1,
+    "status": 0,
+    "payload": "0001f0005f03000080001000e8030000000000000000d66f0200a0a1a2a3a4a5a6a70373696d0474657374",
+    "body": "81010001f0005f03000080001000e8030000000000000000d66f0200a0a1a2a3a4a5a6a70373696d04746573740d6d",
+    "framed": "c00381010301f0035f03010280021003e8030101010101010104d66f0214a0a1a2a3a4a5a6a70373696d04746573740d6d00"
+   },
+   "decoded": {
+    "ver": 1,
+    "max_frame": 240,
+    "features": 863,
+    "max_wp": 128,
+    "max_rt": 16,
+    "max_pts": 1000,
+    "wp_count": 0,
+    "rt_count": 0,
+    "store_rev": 0,
+    "free_bytes": 159702,
+    "device_id": "a0a1a2a3a4a5a6a7",
+    "model": "sim",
+    "fw": "test"
+   },
+   "note": "device_id, model and fw are simulator values; a real device sends its FICR id, model T114 and fw such as 0.11.0. features 0x35f = waypoints, routes, nav, events, track log, config, bit 8 waypoint time (WP_PUT2 / WP_LIST2) and bit 9 STORE_DIGEST (0.10.0 sends 0x5f; bit 7 LNS output and bit 5 compass are not advertised)"
+  },
+  {
+   "name": "wp_put_two",
+   "what": "WP_PUT of two waypoints (second has bit 31 set: made on the device, symbol 3, altitude unknown)",
+   "request": {
+    "type": 16,
+    "seq": 2,
+    "payload": "020700000040331f1de81c5e0123001e0000000b546f75722045696666656c0100008030891f1d80b064010080000003000a436166c3a9204d61726b",
+    "body": "1002020700000040331f1de81c5e0123001e0000000b546f75722045696666656c0100008030891f1d80b064010080000003000a436166c3a9204d61726ba38f",
+    "framed": "c0051002020701010a40331f1de81c5e0123021e01010e0b546f75722045696666656c01010a8030891f1d80b0640102800102030e0a436166c3a9204d61726ba38f00"
+   },
+   "response": {
+    "type": 144,
+    "seq": 2,
+    "status": 0,
+    "payload": "0002",
+    "body": "900200027d0c",
+    "framed": "c003900204027d0c00"
+   }
+  },
+  {
+   "name": "wp_list",
+   "what": "WP_LIST start 0, max 0 (all that fit)",
+   "request": {
+    "type": 18,
+    "seq": 3,
+    "payload": "000000",
+    "body": "120300000009ca",
+    "framed": "c003120301010309ca00"
+   },
+   "response": {
+    "type": 146,
+    "seq": 3,
+    "status": 0,
+    "payload": "000200020700000040331f1de81c5e0123001e0000000b546f75722045696666656c0100008030891f1d80b064010080000003000a436166c3a9204d61726b",
+    "body": "9203000200020700000040331f1de81c5e0123001e0000000b546f75722045696666656c0100008030891f1d80b064010080000003000a436166c3a9204d61726b0568",
+    "framed": "c0039203020203020701010a40331f1de81c5e0123021e01010e0b546f75722045696666656c01010a8030891f1d80b0640102800102030e0a436166c3a9204d61726b056800"
+   },
+   "decoded": {
+    "total": 2,
+    "waypoints": [
+     {
+      "id": 7,
+      "lat": 48.8584,
+      "lon": 2.2945,
+      "alt": 35,
+      "radius": 30,
+      "symbol": 0,
+      "flags": 0,
+      "name": "Tour Eiffel"
+     },
+     {
+      "id": 2147483649,
+      "lat": 48.8606,
+      "lon": 2.3376,
+      "alt": null,
+      "radius": 0,
+      "symbol": 3,
+      "flags": 0,
+      "name": "Café Mark"
+     }
+    ]
+   }
+  },
+  {
+   "name": "rt_begin",
+   "what": "RT_BEGIN id 0x1234, 3 points, name 'Paris walk'",
+   "request": {
+    "type": 32,
+    "seq": 4,
+    "payload": "341200000000000300000000000a50617269732077616c6b",
+    "body": "2004341200000000000300000000000a50617269732077616c6b3ed0",
+    "framed": "c00520043412010101010203010101010e0a50617269732077616c6b3ed000"
+   },
+   "response": {
+    "type": 160,
+    "seq": 4,
+    "status": 0,
+    "payload": "00",
+    "body": "a00400c4bd",
+    "framed": "c003a00403c4bd00"
+   }
+  },
+  {
+   "name": "rt_points",
+   "what": "RT_POINTS start 0, 3 points",
+   "request": {
+    "type": 33,
+    "seq": 5,
+    "payload": "00000340331f1de81c5e010105537461727430891f1d80b0640101064c6f7576726550601e1df8906601000a4e6f7472652d44616d65",
+    "body": "210500000340331f1de81c5e010105537461727430891f1d80b0640101064c6f7576726550601e1df8906601000a4e6f7472652d44616d6575db",
+    "framed": "c003210501290340331f1de81c5e010105537461727430891f1d80b0640101064c6f7576726550601e1df89066010e0a4e6f7472652d44616d6575db00"
+   },
+   "response": {
+    "type": 161,
+    "seq": 5,
+    "status": 0,
+    "payload": "000300",
+    "body": "a1050003002f78",
+    "framed": "c003a1050203032f7800"
+   },
+   "decoded": {
+    "next_expected": 3
+   }
+  },
+  {
+   "name": "rt_end",
+   "what": "RT_END with the zlib CRC-32 of the point records",
+   "request": {
+    "type": 34,
+    "seq": 6,
+    "payload": "48e66e25",
+    "body": "220648e66e25f1d8",
+    "framed": "c009220648e66e25f1d800"
+   },
+   "response": {
+    "type": 162,
+    "seq": 6,
+    "status": 0,
+    "payload": "002d11000003000000",
+    "body": "a206002d11000003000000191d",
+    "framed": "c003a206032d11010203010103191d00"
+   },
+   "decoded": {
+    "length_m": 4397,
+    "store_rev": 3
+   }
+  },
+  {
+   "name": "rt_list",
+   "what": "RT_LIST start 0, max 0",
+   "request": {
+    "type": 37,
+    "seq": 7,
+    "payload": "000000",
+    "body": "2507000000c26b",
+    "framed": "c0032507010103c26b00"
+   },
+   "response": {
+    "type": 165,
+    "seq": 7,
+    "status": 0,
+    "payload": "000100013412000000000003002d1100000a50617269732077616c6b",
+    "body": "a507000100013412000000000003002d1100000a50617269732077616c6b7d43",
+    "framed": "c003a507020104013412010101010203032d11010e0a50617269732077616c6b7d4300"
+   },
+   "decoded": {
+    "total": 1,
+    "routes": [
+     {
+      "id": 4660,
+      "loop": false,
+      "flags": 0,
+      "corridor": 0,
+      "npoints": 3,
+      "length_m": 4397,
+      "name": "Paris walk"
+     }
+    ]
+   }
+  },
+  {
+   "name": "rt_get",
+   "what": "RT_GET id 0x1234, start 0, max 0",
+   "request": {
+    "type": 38,
+    "seq": 8,
+    "payload": "34120000000000",
+    "body": "26083412000000000053f2",
+    "framed": "c00526083412010101010353f200"
+   },
+   "response": {
+    "type": 166,
+    "seq": 8,
+    "status": 0,
+    "payload": "00030000000340331f1de81c5e010105537461727430891f1d80b0640101064c6f7576726550601e1df8906601000a4e6f7472652d44616d65",
+    "body": "a60800030000000340331f1de81c5e010105537461727430891f1d80b0640101064c6f7576726550601e1df8906601000a4e6f7472652d44616d65e41b",
+    "framed": "c003a60802030101290340331f1de81c5e010105537461727430891f1d80b0640101064c6f7576726550601e1df89066010e0a4e6f7472652d44616d65e41b00"
+   },
+   "decoded": {
+    "npoints": 3,
+    "start": 0,
+    "points": [
+     {
+      "lat": 48.8584,
+      "lon": 2.2945,
+      "announce": true,
+      "must_reach": false,
+      "flags": 1,
+      "label": "Start"
+     },
+     {
+      "lat": 48.8606,
+      "lon": 2.3376,
+      "announce": true,
+      "must_reach": false,
+      "flags": 1,
+      "label": "Louvre"
+     },
+     {
+      "lat": 48.853,
+      "lon": 2.3499,
+      "announce": false,
+      "must_reach": false,
+      "flags": 0,
+      "label": "Notre-Dame"
+     }
+    ]
+   }
+  },
+  {
+   "name": "trk_info",
+   "what": "TRK_INFO after three logged points (times are the simulator's virtual UTC clock)",
+   "request": {
+    "type": 96,
+    "seq": 9,
+    "payload": "",
+    "body": "60090c87",
+    "framed": "c00560090c8700"
+   },
+   "response": {
+    "type": 224,
+    "seq": 9,
+    "status": 0,
+    "payload": "0003000000fc0300000100f1536502f15365",
+    "body": "e0090003000000fc0300000100f1536502f153658bf1",
+    "framed": "c003e0090203010103fc030102010af1536502f153658bf100"
+   },
+   "decoded": {
+    "count": 3,
+    "capacity": 1020,
+    "enabled": true,
+    "first_time": 1700000000,
+    "last_time": 1700000002
+   }
+  },
+  {
+   "name": "trk_read",
+   "what": "TRK_READ start 0, max 0 (up to 15 points; the first point starts a segment, flag bit 0)",
+   "request": {
+    "type": 97,
+    "seq": 10,
+    "payload": "0000000000",
+    "body": "610a0000000000b77c",
+    "framed": "c003610a0101010103b77c00"
+   },
+   "response": {
+    "type": 225,
+    "seq": 10,
+    "status": 0,
+    "payload": "00000000000340331f1d60095e0100f1536564000140331f1d70305e0101f1536564000040331f1d80575e0102f15365640000",
+    "body": "e10a00000000000340331f1d60095e0100f1536564000140331f1d70305e0101f1536564000040331f1d80575e0102f15365640000c093",
+    "framed": "c003e10a010101010a0340331f1d60095e0105f15365640f0140331f1d70305e0101f1536564010e40331f1d80575e0102f15365640103c09300"
+   },
+   "decoded": {
+    "start": 0,
+    "points": [
+     {
+      "lat": 48.8584,
+      "lon": 2.294,
+      "time": 1700000000,
+      "alt": 100,
+      "segment_start": true,
+      "damaged": false
+     },
+     {
+      "lat": 48.8584,
+      "lon": 2.295,
+      "time": 1700000001,
+      "alt": 100,
+      "segment_start": false,
+      "damaged": false
+     },
+     {
+      "lat": 48.8584,
+      "lon": 2.296,
+      "time": 1700000002,
+      "alt": 100,
+      "segment_start": false,
+      "damaged": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "nav_goto",
+   "what": "NAV_GOTO stored waypoint 7",
+   "request": {
+    "type": 48,
+    "seq": 11,
+    "payload": "0007000000",
+    "body": "300b0007000000cc3a",
+    "framed": "c003300b0207010103cc3a00"
+   },
+   "response": {
+    "type": 176,
+    "seq": 11,
+    "status": 0,
+    "payload": "00",
+    "body": "b00b0099ee",
+    "framed": "c003b00b0399ee00"
+   }
+  },
+  {
+   "name": "stream_set_nav",
+   "what": "STREAM_SET mask 1 (NAV_STATE once a second while navigating)",
+   "request": {
+    "type": 3,
+    "seq": 12,
+    "payload": "01",
+    "body": "030c0180c0",
+    "framed": "c006030c0180c000"
+   },
+   "response": {
+    "type": 131,
+    "seq": 12,
+    "status": 0,
+    "payload": "00",
+    "body": "830c00fbeb",
+    "framed": "c003830c03fbeb00"
+   }
+  },
+  {
+   "name": "nav_state_get",
+   "what": "NAV_STATE_GET",
+   "request": {
+    "type": 51,
+    "seq": 13,
+    "payload": "",
+    "body": "330d649c",
+    "framed": "c005330d649c00"
+   },
+   "response": {
+    "type": 179,
+    "seq": 13,
+    "status": 0,
+    "payload": "000501000000000000010040331f1de81c5e012823401f6f1500000000000025020000880100008c00",
+    "body": "b30d000501000000000000010040331f1de81c5e012823401f6f1500000000000025020000880100008c00d614",
+    "framed": "c003b30d030501010101010102010f40331f1de81c5e012823401f6f1501010101010325020103880101028c03d61400"
+   },
+   "decoded": {
+    "active": true,
+    "paused": false,
+    "gps_ok": true,
+    "arrived": false,
+    "off_route": false,
+    "heading_valid": true,
+    "mode": "goto",
+    "route_id": 0,
+    "leg": 0,
+    "legs": 1,
+    "target": [
+     48.8584,
+     2.2945
+    ],
+    "bearing": 90.0,
+    "heading": 80.0,
+    "distance_m": 548.7,
+    "xte_m": 0.0,
+    "remaining_m": 549,
+    "eta_s": 392,
+    "speed_ms": 1.4
+   }
+  },
+  {
+   "name": "nav_state_event",
+   "what": "NAV_STATE sent by the device on its own (type 0x40, its running seq, no status byte), STREAM_SET mask 1",
+   "response": {
+    "type": 64,
+    "seq": 1,
+    "status": null,
+    "payload": "0501000000000000010040331f1de81c5e012823401f6f1500000000000025020000880100008c00",
+    "body": "40010501000000000000010040331f1de81c5e012823401f6f1500000000000025020000880100008c00e990",
+    "framed": "c00540010501010101010102010f40331f1de81c5e012823401f6f1501010101010325020103880101028c03e99000"
+   },
+   "decoded": {
+    "active": true,
+    "paused": false,
+    "gps_ok": true,
+    "arrived": false,
+    "off_route": false,
+    "heading_valid": true,
+    "mode": "goto",
+    "route_id": 0,
+    "leg": 0,
+    "legs": 1,
+    "target": [
+     48.8584,
+     2.2945
+    ],
+    "bearing": 90.0,
+    "heading": 80.0,
+    "distance_m": 548.7,
+    "xte_m": 0.0,
+    "remaining_m": 549,
+    "eta_s": 392,
+    "speed_ms": 1.4
+   },
+   "note": "no request: the frame is a device to host event, the payload is the 40 byte nav state record of section 5.4"
+  },
+  {
+   "name": "err_not_found",
+   "what": "RT_GET of an unknown route id -> NOT_FOUND (4)",
+   "request": {
+    "type": 38,
+    "seq": 14,
+    "payload": "77770000000000",
+    "body": "260e77770000000000ef6b",
+    "framed": "c005260e77770101010103ef6b00"
+   },
+   "response": {
+    "type": 166,
+    "seq": 14,
+    "status": 4,
+    "payload": "04",
+    "body": "a60e042ba0",
+    "framed": "c006a60e042ba000"
+   }
+  },
+  {
+   "name": "err_unknown_type",
+   "what": "type 0x04 is not defined -> UNKNOWN_TYPE (1)",
+   "request": {
+    "type": 4,
+    "seq": 15,
+    "payload": "",
+    "body": "040f2420",
+    "framed": "c005040f242000"
+   },
+   "response": {
+    "type": 132,
+    "seq": 15,
+    "status": 1,
+    "payload": "01",
+    "body": "840f01192b",
+    "framed": "c006840f01192b00"
+   }
+  },
+  {
+   "name": "err_malformed",
+   "what": "WP_PUT with count 0 -> MALFORMED (2)",
+   "request": {
+    "type": 16,
+    "seq": 16,
+    "payload": "00",
+    "body": "1010008c8c",
+    "framed": "c0031010038c8c00"
+   },
+   "response": {
+    "type": 144,
+    "seq": 16,
+    "status": 2,
+    "payload": "02",
+    "body": "9010029497",
+    "framed": "c006901002949700"
+   }
+  },
+  {
+   "name": "err_bad_param",
+   "what": "WP_PUT with latitude 91 degrees -> BAD_PARAM (3)",
+   "request": {
+    "type": 16,
+    "seq": 17,
+    "payload": "0109000000807f3d36002d310100800000000003426164",
+    "body": "10110109000000807f3d36002d310100800000000003426164b10a",
+    "framed": "c00510110109010105807f3d36042d310102800101010703426164b10a00"
+   },
+   "response": {
+    "type": 144,
+    "seq": 17,
+    "status": 3,
+    "payload": "03",
+    "body": "90110384b4",
+    "framed": "c00690110384b400"
+   }
+  },
+  {
+   "name": "hello_populated",
+   "what": "HELLO after the steps above: 2 waypoints, 1 route, store_rev counts the changes",
+   "request": {
+    "type": 1,
+    "seq": 18,
+    "payload": "0107766563746f7273",
+    "body": "01120107766563746f727323bb",
+    "framed": "c00e01120107766563746f727323bb00"
+   },
+   "response": {
+    "type": 129,
+    "seq": 18,
+    "status": 0,
+    "payload": "0001f0005f03000080001000e8030200010003000000326f0200a0a1a2a3a4a5a6a70373696d0474657374",
+    "body": "81120001f0005f03000080001000e8030200010003000000326f0200a0a1a2a3a4a5a6a70373696d0474657374b0f6",
+    "framed": "c00381120301f0035f03010280021004e8030202010203010104326f0214a0a1a2a3a4a5a6a70373696d0474657374b0f600"
+   },
+   "decoded": {
+    "ver": 1,
+    "max_frame": 240,
+    "features": 863,
+    "max_wp": 128,
+    "max_rt": 16,
+    "max_pts": 1000,
+    "wp_count": 2,
+    "rt_count": 1,
+    "store_rev": 3,
+    "free_bytes": 159538,
+    "device_id": "a0a1a2a3a4a5a6a7",
+    "model": "sim",
+    "fw": "test"
+   }
+  },
+  {
+   "name": "err_full",
+   "what": "WP_PUT of a waypoint when the 128 waypoint store is full -> FULL (6); the store was filled with ids 1000.. first",
+   "request": {
+    "type": 16,
+    "seq": 19,
+    "payload": "018813000000e1f50500e1f505008000000000056578747261",
+    "body": "1013018813000000e1f50500e1f50500800000000005657874726150c5",
+    "framed": "c0061013018813010104e1f50504e1f50502800101010905657874726150c500"
+   },
+   "response": {
+    "type": 144,
+    "seq": 19,
+    "status": 6,
+    "payload": "06",
+    "body": "9013064382",
+    "framed": "c006901306438200"
+   }
+  },
+  {
+   "name": "wp_put2_two",
+   "what": "WP_PUT2 of two wp2 records: id 7 with time 2026-01-01 00:00 UTC and symbol 1 (flag), a device style id with time 0 (unknown) and symbol 15 (shelter)",
+   "request": {
+    "type": 19,
+    "seq": 21,
+    "payload": "02220700000040331f1de81c5e0123001e0001000b546f75722045696666656c00b95569210100008030891f1d80b06401008000000f000a436166c3a9204d61726b00000000",
+    "body": "131502220700000040331f1de81c5e0123001e0001000b546f75722045696666656c00b95569210100008030891f1d80b06401008000000f000a436166c3a9204d61726b000000005155",
+    "framed": "c006131502220701010a40331f1de81c5e0123021e02010d0b546f75722045696666656c06b955692101010a8030891f1d80b06401028001020f0c0a436166c3a9204d61726b01010103515500"
+   },
+   "response": {
+    "type": 147,
+    "seq": 21,
+    "status": 0,
+    "payload": "0002",
+    "body": "931500025251",
+    "framed": "c00393150402525100"
+   },
+   "decoded": {
+    "stored": 2
+   }
+  },
+  {
+   "name": "wp_list2",
+   "what": "WP_LIST2 start 0, max 0: wp2 records (len, v1 record, time)",
+   "request": {
+    "type": 20,
+    "seq": 22,
+    "payload": "000000",
+    "body": "14160000006ea0",
+    "framed": "c00314160101036ea000"
+   },
+   "response": {
+    "type": 148,
+    "seq": 22,
+    "status": 0,
+    "payload": "00020002220700000040331f1de81c5e0123001e0001000b546f75722045696666656c00b95569210100008030891f1d80b06401008000000f000a436166c3a9204d61726b00000000",
+    "body": "941600020002220700000040331f1de81c5e0123001e0001000b546f75722045696666656c00b95569210100008030891f1d80b06401008000000f000a436166c3a9204d61726b00000000ada7",
+    "framed": "c003941602020402220701010a40331f1de81c5e0123021e02010d0b546f75722045696666656c06b955692101010a8030891f1d80b06401028001020f0c0a436166c3a9204d61726b01010103ada700"
+   },
+   "decoded": {
+    "total": 2,
+    "waypoints": [
+     {
+      "id": 7,
+      "lat": 48.8584,
+      "lon": 2.2945,
+      "alt": 35,
+      "radius": 30,
+      "symbol": 1,
+      "flags": 0,
+      "name": "Tour Eiffel",
+      "time": 1767225600
+     },
+     {
+      "id": 2147483649,
+      "lat": 48.8606,
+      "lon": 2.3376,
+      "alt": null,
+      "radius": 0,
+      "symbol": 15,
+      "flags": 0,
+      "name": "Café Mark",
+      "time": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "wp_list2_page",
+   "what": "WP_LIST2 start 1, max 1",
+   "request": {
+    "type": 20,
+    "seq": 23,
+    "payload": "010001",
+    "body": "1417010001cbf1",
+    "framed": "c0041417010401cbf100"
+   },
+   "response": {
+    "type": 148,
+    "seq": 23,
+    "status": 0,
+    "payload": "00020001210100008030891f1d80b06401008000000f000a436166c3a9204d61726b00000000",
+    "body": "941700020001210100008030891f1d80b06401008000000f000a436166c3a9204d61726b000000007845",
+    "framed": "c0039417020204012101010a8030891f1d80b06401028001020f0c0a436166c3a9204d61726b01010103784500"
+   },
+   "decoded": {
+    "total": 2,
+    "waypoints": [
+     {
+      "id": 2147483649,
+      "lat": 48.8606,
+      "lon": 2.3376,
+      "alt": null,
+      "radius": 0,
+      "symbol": 15,
+      "flags": 0,
+      "name": "Café Mark",
+      "time": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "wp_list_after_put2",
+   "what": "v1 WP_LIST of the same store: the v1 layout, no time",
+   "request": {
+    "type": 18,
+    "seq": 24,
+    "payload": "000000",
+    "body": "1218000000b1cf",
+    "framed": "c0031218010103b1cf00"
+   },
+   "response": {
+    "type": 146,
+    "seq": 24,
+    "status": 0,
+    "payload": "000200020700000040331f1de81c5e0123001e0001000b546f75722045696666656c0100008030891f1d80b06401008000000f000a436166c3a9204d61726b",
+    "body": "9218000200020700000040331f1de81c5e0123001e0001000b546f75722045696666656c0100008030891f1d80b06401008000000f000a436166c3a9204d61726b74d8",
+    "framed": "c0039218020203020701010a40331f1de81c5e0123021e02010e0b546f75722045696666656c01010a8030891f1d80b06401028001020f0e0a436166c3a9204d61726b74d800"
+   },
+   "decoded": {
+    "total": 2,
+    "waypoints": [
+     {
+      "id": 7,
+      "lat": 48.8584,
+      "lon": 2.2945,
+      "alt": 35,
+      "radius": 30,
+      "symbol": 1,
+      "flags": 0,
+      "name": "Tour Eiffel"
+     },
+     {
+      "id": 2147483649,
+      "lat": 48.8606,
+      "lon": 2.3376,
+      "alt": null,
+      "radius": 0,
+      "symbol": 15,
+      "flags": 0,
+      "name": "Café Mark"
+     }
+    ]
+   }
+  },
+  {
+   "name": "wp_put_keeps_time",
+   "what": "v1 WP_PUT on id 7 (moved, renamed): a v1 record has no time, the stored time is kept",
+   "request": {
+    "type": 16,
+    "seq": 25,
+    "payload": "0107000000582f1f1d00195e0123001e0001000645696666656c",
+    "body": "10190107000000582f1f1d00195e0123001e0001000645696666656c5835",
+    "framed": "c00510190107010105582f1f1d05195e0123021e02010a0645696666656c583500"
+   },
+   "response": {
+    "type": 144,
+    "seq": 25,
+    "status": 0,
+    "payload": "0001",
+    "body": "901900018c8f",
+    "framed": "c003901904018c8f00"
+   }
+  },
+  {
+   "name": "wp_list2_after_put",
+   "what": "WP_LIST2 after that v1 WP_PUT: id 7 still has its time",
+   "request": {
+    "type": 20,
+    "seq": 26,
+    "payload": "000000",
+    "body": "141a0000005cef",
+    "framed": "c003141a0101035cef00"
+   },
+   "response": {
+    "type": 148,
+    "seq": 26,
+    "status": 0,
+    "payload": "000200021d07000000582f1f1d00195e0123001e0001000645696666656c00b95569210100008030891f1d80b06401008000000f000a436166c3a9204d61726b00000000",
+    "body": "941a000200021d07000000582f1f1d00195e0123001e0001000645696666656c00b95569210100008030891f1d80b06401008000000f000a436166c3a9204d61726b0000000027a1",
+    "framed": "c003941a020204021d07010105582f1f1d05195e0123021e0201080645696666656c06b955692101010a8030891f1d80b06401028001020f0c0a436166c3a9204d61726b0101010327a100"
+   },
+   "decoded": {
+    "total": 2,
+    "waypoints": [
+     {
+      "id": 7,
+      "lat": 48.8583,
+      "lon": 2.2944,
+      "alt": 35,
+      "radius": 30,
+      "symbol": 1,
+      "flags": 0,
+      "name": "Eiffel",
+      "time": 1767225600
+     },
+     {
+      "id": 2147483649,
+      "lat": 48.8606,
+      "lon": 2.3376,
+      "alt": null,
+      "radius": 0,
+      "symbol": 15,
+      "flags": 0,
+      "name": "Café Mark",
+      "time": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "store_digest",
+   "what": "STORE_DIGEST with an empty request (waypoints and routes)",
+   "request": {
+    "type": 21,
+    "seq": 27,
+    "payload": "",
+    "body": "151bd342",
+    "framed": "c005151bd34200"
+   },
+   "response": {
+    "type": 149,
+    "seq": 27,
+    "status": 0,
+    "payload": "00850000000200010006a8695e4736fb71",
+    "body": "951b00850000000200010006a8695e4736fb710f3f",
+    "framed": "c003951b02850101020202010b06a8695e4736fb710f3f00"
+   },
+   "decoded": {
+    "store_rev": 133,
+    "wp_count": 2,
+    "rt_count": 1,
+    "wp_digest": 1583982598,
+    "rt_digest": 1912288839
+   },
+   "note": "wp_digest = sum mod 2^32 of zlib crc32 of each wp2 body (time included); rt_digest = the same over each route header (id, flags, corridor, npoints, name) followed by its points as RT_GET sends them"
+  },
+  {
+   "name": "store_digest_wp",
+   "what": "STORE_DIGEST which 1 (waypoints only; rt_digest 0)",
+   "request": {
+    "type": 21,
+    "seq": 28,
+    "payload": "01",
+    "body": "151c013032",
+    "framed": "c006151c01303200"
+   },
+   "response": {
+    "type": 149,
+    "seq": 28,
+    "status": 0,
+    "payload": "00850000000200010006a8695e00000000",
+    "body": "951c00850000000200010006a8695e00000000e326",
+    "framed": "c003951c02850101020202010506a8695e01010103e32600"
+   },
+   "decoded": {
+    "store_rev": 133,
+    "wp_count": 2,
+    "rt_count": 1,
+    "wp_digest": 1583982598,
+    "rt_digest": 0
+   }
+  },
+  {
+   "name": "store_digest_rt",
+   "what": "STORE_DIGEST which 2 (routes only; wp_digest 0)",
+   "request": {
+    "type": 21,
+    "seq": 29,
+    "payload": "02",
+    "body": "151d026231",
+    "framed": "c006151d02623100"
+   },
+   "response": {
+    "type": 149,
+    "seq": 29,
+    "status": 0,
+    "payload": "008500000002000100000000004736fb71",
+    "body": "951d008500000002000100000000004736fb71e224",
+    "framed": "c003951d028501010202020101010101074736fb71e22400"
+   },
+   "decoded": {
+    "store_rev": 133,
+    "wp_count": 2,
+    "rt_count": 1,
+    "wp_digest": 0,
+    "rt_digest": 1912288839
+   }
+  },
+  {
+   "name": "err_wp_put2_short",
+   "what": "WP_PUT2 with a wp2 len that ends before the time -> MALFORMED (2)",
+   "request": {
+    "type": 19,
+    "seq": 30,
+    "payload": "01180900000080969800809698000080000000000553686f727400b95569",
+    "body": "131e01180900000080969800809698000080000000000553686f727400b9556901fc",
+    "framed": "c006131e01180901010480969804809698010280010101070553686f727406b9556901fc00"
+   },
+   "response": {
+    "type": 147,
+    "seq": 30,
+    "status": 2,
+    "payload": "02",
+    "body": "931e02cbed",
+    "framed": "c006931e02cbed00"
+   }
+  },
+  {
+   "name": "err_digest_bad_param",
+   "what": "STORE_DIGEST which 4 (undefined bit) -> BAD_PARAM (3)",
+   "request": {
+    "type": 21,
+    "seq": 31,
+    "payload": "04",
+    "body": "151f04c637",
+    "framed": "c006151f04c63700"
+   },
+   "response": {
+    "type": 149,
+    "seq": 31,
+    "status": 3,
+    "payload": "03",
+    "body": "951f037b7c",
+    "framed": "c006951f037b7c00"
+   }
+  }
+ ]
+}

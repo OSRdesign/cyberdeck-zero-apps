@@ -207,7 +207,7 @@ boards. If one of these misbehaves, the status page and the log (`journalctl`, l
 ## Places (0.4.0, Rename 0.4.1)
 
 Places are spots you name and keep: a car park, a camp, a view. They show on the map as pins, they are listed on a page of their own, and
-they can come in from and go out to GPX files. They stay on this device; nothing is sent anywhere (no Bluetooth, no network).
+they can come in from and go out to GPX files. They stay on this device until you send them to a T114 yourself (see [T114 waypoints](#t114-waypoints-050)); there is no network.
 
 **What was tried on a board.** Places was tried on seveninch (Pi 4B, 800x480) with a keyboard. **Not tested on a board:** the touch steps (the 3 s hold, the Menu button, the taps), a real export to a USB stick, 2000 places at once, a damaged `places.gpx`, Alt+Tab, the keyboard focus ring (checked only in headless scenes), and the portrait boards.
 
@@ -237,12 +237,12 @@ position the list is sorted by newest and says so in amber. With a physical keyb
 ignoring case, at once; Esc clears the text, a second Esc goes back). Without a keyboard there is no search field: use Sort by Name. Each row is the name (cut
 with dots), the distance in green, and a chevron. The order is computed when the page opens and when Sort or the search changes, never under your finger; the
 distances refresh every 10 s.
-**Options of a row** (Ctrl+O, or a hold of 3 s on the row): Show on map, Rename (Ctrl+R), Edit position, Export this place, Delete (it asks), then Import GPX and Export all
+**Options of a row** (Ctrl+O, or a hold of 3 s on the row): Show on map, Rename (Ctrl+R), Edit position, Export this place, Send to T114 (Ctrl+S), Delete (it asks), then Import GPX and Export all
 places. Ctrl+O on an empty list offers the last two. The list can hold **2000** places; at 2000 Add is dimmed and the map menu's Add rows say "Places are full".
 
-**The place page.** The name (two lines at most), the distance and direction, the note when there is one, and, for a name over 24 bytes, a grey line "The T114 keeps 24 bytes. It shows: ... Atlas keeps the full name." (a
-note for later: nothing is sent to a T114 in this version, and the stored name is never cut). Rows: Latitude, Longitude, Elevation, Created (UTC, grey information), then
-**Show on map** (centres the place at zoom 16 or closer, selects it, switches Follow off), **Rename**, **Edit position**, **Delete**.
+**The place page.** The name (two lines at most), the distance and direction, the note when there is one, and, for a name over 24 bytes, a grey line "The T114 keeps 24 bytes. It shows: ... Atlas keeps the full name." (the
+T114 cuts a name when you send it; the name stored in Places is never cut). Rows: Latitude, Longitude, Elevation, Created (UTC, grey information), then
+**Show on map** (centres the place at zoom 16 or closer, selects it, switches Follow off), **Rename**, **Edit position**, **Send to T114** (Ctrl+S), **Delete**.
 **Delete** asks with the focus on Cancel (Enter alone cancels; Tab, Right or Down moves the ring to Delete and Enter confirms; Left, Up or Shift+Tab go back; a tap works too) and cannot be undone; Atlas keeps one backup, `places.gpx.bak`.
 **Edit position:** one field, "latitude, longitude": `12.3456, 65.4321`, `N 12.3456 E 65.4321`, `12.3456 S, 65.4321 W` (signs or N S E W); Use map centre and Use my position fill it;
 a wrong text is explained in one line and the field stays. By keys: Tab / Shift+Tab or Down / Up walk a blue ring over Use map centre, Use my position, the field, Cancel and Save; Left / Right move between the two buttons of a row; Enter acts (in the field it saves). Typing a new position or Use map centre clears the place's elevation (it shows "unknown"); Use my position sets it from a 3D fix (else clears it).
@@ -255,11 +255,46 @@ Only places (waypoints) are read, with name, position, elevation, time, symbol a
 A file that is not GPX, is cut or damaged, or is over 16 MB says so and changes nothing; a file with tracks only says "No places in this file".
 
 **Export.** Menu > Export places (or "Export this place" in a row's options): a GPX 1.1 file with name, position, elevation, time, symbol and note of each place. **What**: all places or the one;
-**Where**: the first USB stick or card, else your home folder (the row opens a folder chooser to change it); **File**: `places-2026-12-06.gpx`, or `<name>.gpx` for one place (a name that exists gets -2, -3...). Save file
+**Where**: the first USB stick or card that is really mounted (an empty folder under /mnt, /media or /run/media with nothing mounted on it is not a stick), else your home folder (the row opens a folder chooser to change it); **File**: `places-2026-12-06.gpx`, or `<name>.gpx` for one place (a name that exists gets -2, -3...). Save file
 writes it through a temporary file and tells you where it went. If the stick is full or read-only it says so, and nothing is left behind.
 
 **Where the places are kept.** `~/.local/share/cyberdeckzero/places/places.gpx` is the whole store (any GPX viewer opens it); `places.gpx.bak` is the file as it was before your last change. Every change
 is written whole through a temporary file and a rename, so a power cut leaves the old file. A damaged `places.gpx` is kept next to the new one as `places.gpx.damaged`. Atlas has no setting for Places.
+
+## T114 waypoints (0.5.0)
+
+A **T114** is the small GPS and mesh device ("T114-GPS") that Atlas can already use as a Bluetooth GPS. With firmware 0.10.0 or newer it also keeps **waypoints**: named spots, up to 128. Atlas can **send** your places to it,
+**receive** the waypoints it holds (the marks you made on the T114 included) and **back them up to a file**. It does this over the same Bluetooth link, and it follows the same rule as everything else in Atlas that touches a device:
+**you see what would happen before anything is written**, and Atlas never deletes a waypoint on the T114, never pairs it, never switches Bluetooth on.
+
+**What was tried on a board.** Tried on seveninch (Pi 4B, 800x480) with a real T114-GPS on firmware 0.11.0. **Not tested on hardware:** the T114 switched off in the middle of a send (Link lost), leaving Atlas in the middle of a send, the real error text when another device holds the T114, and firmware 0.10.0 (a scripted T114 only). The steps are in [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md), T11.
+
+**Before you start.** Pair the T114 in the launcher's Settings > Bluetooth, then choose it in Atlas: Settings > GPS receiver > Device. One device does both jobs (the GPS and the waypoints). The T114 talks to one device at a time: close the phone app that may hold it.
+
+**The T114 page.** Map menu > **T114 waypoints** (key **T** on the map). The card at the top is the link: the name, how it is (Connected, Connecting..., Not connected, In use by another device, Bluetooth is off, No T114 chosen,
+Not paired, Firmware too old; the page's title is just "T114", and "Receive" on the receive page) and, when it is connected, the firmware, the waypoints it holds ("8 of 128"), its free space and, when the Bluetooth GPS is on for the same T114, its battery. Atlas connects when the page opens and tries again every few seconds while
+it is open. The three rows are dimmed until the T114 is connected; a press on a dimmed row says why (a line, or a short dialog). Keys: **Ctrl+S** Send, **Ctrl+R** Receive, **Ctrl+B** Back up, Esc back. When you leave the pages the link is let go
+(a link the GPS holds stays).
+
+**Send places to T114.** Step 1, which places: **All places**, **Places on the map view** (the ones the Map tab shows now) or **Pick places** (a list with a box in front of each: a tap or **Space** ticks, **Ctrl+A** ticks all or none, the buttons are
+Cancel, All / None and Next with the count; Tab and the arrow keys reach the buttons). Step 2 is the **preview**, always: Atlas reads the T114's waypoints first, then counts what would happen, one group per place:
+**New** (will be sent), **Name cut to 24 bytes** (the T114 keeps 24 bytes of a name; the row shows the name as it will get it and "was 63 bytes"; Atlas keeps the full name), **Already there** (the T114 holds the same place: the same name, ignoring case,
+within 5 m), **No room (128 limit)** (the T114 is full: the first places that fit are sent, in list order, the rest are listed in red and the amber note says how to make room: delete waypoints on the T114 itself) and **Skipped** (the same place
+twice in your selection). The button says **Send 12**; it is dimmed when there is nothing to send. With firmware 0.10.0 an amber line says the T114 keeps no time: the places go without it. Only the button starts the sending. Progress shows a bar, "7 of 12" and the name
+of the place being sent; **Cancel** (or Esc) stops after the place in flight, no question asked: what was sent stays and sending again is safe. The result is a dialog: "12 sent, 2 already there, 1 skipped.", or "Cancelled", or "Link lost":
+"7 of 12 sent; the rest was not sent. Sending again is safe." with **Send again**, which goes back to the preview (the places that arrived now count as Already there). Atlas sends one place at a time and counts only what the T114 confirmed.
+
+**Send to T114 on one place.** On the place page, and in a Places row's options (Ctrl+S on the row): the T114 page connects, reads the T114 and shows the preview of that one place.
+
+**Receive from T114.** Atlas reads all the waypoints ("Reading the T114", a bar, Cancel), then shows a preview: **New** and **Marks made on the T114** (the points you made with "mark here": they keep their name "Mark 3" and their date and time, shown in the list; with firmware 0.10.0 they
+have no date) are ticked and can be unticked; **Already here** (the same name within 5 m of a place you have) and **No position** are greyed and cannot be added. **Add 5 to Places** adds the ticked ones in one save; the places get the T114's name and symbol. If Places is full (2000) the button is dimmed and an amber
+note says so. Receiving again offers only the places you unticked the first time (everything you added is Already here). A T114 with no waypoints says "Nothing to receive".
+
+**Back up the T114 to a file.** Reads everything on the T114 and saves it as a GPX file, `t114-2026-12-07.gpx` (the page is titled "T114 backup"), to the first USB stick or else the home folder (the **Where** row opens the same folder chooser as Export). Places is not changed. A waypoint without a position is left out. If the stick is full or read-only it says so, and if no stick is mounted there any more it says "No USB stick found. Choose another place."; nothing is written. The Where row works as in Export: a stick only when one is really mounted, else the home folder.
+
+**If you leave Atlas while a send is going (Alt+Tab, or the launcher closes it), the send is cancelled cleanly: what the T114 confirmed stays, nothing is half-written, and the result says Cancelled when you come back.
+
+**What Atlas does not do.** It does not delete a waypoint on the T114 (a full T114 is emptied with its own buttons), does not send routes, has no "Go to on the T114", does not pair, does not switch Bluetooth on, and does not scan. If the link is lost while sending or reading it stops and says so; nothing is half-written on your side, and what the T114 already has stays there.
 
 ## Map files: where they come from
 
@@ -331,7 +366,7 @@ comes with the recording of tracks.
   length, and 2x is the engine's largest scale (the one over-zoom level magnifies further, blurred). Keep Auto; zoom
   15 is the first level with street names, 16-17 for house numbers. Sharper text on the deck needs 512 px ("@2x")
   tiles in the imported file (the engine draws them 1:1 at 2x) or the vector rendering of a later phase.
-- No tracks yet; no area download (the engine's phase 0.2, Geoapify only). **Places:** GPX waypoints only (tracks, routes and every other tag are left out of an import and not kept), at most 2000, a file of at most 16 MB; every place is a pin (the GPX symbol text is kept and exported, not drawn); no undo for a delete (the one backup is the file before the last change); names compare ignoring ASCII case only; the 3 s hold needs a still finger (a trembling one cancels it: the Menu button does the same); search only with a physical keyboard; nothing is sent to a T114 or any Bluetooth device.
+- No tracks yet; no area download (the engine's phase 0.2, Geoapify only). **Places:** GPX waypoints only (tracks, routes and every other tag are left out of an import and not kept), at most 2000, a file of at most 16 MB; every place is a pin (the GPX symbol text is kept and exported, not drawn); no undo for a delete (the one backup is the file before the last change); names compare ignoring ASCII case only; the 3 s hold needs a still finger (a trembling one cancels it: the Menu button does the same); search only with a physical keyboard. **T114 (0.5.0):** Atlas sends, receives and backs up waypoints and nothing else: it never deletes a waypoint on the T114, never pairs it, has no Go to and no routes; it talks to one T114, the one chosen for the GPS, and the T114 talks to one device at a time.
 - One source on the map at a time (all files, one file, or one online source); no overlay of an online source over a
   file.
 - Vector tiles (pbf), WebP and brotli / zstd PMTiles directories are refused (raster first).

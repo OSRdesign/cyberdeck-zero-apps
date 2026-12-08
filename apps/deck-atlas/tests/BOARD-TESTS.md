@@ -258,6 +258,38 @@ Before: put the sample file on the board, `scp apps/deck-atlas/tests/fixtures/pl
 
 Not tested without a board: the touch hold on a finger, a stick pulled out during a save, a Zero 2 W reading 2000 places from the SD card (about 400 KB: expected under a second).
 
+## T11. T114 waypoints (0.5.0; 30 minutes, the deck or seveninch first, with the real T114-GPS on firmware 0.11.0; owner and Controller)
+
+The PC tests cover the logic (the NavLink frames against the firmware's byte vectors, the plans and their counts, the client's timeouts, retries, cancel and lost link, the transport on a scripted BlueZ, the pages' words) and the scenes draw every
+page and state at eight sizes against a **scripted T114**; the real backend runs against a mock BlueZ with a NavLink T114 written again in Python (`tests/ble/run_mock.sh`). What the PC cannot tell, and this test is for: **the real NavLink link to a real T114** (pairing and
+authentication, the MTU, the real answers), **the real error text when another device holds the T114**, how long a send of a dozen places takes, and the radio sharing with the GPS. **Firmware 0.10.0 (the v1 messages, no time) is not available to try: that
+path is exercised by the mock only.** Nothing here may delete anything on the T114; if a step makes the T114 lose a waypoint, stop and report it.
+
+Before: the T114 is **paired in the launcher first** (Settings > Bluetooth; Atlas never pairs) and chosen in Atlas (Settings > GPS receiver > Device). Make 3 places in Atlas with names that are easy to tell apart ("T11 one", "T11 two", "T11 three": the sample file
+`tests/fixtures/places/sample.gpx` also gives a few; one name over 24 bytes, e.g. "T11 three has a name longer than the T114 keeps"). On the T114 make 2 marks with its "mark here" button outdoors or at a window (it refuses a mark without a fix) and note how many waypoints it holds. The Controller reads
+the log (`[deck-atlas] t114: ...`; it holds no name, position, address or frame byte).
+
+1. **The page and the link.** Map menu > T114 waypoints (or T). The card says Connecting..., then Connected, with firmware 0.11.0, "<n> of 128", free space and (with the Bluetooth GPS on for this T114) the battery; with the GPS off or on USB there is no Battery line. The three rows are live.
+   Esc: back on the map. Open it again with the GPS on for the T114 too: both work, neither drops the other (the GPS keeps its fix).
+2. **Not connected.** Switch the T114 off: within a few seconds the card says Not connected (amber), the rows dim, and pressing one shows "Switch the T114 on and keep it close..." as a notice. Switch it on: the card comes back to Connected by itself (about every 3 s it tries).
+3. **In use by another device (the guess).** Connect a phone's app to the T114 and open the page: the card should say **In use by another device**. This is a **guess**: BlueZ cannot say why the T114 does not answer, so Atlas shows it only when the connect error says "refused" or "busy". If the card
+   says Not connected instead, that is the finding: write down the exact error (the log line `navlink:` of the failed connect has no address, the Controller reads the journal) so the words can be matched to the real text. Disconnect the phone: Connected again.
+4. **Send 3 places.** T114 waypoints > Send places to T114 > Pick places: tick the 3 test places (Space or a tap), Next, 3. The **preview** says "3 to send" with New 2, Name cut to 24 bytes 1 (the row shows the cut name and "was 47 bytes"), Already there 0. Nothing is on the T114 yet (check with its own list if it has one). Send 3: the progress counts 1 of 3, 2 of 3, 3 of 3 and
+   the result says "3 sent." The T114 page shows the new count and the T114's own screen lists the three (the long name cut to 24 bytes, no time on 0.10, a time on 0.11). **Send the same 3 again:** the preview says Already there 3 and "Nothing to send"; Send 0 is dimmed.
+5. **Send to T114 on one place** (place page or a row's options, or Ctrl+S): connects, reads, preview "1 to send" or "Nothing to send".
+6. **Receive.** T114 waypoints > Receive from T114: the preview says "n to add": New (the ones not in Places), Marks made on the T114 with their dates, Already here (the 3 you sent), No position (none expected). Untick one, Add: the result names the counts and Places grows by that many; the marks keep "Mark n" and
+   their time (Created on the place page). Receive again: everything you added is Already here, so it offers only the places you unticked (1 to add if you unticked one; "0 to add" if you added them all).
+7. **Back up to a file.** Back up the T114 to a file > Save file: "Saved", "<n> waypoints in the Home folder (or on the USB stick) as t114-<date>.gpx". Open the file on the PC in any GPX viewer: the waypoints, with times on 0.11. Places is unchanged. Where > another folder, Save file again: `t114-<date>-2.gpx` is not overwritten.
+8. **Link lost while sending.** Send 12 places (import the sample file twice? or use "Pick places" with all) and switch the T114 off after the third: the dialog says "Link lost" with the count the T114 confirmed; "Send again" waits for the link, reads again and shows a preview in which those places are Already there. The T114 holds no duplicate and no half-written waypoint.
+9. **Cancel.** Start a send of many places, press Esc: "Stopping...", then "Cancelled" with the count; what was sent stays.
+10. **Full T114** (only if you can fill it to 126 or more without deleting anything you need; else skip): the preview says No room and sends only what fits; the T114 answering FULL ends the send with "No room on the T114".
+11. **Firmware.** Not testable (no 0.10.0 or 0.9.x device here): the v1 path, "Firmware too old" and the amber "keeps no time" notices were seen in scenes only.
+12. **Never.** At no step may Atlas delete a waypoint, pair, trust, remove or scan: `journalctl --user` and `bluetoothctl` show no such call; the Settings > Bluetooth list of the launcher is unchanged.
+
+**Result (owner, seveninch, a real T114-GPS on firmware 0.11.0, draft.3 then draft.4):** the steps passed; the stick default found in round 1 is fixed (a stick is offered only when really mounted; Where defaults to the Home folder). **Owner to-dos, not tested on hardware:** (a) a real power-off of the T114 in the middle of a send (step 8: Link lost), (b) leaving Atlas in the middle of a send (Alt+Tab: the send is cancelled, nothing half-written), (c) the real error text when a phone holds the T114 (step 3: "In use by another device" is a guess; if the card says Not connected, write down the exact connect error).
+
+Not tested without a board: everything above, and the touch steps on a finger (the harness taps the same widgets), a send of 128 places (about a minute: one place per request is the default), two T114s.
+
 ## T8 record (0.3.0~draft.2 and the owner's outdoor tests; the 0.3.0 package is a rebuild of the draft.3 code)
 
 seveninch, Pi 4B 800x480, T114-GPS firmware 0.10.0: installed OK; step 1 (choose) PASS; step 2/3 link, battery, updates PASS (no fix indoors in

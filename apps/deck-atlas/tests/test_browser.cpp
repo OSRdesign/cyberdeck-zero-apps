@@ -7,9 +7,11 @@
  */
 #include "check.hpp"
 #include "browser.hpp"
+#include "places_model.hpp"
 
 #include <fcntl.h>
 #include <map>
+#include <set>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -33,6 +35,13 @@ public:
         out = it->second;
         return true;
     }
+};
+
+/* a scripted mount table: only the folders in `mounts` have something mounted on them */
+class MountLister : public FakeLister {
+public:
+    std::set<std::string> mounts;
+    bool is_mount(const std::string &path) override { return mounts.count(path) > 0; }
 };
 
 DirEntry D(const char *n) { return {n, true, 0}; }
@@ -169,6 +178,62 @@ void test_browser()
     CHECK_EQ(r[3].path, std::string("/mnt/usb"));
     CHECK(r[0].kind == RowKind::Root);
     CHECK_EQ(browser_roots(roots, "", "").size(), static_cast<std::size_t>(3));
+
+    /* only a stick that is really mounted is offered (a board's empty /mnt/cyberdeck is no stick; Export, Back up and the file browsers use this one helper) */
+    {
+        MountLister m;
+        m.dir("/mnt", {D("cyberdeck")});
+        m.dir("/media/deck", {D("STICK")});
+        m.dir("/media", {D("deck")});
+        std::vector<BrowserRow> rr = browser_roots(m, "/home/deck", "deck");
+        CHECK_EQ(rr.size(), static_cast<std::size_t>(1));   /* Home only: nothing is mounted */
+        const ExportTarget none = default_export_target(rr, "/home/deck");
+        CHECK(!none.stick);
+        CHECK_EQ(none.dir, std::string("/home/deck"));
+        m.mounts.insert("/media/deck/STICK");
+        rr = browser_roots(m, "/home/deck", "deck");
+        CHECK_EQ(rr.size(), static_cast<std::size_t>(2));
+        CHECK_EQ(rr[1].path, std::string("/media/deck/STICK"));
+        const ExportTarget yes = default_export_target(rr, "/home/deck");
+        CHECK(yes.stick);
+        CHECK_EQ(yes.dir, std::string("/media/deck/STICK"));
+        m.mounts.insert("/mnt/cyberdeck");   /* and a mount on /mnt/cyberdeck counts like any other */
+        CHECK_EQ(browser_roots(m, "/home/deck", "deck").size(), static_cast<std::size_t>(3));
+        /* a save that fails: the stick is gone when nothing on the path below the base is mounted */
+        MountLister g;
+        CHECK(stick_gone(g, "/mnt/cyberdeck"));
+        CHECK(stick_gone(g, "/mnt/cyberdeck/maps"));
+        CHECK(stick_gone(g, "/media/deck/STICK/places"));
+        CHECK(stick_gone(g, "/run/media/deck/STICK"));
+        g.mounts.insert("/media/deck/STICK");
+        CHECK(!stick_gone(g, "/media/deck/STICK/places"));
+        CHECK(!stick_gone(g, "/media/deck/STICK"));
+        CHECK(!stick_gone(g, "/home/deck"));     /* not a removable place: the stick is not the question */
+        CHECK(!stick_gone(g, "/mnt"));
+        CHECK(!stick_gone(g, "/media"));
+    }
+    /* the mount table of the kernel: the mount point is field 5, a blank is written as an octal escape */
+    {
+        const std::string table = "22 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw\n"
+                                  "40 22 8:17 / /media/deck/MY\\040STICK rw,nosuid - vfat /dev/sdb1 rw\n"
+                                  "41 22 0:30 / /proc rw - proc proc rw\n"
+                                  "broken line\n";
+        CHECK(path_in_mountinfo(table, "/media/deck/MY STICK"));
+        CHECK(path_in_mountinfo(table, "/proc"));
+        CHECK(path_in_mountinfo(table, "/"));
+        CHECK(!path_in_mountinfo(table, "/mnt/cyberdeck"));
+        CHECK(!path_in_mountinfo(table, "/media/deck"));
+        CHECK(!path_in_mountinfo(table, "/media/deck/MY"));
+        CHECK(!path_in_mountinfo("", "/mnt/x"));
+        /* the kernel's own table: / is a mount, an empty folder made now is not */
+        PosixLister real;
+        CHECK(real.is_mount("/"));
+        const std::string empty = test_temp_dir();
+        CHECK(!empty.empty());
+        CHECK(!real.is_mount(empty));
+        CHECK(!real.is_mount(empty + "/nothing-here"));
+        test_remove_tree(empty);
+    }
 
     /* the real lister on a temporary tile folder */
     const std::string tmp = test_temp_dir();
