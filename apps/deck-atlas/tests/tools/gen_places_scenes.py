@@ -61,14 +61,14 @@ scene("map-keys", "selecting by key: ] and [ select the next and previous place,
                "shot 03-opened"] + WIF("Latitude") + ["key esc", "wait 2000", "key esc", "wait 2000", "shot 04-back-on-map", "expect noquit", "key esc", "expect quit"], gps=True)
 
 # ---------------------------------------------------------------------------------------------------- the menu
-MENU_ROWS = T("Places (47)", "Add here", "Esc closes") + WIF("Add at map centre", "Import GPX", "Export places", "GPS status", "Follow me")
+MENU_ROWS = T("Places (47)", "T114 waypoints", "Add here", "Esc closes") + WIF("Add at map centre", "Import GPX", "Export places", "GPS status", "Follow me")
 scene("menu", "Map menu opened by the Menu button (touch: no key letters)", {"DECKATLAS_PLACES": "n47"},
       FIRST + ["tap \"Menu\"", "wait 600", "shot 01-menu"] + MENU_ROWS + ["key esc", "wait 400", "shot 02-closed", "expect notext \"Esc closes\""], gps=True)
 scene("menu-kb", "Map menu opened by Ctrl+O (keyboard: the keys are shown), and the 3 s hold sheet", {"DECKATLAS_PLACES": "n47"},
       FIRST + ["keyboards 1", "key ctrl+o", "wait 600", "shot 01-menu-keys"] + MENU_ROWS + ["key esc", "wait 300", "key ctrl+alt+h", "wait 600", "shot 02-hold-sheet"] +
       T("Add place here", "Add at my position", "Esc closes") + WIF("Places (47)") + TP("This point:"), gps=True)
 scene("menu-nogps", "Map menu with the GPS off: no GPS status, no Follow me", {"DECKATLAS_PLACES": "sample"},
-      ["wait 1500", "keyboards 1", "key ctrl+o", "wait 600", "shot 01-menu-no-gps"] + T("Places (9)", "Add here") + WIF("Add at map centre", "Import GPX", "Export places") +
+      ["wait 1500", "keyboards 1", "key ctrl+o", "wait 600", "shot 01-menu-no-gps"] + T("Places (9)", "T114 waypoints", "Add here") + WIF("Add at map centre", "Import GPX", "Export places") +
       ["expect notext \"GPS status\"", "expect notext \"Follow me\""])
 
 # ---------------------------------------------------------------------------------------------------- the list
@@ -103,16 +103,16 @@ scene("list-damaged", "Places file damaged: kept as .damaged, the list starts em
       ["wait 1500", "key p", "wait 800", "shot 01-damaged"] + TP("places.gpx was damaged"))
 
 # ---------------------------------------------------------------------------------------------------- the place page
-PLACE_ROWS = WIF("Latitude", "Longitude", "Elevation", "Created", "Show on map", "Rename", "Edit position", "Delete")
+PLACE_ROWS = WIF("Latitude", "Longitude", "Elevation", "Created", "Show on map", "Rename", "Edit position", "Send to T114", "Delete")
 OPEN_CAFE = ["key p", "wait 700", "tap \"Cafe\"", "tap \"Cafe\"", "wait 600"]   # the Sort row is highlighted first: the first tap selects, the second opens
 scene("place", "Place page: head, information rows, actions; Delete asks first (Enter alone cancels)", {"DECKATLAS_PLACES": "sample"},
       FIRST + OPEN_CAFE + ["shot 01-place"] + PLACE_ROWS + TP("Meet here at six.") +
-      [DOWN] * 4 + ["wait 400", "shot 02-actions"] +
+      [DOWN] * 5 + ["wait 400", "shot 02-actions"] +   # the actions: Show on map, Rename, Edit position, Send to T114 (0.5.0), Delete
       ["key enter", "wait 500", "shot 03-delete-asks"] + T("Delete Cafe?", "Cancel", "Delete") + TP("It is removed from Atlas.") + TP("This cannot be undone.") +
       ["key enter", "wait 400", "shot 04-cancelled", "expect notext \"This cannot be undone.\"", "key enter", "wait 500", "key right", "key left", "key tab", "wait 300", "shot 04b-delete-focused", "key tab", "key down", "key up", "key tab", "key enter", "wait 800",
        "shot 05-deleted"] + TP("Cafe deleted") + TP("8 of 2000 places"), gps=True)
 scene("delete-touch", "the delete dialog by touch: tap Cancel keeps the place, tap Delete removes it", {"DECKATLAS_PLACES": "sample"},
-      FIRST + OPEN_CAFE + [DOWN, DOWN, DOWN, "key enter", "wait 500", "shot 01-asks"] + T("Delete Cafe?", "Cancel", "Delete") +
+      FIRST + OPEN_CAFE + [DOWN, DOWN, DOWN, DOWN, "key enter", "wait 500", "shot 01-asks"] + T("Delete Cafe?", "Cancel", "Delete") +
       ["tap \"Cancel\"", "wait 500", "shot 02-cancelled", "expect notext \"This cannot be undone.\""] + WIF("Delete") + [DOWN, "key enter", "wait 500", "tap \"Delete \"", "wait 800",
        "shot 03-deleted"] + TP("Cafe deleted") + TP("8 of 2000 places"), gps=True)
 scene("edit-position-keys", "Edit position by keys only: Up reaches Use my position and Use map centre, Left and Right move between them, Enter fills, Down reaches Cancel and Save",
@@ -193,8 +193,8 @@ scene("edit-position-touch", "Edit position without a keyboard: the fills with t
       ["expect notext \"Cancel\"", "expect notext \"Save\""], gps=True, feed="follow")
 
 # ---------------------------------------------------------------------------------------------------- import
-# Menu rows without a GPS and without places: Places (0), Add here, Add at map centre, Import GPX: three down, Enter
-PICKER = ["keyboards 1", "key ctrl+o", "wait 500", DOWN, DOWN, DOWN, "key enter", "wait 800"]
+# Menu rows without a GPS and without places: Places (0), T114 waypoints (0.5.0), Add here, Add at map centre, Import GPX: four down, Enter
+PICKER = ["keyboards 1", "key ctrl+o", "wait 500", DOWN, DOWN, DOWN, DOWN, "key enter", "wait 800"]
 scene("import", "Import GPX: the file browser, the preview, the result", {},
       ["wait 1500"] + PICKER + ["shot 01-picker"] + W("WHERE IS YOUR GPX FILE?") + WIF("Sample places") +
       ["key enter", "wait 900", "shot 02-files"] + WIF("sample.gpx", "broken.gpx", "golden-write.gpx", "tracks-only.gpx", "Up one level", "Only .gpx files are shown.") +
@@ -207,7 +207,7 @@ scene("import-errors", "Import GPX: a damaged file and a file with tracks only",
       TP("It has tracks or routes only.") + ["key enter", "wait 500", "shot 03-back-in-browser"] + WIF("sample.gpx"))
 scene("import-twice", "Import GPX twice: the second time everything is already here", {},
       ["wait 1500"] + PICKER + ["key enter", "wait 900", "tap \"sample.gpx\"", "tap \"sample.gpx\"", "wait 1000", "key enter", "wait 1200"] +
-      ["key ctrl+o", "wait 500", DOWN, DOWN, DOWN, "key enter", "wait 800", "key enter", "wait 900", "tap \"sample.gpx\"", "tap \"sample.gpx\"", "wait 1000",
+      ["key ctrl+o", "wait 500", DOWN, DOWN, DOWN, DOWN, "key enter", "wait 800", "key enter", "wait 900", "tap \"sample.gpx\"", "tap \"sample.gpx\"", "wait 1000",
        "shot 01-preview-nothing-new"] + W("0 places", "14 skipped", "Import", "Cancel") + ["key esc", "wait 600", "shot 02-back-in-browser"])
 scene("import-full", "Import GPX into a full list: everything is skipped, Import is disabled", {"DECKATLAS_PLACES": "full"},
       ["wait 2000"] + PICKER + ["key enter", "wait 900", "tap \"sample.gpx\"", "tap \"sample.gpx\"", "wait 1200", "shot 01-preview-full"] + W("0 places", "Import", "Cancel") +
@@ -215,8 +215,8 @@ scene("import-full", "Import GPX into a full list: everything is skipped, Import
 
 # ---------------------------------------------------------------------------------------------------- export
 EXPORT_ROWS = W("What", "Where", "File", "Save file")
-# the menu with 9 places and no GPS: Places (9), Add here, Add at map centre, Import GPX, Export places: four down
-OPEN_EXPORT = ["wait 1500", "keyboards 1", "key ctrl+o", "wait 500", DOWN, DOWN, DOWN, DOWN, "key enter", "wait 800"]
+# the menu with 9 places and no GPS: Places (9), T114 waypoints, Add here, Add at map centre, Import GPX, Export places: five down
+OPEN_EXPORT = ["wait 1500", "keyboards 1", "key ctrl+o", "wait 500", DOWN, DOWN, DOWN, DOWN, DOWN, "key enter", "wait 800"]
 scene("export-home", "Export all places to the home folder (no stick)", {"DECKATLAS_PLACES": "sample"},
       OPEN_EXPORT + ["shot 01-export"] + EXPORT_ROWS + TP("A GPX 1.1 file with name, position") + TP("All places (9)") +
       ["tap \"Save file\"", "wait 800", "shot 02-saved"] + T("Saved", "OK") + TP("9 places in the Home folder as places-2026-12-05.gpx."))
@@ -229,6 +229,10 @@ scene("export-one", "Export one place (from the row options)", {"DECKATLAS_PLACE
 scene("export-where", "Export: the Where row opens the folder browser", {"DECKATLAS_PLACES": "sample", "DECKATLAS_EXPORT": "stick"},
       OPEN_EXPORT + ["tap \"Where\"", "tap \"Where\"", "wait 900", "shot 01-folder-browser"] + WIF("Where") + ["key enter", "wait 900", "shot 02-folders"] + WIF("Use this folder") +
       ["key enter", "wait 600", "shot 03-back-in-export"] + EXPORT_ROWS)
+scene("export-nostick", "Export on a board where /mnt/cyberdeck is an empty folder and no stick is mounted: Where is the Home folder", {"DECKATLAS_PLACES": "sample", "DECKATLAS_EXPORT": "nostick"},
+      OPEN_EXPORT + ["shot 01-export-nostick"] + EXPORT_ROWS + TP("Home folder") + ["expect notext \"USB stick\"", "tap \"Save file\"", "wait 800", "shot 02-saved"] + T("Saved", "OK") + TP("9 places in the Home folder as places-2026-12-05.gpx."))
+scene("export-gone", "Export to a stick that was pulled (nothing mounted there): No USB stick found", {"DECKATLAS_PLACES": "sample", "DECKATLAS_EXPORT": "gone"},
+      OPEN_EXPORT + ["tap \"Save file\"", "wait 800", "shot 01-no-stick"] + T("Cannot save the file", "OK") + TP("No USB stick found. Choose another place."))
 scene("export-fail", "Export to a stick that cannot be written: nothing is written, the words say so", {"DECKATLAS_PLACES": "sample", "DECKATLAS_EXPORT": "fail"},
       OPEN_EXPORT + ["tap \"Save file\"", "wait 800", "shot 01-cannot-save"] + T("Cannot save the file", "OK") + TP("The stick is full or read-only. Nothing was written."))
 

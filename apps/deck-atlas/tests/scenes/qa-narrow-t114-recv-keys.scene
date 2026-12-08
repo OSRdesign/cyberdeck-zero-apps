@@ -1,0 +1,48 @@
+# Deck Atlas, T114 waypoints (0.5.0): Receive by keys: Tab to the buttons, Left and Right between them, Up back to the list, Enter on Add. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: Receive by keys: Tab to the buttons, Left and Right between them, Up back to the list, Enter on Add
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 ok
+env DECKATLAS_PLACES sample
+
+wait 900
+keyboards 1
+key t
+wait 2600
+key down
+key enter
+wait 700
+key tab
+wait 300
+shot 01-ring-on-cancel
+key right
+key right
+wait 300
+shot 02-ring-on-add
+key up
+wait 300
+key space
+wait 300
+shot 03-list-unticked-first
+expect text "4 to add"
+key enter
+wait 900
+shot 04-added
+expect text "Added"
+expect text "OK"
+expect textpart "4 added to Places. 2 already here, 1 without position."
+key enter
+wait 1500
+shot 05-page
+expect wholeif "Send places to T114" "Receive from T114" "Back up the T114 to a file"
+key esc
+wait 700
+key p
+wait 800
+shot 06-places
+expect textpart "13 of 2000 places"

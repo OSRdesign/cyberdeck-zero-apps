@@ -347,3 +347,166 @@ Design QA on draft.7: READY with three warnings, all fixed; the board retest on 
 ### Rename selects the old name (0.4.1~draft.1, 2026-12-07)
 
 - **Owner request, in the owner's words: "make Rename select the old name".** The Rename dialog opens with the old name selected, as Add place does with its default name: typing replaces it. Left, Right, Home and End deselect and move the cursor, Backspace clears, Enter saves, Esc cancels; an empty name is still refused with "A name is needed.". No earlier ruling about the Rename field's cursor or selection existed (checked in this file and the user guide). Code: `ask_rename()` passes `select_all = true` to `ask_text_dialog`.
+
+## T114 waypoints, P2 (0.5.0~draft.1, 2026-12-07)
+
+Send places to a T114, receive its waypoints, back it up to a file (launcher report 063, phase P2; design canvas "Deck Atlas P2 'T114 waypoints'", drawn
+and sent to the owner for review). Phase A (this entry) is the core and the Bluetooth transport, with no screen; Phase B is the pages.
+
+### Owner ruling (2026-12-07), quoted
+
+- **"I agree with all your recommendations"** (the owner, 2026-12-07, answering the canvas, which gave a recommended option first for every decision and
+  every per-screen question). It means:
+  - **D1, entry points:** a T114 waypoints page in the Map menu (second row, key T), plus Send to T114 on the place page and in the Places list's row sheet.
+  - **D2, "already there":** the same name cut to 24 bytes within 5 m (`kSamePlaceM`, the rule of import); no hidden ids in the GPX or anywhere.
+  - **D3, firmware 0.10.0:** supported with the v1 messages (WP_PUT, WP_LIST), no time, and an amber notice in the preview.
+  - **D4, marks made on the T114:** received marks keep their name "Mark n" and their time (as the created time).
+  - **D5, delete on the T114:** not in P2. Atlas never deletes a waypoint on the device.
+  - **D6, "Go to on T114":** later, not built (no navigation message exists in the code).
+  - **D7, back up to a file:** in P2 (receive all, saved to a GPX file with the Export Where choice; Places unchanged).
+  - **D8, routes:** not in P2 (P5 has them).
+  - **And the recommended option of every per-screen question of the canvas.** Those that Phase A decides are applied below ("A"); those that are a
+    drawing (the pages) are recorded for Phase B ("B"), so Phase B does not have to read the canvas again:
+    - 1a: key T for the new Map menu row (B); the sheet may scroll by a row or two (B).
+    - 1b: Send to T114 sits after Edit position on the place page (B). 1c: Ctrl+S sends from the row sheet, Ctrl+R on the T114 page receives although Rename is Ctrl+R in the
+      sheet (B).
+    - 2a: free space shown in bytes (KB) as HELLO reports it (A: the plan keeps `free_bytes`; B: the card). The battery line is shown (B); NavLink's HELLO has no battery: it comes from the
+      Battery Service of the same device (open question below).
+    - 2b: one device for GPS and waypoints, chosen on the existing GPS Device page (A: NavlinkBt takes the remembered address; B). A T114 held by another device: keep trying while the
+      page is open, no "Try again" row (A: retry every 3 s, no limit).
+    - 3a: a "Places on the map view" row (B); the All row shows only the count, the preview says what does not fit (A: No room). 3b: the button is "Next, n" (B).
+    - 4a: the preview lists the cut name as the T114 will get it (A: `SendItem::cut_name`, `name_bytes` for "was 63 bytes"); Skipped is only "the same place twice in the selection" (A: no other
+      reason to skip).
+    - 4b: a send puts what fits and lists the rest as No room, no all-or-nothing (A: `plan_send`, first places in list order).
+    - 4c: the old-firmware notice is amber text above the list, not a dialog (B; A: `ConfirmedSend::wp2()` and `HelloResult::wp2` tell the page).
+    - 5a: Cancel without a confirm (A: `Client::cancel()` acts between requests, the places already sent stay). 5b: Stopping... then a result dialog (B).
+    - 5c: the result is a dialog, not a notice (B). 5d: "Send again" goes back to the preview, never resends blindly (A: a retry builds a new plan against a new listing; the ones that arrived are
+      "already there", the others keep their ids).
+    - 6b: marks and new places are ticked by default (A: `RecvItem::ticked`); the places get the T114's name and symbol and keep the time as the created time (A: `plan_receive`).
+    - 7a: the backup file is `t114-<date>.gpx` (B). 8a, 8b: "Go to" and its Stop row are not built (D6).
+    - 9a: firmware older than 0.10.0 cannot take waypoints: say so and stop (A: `firmware_too_old`, `Outcome::FirmwareOld`, `LinkState::FirmwareOld`).
+
+### What Phase A built (all in `apps/deck-atlas`, nothing in the launcher, nothing in the registry or `packages/`)
+
+- `src/core/navlink_codec.*`: the NavLink v1 / v1.1 frames, stream reassembly, the waypoint records and the five messages Atlas speaks: HELLO, WP_PUT, WP_LIST, WP_PUT2,
+  WP_LIST2. `encode_request` refuses every other type, so no delete, route, navigation, configuration, track or stream message can be built. HELLO's device identity is checked for
+  length and dropped (no field holds it). A port, for this app, of `tools/navlink/navlink.py` and `lib/navlink/navlink.cpp` of the T114 firmware repository (MIT, OSRdesign, firmware 0.11.0;
+  the two are one author's MIT code: this is a drift note like the one for Mesh Hop's BLE core; there is no entry in `docs/THIRD-PARTY.md`, which lists libraries).
+- `src/core/navlink_plan.*`: the send preview (New, Name cut, Already there, No room, Skipped) and receive preview (New, Marks, Already here, No position), the mapping and the id rule.
+- `src/core/navlink_client.*`: the session over an abstract `Transport`: `hello()`, `list_all()`, `send()`, timeouts and retries, cancel between requests, link-lost accounting.
+- `src/core/navlink_bt.*` and `src/ui/atlas_navlink_bt.*`: the BlueZ transport (a state machine on `IBleGps`, and the factory that builds the real one), with the new `open_navlink`,
+  `navlink_put`, `close_navlink` of `IBleGps` and their sd-bus implementation in `bluez_backend.cpp`.
+- Tests: `tests/test_navlink_*.cpp`, `tests/fake_t114.hpp` (a scripted T114 and BlueZ), `tests/fixtures/navlink` (the firmware's byte vectors), and `tests/ble/run_mock.sh` (the real backend,
+  transport and client against a mock BlueZ with a NavLink server written again in Python from the spec).
+
+### Rules in the code (what the tests pin)
+
+- **Writes only after a confirmed preview.** `Client::send()` takes a `ConfirmedSend`, which only `confirm()` can make, and `confirm()` is called when the user presses the preview's last button.
+  The client has one place that writes bytes (`write_frame`), which refuses a put unless a send is running; `hello()` and `list_all()` write only HELLO and list requests (a test reads the types
+  the T114 received). `tests/test_package.cpp` pins: the five type constants and no others in the codec, no delete / route / navigation names anywhere in the NavLink files, one `t.write(` in the
+  client, one `"WriteValue"` in the backend (to the RX characteristic, with the NavPut operation), none in the Places sources.
+- **Never delete, never pair.** Nothing in the code can delete a waypoint on the device. `IBleGps` has no pair, trust, remove, scan, adapter or agent call; the Bluetooth sources stay on the existing
+  banned-token test (WriteValue is allowed in `bluez_backend.*` only, once).
+- **The id rule** (documented in `navlink_plan.hpp`): `id = crc32("atlas:" + name cut to 24 bytes + ":" + round(lat * 1e5) + ":" + round(lon * 1e5)) & 0x7FFFFFFF`, 0 becomes 1; while the id is one the T114
+  lists or one already given in this plan, add 1 (31-bit wrap, skipping 0). Bit 31 stays clear (device marks use it); NMEA-made ids (`crc32("nmea:" + name)`, also bit 31 clear) are another range that
+  the rule only meets by chance and then avoids. A put on a listed id would overwrite that waypoint, so a plan is valid only against a complete listing (`list_complete`; `confirm()` refuses
+  otherwise).
+- **Same place** (D2): the name cut to 24 bytes, ASCII case ignored (as import does), within 5 m. Skipped (a duplicate inside the selection) is tested before "already there", whatever group the
+  earlier one fell in. Known weak spot, as the canvas said: a place moved by more than 5 m, or renamed, is sent again as a new one.
+- **Room:** the T114's `max_wp` (128, or 128 when HELLO says 0) minus what it holds, and its `free_bytes` against 1 + 19 + name + 4 bytes per waypoint (the longest form, so the estimate is safe; the
+  device answers FULL if it still disagrees). Once one place does not fit, none after it is sent.
+- **Batch size:** one waypoint per request by default (exact progress, the canvas' wording), up to 4 of the longest names (48 bytes each) in a frame of 240; `ClientConfig::send_batch` raises it and the
+  client cuts a batch to what fits `max_frame`.
+- **Link lost:** `SendResult::stored` is what the device confirmed; `unconfirmed` is the size of the request that was in flight when the link went (0 when the write itself failed). It may or may not have
+  arrived: "7 of 12 sent" never over-reports, and sending again is safe (the plan is rebuilt, the same ids, the arrived ones are "already there").
+- **One link, shared** (`navlink_bt.hpp`): NavlinkBt runs on its own `IBleGps` (a second sd-bus connection to the same bluetoothd), so it never takes the Bluetooth GPS's events. If the device is already
+  connected (the GPS holds it, or the launcher's auto-connect) it uses that link and never disconnects it; if it connected the device itself it lets it go at the end, unless `keep_link` (the page sets it when
+  the GPS is on for the same device). Notifications on the NavLink TX characteristic are switched off at the end.
+- **States for the page:** Connected, Connecting, NotConnected, InUse, BluetoothOff, NoDevice, NotPaired, FirmwareOld. NotPaired also when BlueZ refuses the subscription or a write for authentication; FirmwareOld
+  when the NavLink service is missing or HELLO says before 0.10.0 or without the waypoint feature.
+- **Privacy:** no address, name, position or frame byte in any log line of the NavLink files (pinned by a test); HELLO's identity is not kept.
+
+### Found, and not guessed
+
+- **InUse is a guess.** A T114 held by another central stops advertising, so BlueZ's Connect fails like it does for a T114 that is off or far away. InUse is shown only when Connect's error text says "refused" or "busy";
+  otherwise the state is NotConnected. The real error text is unknown until a board test with a phone holding the T114.
+- **"No position"** (receive): a waypoint with a latitude or longitude out of range, or exactly 0, 0, is "No position". The 0.11 firmware refuses a mark without a fix, so the case should not occur; the canvas drew it.
+- **Battery:** HELLO has no battery field. The canvas' battery line needs the Battery Service (0x180F) of the same device, which only the GPS session reads today.
+- **MTU:** from the NavLink characteristics' `MTU` property (BlueZ 5.62 and later), 23 when missing (writes of 20 bytes, which the tests cover); the frame is cut and written in order with a response each, so
+  a stack that does not support prepared writes is not needed.
+
+### Not in Phase A
+
+The pages and scenes (Phase B), the on-screen texts of the canvas (Phase B adds them to a strings header the way `places_text.hpp` does), the board tests (the T114 on seveninch: a NavLink pairing
+and a real send), Go to on the T114 (D6), delete (D5), routes (D8), STORE_DIGEST (feature bit 9 is read and ignored).
+
+## T114 waypoints, P2, phase B: the pages (0.5.0~draft.2, 2026-12-08)
+
+Phase B puts the pages on the reviewed phase A. Nothing is published (draft, no `packages/` file, no registry entry). Built exactly as drawn in the canvas and as decided above, with the owner's ruling "I agree with all your recommendations"
+applied to every per-screen question marked "B" in the entry above; the departures from the drawing are listed here with their reasons.
+
+### The owner's review of phase A, applied now (the owner, 2026-12-07)
+
+1. **Battery line** on the T114 page only when the Bluetooth GPS session of the same device gives the battery (`t114_battery()`: the GPS is on, its address is the chosen T114's, its link is live, it has read the Battery Service); otherwise there is no Battery line (no NavLink request carries a battery).
+2. **Batch size** stays at one waypoint per request (`ClientConfig::send_batch = 1`), so the progress is exact and "sent" never over-reports.
+3. **No position** is a waypoint whose latitude or longitude is out of range or exactly 0, 0 (`plan_receive`; Back up leaves such a waypoint out of the file the same way).
+4. **Same place** ignores ASCII case, as import does (`navlink_plan.cpp`, folded names).
+5. **In use by another device** is shown only when Connect's error says "refused" or "busy" (a guess until a board test with a phone holding the T114; `tests/BOARD-TESTS.md` T11 step 3 asks for the real error text).
+
+### What the pages are
+
+- **Entry points (D1, 1a, 1b, 1c):** Map menu row **T114 waypoints** second, after Places, with key T (on the map too); **Send to T114** on the place page after Edit position (Ctrl+S) and in a Places row's options after Export this place (Ctrl+S on the highlighted row; Ctrl+R stays Rename there and is Receive on the T114 page). The sheet scrolls by a row or two where six rows do not fit (the toolkit's sheet does it).
+- **The T114 page (2a, 2b, 2c):** the link card (name, state in its tone, and when connected firmware, "n of 128", free space in bytes (KB) as HELLO says it, the battery when the GPS session gives it), three rows with chevrons (Send places to T114 with the number of places, Receive from T114 with the number on the T114, Back up the T114 to a file), dimmed unless
+  connected (half opacity); a press on a dimmed row says why: a **notice** with the state's one line for Not connected and Connecting (2b), a **dialog** for Bluetooth is off, No T114 chosen / Not paired, In use by another device (with Try again) and Firmware too old (the edge dialogs of 9a and 9b). One device for the GPS and the waypoints (2b: chosen on the existing GPS Device page);
+  a T114 held by another device is tried again every 3 s while the page is open, no Try again row (the Try again of the dialog restarts the attempt at once). Ctrl+S / Ctrl+R / Ctrl+B open the three actions.
+- **Send (3a, 3b, 4a to 4d, 5a to 5d):** choose (All places, Places on the map view, Pick places, with the line "<name>: connected, 8 of 128" and the key at the bottom), the pick list with boxes (a tap or Space ticks, Ctrl+A all or none, Cancel / All or None / Next, n, Next dimmed at 0), then **always the preview**: Atlas reads the T114's whole list first ("Reading the T114", Cancel), then
+  the card with the five counts of `navlink_plan` (the numbers on the screen are the plan's, pinned by `tests/test_t114_model.cpp` on the canvas' own examples), the amber notices (room: "Room for 2 only. The first 2 are sent, in list order. Delete waypoints on the T114 to make room."; firmware 0.10.0: "T114 firmware 0.10.0 keeps no time. Places are sent without it. Update to 0.11 to keep it."), the groups (a cut name shown as the T114 will get it with
+  "was 63 bytes", No room in red, Skipped "twice"), Cancel and **Send n** (dimmed when nothing is to be sent; focus on Send, on Cancel when it is dimmed). Sending shows the bar, "7 of 12", the name now, Cancel (Esc): cancel is between two places, without a confirm; "Stopping..." then the result **dialog**: Sent ("12 sent, 2 already there, 1 skipped."), Cancelled, **Link lost** ("7 of 12 sent; the rest was
+  not sent. Sending again is safe.", Close | Send again: Send again waits for the link, reads again and shows a new preview, never resends blindly), No room on the T114 (the T114 answered FULL), Send stopped (any other end). After OK the T114 page counts again.
+- **Receive (6a to 6c):** reading, then the preview with ticks: New and Marks made on the T114 ticked (a mark keeps "Mark n" and its date, shown; "no date" on 0.10.0 with the amber note), Already here and No position greyed without a box; None / All, **Add n to Places** (one atomic save of the store, the T114's name and symbol, the time as the created time), the result dialog "5 added to Places. 2 already here, 1 without position."; Places full: the button is dimmed and an amber note says so; an empty T114: "Nothing to receive".
+- **Back up (7a, 7b):** What / Where / File / Save file, the Where choice is Export's (`prepare_export_target`, the same folder chooser), `t114-<date>.gpx` (a name that exists gets -2), reads the whole list, writes the GPX of every waypoint with a position, Places is not touched; the result and the failure dialogs are Export's words ("Cannot save the file ... Nothing was written.").
+- **Rules kept:** preview before every write (the one `Client::send()` call is in `t114_do_send`, with the `ConfirmedSend` that `confirm()` makes there; a test pins it); never delete, pair, trust, remove, scan or power; keys do everything; 7 mm hit areas; the blue focus ring; plain short words.
+
+### Departures from the canvas, and why
+
+- **Check boxes** are the characters U+2611 / U+2610 in front of the name (the toolkit's list has no box widget; the glyphs come from the DejaVu face behind the toolkit's). The drawn blue box with a white tick and the symbol icon of each row (flag, pin...) are not built (Places draws no symbols either).
+- **The card** puts the line under the headline ("of 15 places", the state) beneath it, not at its right; it uses two columns only when every line fits half the card and one column otherwise (320 px wide, or a big text size), and, on the T114 page, joins the name and the state in one line when the three rows would not otherwise be in view.
+- **Shorter row words** where the full ones would be cut with dots when the row is selected (bold) at a big text size or a narrow screen: "Send places" (480x480), "Back up to a file" (480x480, 480x640, 320x480), "Map view", "Pick"; chosen by measuring the row (`t114_label`), so the full words show wherever they fit.
+- **Tight screens (480x480, 480x320):** the previews keep the counts and the amber notes whole; when a group's name and one item would not otherwise be in view the card gives up its zero counts and puts its headline and its second line on one row, and when even that leaves no room the list stays hidden (the counts are the preview); lists with two row heights (a group's name is shorter than an item) are as high as the whole rows that fit at the first view; a list that scrolls still shows a row partly at one edge, as every scrolling list of the toolkit does.
+- **The note "Pair the T114 in Settings > Bluetooth..."** under the three rows is drawn only when the list leaves room for it (it is also the card's help while the T114 is not reachable, and in the user guide).
+- **The bottom line of the choose page** is drawn as the canvas; its key hint "Ctrl+S send" shows only with a physical keyboard (like every key hint of Atlas), and the pick page's "Space picks" the same.
+- **The buttons' first press.** A click on a button of a T114 page in the first 400 ms after the page was built is ignored: it is the release of the Enter that opened the page (the toolkit's keypad releases Enter on the object that has the focus by then), and a Send, a Cancel or a Close must never be pressed by that.
+- **Ctrl+R and the keypad's echo.** The toolkit's keypad also sends a letter's raw code as an LVGL key (R is Right, T Left, W Up, E Down: the launcher's decision of 2026-10-05, Vinyl's `key_echo`): on the T114 page Ctrl+R highlights the Receive row first, so the Right it echoes opens the same row. T on the map is read from the keyboard event by the map (evdev codes), so the map does not move.
+- **Strings the canvas did not draw (added, marked in `t114_text.hpp`):** the card states Not paired and Firmware too old (the canvas showed them as dialogs only); "Send stopped" and "Cannot read the T114" for the ends the canvas did not list; "No places yet. Add one first." and "No places in the map view." (a Send with nothing to choose); the result line also counts Skipped when there are some.
+- **After a result dialog the T114 page** is shown whatever the page the send started from (the canvas: "After OK the T114 page shows the new waypoint count"); Esc on the one-place preview goes back to the place page or the list row it came from.
+- **Receive's headline** counts what will be added now (the ticked ones that fit in Places), not what the T114 holds ticked.
+
+### Not built (as decided)
+
+Go to on the T114 and its confirm (D6, 8a, 8b); any delete on the T114 (D5); routes (D8); a "Try again" row on the page (2b); a second "Waypoint device" choice (2b); STORE_DIGEST.
+
+### Risks (for the board test, T11)
+
+The NavLink link to a real T114 is untested (authenticated pairing, MTU, the real answers); the "In use" text is a guess; one waypoint per request may take noticeable time for 100+ places; the check-box glyphs depend on the DejaVu face being installed (the launcher ships it; without it the row shows a blank box).
+
+### Design QA of 0.5.0~draft.2 (0.5.0~draft.3, 2026-12-08)
+
+Design QA returned BLOCKED on draft.2; the fixes and the owner's rulings:
+- **D-18, the choose page's bottom line.** The count is always whole (owner: wrap or shorten, always show the count): the line is tried as "<name>: connected, 8 of 128" with the key hint, then without the name, and the key hint is dropped before the count is cut; at the narrowest the line is "8 of 128" alone. Scenes check it with `expect wholeif` at every size.
+- **D-01 / D-55, CJK.** Scenes `qa-t114-cjk`, `qa-small-t114-cjk`, `qa-narrow-t114-cjk`: a CJK device name on the card and the choose line, CJK place names in the pick list, the preview, the progress ("Now"), the result dialog and the Receive list (the scripted T114's `cjk` token); the PNGs were looked at for missing-glyph boxes.
+- **D-45, check boxes.** The owner, 2026-12-08: **"Accept as is"** for the T114 pick-list and Receive rows having the check box in the label and no row marker.
+- **Header titles** are short: **T114** (the page) and **Receive**; the Map menu row keeps "T114 waypoints"; the Send and Back up titles are unchanged.
+- **Leaving Atlas (owner ruling, 2026-12-08):** a send in progress is cancelled cleanly when the user leaves (the launcher hides the app, or tells it to quit): `t114_tick` cancels at once when `cdk::hidden()` or `cdk::quit_requested()`, and ending the T114 session waits (at most 1.5 s) for the request in flight, so what the T114 confirmed stays and nothing is half-written; shown again, the result says Cancelled. Test: `test_t114_model.cpp` `leave_cancels_cleanly` (a cancel with a request in flight, then every record on the T114 whole and the count equal to the confirmed one), the source pins in `test_package.cpp`, and the scenes `lifecycle-cancel` (hide, show, "Cancelled"). Atlas still declares no X-Background, so how the launcher treats a switch away is its own; both ways end in a Cancelled send.
+- **D-78 / D-80:** the README and the Store gain T114 renders (14 to 17, demo data only).
+- The wording "never a sliver" is corrected above.
+
+### Board test of draft.3: the stick that was not one (0.5.0~draft.4, 2026-12-08)
+
+- **Bug (seveninch):** `/mnt/cyberdeck` exists there as an empty root-owned folder with no stick mounted; the file browser's start places (`browser_roots`) took every folder under /media, /run/media and /mnt for a stick, so Where defaulted to "USB stick" and Save said "The stick is full or read-only".
+- **Owner ruling:** only a stick that is really mounted is offered; else Where is the Home folder; a failed write says "No USB stick found. Choose another place." when no stick is mounted there.
+- **Fix, one helper for everything:** `Lister::is_mount` (`PosixLister`: `/proc/self/mountinfo`, or a device id different from the parent's) and `browser_roots` leaves out a folder with nothing mounted on it. **Export of places (0.4.x) had the same flaw** (and the GPX import browser, and the map import browser): all four use `browser_roots`, so all are fixed together. `stick_gone()` decides the message of a failed save (Export and Back up the T114). Tests: `test_browser.cpp` (an empty /mnt folder is not a mount, a mounted stick is; the mountinfo parser with an escaped blank; the real lister), scenes `export-nostick`, `export-gone` (Places) and `backup-nostick`, `backup-gone` (T114), each in the three groups.
+- Docs: "Receive again" offers only the places you unticked (board: 1 to add after unticking one); the README says "Multitasking: none (no X-Background); a send in progress is cancelled when you leave Atlas" (design QA D-66).
+
+### 0.5.0 publish (2026-12-08)
+
+Board round 2 on draft.4 passed and design QA was READY; the owner asked for the publish. The Back up page's header title is **T114 backup** (design QA D-11 WARN; the menu row and the T114 page's row keep "Back up the T114 to a file"). 0.5.0 drops the draft flag; the drafts' notes are merged in the CHANGELOG. Owner to-dos left in `tests/BOARD-TESTS.md` T11: a real power-off during a send, leaving Atlas mid-send, the real "In use by another device" error text.

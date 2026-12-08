@@ -1,11 +1,11 @@
 # Deck Atlas (`deck-atlas`)
 
-Version 0.4.1 (2026-12-07; Rename selects the old name, like Add place), category Tools (arm64, amd64). An offline map viewer, by touch or keyboard: import your own maps and pan
+Version 0.5.0 (2026-12-08; **T114 waypoints**: send places to a T114, receive its waypoints, back it up to a file; see below), category Tools (arm64, amd64). An offline map viewer, by touch or keyboard: import your own maps and pan
 and zoom without a network, with **Places** (0.4.0: named spots on the map, a list, GPX import and export), optionally with online tile sources and a GPS: a USB receiver, or (new in 0.3.0; 0.3.1 redraws the GPS chip) a **Bluetooth
 GPS** that is paired in the launcher and offers the Location and Navigation service (the T114-GPS), listen-only. It needs a
 screen of at least **480x320** (portrait 320x480 in PDA mode); pasting an API key needs launcher **0.10.12 or later**.
 
-**What was tried on a board.** 0.4.0 (Places) was tried on seveninch (Pi 4B, 800x480) with a keyboard, by the owner and the verifier (`tests/BOARD-TESTS.md` T10): its keyboard steps passed after the findings of the draft builds were fixed; the keyboard focus ring was checked only in headless scenes, not on a board. **Not tested on a board (0.4.1):** Rename select-all with a real finger on touch (the harness tap keeps the selection); the 0.4.1 Rename keyboard steps were tried on seveninch with a keyboard only (6 steps PASS on 0.4.1~draft.1, same code). Not tested from 0.4.0: the P3 touch steps (the 3 s hold, the Menu button, the taps), a real export to a USB stick, a 2000-place stress test, a damaged `places.gpx` on a board, Alt+Tab, and the portrait boards. 0.3.0 (the Bluetooth GPS) was tried on seveninch (Pi 4B, 800x480) with a T114-GPS: choosing the
+**What was tried on a board.** 0.5.0 (T114 waypoints) was tried on seveninch (Pi 4B, 800x480) with a real T114-GPS on firmware 0.11.0, by the owner (`tests/BOARD-TESTS.md` T11; two rounds, the findings fixed). **Not tested on hardware:** a real power-off of the T114 during a send (Link lost), leaving Atlas in the middle of a send, the real error text when another device holds the T114 ("In use by another device" is a guess), and firmware 0.10.0 (mock and scenes only). The PC tests use a scripted T114 and a mock BlueZ. 0.4.0 (Places) was tried on seveninch (Pi 4B, 800x480) with a keyboard, by the owner and the verifier (`tests/BOARD-TESTS.md` T10): its keyboard steps passed after the findings of the draft builds were fixed; the keyboard focus ring was checked only in headless scenes, not on a board. **Not tested on a board (0.4.1):** Rename select-all with a real finger on touch (the harness tap keeps the selection); the 0.4.1 Rename keyboard steps were tried on seveninch with a keyboard only (6 steps PASS on 0.4.1~draft.1, same code). Not tested from 0.4.0: the P3 touch steps (the 3 s hold, the Menu button, the taps), a real export to a USB stick, a 2000-place stress test, a damaged `places.gpx` on a board, Alt+Tab, and the portrait boards. 0.3.0 (the Bluetooth GPS) was tried on seveninch (Pi 4B, 800x480) with a T114-GPS: choosing the
 device, connecting, the link, battery and update rate on the status page, a link the launcher already holds, the words on the
 pages; the owner ran their own outdoor tests and reported "all good" (no details recorded). The 0.3.1 GPS chip (a larger dish, an even opaque plate, the Bluetooth sign in proportion; the status page's gap and the plus-minus sign of the accuracy) was checked on seveninch (Pi 4B, 800x480) with real screenshots by the verifier. **Not tested on a board:** touch, a USB receiver and the Bluetooth
 GPS together (Auto), a lost pairing (bond lost), Bluetooth switched off, a phone holding the T114, the radio sharing of a
@@ -24,6 +24,8 @@ Board captures where said; the others are PC renders.
 | ![GPS chip states](screenshots/07-gps-chip-states.png) GPS chip states (render) | ![Source terms](screenshots/08-terms-640x480.png) Terms of an online source (render) |
 | ![GPS status](screenshots/10-gps-status-480x800.png) GPS status, 480x800 (render, invented position) | ![Places map](screenshots/11-places-map-640x480.png) Places on the map, 640x480 (render, synthetic map, made-up places) |
 | ![Places list](screenshots/12-places-list-640x480.png) The Places list, 640x480 (render, made-up places) | ![GPX import](screenshots/13-places-import-640x480.png) GPX import preview, 640x480 (render, made-up file) |
+| ![T114 page](screenshots/14-t114-page-640x480.png) The T114 page, 640x480 (render, scripted T114, invented values) | ![Send preview](screenshots/15-t114-send-preview-640x480.png) Send to T114: the preview, 640x480 (render, made-up places) |
+| ![Receive](screenshots/16-t114-receive-480x800.png) Receive from T114: pick what to add, 480x800 (render, scripted T114) | ![Pick places](screenshots/17-t114-pick-480x320.png) Pick places to send, 480x320 (render, made-up places) |
 
 ## Key features
 
@@ -34,6 +36,10 @@ Board captures where said; the others are PC renders.
   none when more than 30 are in view); a list (sort Nearest / Name / Newest, search with a keyboard, 2000 at most); a page per place (rename, edit
   position, delete); **import and export GPX** with a preview. The Menu button at the top left of the map (or Ctrl+O) opens the Map menu. They are kept in
   `~/.local/share/cyberdeckzero/places/places.gpx`. See the [user guide](docs/USER-GUIDE.md#places-040).
+* **T114 waypoints** (0.5.0): the **T114 waypoints** page of the Map menu (key T) shows the link to your T114 (the one chosen in Settings > GPS receiver > Device, paired in the launcher) and offers
+  **Send places to T114** (all places, those on the map view, or ones you pick; a **preview** counts what would happen before anything is written), **Receive from T114** (a preview with ticks; the marks you made on the T114
+  keep their names and dates) and **Back up the T114 to a file** (a GPX file; Places is not changed). **Send to T114** is also on the place page and in a Places row's options. Atlas never deletes a waypoint on the T114 and never pairs.
+  See the [user guide](docs/USER-GUIDE.md#t114-waypoints-050).
 * **GPS** (off by default, listen-only): position dot, follow mode, status page, `position.state` for other apps. The
   position never leaves the deck. A **USB** receiver, or 0.3.0 a **Bluetooth** one paired in the launcher: Settings > GPS
   receiver > Source (Auto, USB, Bluetooth). Atlas never pairs: see the
@@ -58,6 +64,10 @@ Three tabs: **Map**, **Sources**, **Settings**.
 | Scroll the GPS status page | Up / Down, Home / End | drag |
 | Map menu (Places, Add here, Add at map centre, Import, Export, GPS status, Follow me) | Ctrl+O | the Menu button at the top left of the map; a hold of 3 s on a map point offers the same for that point |
 | Places list, Add here, Add at map centre | P, N, Shift+N | the Menu button |
+| T114 waypoints page (Map menu, second row) | T | the Menu button > T114 waypoints |
+| On the T114 page: Send, Receive, Back up | Ctrl+S, Ctrl+R, Ctrl+B (or Up / Down and Enter on the rows) | a tap on the row (dimmed rows say why the T114 cannot be used now) |
+| Send to T114: one place | Ctrl+S on its page, or on its row in the list | the row **Send to T114** on its page or in its options |
+| In a pick or preview page (boxes, buttons) | Space ticks, Ctrl+A all or none, Enter on the list takes the last button; Tab / Shift+Tab, Left / Right walk the ring over the buttons; Esc goes back | a tap on a row ticks it; the buttons at the bottom |
 | Select the next / previous place; open it; deselect | ], [ ; Enter; Esc | a tap on a pin; a tap on its bubble; a tap elsewhere |
 | Options of a place (Show on map, Rename, Edit position, Export, Delete) | Ctrl+O on its row, Ctrl+R renames | hold a row 3 s; its page has the same rows |
 | Edit a place's position | The ring walks Use map centre, Use my position, the field, Cancel, Save: Tab / Shift+Tab step (and wrap), Down / Up step, Left / Right move between the two buttons of a row; Enter acts on the ring (a fill returns to the field; in the field Enter saves, as the caption says); Esc ends the editing, a second Esc cancels | Tap a button or the field; with the on-screen keyboard up Cancel and Save are away (the keyboard's Enter saves, its Esc cancels) and the ring walks Use map centre, Use my position, the field |
@@ -79,9 +89,13 @@ Every list row carries its marker (the launcher's row rule): a chevron on rows t
 a dot on rows that act (Show on map, Remove, Import this tile folder, an archive, Clear saved tiles, Add here, Delete; blue while the
 clearing runs), none on information rows.
 
+## Multitasking
+
+None (no X-Background); a send in progress is cancelled when you leave Atlas.
+
 ## Known limits
 
-* Raster tiles only; one source on the map at a time; no tracks or area download yet. Places: GPX waypoints only (tracks and routes are not read), 2000 at most, no symbols (every place is a pin), no undo for a delete (one backup file), nothing is sent to a T114 yet.
+* Raster tiles only; one source on the map at a time; no tracks or area download yet. Places: GPX waypoints only (tracks and routes are not read), 2000 at most, no symbols (every place is a pin), no undo for a delete (one backup file). T114 (draft): send, receive and back up only; no delete and no Go to on the T114, no routes; one T114 at a time, the one chosen for the GPS.
 * Street labels are small on the 640x480 deck; keep the display scale on Auto.
 * The GPS and `position.state` work only while the app is in front.
 * You are responsible for the terms of the maps you import and of the online sources.

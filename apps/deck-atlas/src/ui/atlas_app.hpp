@@ -34,6 +34,9 @@
 #include "settings.hpp"
 #include "places_model.hpp"
 #include "places_store.hpp"
+#include "atlas_navlink_bt.hpp"
+#include "navlink_client.hpp"
+#include "t114_model.hpp"
 #include "source_model.hpp"
 #include "browser.hpp"
 #include "atlas_fonts.hpp"
@@ -50,6 +53,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -60,13 +64,59 @@ namespace atlasui {
 /* = X-MinSize / X-Portrait of root/usr/share/APPLaunch/applications/deck-atlas.desktop (tests/test_package.cpp) */
 constexpr int kMinW = 480, kMinH = 320;
 constexpr int kPortraitW = 320, kPortraitH = 480;
-constexpr const char *kVersion = "0.4.1";
+constexpr const char *kVersion = "0.5.0";
 
 enum class Tab { Map = 0, Sources, Settings };
 enum class Sub { None, FileDetail, Browser, Import, Key, Shown, About, GpsStatus, PositionSource, BleChoose,
-                 Places, Place, EditPos, GpxBrowser, ImportPreview, ImportReading, Export, FolderBrowser };
+                 Places, Place, EditPos, GpxBrowser, ImportPreview, ImportReading, Export, FolderBrowser,
+                 T114, T114Choose, T114Pick, T114Preview, T114Run, T114Recv, T114Backup };
 /* where the Places pages that can start from several places (Import, Export) return to */
 enum class Origin { Map, List, Place };
+
+/* Where a send came from and where Esc on its preview goes back to (T114 waypoints, atlas_t114.cpp). */
+enum class T114Back { Choose, Pick, Origin };
+enum class T114Goal { Send, Receive, Backup };
+
+/* Everything the T114 pages keep: the Bluetooth session and the NavLink client (made when a T114 page opens, gone when the pages are left), what
+ * the pages show and the plans. */
+struct T114Ui {
+    std::unique_ptr<NavlinkSession> session;
+    std::unique_ptr<atlas::navlink::Client> client;
+    lv_timer_t *timer = nullptr;
+    atlas::navlink::HelloResult hello;
+    bool hello_ok = false, hello_busy = false;
+    bool not_permitted = false;                   /* HELLO was refused for authentication: the link is up but not paired (the card says Not paired) */
+    std::int64_t hello_retry = 0;
+    std::string sig;                              /* what the T114 page shows now: it is built again when this changes */
+    Origin origin = Origin::Map;
+    T114Back back = T114Back::Choose;
+    T114Goal goal = T114Goal::Send;
+    bool pending = false;                         /* "Send to T114" on a place waits for the link and the listing */
+    std::vector<std::uint32_t> ids;               /* the places of the send, in the order they go */
+    std::vector<std::uint32_t> order;             /* the pick page's places */
+    std::vector<bool> picked;
+    std::vector<atlas::Place> selection;
+    atlas::navlink::SendPlan plan;
+    std::optional<atlas::navlink::ConfirmedSend> conf;
+    atlas::navlink::RecvPlan rplan;
+    std::vector<atlas::navlink::Waypoint> dev;
+    bool running = false, stopping = false;
+    std::size_t done = 0, total = 0;
+    std::string current;
+    lv_obj_t *bar = nullptr, *count = nullptr, *head = nullptr, *hint = nullptr, *cur = nullptr, *cap = nullptr, *bar_box = nullptr, *line = nullptr;
+    std::vector<lv_obj_t *> buttons;              /* the page's button bar, left to right */
+    std::vector<std::function<void()>> acts;      /* what each button does */
+    int primary = -1;
+    std::vector<int> row_ref;                     /* list row -> item index (pick: place order; receive: plan item) */
+    std::vector<int> row_sect;                    /* the rows' dimmed state is by index in the list */
+    int tap = -1;                                 /* a press on this list row (a tap toggles a box at once) */
+    std::int64_t tap_ms = 0;
+    std::int64_t key_ms = 0;
+    std::int64_t bar_ms = 0;                      /* when the button bar was made: a click in the first 400 ms is the release of the key that opened the page */
+    int stats_places = 0;
+    std::string fw;                               /* the firmware text of the last HELLO */
+    int scroll_row = 0;                           /* the read-only preview list's top row for the Up / Down keys */
+};
 
 /* One imported archive as the pages show it (the engine's listing). */
 struct ArchiveItem {
@@ -314,12 +364,70 @@ private:
     void hold_fired_at(int x, int y);
     void refocus();
     void drop_cut_values(const cp0_ui_list_layout_t &ll, std::vector<cp0::ui::ListRow> &rows) const;   /* a grey value that would cut its label is left out */
-    void make_list_below(cp0::ui::CompactListEvents ev);
+    void make_list_below(cp0::ui::CompactListEvents ev, int reserve = 0, bool read_only = false, const std::vector<cp0::ui::ListRow> *snap = nullptr);   /* snap: the list is as high as the whole rows (sections are shorter) that fit */
     std::string places_note_text() const;                  /* the amber line under the hint: damaged file, no position */
     std::string fit_value(const cp0_ui_list_layout_t &ll, const std::string &label, const std::string &value) const;   /* a value shortened so its label stays whole */
     void osk_cover();                                      /* while a text dialog has the on-screen keyboard up, nothing of the page lies under it */
     bool places_key(const key_item &item);
     void request_markers_redraw();
+
+    /* ---- T114 waypoints (atlas_t114.cpp; phase B of docs/decisions.md "T114 waypoints, P2") */
+    void open_t114(Origin from);                           /* Map menu > T114 waypoints (key T) */
+    void t114_send_place(std::uint32_t id, Origin from);   /* Send to T114 on a place page or a list row: the link, the listing, then the preview of this place */
+    void t114_begin();                                     /* the session (BlueZ on a thread of its own; the scenes' scripted T114 in the harness) */
+    void t114_end();
+    static void t114_timer_cb(lv_timer_t *t);
+    void t114_tick();
+    bool t114_family() const;
+    bool t114_ready() const;
+    atlas::LinkState t114_shown() const;                   /* the state the card shows (the transport's, with what HELLO said) */                               /* connected and HELLO answered */
+    int t114_battery() const;                              /* from the GPS session of the same device, else -1 */
+    void t114_open_page();                                 /* the T114 page itself (build, focus) */
+    void build_t114_page();
+    void t114_page_activate(std::intptr_t id);
+    void t114_leave();
+    void t114_start_hello();
+    void t114_reopen();
+    void t114_pick_refresh();
+    void t114_message_page(const std::string &head, const std::string &text);
+    std::vector<std::uint32_t> t114_places(bool view_only) const;   /* the places in the Places list's order, or only those in the map view */
+    void t114_ask_state();                                 /* a row was pressed that the state does not allow: the state's words */
+    void t114_start(T114Goal goal);                        /* Send: the choose page; Receive and Back up: read the T114 */
+    void open_t114_choose();
+    void t114_choose_activate(std::intptr_t id);
+    void open_t114_pick();
+    void t114_pick_toggle(int index);
+    void t114_pick_all();
+    void t114_begin_send(std::vector<std::uint32_t> ids, T114Back back);   /* read the T114, then the preview */
+    void t114_read(T114Goal goal);
+    void t114_read_done(const atlas::navlink::ListResult &r);
+    void show_t114_run(const char *title_head, const std::string &first_line, bool cancel_button);
+    void t114_progress(const atlas::navlink::Progress &p);
+    void t114_cancel();
+    void show_t114_send_preview();
+    void t114_do_send();
+    void t114_send_done(const atlas::navlink::SendResult &r);
+    void show_t114_recv_preview();
+    void t114_recv_toggle(int index);
+    void t114_recv_all();
+    void t114_do_receive();
+    void open_t114_backup();
+    void build_t114_backup();
+    void t114_backup_activate(std::intptr_t id);
+    void t114_backup_save();
+    void t114_say(const std::string &title, const std::string &text, std::vector<std::pair<std::string, std::function<void()>>> buttons);
+    bool t114_key(const key_item &item);
+    void t114_bar(const std::vector<std::string> &labels, const std::vector<int> &weights, int primary, const std::vector<bool> &off, std::vector<std::function<void()>> acts);
+    void t114_focus_ring(bool forward);
+    void t114_focus_button(lv_obj_t *b);                   /* the keyboard focus on a button, with the blue ring when a physical keyboard is there */
+    lv_obj_t *t114_card(lv_obj_t *parent, const std::string &head, const std::string &sub, std::uint32_t sub_rgb, const std::vector<atlas::t114::CardRow> &rows, const std::string &hint, bool compact = false);
+    void t114_bind_taps();
+    void t114_tap_row(int row);
+    void t114_dim_rows(const std::vector<int> &rows);
+    std::string t114_label(const std::vector<std::string> &variants, const std::string &value) const;   /* the longest words that fit the row (the list cuts a label with dots) */
+    std::string save_fail_text(const std::string &dir);    /* why a save failed: no stick mounted there, or the stick is full or read-only */
+    void prepare_export_target();                          /* the Where choice of Export, shared by Back up the T114 */
+    void export_return();                                  /* the Where browser is done: back to the page it came from */
 
     /* ---- Settings tab (atlas_settings.cpp) */
     void build_settings();
@@ -544,6 +652,8 @@ private:
     std::atomic<int> read_cancel_{0};
     int read_req_ = 0;
     lv_obj_t *read_count_ = nullptr;
+    bool export_for_t114_ = false;              /* the Export pages' Where choice is for Back up the T114 */
+    T114Ui t114_;
     /* the export */
     std::string export_dir_, export_file_;
     atlas::ExportTarget export_default_;

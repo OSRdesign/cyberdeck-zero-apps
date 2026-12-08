@@ -1,0 +1,24 @@
+# Deck Atlas, T114 waypoints (0.5.0): Receive from a T114 on firmware 0.10.0: the marks have no date and the amber note says so. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: Receive from a T114 on firmware 0.10.0: the marks have no date and the amber note says so
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 old
+env DECKATLAS_PLACES sample
+
+wait 900
+keyboards 1
+key t
+wait 2600
+key down
+key enter
+wait 700
+shot 01-preview
+expect text "5 to add"
+expect text "Add 5 to Places"
+expect textpart "T114 firmware 0.10.0 keeps no time, so marks have no date."
+expect wholeif "no date"

@@ -89,6 +89,75 @@ python3 tools/make_registry.py --only deck-atlas --arch amd64 --out <dir>
 - The board protocol: [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md). The icon: `python tools/make_icon.py`
   (`--sheet <png>` for the check picture).
 
+## NavLink client (P2)
+
+Phase A of "T114 waypoints" (0.5.0~draft.1; rulings and what each canvas question became: `decisions.md`, "T114 waypoints, P2"). Core and transport, no pages yet. Phase B (0.5.0~draft.2) is the pages: see "T114 pages (P2, phase B)" below.
+The T114 (firmware 0.10.0 and 0.11.0) speaks NavLink, a framed request / response protocol on one GATT service; the spec is `docs/NAVLINK.md` of the T114 firmware repository.
+
+**Architecture**, bottom up (every file MIT, no LVGL except none at all; the UI files of phase B will sit on top):
+
+| Layer | Files | Role |
+| --- | --- | --- |
+| BlueZ | `src/core/bluez_backend.*` (`IBleGps::open_navlink`, `navlink_put`, `close_navlink`), `ble_thread.*` | finds the service `62d85b40-fb67-4348-9685-fee25e6a0001` (RX `...0002` written, TX `...0003` notified), subscribes TX, writes whole frames to RX in pieces of MTU - 3 bytes, one write with response at a time |
+| Transport | `src/core/navlink_bt.*`, factory `src/ui/atlas_navlink_bt.*` | `NavlinkBt`: a `navlink::Transport` and a state machine (Connected, Connecting, NotConnected, InUse, BluetoothOff, NoDevice, NotPaired, FirmwareOld); `NavlinkSession` builds the real one (own BlueZ connection and worker thread) |
+| Session | `src/core/navlink_client.*` | `Client` over an abstract `Transport`: `hello()`, `list_all()`, `send()`; one request at a time; 2 s answer timeout, resend of the same bytes twice, BUSY waits; cancel between requests; link-lost accounting |
+| Plans | `src/core/navlink_plan.*` | pure: the send preview counts, the receive preview counts, the Place to waypoint mapping, the id rule, `confirm()` |
+| Codec | `src/core/navlink_codec.*` | pure: CRC-16/CCITT-FALSE, COBS, frames (at most 240 bytes between the markers), the stream parser, the records, HELLO / put / list; a port of the reference codec of the T114 repository |
+
+**How a page will use it** (phase B): `NavlinkSession s; s.bt().open(address, keep_link, now_ms)`; tick `s.bt().tick(now)` and `client.tick()` from the UI timer (about 50 ms);
+on Connected `client.hello()`, then `client.list_all()` (the listing is complete or the plan is refused), then `plan_send(selection, listing, hello_info().info)` for the preview, and only when the user
+presses the preview's last button `confirm(plan)` and `client.send(*confirmed, progress, done)`. Receive is `list_all()` then `plan_receive(...)` and `places_to_add(plan)`.
+
+**Safety rules** (pinned by `tests/test_package.cpp` and the client tests):
+1. **Writes only after a confirmed preview.** `send()` takes a `ConfirmedSend`; only `confirm()` makes one; there is no other write path (one `t.write(` in the client, one `"WriteValue"` in the backend).
+2. **Never delete.** The codec builds five request types (HELLO, WP_PUT, WP_LIST, WP_PUT2, WP_LIST2) and refuses any other, so no delete, route, navigation, configuration, track or stream message exists.
+   A put on an id that the device holds overwrites that waypoint, so ids avoid every listed id (the id rule is in `navlink_plan.hpp` and `decisions.md`) and a plan is valid only against a complete listing.
+3. **Never pair, trust, remove, scan or power the adapter.** `IBleGps` has no such call. A device that is not paired, or whose characteristics refuse the link, is NotPaired; pairing is the launcher's.
+4. **One link.** The T114 talks to one central, this deck's BlueZ; the GPS (LNS) and NavLink are two clients of it. `NavlinkBt` uses a link that is already up as it is, lets go of a link it opened only
+   (and not with `keep_link`), switches its notifications off at the end.
+5. **No private data in a log:** no address, name, position or frame byte; HELLO's identity is dropped by the parser.
+
+**Firmware 0.10.0 (v1)** has no waypoint time and no WP_PUT2 / WP_LIST2: HELLO's feature bit 8 selects the messages, `HelloResult::wp2` tells the page (the amber notice of the canvas). Firmware before 0.10.0, or without
+the waypoint feature, is `Outcome::FirmwareOld` and the page stops.
+
+**Tests.** `tests/test_navlink_codec.cpp` (the firmware's vectors in `tests/fixtures/navlink`, replayed byte for byte whole, byte by byte and split at every position; CRC and COBS known answers; limits; fuzz of the
+parser and the body parsers), `test_navlink_plan.cpp` (counts, 128 limit, free bytes, name cut, duplicates, same-place, ids, v1 against v2, receive), `test_navlink_client.cpp` (against `tests/fake_t114.hpp`:
+a 0.11 device, a 0.10 device, busy, full, dropped, corrupted, duplicated and split answers, the link lost before and after a request is stored, retry, cancel), `test_navlink_bt.cpp` (the transport on a scripted
+BlueZ, the whole stack through notifications of 20 to 244 bytes, and once behind the real `BleThread`). Run plain, with ASan + UBSan, and once with TSan (the same unit binary: `build.sh host` runs the plain one).
+`tests/ble/run_mock.sh` also runs the real backend, transport and client (`tools/ble_probe.cpp navlink`) against `tests/ble/mock_bluez.py`, whose T114 is written again from the spec in Python, so the sd-bus
+calls (the write with its `type` option, the notifications, the MTU property) meet something that is not their own code: connect, HELLO, list, send, list; MTU 23; a link the GPS holds; the GPS and NavLink on one
+link at once; refused characteristics; no service; Bluetooth off.
+
+**Not tested:** against a real T114 (needs an authenticated pairing in the launcher and the owner's go-ahead for a board), another central holding the T114 (the real Connect error text), and BlueZ versions other
+than the build box's.
+
+## T114 pages (P2, phase B)
+
+0.5.0 (the drafts merged): the pages on top of the NavLink client. Nothing in the launcher.
+
+| File | Role |
+| --- | --- |
+| `src/core/t114_text.hpp` | every fixed string of the T114 pages (the canvas' strings table; strings the canvas did not draw are marked "added") |
+| `src/core/t114_model.*` | pure and unit tested (`tests/test_t114_model.cpp`): the link card's words and tone per `LinkState`, `shown_state` (a link that is up but has not answered HELLO is still Connecting), the card lines (battery only when given), the counts cards and the groups of the send and receive previews (from `navlink_plan`), the buttons, notices, results (`send_outcome`, `read_failure`), `state_ask` (which state asks in a dialog and which in a notice), the backup name and its places, `ring_step` (the keyboard ring) |
+| `src/ui/atlas_t114.cpp` | the pages and the session: `T114Ui` (in `atlas_app.hpp`) holds the NavlinkSession, the Client, the plans; the T114 page, Send (choose, pick, preview, run, result), Receive, Back up, the keys (`t114_key`), the button bar, the checkbox rows |
+| `src/ui/atlas_t114_demo.*` | **harness only** (compiled only where `CDK_APP_DIR` is defined: the headless and unit builds, never the scons device build): the scenes' scripted T114, `tests/fake_t114.hpp` with a scenario of `DECKATLAS_T114` |
+| `tests/tools/gen_t114_scenes.py` | writes `qa-t114-*`, `qa-small-t114-*`, `qa-narrow-t114-*` |
+
+**Session life.** `t114_begin()` makes the NavlinkSession (BlueZ on a thread of its own) and the Client when a T114 page opens (`open_t114`, `t114_send_place`); a 30 ms LVGL timer ticks the transport and the client and builds the T114 page again when what the card shows changes (the state, the
+device name, the battery, the counts). `AtlasApp::tick` ends the session (`t114_end()`: client first, then the session, which lets go of a link it opened itself unless the GPS holds the same T114) as soon as no T114 page is open. HELLO is read when the link comes up and after a send or a read.
+`keep_link` is set when the Bluetooth GPS is on for the same address (`BleGpsSource::config()`), and the battery line comes from that GPS session (`t114_battery()`), never from a NavLink request.
+
+**The one write.** `t114_do_send()` is the only caller of `Client::send()`, with the `ConfirmedSend` that `navlink::confirm(plan)` makes there, when the preview's last button (or its Enter) is pressed. `tests/test_package.cpp` pins one `client->send(`, one `navlink::confirm(`, no
+pair / trust / remove / scan / power token and no delete, route or navigation name in the page file, and that the scripted T114 and its environment variable (`DECKATLAS_T114`) exist only inside `#ifdef CDK_APP_DIR`. Back up writes one file through the same atomic writer as Export (`export_for_t114_` makes
+the Where browser return to it, `prepare_export_target()` / `export_return()` in `atlas_places_io.cpp`).
+
+**Lists with boxes (Pick, Receive).** The toolkit's list has no check box: a row is "☑ name" or "☐ name" (U+2611 and U+2610, from the DejaVu face behind the toolkit's), Space or a tap toggles. A tap toggles at once: the press on a row is noted (`T114Ui::tap`), and the list's own select or activate within 800 ms of it is taken
+for the tap (`t114_bind_taps`; the toolkit's rule is select first, act on the second tap). Enter on these lists is the page's last button (the list's own Enter does nothing here).
+
+**Scenes.** `python3 -I tests/tools/gen_t114_scenes.py` writes 52 scenes for each of the three groups (156 files). The scripted T114 (`atlas_t114_demo.hpp` lists the scenarios): `ok` (8 waypoints: Cafe and Home that the "t114" places also have, two new, three marks with dates, one without a position), `old`, `fwold`,
+`connecting`, `off`, `inuse`, `btoff`, `unpaired`, `empty`, `full` (126 of 128), `fullstore` (128), `slow` (answers 450 ms apart), `lost` (the link goes down after the 3rd put), `readlost`, `fullreply`. The scene environment: `DECKATLAS_T114=<tokens joined by +>`, `DECKATLAS_BLE_DEVICE=T114-GPS` (the device chosen),
+`DECKATLAS_PLACES=t114` (15 places: 9 new, 3 with a long name, 2 on the scripted T114, 1 twice). Run 2 jobs at a time: `taskset -c 0,1`, and the other rules of `docs/DEVELOPMENT.md` above.
+
 ## Roadmap
 
 1. **GPS, next steps**: set the system clock from the receiver (an offer with a sudo prompt, never automatic),

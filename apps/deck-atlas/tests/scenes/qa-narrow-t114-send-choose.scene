@@ -1,0 +1,30 @@
+# Deck Atlas, T114 waypoints (0.5.0): Send, step 1: which places (All, the map view, pick); the line at the bottom. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: Send, step 1: which places (All, the map view, pick); the line at the bottom
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 ok
+env DECKATLAS_PLACES n47
+
+wait 2800
+keyboards 1
+key t
+wait 2600
+key enter
+wait 700
+shot 01-choose
+expect text "WHICH PLACES?"
+expect text "All places"
+expect text "47"
+expect wholeif "Places on the map view" "Pick places"
+expect textpart "You see what will be sent before anything is written."
+expect wholeif "T114-GPS: connected, 8 of 128" "connected, 8 of 128" "8 of 128"
+expect textpart "8 of 128"
+expect textpart "Ctrl+S send"

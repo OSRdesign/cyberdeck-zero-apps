@@ -10,6 +10,8 @@
  *   Device1.Connect, Device1.Disconnect                                                                    (the link)
  *   GattCharacteristic1.StartNotify / StopNotify (notifications on and off), ReadValue                    (the data)
  * Nothing else: no agent, no discovery, no pairing, no removal of a device, no adapter setting, no value written to the GPS.
+ * One addition (0.5.0, T114 waypoints): GattCharacteristic1.WriteValue, only to the RX characteristic of the NavLink service
+ * (navlink_put), after open_navlink found that service and subscribed to its TX characteristic. Nothing else is ever written.
  * The pairing is the launcher's (Settings > Bluetooth). tests/test_package.cpp keeps those D-Bus members out of the sources.
  */
 #pragma once
@@ -37,6 +39,9 @@ public:
     void disconnect(const std::string &address) override;
     void open_gatt(const std::string &address) override;
     void close_gatt() override;
+    void open_navlink(const std::string &address) override;
+    void navlink_put(const Bytes &frame) override;
+    void close_navlink() override;
 
     void set_log(std::function<void(const std::string &)> log);
 

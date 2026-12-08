@@ -1,0 +1,19 @@
+# Deck Atlas, T114 waypoints (0.5.0): T114 page, the T114 is not paired in the launcher. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: T114 page, the T114 is not paired in the launcher
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 unpaired
+env DECKATLAS_PLACES n47
+
+wait 900
+keyboards 1
+key t
+wait 2600
+shot 01-page
+expect text "Not paired"
+expect textpart "Pair the T114 in Settings > Bluetooth, then open this page again."

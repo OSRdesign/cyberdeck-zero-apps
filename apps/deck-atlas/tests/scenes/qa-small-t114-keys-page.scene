@@ -1,0 +1,41 @@
+# Deck Atlas, T114 waypoints (0.5.0): T114 page by keys: Ctrl+S, Ctrl+R and Ctrl+B open the three actions, Esc goes back each time. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: T114 page by keys: Ctrl+S, Ctrl+R and Ctrl+B open the three actions, Esc goes back each time
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 ok
+env DECKATLAS_PLACES sample
+
+wait 900
+keyboards 1
+key t
+wait 2600
+key ctrl+s
+wait 800
+shot 01-ctrl-s
+expect text "WHICH PLACES?"
+key esc
+wait 600
+expect wholeif "Send places to T114" "Receive from T114" "Back up the T114 to a file"
+key ctrl+r
+wait 2000
+shot 02-ctrl-r
+expect text "Add 5 to Places"
+key esc
+wait 700
+expect wholeif "Send places to T114" "Receive from T114" "Back up the T114 to a file"
+key ctrl+b
+wait 800
+shot 03-ctrl-b
+expect wholeif "What" "Where" "File" "Save file"
+key esc
+wait 700
+expect wholeif "Send places to T114" "Receive from T114" "Back up the T114 to a file"
+key esc
+wait 700
+shot 04-map
+expect noquit

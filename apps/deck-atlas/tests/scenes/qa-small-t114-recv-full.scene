@@ -1,0 +1,27 @@
+# Deck Atlas, T114 waypoints (0.5.0): Receive when Places is full (2000): the button has nothing to add and the amber note says so. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: Receive when Places is full (2000): the button has nothing to add and the amber note says so
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 ok
+env DECKATLAS_PLACES full
+
+wait 900
+keyboards 1
+key t
+wait 2600
+key down
+key enter
+wait 700
+shot 01-preview
+expect text "0 to add"
+expect text "Add 0 to Places"
+expect textpart "Places are full. 2000 is the limit. Delete some places, then receive again."
+key enter
+wait 500
+shot 02-enter-does-nothing
+expect text "Cancel"

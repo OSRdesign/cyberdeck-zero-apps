@@ -19,6 +19,7 @@ wait 600
 key down
 key down
 key down
+key down
 key enter
 wait 500
 shot 01-asks

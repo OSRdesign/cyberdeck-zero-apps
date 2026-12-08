@@ -1,0 +1,50 @@
+# Deck Atlas, T114 waypoints (0.5.0): Send, step 2: the preview (mandatory): the counts, the groups, the cut names; the focus is on Send. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: Send, step 2: the preview (mandatory): the counts, the groups, the cut names; the focus is on Send
+sizes 640x480 800x480 480x480 720x720 480x640 480x800
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 ok
+env DECKATLAS_PLACES t114
+
+wait 2800
+keyboards 1
+key t
+wait 2600
+key enter
+wait 600
+key enter
+wait 3600
+shot 01-preview
+expect text "12 to send"
+expect text "New"
+expect text "Name cut to 24 bytes"
+expect text "Already there"
+expect text "Skipped"
+expect text "Cancel"
+expect text "Send 12"
+expect textpart "of 15 places"
+@640x480,800x480,720x720,480x640,480x800,480x320,320x480 expect text "No room (128 limit)"
+expect wholeif "Bench by the river" "Bakery" "was 63 bytes"
+@640x480,800x480,720x720,480x640,480x800,480x320,320x480 key down
+@640x480,800x480,720x720,480x640,480x800,480x320,320x480 key down
+@640x480,800x480,720x720,480x640,480x800,480x320,320x480 key down
+@640x480,800x480,720x720,480x640,480x800,480x320,320x480 wait 400
+@640x480,800x480,720x720,480x640,480x800,480x320,320x480 shot 02-scrolled
+key tab
+wait 300
+shot 03-ring-on-cancel
+key right
+wait 300
+shot 04-ring-on-send
+key left
+key esc
+wait 700
+shot 05-back-on-choose
+expect text "WHICH PLACES?"
+expect text "All places"

@@ -9,7 +9,7 @@ app=$(cd "$here/.." && pwd)
 mode=${1:-both}
 out=${2:-${CDK_BUILD:-$HOME/cdk-build/atlas-p1}/ble-probe}
 mkdir -p "$out"
-srcs="$here/ble_probe.cpp $app/src/core/ble_types.cpp $app/src/core/ble_source.cpp $app/src/core/ble_thread.cpp $app/src/core/bluez_backend.cpp $app/src/core/lns.cpp $app/src/core/gps_fix.cpp $app/src/core/gps_sky.cpp $app/src/core/nmea.cpp"
+srcs="$here/ble_probe.cpp $app/src/core/ble_types.cpp $app/src/core/ble_source.cpp $app/src/core/ble_thread.cpp $app/src/core/bluez_backend.cpp $app/src/core/lns.cpp $app/src/core/gps_fix.cpp $app/src/core/gps_sky.cpp $app/src/core/nmea.cpp $app/src/core/navlink_codec.cpp $app/src/core/navlink_plan.cpp $app/src/core/navlink_client.cpp $app/src/core/navlink_bt.cpp $app/src/core/place.cpp $app/src/core/places_geo.cpp"
 if [ "$mode" = cross ] || [ "$mode" = both ]; then
     # shellcheck disable=SC2086
     flock /tmp/wsl-build.lock aarch64-linux-gnu-g++ -std=c++17 -Wall -Wextra -O2 -I"$app/src/core" $srcs -static-libstdc++ -static-libgcc -lpthread -ldl -o "$out/ble_probe"

@@ -86,6 +86,15 @@ int main()
     test_places_store();
     test_places_model();
     test_places_demo();
+    const int before_navlink = g_pass;
+    test_navlink_codec();
+    test_navlink_plan();
+    test_navlink_client();
+    test_navlink_bt();
+    std::printf("deck-atlas navlink tests: %d checks\n", g_pass - before_navlink);
+    const int before_t114 = g_pass;
+    test_t114_model();
+    std::printf("deck-atlas t114 model tests: %d checks\n", g_pass - before_t114);
     test_package();
     std::printf("deck-atlas core tests: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;

@@ -2,7 +2,7 @@
 # The Bluetooth GPS backend of Deck Atlas (src/core: BluezBackend over sd-bus behind BleThread, BleGpsSource, the LNS decoder)
 # against a mock BlueZ (mock_bluez.py) on a private D-Bus, driven by tools/ble_probe built for the PC with ASan + UBSan (and
 # once with ThreadSanitizer). No radio, no board. Needs dbus-daemon, python3 with dbus-python and PyGObject, libsystemd.so.0
-# (WSL Ubuntu has them). About 3 minutes.
+# (WSL Ubuntu has them). About 5 minutes. Since 0.5.0 it also runs the NavLink transport and client (ble_probe navlink) against a mock T114.
 #   wsl -e sh /mnt/c/CLAUDE/zero7/apps-atlas-p1/apps/deck-atlas/tests/ble/run_mock.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -63,9 +63,11 @@ probe() { # name args...
     timeout 90 "$PROBE" "$@" > "$OUT/$n.out" 2>&1
     echo "rc=$?" >> "$OUT/$n.out"
 }
-sane() { # name: no sanitizer report, and the app never called what a listener must not
-    expect_not "$1: no ASan / UBSan / LSan report" "$OUT/$1.out" "Sanitizer\|runtime error"
-    expect "$1: no forbidden call (pair, scan, agent, write, set)" "$OUT/report.txt" "forbidden=(none)"
+sane() { # name: no sanitizer report, and the app never called what a listener must not (the one write is NavLink RX, counted apart)
+    for f in "$OUT/$1".out "$OUT/$1"_*.out; do
+        [ -f "$f" ] && expect_not "$1: no ASan / UBSan / LSan report ($(basename "$f"))" "$f" "Sanitizer\|runtime error"
+    done
+    expect "$1: no forbidden call (pair, scan, agent, set, a write to anything but NavLink RX)" "$OUT/report.txt" "forbidden=(none)"
 }
 
 echo "== info: the paired devices that send a position"
@@ -92,6 +94,7 @@ expect "listen: it let go" "$OUT/report.txt" "disconnects=1"
 expect "listen: three notifications switched on (position, quality, battery)" "$OUT/report.txt" "start_notify=3"
 expect "listen: three switched off at the end" "$OUT/report.txt" "stop_notify=3"
 expect "listen: the feature, the battery and the revision were read" "$OUT/report.txt" "reads=[3-9]"
+expect "listen: the GPS path wrote nothing at all (no NavLink write either)" "$OUT/report.txt" "navlink_writes=0"
 sane listen
 
 echo "== a link bluetoothd already holds (the launcher's auto-connect): shared, never closed"
@@ -170,6 +173,90 @@ expect "nobat: a fix with no battery" "$OUT/nobat.out" "fix 3D .* battery -1"
 expect "nobat: two notifications switched on" "$OUT/report.txt" "start_notify=2"
 sane nobat
 
+echo "== NavLink (0.5.0): connect, HELLO, list, send three places, list again: the real backend, transport and client"
+start_mock
+probe nav navlink $ADDR --seconds 25 --log
+stop_mock
+expect "nav: PASS" "$OUT/nav.out" "^PASS"
+expect "nav: connected" "$OUT/nav.out" "link connected"
+expect "nav: opened by us" "$OUT/nav.out" "opened_by_us=1"
+expect "nav: the MTU came from BlueZ" "$OUT/nav.out" "mtu 247"
+expect "nav: HELLO read the firmware and feature bit 8" "$OUT/nav.out" "hello fw 0.11.0 wp2 1"
+expect "nav: the plan sent three" "$OUT/nav.out" "plan new 3 there 0 noroom 0"
+expect "nav: three stored" "$OUT/nav.out" "sent 3 of 3"
+expect "nav: the mock holds three" "$OUT/report.txt" "navlink_store=3"
+expect "nav: the list read them back" "$OUT/nav.out" "found 3"
+expect "nav: every GATT write was a write with response, within MTU - 3" "$OUT/report.txt" "navlink_bad_options=0"
+expect "nav: the server dropped no frame (CRC and COBS right on the wire)" "$OUT/report.txt" "navlink_bad_frames=0"
+expect "nav: a HELLO, three puts, two lists" "$OUT/report.txt" "navlink_hello=1"
+expect "nav: one subscription (the TX characteristic)" "$OUT/report.txt" "start_notify=1"
+expect "nav: switched off at the end" "$OUT/report.txt" "stop_notify=1"
+expect "nav: the link it opened was let go" "$OUT/report.txt" "disconnects=1"
+expect_not "nav: no log line carries the address" "$OUT/nav.out" "AA:BB:CC"
+sane nav
+
+echo "== NavLink with an MTU of 23: frames of up to 243 bytes in pieces of 20, answers in pieces of 20"
+start_mock --mtu 23
+probe nav23 navlink $ADDR --seconds 40
+stop_mock
+expect "nav23: PASS" "$OUT/nav23.out" "^PASS"
+expect "nav23: mtu 23" "$OUT/nav23.out" "mtu 23"
+expect "nav23: no write above 20 bytes" "$OUT/report.txt" "navlink_max_write=20"
+expect "nav23: no bad frame" "$OUT/report.txt" "navlink_bad_frames=0"
+sane nav23
+
+echo "== NavLink on a link bluetoothd already holds (the GPS's): shared, never disconnected"
+start_mock --connected
+probe navheld navlink $ADDR --seconds 25
+stop_mock
+expect "navheld: PASS" "$OUT/navheld.out" "^PASS"
+expect "navheld: not opened by us" "$OUT/navheld.out" "opened_by_us=0"
+expect "navheld: no Connect" "$OUT/report.txt" "connects=0"
+expect "navheld: no Disconnect" "$OUT/report.txt" "disconnects=0"
+sane navheld
+
+echo "== the GPS and NavLink at the same time on one T114: one link, two clients of one bluetoothd"
+start_mock
+probe gps_and_nav_gps listen $ADDR --seconds 24 &
+GPSPID=$!
+sleep 4
+probe gps_and_nav_nav navlink $ADDR --seconds 18 --keep
+wait $GPSPID
+stop_mock
+expect "both: the GPS kept its fix" "$OUT/gps_and_nav_gps.out" "^PASS"
+expect "both: NavLink worked" "$OUT/gps_and_nav_nav.out" "^PASS"
+expect "both: NavLink found the link the GPS opened" "$OUT/gps_and_nav_nav.out" "opened_by_us=0"
+expect "both: one Connect only" "$OUT/report.txt" "connects=1"
+expect "both: three LNS notifications and the NavLink TX" "$OUT/report.txt" "start_notify=4"
+expect "both: the three places arrived" "$OUT/report.txt" "navlink_store=3"
+expect "both: the GPS let go at its end, once" "$OUT/report.txt" "disconnects=1"
+sane gps_and_nav
+
+echo "== NavLink: the characteristics refuse (the link is not authenticated)"
+start_mock --navlink-denied
+probe navden navlink $ADDR --seconds 8
+stop_mock
+expect "navden: not paired" "$OUT/navden.out" "link not paired"
+expect "navden: FAIL" "$OUT/navden.out" "^FAIL no link"
+expect "navden: nothing written" "$OUT/report.txt" "navlink_writes=0"
+sane navden
+
+echo "== NavLink: no NavLink service (firmware before 0.4)"
+start_mock --no-navlink
+probe nonav navlink $ADDR --seconds 8
+stop_mock
+expect "nonav: firmware too old" "$OUT/nonav.out" "link firmware too old"
+expect "nonav: nothing written" "$OUT/report.txt" "navlink_writes=0"
+sane nonav
+
+echo "== NavLink: Bluetooth off"
+start_mock --powered off
+probe navoff navlink $ADDR --seconds 5
+stop_mock
+expect "navoff: the link says it" "$OUT/navoff.out" "link bluetooth off"
+expect "navoff: no Connect" "$OUT/report.txt" "connects=0"
+sane navoff
+
 echo "== ThreadSanitizer: the worker thread and the UI thread"
 start_mock --drop-after 2 --away 2
 TSAN_OPTIONS="halt_on_error=1" timeout 90 "$OUT/ble_probe-tsan" listen $ADDR --seconds 12 > "$OUT/tsan.out" 2>&1
@@ -177,6 +264,12 @@ echo "rc=$?" >> "$OUT/tsan.out"
 stop_mock
 expect_not "tsan: no data race" "$OUT/tsan.out" "ThreadSanitizer"
 expect "tsan: PASS" "$OUT/tsan.out" "^PASS"
+start_mock
+TSAN_OPTIONS="halt_on_error=1" timeout 90 "$OUT/ble_probe-tsan" navlink $ADDR --seconds 25 > "$OUT/tsan-nav.out" 2>&1
+echo "rc=$?" >> "$OUT/tsan-nav.out"
+stop_mock
+expect_not "tsan: no data race in the NavLink run" "$OUT/tsan-nav.out" "ThreadSanitizer"
+expect "tsan: the NavLink run PASS" "$OUT/tsan-nav.out" "^PASS"
 
 kill "$DAEMON" 2> /dev/null
 wait "$DAEMON" 2> /dev/null

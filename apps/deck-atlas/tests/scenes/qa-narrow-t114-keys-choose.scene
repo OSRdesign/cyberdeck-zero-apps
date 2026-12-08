@@ -1,0 +1,26 @@
+# Deck Atlas, T114 waypoints (0.5.0): Send, step 1: Ctrl+S opens the preview of all places. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: Send, step 1: Ctrl+S opens the preview of all places
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 ok
+env DECKATLAS_PLACES t114
+
+wait 2800
+keyboards 1
+key t
+wait 2600
+key enter
+wait 600
+key ctrl+s
+wait 3600
+shot 01-preview
+expect text "12 to send"
+expect text "Send 12"

@@ -1,0 +1,66 @@
+# Deck Atlas, T114 waypoints (0.5.0): Send, step 1: pick places by touch (a tap toggles a box at once), the buttons. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: Send, step 1: pick places by touch (a tap toggles a box at once), the buttons
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 ok
+env DECKATLAS_PLACES n47
+
+wait 2800
+tap "Menu"
+wait 500
+tap "T114 waypoints"
+wait 400
+tap "T114 waypoints"
+wait 2600
+@640x480,800x480,720x720,480x640,480x800,480x320,320x480 tap "Send places to T114"
+@480x480 tap "Send places"
+wait 600
+tap "Pick places"
+wait 400
+tap "Pick places"
+wait 700
+shot 01-pick
+expect textpart "0 picked of 47"
+expect notext "Space picks"
+expect text "Cancel"
+expect text "All"
+expect text "Next, 0"
+tap "☐ Cafe"
+wait 300
+tap "☐ Car park"
+wait 300
+shot 02-two-picked
+expect textpart "2 picked of 47"
+expect text "☑ Cafe"
+expect text "Next, 2"
+tap "☑ Cafe"
+wait 300
+shot 03-one-unpicked
+expect textpart "1 picked of 47"
+tap "All"
+wait 400
+shot 04-all
+expect textpart "47 picked of 47"
+expect text "None"
+tap "None"
+wait 400
+expect textpart "0 picked of 47"
+tap "☐ Car park"
+wait 300
+tap "Next, 1"
+wait 3200
+shot 05-preview
+expect text "Send 1"
+expect text "Cancel"
+tap "Cancel"
+wait 700
+shot 06-back
+expect textpart "1 picked of 47"

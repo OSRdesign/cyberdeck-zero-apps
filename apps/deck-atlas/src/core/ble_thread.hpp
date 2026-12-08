@@ -36,6 +36,9 @@ public:
     void disconnect(const std::string &address) override;
     void open_gatt(const std::string &address) override;
     void close_gatt() override;
+    void open_navlink(const std::string &address) override;
+    void navlink_put(const Bytes &frame) override;
+    void close_navlink() override;
 
 private:
     void run();

@@ -18,8 +18,9 @@ tap "Cafe"
 tap "Cafe"
 wait 600
 shot 01-place
-expect wholeif "Latitude" "Longitude" "Elevation" "Created" "Show on map" "Rename" "Edit position" "Delete"
+expect wholeif "Latitude" "Longitude" "Elevation" "Created" "Show on map" "Rename" "Edit position" "Send to T114" "Delete"
 expect textpart "Meet here at six."
+key down
 key down
 key down
 key down

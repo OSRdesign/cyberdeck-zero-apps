@@ -4,7 +4,7 @@
  * Deck Atlas, Places: the made-up places of the demonstration mode (the scenes, DECKATLAS_DEMO=1; never on a board). A scenario
  * names a set of places placed round a centre by distance and bearing (so they sit on whatever map the scene shows, and no real
  * place is ever written in a file): "sample" (nine places, the nearest 120 m west), "n47" (47), "cjk" (Japanese, Chinese and a long
- * name), "many" (60 within about 200 m: the names are dropped), "long" (a 63 character name), "full" (2000), "one", "" (none).
+ * name), "many" (60 within about 200 m: the names are dropped), "long" (a 63 character name), "t114" (15 places for the send preview), "full" (2000), "one", "" (none).
  */
 #pragma once
 

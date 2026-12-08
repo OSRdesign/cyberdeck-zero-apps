@@ -14,6 +14,8 @@
 #include "gps_fix.hpp"
 #include "osk_policy.hpp"
 #include "places_demo.hpp"
+#include "places_text.hpp"
+#include "t114_text.hpp"
 
 #include "app.hpp"
 #include "keyboard_input.h"
@@ -42,8 +44,8 @@ using cp0::ui::ValueTone;
 constexpr std::intptr_t kSortRow = -2;
 constexpr std::intptr_t kInfoRow = -3;
 
-enum : std::intptr_t { kPlShow = 1, kPlRename, kPlEditPos, kPlDelete, kPlExportOne, kPlExportAll, kPlImport };
-enum : std::intptr_t { kMnPlaces = 1, kMnAddHere, kMnAddCentre, kMnImport, kMnExport, kMnStatus, kMnFollow, kHoldAdd, kHoldMine };
+enum : std::intptr_t { kPlShow = 1, kPlRename, kPlEditPos, kPlDelete, kPlExportOne, kPlExportAll, kPlImport, kPlSend };
+enum : std::intptr_t { kMnPlaces = 1, kMnAddHere, kMnAddCentre, kMnImport, kMnExport, kMnStatus, kMnFollow, kHoldAdd, kHoldMine, kMnT114 };
 
 std::int64_t wall_now() { return static_cast<std::int64_t>(std::time(nullptr)); }
 
@@ -442,15 +444,24 @@ void AtlasApp::build_places_list()
 }
 
 /* The list under a header: its height is a whole number of rows, so a scrolled row is never cut by the list's top or bottom edge. */
-void AtlasApp::make_list_below(cp0::ui::CompactListEvents ev)
+void AtlasApp::make_list_below(cp0::ui::CompactListEvents ev, int reserve, bool read_only, const std::vector<cp0::ui::ListRow> *snap)
 {
     list_.reset();
     cp0_ui_list_layout_t ll{};
-    const int avail = std::max(1, h_ - list_top_);
+    const int avail = std::max(1, h_ - list_top_ - reserve);
     cp0_ui_list_layout(cp0_ui_metrics_get(), CP0_UI_LIST_COMFORTABLE, layout_.roller_x, list_top_, layout_.roller_w, avail, &ll);
     if (ll.row_h > 0 && avail >= ll.row_h)
         cp0_ui_list_layout(cp0_ui_metrics_get(), CP0_UI_LIST_COMFORTABLE, layout_.roller_x, list_top_, layout_.roller_w, avail / ll.row_h * ll.row_h, &ll);
-    list_ = std::make_unique<cp0::ui::CompactList>(page_->root(), ll, std::move(ev));
+    if (snap && ll.row_h > 0 && avail >= ll.row_h) {   /* rows of two heights (a group's name and its items): the first rows that fit whole, never a sliver at the bottom */
+        int used = 0;
+        for (const cp0::ui::ListRow &r : *snap) {
+            const int hh = r.kind == cp0::ui::ListRowKind::Section ? ll.section_h : ll.row_h;
+            if (used + hh > avail) break;
+            used += hh;
+        }
+        if (used >= ll.row_h) cp0_ui_list_layout(cp0_ui_metrics_get(), CP0_UI_LIST_COMFORTABLE, layout_.roller_x, list_top_, layout_.roller_w, used, &ll);
+    }
+    list_ = std::make_unique<cp0::ui::CompactList>(page_->root(), ll, std::move(ev), cp0::ui::CompactListOptions{read_only, false, ""});
 }
 
 /* The amber line: a damaged or unreadable places.gpx, or no position with the default sort (the list says why it is not by distance). */
@@ -712,6 +723,7 @@ void AtlasApp::build_place_page()
     rows.push_back(ListRow::item(txt::kActShow, "", ValueTone::Normal, kPlShow, RowAffordance::Action));
     rows.push_back(ListRow::item(txt::kActRename, "", ValueTone::Normal, kPlRename, RowAffordance::Open));
     rows.push_back(ListRow::item(txt::kActEditPos, "", ValueTone::Normal, kPlEditPos, RowAffordance::Open));
+    rows.push_back(ListRow::item(txt::kActSendT114, "", ValueTone::Normal, kPlSend, RowAffordance::Action));
     rows.push_back(ListRow::item(txt::kActDelete, txt::kActAsks, ValueTone::Bad, kPlDelete, RowAffordance::Action));
     /* the highlight starts on the first action: Up reaches the information, Enter acts at once */
     list_->reset_rows(rows, 4);
@@ -726,6 +738,7 @@ void AtlasApp::place_activate(std::intptr_t id)
     case kPlRename: ask_rename(place_id_); break;
     case kPlEditPos: open_edit_position(place_id_); break;
     case kPlDelete: confirm_delete(place_id_); break;
+    case kPlSend: t114_send_place(place_id_, Origin::Place); break;
     default: break;
     }
 }
@@ -1276,6 +1289,7 @@ void AtlasApp::open_map_menu()
     std::vector<ListRow> rows;
     rows.push_back(ListRow::item(places_ready_ ? std::string(atlas::txt::kRowPlaces) + " (" + std::to_string(places_->size()) + ")" : std::string(atlas::txt::kRowPlaces),
                                  key("P"), ValueTone::Muted, kMnPlaces, RowAffordance::Open));
+    rows.push_back(ListRow::item(atlas::txt::kRowT114, key("T"), ValueTone::Muted, kMnT114, RowAffordance::Open));
     rows.push_back(ListRow::item(atlas::txt::kRowAddHere, key("N"), ValueTone::Muted, kMnAddHere, RowAffordance::Action));
     rows.push_back(ListRow::item(atlas::txt::kRowAddCentre, key("Shift+N"), ValueTone::Muted, kMnAddCentre, RowAffordance::Action));
     rows.push_back(ListRow::item(atlas::txt::kRowImport, "", ValueTone::Muted, kMnImport, RowAffordance::Open));
@@ -1287,6 +1301,7 @@ void AtlasApp::open_map_menu()
     open_sheet(atlas::txt::kMenuTitle, std::move(rows), [this](std::intptr_t id) {
         switch (id) {
         case kMnPlaces: open_places(false); break;
+        case kMnT114: open_t114(Origin::Map); break;
         case kMnAddHere: begin_add(true); break;
         case kMnAddCentre: begin_add(false); break;
         case kMnImport: open_import(Origin::Map); break;
@@ -1333,6 +1348,7 @@ void AtlasApp::open_list_sheet(std::uint32_t id)
         rows.push_back(ListRow::item(atlas::txt::kActRename, kb ? "Ctrl+R" : "", ValueTone::Muted, kPlRename, RowAffordance::Open));
         rows.push_back(ListRow::item(atlas::txt::kActEditPos, "", ValueTone::Muted, kPlEditPos, RowAffordance::Open));
         rows.push_back(ListRow::item(atlas::txt::kActExportOne, "", ValueTone::Muted, kPlExportOne, RowAffordance::Action));
+        rows.push_back(ListRow::item(atlas::txt::kActSendT114, kb ? "Ctrl+S" : "", ValueTone::Muted, kPlSend, RowAffordance::Action));
         rows.push_back(ListRow::item(atlas::txt::kActDelete, atlas::txt::kActAsks, ValueTone::Bad, kPlDelete, RowAffordance::Action));
     }
     rows.push_back(ListRow::item(atlas::txt::kRowImport, "", ValueTone::Muted, kPlImport, RowAffordance::Open));
@@ -1346,6 +1362,7 @@ void AtlasApp::open_list_sheet(std::uint32_t id)
             open_edit_position(id);
             break;
         case kPlExportOne: open_export(Origin::List, id); break;
+        case kPlSend: t114_send_place(id, Origin::List); break;
         case kPlDelete: confirm_delete(id); break;
         case kPlImport: open_import(Origin::List); break;
         case kPlExportAll: open_export(Origin::List, 0); break;
@@ -1388,6 +1405,7 @@ bool AtlasApp::places_key(const key_item &item)
         }
     }
     if (dialog_ || tdlg_) return false;
+    if (!sheet_ && t114_key(item)) return true;   /* the T114 pages (atlas_t114.cpp) */
     if (demo_ && ctrl && alt && item.key_code == KEY_H && sub_ == Sub::None && tab_ == Tab::Map && map_) {
         /* the scenes' stand-in for a 3 s hold at the map's centre (the harness has no press at a point) */
         double lat = 0, lon = 0;
@@ -1443,6 +1461,10 @@ bool AtlasApp::places_key(const key_item &item)
             post([this] { open_places(false); });
             return true;
         }
+        if (item.key_code == KEY_T || ch == 't' || ch == 'T') {
+            post([this] { open_t114(Origin::Map); });
+            return true;
+        }
         if (item.key_code == KEY_N || ch == 'n' || ch == 'N') {
             const bool centre = shift || ch == 'N';
             post([this, centre] { begin_add(!centre); });
@@ -1486,6 +1508,14 @@ bool AtlasApp::places_key(const key_item &item)
             }
             return true;
         }
+        if (ctrl && item.key_code == KEY_S) {   /* the T114 page's Send: the highlighted place only */
+            const int sel = list_ ? list_->selected() : -1;
+            if (sel >= 0) {
+                const std::intptr_t rid = list_->row(sel).id;
+                if (rid > 0) post([this, rid] { t114_send_place(static_cast<std::uint32_t>(rid), Origin::List); });
+            }
+            return true;
+        }
         /* "just type": a printable key goes to the search field */
         if (search_field_ && !ctrl && item.utf8[0] && static_cast<unsigned char>(item.utf8[0]) >= 0x20 && !(item.utf8[0] == ' ' && search_.empty())) {
             const std::string typed = item.utf8;
@@ -1502,6 +1532,10 @@ bool AtlasApp::places_key(const key_item &item)
     }
     if (sub_ == Sub::Place && ctrl && item.key_code == KEY_R) {
         post([this] { ask_rename(place_id_); });
+        return true;
+    }
+    if (sub_ == Sub::Place && ctrl && item.key_code == KEY_S) {
+        post([this] { t114_send_place(place_id_, Origin::Place); });
         return true;
     }
     return false;

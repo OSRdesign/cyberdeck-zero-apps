@@ -28,12 +28,26 @@ public:
     virtual ~Lister() = default;
     /* the entries of a folder (no "." / ".."), false when it cannot be read (errno-style reason in why) */
     virtual bool list(const std::string &path, std::vector<DirEntry> &out, std::string *why) = 0;
+    /* A folder is a stick or card only when something is mounted on it: an empty folder under /mnt (a mount point nobody mounted on) is not. The
+     * default says yes (a scripted lister of the tests); PosixLister asks the kernel. */
+    virtual bool is_mount(const std::string &path)
+    {
+        (void)path;
+        return true;
+    }
 };
 
 class PosixLister : public Lister {
 public:
     bool list(const std::string &path, std::vector<DirEntry> &out, std::string *why) override;
+    /* /proc/self/mountinfo names it as a mount point, or its device differs from its parent's */
+    bool is_mount(const std::string &path) override;
 };
+
+/* True when the mountinfo text (the lines of /proc/self/mountinfo) has a mount at path (field 5, with its octal escapes read). */
+bool path_in_mountinfo(const std::string &mountinfo, const std::string &path);
+/* A write under /mnt, /media or /run/media failed: true when no folder of its path below that base is a mount (the stick is gone, or never was). */
+bool stick_gone(Lister &lister, const std::string &path);
 
 enum class RowKind { Root, Up, Folder, Archive, ImportFolder, Note };
 
@@ -60,7 +74,7 @@ bool is_tile_file_name(const std::string &name);
  * the first few of each, so a 10,000-tile folder costs a handful of listings). */
 bool looks_like_tile_folder(Lister &lister, const std::string &path);
 
-/* The places to start from: Home, then each mounted stick or card (/media/<user>/<label>, /media/<label>,
+/* The places to start from: Home, then each stick or card that is really mounted (/media/<user>/<label>, /media/<label>,
  * /run/media/<user>/<label>, /mnt/<label>), each with what it is ("Home folder", "USB stick or card"). */
 std::vector<BrowserRow> browser_roots(Lister &lister, const std::string &home, const std::string &user);
 /* The rows of one folder: "Import this folder" first when it is a tile folder (and then nothing else of it), else

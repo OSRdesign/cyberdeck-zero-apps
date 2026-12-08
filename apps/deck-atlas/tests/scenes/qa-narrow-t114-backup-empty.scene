@@ -1,0 +1,26 @@
+# Deck Atlas, T114 waypoints (0.5.0): Back up a T114 with no waypoints: nothing to save. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_t114_scenes.py.
+title T114: Back up a T114 with no waypoints: nothing to save
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_BLE_DEVICE T114-GPS
+env DECKATLAS_T114 empty
+env DECKATLAS_PLACES sample
+
+wait 900
+keyboards 1
+key t
+wait 2600
+key down
+key down
+key enter
+wait 800
+key enter
+wait 1500
+shot 01-nothing
+expect text "Nothing to receive"
+expect text "Close"
+expect textpart "The T114 has no waypoints."
