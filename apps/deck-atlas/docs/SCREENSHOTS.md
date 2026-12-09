@@ -4,11 +4,15 @@ Back to the [app page](../README.md).
 
 ## Screenshots
 
-The first five were captured on a Raspberry Pi 4B (800x480) and a Raspberry Pi 3A+ (480x800 portrait). Their maps are
-OpenTopoMap relief tiles fetched through the app's opt-in online source, with its credit on the bottom edge; no own tiles,
-no position. The other seven were rendered on a PC by the headless harness (`build.sh host`) over synthetic feeds (an
-invented position and satellites, `tests/tools/gen_nmea.py`). The Store shows twelve pictures, in the order of their file names; the last three are the Places renders of 0.4.0 (2026-12-07, the headless scenes `qa-places-map`, `qa-places-list-touch` and `qa-places-import`, synthetic data only, no real position); the one before them, the GPS status page, was rendered on
-2026-11-30 at 0.2.1 with an invented position in the open ocean (30 N, 40 W).
+There are 16 pictures (there is no 06). 01-05 were captured on a Raspberry Pi 4B (800x480) and a Raspberry Pi 3A+
+(480x800 portrait). Their maps are OpenTopoMap relief tiles fetched through the app's opt-in online source, with its
+credit on the bottom edge; no own tiles, no position. 07-17 were rendered on a PC by the headless harness
+(`build.sh host`) over synthetic data: invented positions and satellites (`tests/tools/gen_nmea.py`), made-up places and
+files. 10, the GPS status page, was rendered at 0.2.1 with an invented position in the open ocean (30 N, 40 W). 11-13
+are the Places renders of 0.4.0 (scenes `qa-places-map`, `qa-places-list-touch` and `qa-places-import`); 13 was
+rendered again for the 0.6.0 draft, whose import also reads tracks. 14-17 are the BLE GPS renders of 0.5.0, rendered
+again with the BLE GPS wording, against the harness's scripted T114. The Store shows all 16, in the order of their file
+names.
 
 | | |
 | --- | --- |
@@ -27,8 +31,8 @@ invented position and satellites, `tests/tools/gen_nmea.py`). The Store shows tw
 | ![Places map](../screenshots/11-places-map-640x480.png) | ![Places list](../screenshots/12-places-list-640x480.png) |
 | Places (0.4.0) on the map: a pin with its bubble, the Menu button at the top left, 640x480, rendered on a PC over the synthetic test map; the places are made up | The Places list, 640x480, rendered on a PC; made-up places |
 | ![GPX import](../screenshots/13-places-import-640x480.png) | |
-| The GPX import preview, 640x480, rendered on a PC from the made-up sample file | |
-| ![T114 page](../screenshots/14-t114-page-640x480.png) | ![Send preview](../screenshots/15-t114-send-preview-640x480.png) |
-| The T114 page (0.5.0 draft), 640x480, rendered on a PC against the harness's scripted T114: the link card (with the battery the Bluetooth GPS gave) and the three rows; every value is invented | Send to T114, the preview, 640x480, rendered on a PC: what a send of 15 made-up places would do (nothing is written before Send) |
+| The GPX import preview (0.6.0 draft), 640x480, rendered on a PC from the made-up sample file: 10 places and 1 track to import, 4 skipped, and the Import row set to places and tracks | |
+| ![BLE GPS page](../screenshots/14-t114-page-640x480.png) | ![Send preview](../screenshots/15-t114-send-preview-640x480.png) |
+| The BLE GPS page, 640x480, rendered on a PC against the harness's scripted T114: the link card (with the battery the Bluetooth GPS gave) and the three rows; every value is invented | Send places to the BLE GPS, the preview, 640x480, rendered on a PC: what a send of 15 made-up places would do (nothing is written before Send) |
 | ![Receive](../screenshots/16-t114-receive-480x800.png) | ![Pick places](../screenshots/17-t114-pick-480x320.png) |
-| Receive from T114, 480x800, rendered on a PC: new waypoints and the marks made on the T114 ticked, the ones already in Places greyed | Pick places to send, 480x320, rendered on a PC; made-up places |
+| Receive from BLE GPS, 480x800, rendered on a PC: new waypoints and the marks made on the BLE GPS ticked, the ones already in Places greyed | Pick places to send, 480x320, rendered on a PC; made-up places |

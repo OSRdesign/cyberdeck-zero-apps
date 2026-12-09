@@ -26,9 +26,9 @@ Board captures where said; the others are PC renders.
 | ![Sources](screenshots/03-sources-480x800-pi3a.png) Sources, Pi 3A+ (board) | ![GPS sky](screenshots/05-gps-sky-480x800-pi3a.png) GPS sky plot, Pi 3A+ (board) |
 | ![GPS chip states](screenshots/07-gps-chip-states.png) GPS chip states (render) | ![Source terms](screenshots/08-terms-640x480.png) Terms of an online source (render) |
 | ![GPS status](screenshots/10-gps-status-480x800.png) GPS status, 480x800 (render, invented position) | ![Places map](screenshots/11-places-map-640x480.png) Places on the map, 640x480 (render, synthetic map, made-up places) |
-| ![Places list](screenshots/12-places-list-640x480.png) The Places list, 640x480 (render, made-up places) | ![GPX import](screenshots/13-places-import-640x480.png) GPX import preview, 640x480 (render, made-up file) |
-| ![T114 page](screenshots/14-t114-page-640x480.png) The T114 page, 640x480 (render, scripted T114, invented values) | ![Send preview](screenshots/15-t114-send-preview-640x480.png) Send to T114: the preview, 640x480 (render, made-up places) |
-| ![Receive](screenshots/16-t114-receive-480x800.png) Receive from T114: pick what to add, 480x800 (render, scripted T114) | ![Pick places](screenshots/17-t114-pick-480x320.png) Pick places to send, 480x320 (render, made-up places) |
+| ![Places list](screenshots/12-places-list-640x480.png) The Places list, 640x480 (render, made-up places) | ![GPX import](screenshots/13-places-import-640x480.png) GPX import preview: places and tracks, 640x480 (render, made-up sample file) |
+| ![BLE GPS page](screenshots/14-t114-page-640x480.png) The BLE GPS page, 640x480 (render, scripted T114, invented values) | ![Send preview](screenshots/15-t114-send-preview-640x480.png) Send places to the BLE GPS: the preview, 640x480 (render, made-up places) |
+| ![Receive](screenshots/16-t114-receive-480x800.png) Receive from BLE GPS: pick what to add, 480x800 (render, scripted T114) | ![Pick places](screenshots/17-t114-pick-480x320.png) Pick places to send, 480x320 (render, made-up places) |
 
 ## Key features
 
