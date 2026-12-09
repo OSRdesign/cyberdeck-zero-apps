@@ -105,6 +105,7 @@ bool AtlasApp::t114_family() const
     case Sub::T114Run:
     case Sub::T114Recv:
     case Sub::T114Backup: return true;
+    case Sub::Recording: return true;   /* the Recording page has a button bar and its ring too (atlas_rec.cpp) */
     case Sub::FolderBrowser: return export_for_t114_;
     default: return false;
     }
@@ -593,7 +594,7 @@ void AtlasApp::build_t114_page()
     const std::string v_send = ready && places_ready_ ? std::to_string(places_->size()) : std::string();
     const std::string v_recv = ready ? std::to_string(t114_.hello.info.wp_count) : std::string();
     rows.push_back(ListRow::item(t114_label({txt::kRowSendPlaces, txt::kRowSendShort}, v_send), v_send, ValueTone::Ok, kRowSend, RowAffordance::Open));
-    rows.push_back(ListRow::item(t114_label({txt::kRowReceive}, v_recv), v_recv, ValueTone::Ok, kRowRecv, RowAffordance::Open));
+    rows.push_back(ListRow::item(t114_label({txt::kRowReceive, txt::kRowReceiveShort}, v_recv), v_recv, ValueTone::Ok, kRowRecv, RowAffordance::Open));
     rows.push_back(ListRow::item(t114_label({txt::kRowBackup, txt::kRowBackupShort, txt::kRowBackupShort2}, ""), "", ValueTone::Normal, kRowBackup, RowAffordance::Open));
     (void)kb;
     list_->reset_rows(rows, 0);
@@ -1458,7 +1459,7 @@ void AtlasApp::build_t114_backup()
     const std::string file = unique_file_name(t114::backup_name(clock_now(demo_)), [&](const std::string &n) { return place_io_.exists(dir + "/" + n); });
     export_file_ = file;
     std::vector<ListRow> rows;
-    const std::string what_full = std::string("All on the T114 (") + std::to_string(t114_.hello.info.wp_count) + ")";
+    const std::string what_full = std::string("All on the BLE GPS (") + std::to_string(t114_.hello.info.wp_count) + ")";
     const std::string what = fit_value(list_->layout(), txt::kBkWhat, what_full) == what_full ? what_full : "All (" + std::to_string(t114_.hello.info.wp_count) + ")";
     rows.push_back(ListRow::item(txt::kBkWhat, what, ValueTone::Normal, kBkWhat, RowAffordance::Info));
     rows.push_back(ListRow::item(txt::kBkWhere, fit_value(list_->layout(), txt::kBkWhere, where_label(export_dir_, export_default_, home)), ValueTone::Normal, kBkWhere, RowAffordance::Edit));

@@ -1,6 +1,6 @@
-# Deck Atlas, T114 waypoints (0.5.0): Map menu with the T114 waypoints row (keyboard: key T), then the page. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Deck Atlas, BLE GPS waypoints (0.5.0): Map menu with the BLE GPS waypoints row (keyboard: key T), then the page. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
 # Written by tests/tools/gen_t114_scenes.py.
-title T114: Map menu with the T114 waypoints row (keyboard: key T), then the page
+title T114: Map menu with the BLE GPS waypoints row (keyboard: key T), then the page
 sizes 640x480 800x480 480x480 720x720 480x640 480x800
 env DECKATLAS_DEMO 1
 env DECKATLAS_VIEW_FIXTURE 16
@@ -18,7 +18,7 @@ key ctrl+o
 wait 600
 shot 01-menu
 expect text "Places (47)"
-expect text "T114 waypoints"
+expect text "BLE GPS waypoints"
 expect text "Esc closes"
 expect wholeif "Add here" "Follow me"
 key esc
@@ -27,4 +27,4 @@ key t
 wait 2600
 shot 02-page
 expect text "Connected"
-expect wholeif "Send places to T114" "Receive from T114" "Back up the T114 to a file"
+expect wholeif "Send places to BLE GPS" "Receive from BLE GPS" "Back up the BLE GPS to a file" "Send places" "Receive" "Back up to a file" "Back up"

@@ -20,6 +20,8 @@
  *   gps_ble=AA:BB:CC:DD:EE:FF   the Bluetooth GPS chosen (a device paired in the launcher); private, only in this file
  *   gps_ble_name=<text>     its name as chosen (1..48 bytes of UTF-8, no control characters)
  *   ble_hint=1              the first-use hint of the Bluetooth GPS page was shown
+ *   tracks_on=<id>,<id>     saved tracks the user chose to show on the map (a track is shown by default only when it is the newest)
+ *   tracks_off=<id>,<id>    saved tracks the user chose to hide (the newest included)
  * API keys are never in this file: the engine keeps them in its store, mode 0600.
  *
  * The folder is $DECKATLAS_CONFIG_DIR when set (tests), else $XDG_CONFIG_HOME/deck-atlas, else ~/.config/deck-atlas.
@@ -57,6 +59,7 @@ struct Settings {
     std::string gps_ble;                /* "" = none chosen, else "AA:BB:CC:DD:EE:FF" */
     std::string gps_ble_name;           /* "" unknown */
     bool ble_hint = false;              /* the first-use hint was shown */
+    std::vector<std::string> tracks_on, tracks_off;   /* the user's show / hide choices of the saved tracks (ids, sorted, unique, disjoint) */
 };
 
 std::string serialize_settings(const Settings &s);
@@ -86,6 +89,13 @@ const char *gps_source_key(GpsSourceMode m);      /* "auto" "usb" "ble" */
 /* Terms: accepted once per source id (switching a source off and on again does not ask again). */
 bool terms_accepted(const Settings &s, const std::string &id);
 void accept_terms(Settings &s, const std::string &id);
+
+/* Saved tracks on the map: a track is shown when the user said so, hidden when the user said so, else shown only when it is the newest of the list. */
+bool track_shown(const Settings &s, const std::string &id, const std::string &newest_id);
+void set_track_shown(Settings &s, const std::string &id, bool shown);   /* an explicit choice (the lists stay disjoint) */
+/* Forgets the choices of tracks that are not in `ids` (deleted or gone); true when something was dropped. */
+bool prune_track_choices(Settings &s, const std::vector<std::string> &ids);
+constexpr std::size_t kTrackChoicesMax = 400;
 
 /* A source / archive id as the engine spells them: [a-z0-9._-], 1..63 characters. */
 bool valid_id(const std::string &id);

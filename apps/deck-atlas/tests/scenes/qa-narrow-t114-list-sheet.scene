@@ -1,6 +1,6 @@
-# Deck Atlas, T114 waypoints (0.5.0): Places list: the row options hold Send to T114 (Ctrl+S); the key sends that place; the sheet scrolls by a row or two on the small screens. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Deck Atlas, BLE GPS waypoints (0.5.0): Places list: the row options hold Send to BLE GPS (Ctrl+S); the key sends that place; the sheet scrolls by a row or two on the small screens. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
 # Written by tests/tools/gen_t114_scenes.py.
-title T114: Places list: the row options hold Send to T114 (Ctrl+S); the key sends that place; the sheet scrolls by a row or two on the small screens
+title T114: Places list: the row options hold Send to BLE GPS (Ctrl+S); the key sends that place; the sheet scrolls by a row or two on the small screens
 sizes 320x480
 ppmm 630
 env DECKATLAS_DEMO 1

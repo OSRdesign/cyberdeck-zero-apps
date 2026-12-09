@@ -1,0 +1,43 @@
+# Deck Atlas, GPX tracks (0.6.0): The Map menu's Import GPX reads tracks too (the title says Places there, as before). Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: The Map menu's Import GPX reads tracks too (the title says Places there, as before)
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS sample+import
+
+wait 2400
+keyboards 1
+key ctrl+o
+wait 500
+key down
+key down
+key down
+key down
+key down
+key down
+key enter
+wait 900
+expect textpart "WHERE IS YOUR GPX FILE?"
+key enter
+wait 1200
+key down
+key down
+key down
+key down
+key enter
+wait 1800
+shot 01-preview
+expect text "Import 6 + 3"
+key esc
+wait 800
+key esc
+wait 800
+key esc
+wait 800
+shot 02-map

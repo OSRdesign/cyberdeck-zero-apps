@@ -95,9 +95,9 @@ void place_page()
     CHECK_EQ(detail_rows(p, Units::Mi)[2].value, "1,352 ft");
     CHECK_EQ(t114_note("Cafe"), "");
     CHECK_EQ(t114_note(std::string(24, 'a')), "");
-    CHECK_EQ(t114_note(std::string(30, 'a')), "The T114 keeps 24 bytes. It shows: " + std::string(24, 'a') + ". Atlas keeps the full name.");
+    CHECK_EQ(t114_note(std::string(30, 'a')), "The BLE GPS keeps 24 bytes. It shows: " + std::string(24, 'a') + ". Atlas keeps the full name.");
     /* the cut falls after a blank: no blank before the full stop */
-    CHECK_EQ(t114_note("12345678901234567890123 and more"), "The T114 keeps 24 bytes. It shows: 12345678901234567890123. Atlas keeps the full name.");
+    CHECK_EQ(t114_note("12345678901234567890123 and more"), "The BLE GPS keeps 24 bytes. It shows: 12345678901234567890123. Atlas keeps the full name.");
     CHECK_EQ(delete_title("Cafe", 24), "Delete Cafe?");
     CHECK_EQ(delete_title(std::string(40, 'a'), 24), "Delete this place?");
     CHECK_EQ(name_notice("Cafe", "deleted", 24), "Cafe deleted");

@@ -1,0 +1,47 @@
+# Deck Atlas, GPX tracks (0.6.0): Stop, Discard: asks once more with the focus on Cancel (Enter cancels), then removes and keeps one backup. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Stop, Discard: asks once more with the focus on Cancel (Enter cancels), then removes and keeps one backup
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS near+rec
+
+wait 2400
+keyboards 1
+key r
+wait 800
+key s
+wait 600
+key tab
+key tab
+wait 300
+shot 01-ring-on-discard
+key enter
+wait 700
+shot 02-confirm
+expect text "Discard this track?"
+expect text "Cancel"
+expect text "Discard"
+expect textpart "last-deleted.gpx.bak"
+key enter
+wait 600
+shot 03-cancelled
+expect notext "Discard this track?"
+expect whole "Pause"
+key s
+wait 500
+key tab
+key tab
+key enter
+wait 500
+key right
+key enter
+wait 1000
+shot 04-discarded
+expect textpart "Track discarded"
+expect textpart "3 of 200 tracks"

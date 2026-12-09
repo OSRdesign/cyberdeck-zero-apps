@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.0" creator="Sample maker">
+  <trk><name>Bare points</name><trkseg>
+    <trkpt lat="12.300000" lon="65.410000"/>
+    <trkpt lat="12.300000" lon="65.411000"></trkpt>
+    <trkpt lat="12.300000" lon="65.412000"><ele>not a number</ele><time>yesterday</time></trkpt>
+  </trkseg></trk>
+</gpx>

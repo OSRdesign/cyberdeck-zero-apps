@@ -18,4 +18,4 @@ tap "カフェ 東口"
 tap "カフェ 東口"
 wait 600
 shot 01-place-cjk
-expect wholeif "Latitude" "Longitude" "Elevation" "Created" "Show on map" "Rename" "Edit position" "Send to T114" "Delete"
+expect wholeif "Latitude" "Longitude" "Elevation" "Created" "Show on map" "Rename" "Edit position" "Send to BLE GPS" "Delete"

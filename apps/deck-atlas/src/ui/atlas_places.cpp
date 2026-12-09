@@ -45,7 +45,7 @@ constexpr std::intptr_t kSortRow = -2;
 constexpr std::intptr_t kInfoRow = -3;
 
 enum : std::intptr_t { kPlShow = 1, kPlRename, kPlEditPos, kPlDelete, kPlExportOne, kPlExportAll, kPlImport, kPlSend };
-enum : std::intptr_t { kMnPlaces = 1, kMnAddHere, kMnAddCentre, kMnImport, kMnExport, kMnStatus, kMnFollow, kHoldAdd, kHoldMine, kMnT114 };
+enum : std::intptr_t { kMnPlaces = 1, kMnAddHere, kMnAddCentre, kMnImport, kMnExport, kMnStatus, kMnFollow, kHoldAdd, kHoldMine, kMnT114, kMnTracks, kMnRecord };
 
 std::int64_t wall_now() { return static_cast<std::int64_t>(std::time(nullptr)); }
 
@@ -875,7 +875,7 @@ void AtlasApp::ask_text_dialog(const std::string &title, const std::vector<std::
         post([this, hint, t] {
             if (!tdlg_) return;
             if (tcompact_) return;   /* the caption stays while the keyboard is up */
-            const std::string note = atlas::t114_note(atlas::clean_name(t));
+            const std::string note = tdlg_plain_ ? std::string() : atlas::t114_note(atlas::clean_name(t));
             tdlg_->set_message(note.empty() ? hint : note, false);
         });
     };
@@ -891,7 +891,10 @@ void AtlasApp::ask_text_dialog(const std::string &title, const std::vector<std::
     fe.back = [this] { post([this] { close_text_dialog(); }); };
     tfield_ = std::make_unique<cp0::ui::TextField>(tdlg_->body(), tdlg_->field_layout(), std::move(fs), std::move(fe));
     if (lv_obj_t *label = lv_obj_get_child(tfield_->row(), 0)) lv_obj_add_flag(label, LV_OBJ_FLAG_HIDDEN);
-    tdlg_->set_message(atlas::t114_note(atlas::clean_name(text)).empty() ? hint : atlas::t114_note(atlas::clean_name(text)), false);
+    {
+        const std::string first_note = tdlg_plain_ ? std::string() : atlas::t114_note(atlas::clean_name(text));
+        tdlg_->set_message(first_note.empty() ? hint : first_note, false);
+    }
     tdlg_->relayout();
     if (lv_group_t *g = cdk::input_group()) {
         lv_group_add_obj(g, tfield_->focus_object());
@@ -913,6 +916,7 @@ void AtlasApp::close_text_dialog()
     tsubmit_ = nullptr;
     tinfo_.clear();
     tcompact_ = false;
+    tdlg_plain_ = false;
     cross_on_ = false;
     request_markers_redraw();
     refocus();
@@ -1289,6 +1293,12 @@ void AtlasApp::open_map_menu()
     std::vector<ListRow> rows;
     rows.push_back(ListRow::item(places_ready_ ? std::string(atlas::txt::kRowPlaces) + " (" + std::to_string(places_->size()) + ")" : std::string(atlas::txt::kRowPlaces),
                                  key("P"), ValueTone::Muted, kMnPlaces, RowAffordance::Open));
+    rows.push_back(ListRow::item(trk_.ready ? std::string(atlas::txt::kRowTracks) + " (" + std::to_string(trk_.store->size()) + ")" : std::string(atlas::txt::kRowTracks), key("K"),
+                                 ValueTone::Muted, kMnTracks, RowAffordance::Open));
+    if (trk_.rec && trk_.rec->active())
+        rows.push_back(ListRow::item(atlas::rec_menu_label(trk_.rec->elapsed_ms(rec_now())), key("R"), ValueTone::Muted, kMnRecord, RowAffordance::Open));
+    else
+        rows.push_back(ListRow::item(atlas::txt::kRowRecord, key("R"), ValueTone::Muted, kMnRecord, RowAffordance::Action));
     rows.push_back(ListRow::item(atlas::txt::kRowT114, key("T"), ValueTone::Muted, kMnT114, RowAffordance::Open));
     rows.push_back(ListRow::item(atlas::txt::kRowAddHere, key("N"), ValueTone::Muted, kMnAddHere, RowAffordance::Action));
     rows.push_back(ListRow::item(atlas::txt::kRowAddCentre, key("Shift+N"), ValueTone::Muted, kMnAddCentre, RowAffordance::Action));
@@ -1302,6 +1312,11 @@ void AtlasApp::open_map_menu()
         switch (id) {
         case kMnPlaces: open_places(false); break;
         case kMnT114: open_t114(Origin::Map); break;
+        case kMnTracks: open_tracks(false); break;
+        case kMnRecord:
+            if (trk_.rec && trk_.rec->active()) open_recording();
+            else rec_begin();
+            break;
         case kMnAddHere: begin_add(true); break;
         case kMnAddCentre: begin_add(false); break;
         case kMnImport: open_import(Origin::Map); break;
@@ -1404,6 +1419,7 @@ bool AtlasApp::places_key(const key_item &item)
             return k != atlas::DlgKey::Enter;
         }
     }
+    if (tracks_key(item)) return true;   /* the Tracks pages and the dialogs with a ring (atlas_tracks.cpp) */
     if (dialog_ || tdlg_) return false;
     if (!sheet_ && t114_key(item)) return true;   /* the T114 pages (atlas_t114.cpp) */
     if (demo_ && ctrl && alt && item.key_code == KEY_H && sub_ == Sub::None && tab_ == Tab::Map && map_) {
@@ -1544,7 +1560,7 @@ bool AtlasApp::places_key(const key_item &item)
 void AtlasApp::pointer_poll(std::int64_t now)
 {
     const bool on_map = sub_ == Sub::None && tab_ == Tab::Map && map_ && !sheet_ && !dialog_ && !tdlg_;
-    const bool on_list = sub_ == Sub::Places && list_ && !sheet_ && !dialog_ && !tdlg_ && places_ready_;
+    const bool on_list = ((sub_ == Sub::Places && places_ready_) || (sub_ == Sub::Tracks && trk_.ready)) && list_ && !sheet_ && !dialog_ && !tdlg_;
     lv_indev_t *ind = nullptr;
     for (lv_indev_t *i = lv_indev_get_next(nullptr); i; i = lv_indev_get_next(i))
         if (lv_indev_get_type(i) == LV_INDEV_TYPE_POINTER) {
@@ -1599,6 +1615,18 @@ void AtlasApp::hold_fired_at(int x, int y)
     if (sub_ == Sub::None && tab_ == Tab::Map && map_) {
         double lat = 0, lon = 0;
         if (screen_to_latlon(x, y, lat, lon)) open_hold_sheet(lat, lon);
+        return;
+    }
+    if (sub_ == Sub::Tracks && list_) {
+        lv_area_t a;
+        lv_obj_get_coords(list_->focus_object(), &a);
+        const int row = (y - a.y1 + static_cast<int>(lv_obj_get_scroll_y(list_->focus_object()))) / std::max(1, list_->layout().row_h);
+        std::string id;
+        if (row >= 0 && row < list_->count() && row < static_cast<int>(trk_.row_ids.size()) && list_->row(row).id > 0) {
+            id = trk_.row_ids[static_cast<std::size_t>(row)];
+            list_->select(row, false);
+        }
+        open_tracks_sheet(id.empty() && row >= 0 && row < static_cast<int>(trk_.row_ids.size()) && list_->row(row).id > 0 ? std::string("*") : id);
         return;
     }
     if (sub_ == Sub::Places && list_) {

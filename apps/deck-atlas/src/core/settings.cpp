@@ -120,6 +120,14 @@ std::string serialize_settings(const Settings &s)
         if (valid_ble_name(s.gps_ble_name)) out += "gps_ble_name=" + s.gps_ble_name + "\n";
     }
     if (s.ble_hint) out += "ble_hint=1\n";
+    auto id_list = [&out](const char *key, const std::vector<std::string> &ids) {
+        std::string v;
+        for (const std::string &id : ids)
+            if (valid_id(id)) v += (v.empty() ? "" : ",") + id;
+        if (!v.empty()) out += std::string(key) + "=" + v + "\n";
+    };
+    id_list("tracks_on", s.tracks_on);
+    id_list("tracks_off", s.tracks_off);
     if (!s.terms.empty()) {
         out += "terms=";
         for (std::size_t i = 0; i < s.terms.size(); ++i) out += (i ? "," : "") + s.terms[i];
@@ -179,13 +187,57 @@ Settings parse_settings(const std::string &text)
             s.gps_ble_name = valid_ble_name(value) ? value : std::string();
         } else if (key == "ble_hint") {
             s.ble_hint = value == "1";
+        } else if (key == "tracks_on" || key == "tracks_off") {
+            std::vector<std::string> &dst = key == "tracks_on" ? s.tracks_on : s.tracks_off;
+            dst.clear();
+            for (const std::string &id : split(value, ','))
+                if (valid_id(id) && dst.size() < kTrackChoicesMax && !std::binary_search(dst.begin(), dst.end(), id)) dst.insert(std::upper_bound(dst.begin(), dst.end(), id), id);
         } else if (key == "terms") {
             s.terms.clear();
             for (const std::string &id : split(value, ','))
                 if (valid_id(id)) accept_terms(s, id);
         }
     }
+    {   /* the lists are disjoint: a file that says both keeps the hide */
+        std::vector<std::string> on;
+        for (const std::string &id : s.tracks_on)
+            if (!std::binary_search(s.tracks_off.begin(), s.tracks_off.end(), id)) on.push_back(id);
+        s.tracks_on.swap(on);
+    }
     return s;
+}
+
+bool track_shown(const Settings &s, const std::string &id, const std::string &newest_id)
+{
+    if (std::binary_search(s.tracks_on.begin(), s.tracks_on.end(), id)) return true;
+    if (std::binary_search(s.tracks_off.begin(), s.tracks_off.end(), id)) return false;
+    return !newest_id.empty() && id == newest_id;
+}
+
+void set_track_shown(Settings &s, const std::string &id, bool shown)
+{
+    if (!valid_id(id)) return;
+    std::vector<std::string> &add = shown ? s.tracks_on : s.tracks_off;
+    std::vector<std::string> &del = shown ? s.tracks_off : s.tracks_on;
+    const auto d = std::lower_bound(del.begin(), del.end(), id);
+    if (d != del.end() && *d == id) del.erase(d);
+    if (!std::binary_search(add.begin(), add.end(), id) && add.size() < kTrackChoicesMax) add.insert(std::upper_bound(add.begin(), add.end(), id), id);
+}
+
+bool prune_track_choices(Settings &s, const std::vector<std::string> &ids)
+{
+    bool dropped = false;
+    for (std::vector<std::string> *v : {&s.tracks_on, &s.tracks_off}) {
+        for (std::size_t i = 0; i < v->size();) {
+            if (std::find(ids.begin(), ids.end(), (*v)[i]) == ids.end()) {
+                v->erase(v->begin() + static_cast<std::ptrdiff_t>(i));
+                dropped = true;
+            } else {
+                ++i;
+            }
+        }
+    }
+    return dropped;
 }
 
 Units next_units(Units u) { return u == Units::Km ? Units::Mi : Units::Km; }

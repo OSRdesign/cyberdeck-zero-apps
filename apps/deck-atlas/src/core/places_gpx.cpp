@@ -5,6 +5,8 @@
  */
 #include "places_gpx.hpp"
 
+#include "gpx_xml.hpp"
+
 #include <algorithm>
 #include <clocale>
 #include <cmath>
@@ -531,4 +533,17 @@ std::string write_gpx(const std::vector<Place> &places)
     return out;
 }
 
+} // namespace atlas
+
+/* ------------------------------------------------------------------------------------------------ shared with the track reader */
+
+namespace atlas {
+namespace gpxx {
+
+bool parse_number(const std::string &raw, double &out) { return ::atlas::parse_number(raw, out); }
+void decode_entities(const char *p, std::size_t n, std::string &out, std::size_t limit) { ::atlas::decode_entities(p, n, out, limit); }
+bool is_space(char c) { return ::atlas::is_space(c); }
+std::string local_name(const std::string &q) { return ::atlas::local_name(q); }
+
+} // namespace gpxx
 } // namespace atlas

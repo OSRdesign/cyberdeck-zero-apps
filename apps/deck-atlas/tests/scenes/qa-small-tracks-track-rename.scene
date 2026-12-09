@@ -1,0 +1,41 @@
+# Deck Atlas, GPX tracks (0.6.0): Rename: the old name is selected (typing replaces it), Enter saves, the page and the list show the new name. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Rename: the old name is selected (typing replaces it), Enter saves, the page and the list show the new name
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS sample
+
+wait 2400
+keyboards 1
+key k
+wait 800
+key enter
+wait 700
+key ctrl+r
+wait 700
+shot 01-old-name-selected
+expect text "Rename track"
+expect text "Cancel"
+expect text "Save"
+expect text "Morning walk"
+expect textpart "Up to 100 characters."
+expect notext "The BLE GPS keeps"
+type "Evening stroll by the river with a very long name of more than twenty four bytes"
+wait 300
+shot 02-typed
+expect notext "The BLE GPS keeps"
+key enter
+wait 700
+shot 03-renamed
+expect textpart "Renamed"
+expect textpart "Evening stroll by the river"
+key esc
+wait 600
+shot 04-list
+expect textpart "Evening stroll"

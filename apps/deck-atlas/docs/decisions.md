@@ -510,3 +510,150 @@ Design QA returned BLOCKED on draft.2; the fixes and the owner's rulings:
 ### 0.5.0 publish (2026-12-08)
 
 Board round 2 on draft.4 passed and design QA was READY; the owner asked for the publish. The Back up page's header title is **T114 backup** (design QA D-11 WARN; the menu row and the T114 page's row keep "Back up the T114 to a file"). 0.5.0 drops the draft flag; the drafts' notes are merged in the CHANGELOG. Owner to-dos left in `tests/BOARD-TESTS.md` T11: a real power-off during a send, leaving Atlas mid-send, the real "In use by another device" error text.
+
+## GPX tracks, P4, phase A: the core (0.6.0~draft.1, 2026-12-08)
+
+Record a track from the GPS, keep it as a GPX file, draw it on the map, import and export tracks (launcher report 063, phase P4; design canvas "Deck Atlas P4 'GPX tracks'", drawn and sent to
+the owner). **Phase A is the core and its tests only: no page, no scene, no map drawing, nothing visible.** Phase B is the UI. The T114 is not involved and the NavLink write path is untouched.
+
+### Owner rulings (2026-12-08), quoted
+
+- **"go with your recommendations"** (the owner, 2026-12-08, answering the canvas, which gave a recommended option first for every question). It means, for the eight questions:
+  - **Q1, elevation chart:** none in P4; numbers only (climb, descent, lowest, highest).
+  - **Q2, name:** the auto name **"Track YYYY-MM-DD HH:MM"** (`auto_track_name`, in the clock the app shows times in: UTC today, as Places' "Created"); rename later.
+  - **Q3, Stop:** asks every time (Keep recording / Save / Discard). The core gives `stop(Save | Discard)` and the numbers for the dialog (`stats()`: points, distance).
+  - **Q4, after a power loss:** the next start offers "Recovered a track from <date>, keep it?" (Keep / Discard). `TracksStore::recoverable()`, `keep_recovered()`, `discard_recovered()`.
+  - **Q5, limits:** 200 tracks, 100,000 points per track (`kTracksMax`, `kTrackPointsMax`).
+  - **Q6, colours:** blue 3 px and red 5 px, both with a white edge (Phase B).
+  - **Q7, hide all:** a "Hide all tracks" row in the Tracks options, key H (Phase B).
+  - **Q8, Atlas in the back but not closed:** the recording is paused with a gap and asked on return (`Recorder::leave_front()`, pause reason Away; Phase B asks).
+- **Earlier decisions (D1 to D5 of the canvas), applied:** record from the GPS (USB or Bluetooth) only while Atlas is open and in front; a point every 5 s or 10 m moved, whichever comes first; none while standing still;
+  a fix gap pauses the track (a new `<trkseg>`, never a straight line across); one GPX file per track in a Tracks folder next to Places; saved every 30 s while recording; the GPX files are the canonical store.
+- **Assumptions of the canvas, kept (D5):** speed and distance follow the Units setting (a Phase B matter: the core is in metres and seconds); the time is the recorded time, without pauses; the climb counts changes above
+  3 m (`kClimbFilterM`); "Already here" on import is the same name and the same start time; delete keeps one backup, `last-deleted.gpx.bak`; Export of all tracks is one GPX with many `<trk>`.
+- **Write safety kept:** nothing here writes to a T114 or to the NavLink path; `tests/test_package.cpp` still pins the one write.
+
+### What Phase A decided (mine, to be reviewed with the pages)
+
+| Subject | Decision | Why |
+| --- | --- | --- |
+| **Fix gap** | No new valid fix for **10 s** (`kFixGapMs`) ends the segment; the state is WaitingForFix; the next fix opens a new segment. A loss under 10 s is only a longer step inside the segment. | It is the age at which Start refuses ("Position is old", the canvas' 10 s), twice the 5 s after which a fix is stale (`kStaleMs`), and ten missed fixes of a 1 Hz receiver. A shorter limit would cut the line at every tunnel mouth; a longer one would draw a straight line across a real loss. |
+| **Standing still** | The 5 s rule needs at least **3 m** (`kRecStillM`) from the last recorded point; the 10 m rule needs 10 m. So a deck at rest (a metre or two of jitter) writes nothing, and the first step after a rest is recorded at once. | "None while standing still" needs a number; a receiver's jitter at rest is 1 to 3 m. The canvas gave none. |
+| **Time of a point** | The receiver's UTC (RMC date and time) when it has one, else the system clock less the fix's age. | A receiver without a date still gives times; the track's times are never invented from nothing. |
+| **Recorded time** | Per segment, last time minus first time, summed: pauses and gaps are out, a rest inside a segment is in. The live clock of the page (`elapsed_ms`) runs only while Recording and ends with the last fix of a gap. | "Time = recorded time without pauses" (D5). |
+| **Name and file name** | The display name is the GPX `<name>`; the file is `track-YYYYMMDD-HHMMSS.gpx` (UTC start, `-2`, `-3` when taken). A rename rewrites the file (atomically). | Any script is a name; no file system trouble; the id is stable. |
+| **Autosave file** | `<id>.gpx.rec` in the Tracks folder: a GPX text that is a valid prefix (header, `<trk>`, `<name>`, `<trkseg>`, points; segments closed when they end; the last one and the file never closed). The first save, and the first after any failure, writes it whole and atomically (temp file, fsync, rename); the others **append** only the new points (every 30 s, and at once for the first point). | An append is cheap (a 100,000 point track would be 10 MB to rewrite every 30 s) and a power loss can cut it anywhere; the reader's salvage mode takes every point whose `</trkpt>` is complete. A failed append may have written half: the next save is a whole write. |
+| **Stop(Save)** | Writes `<id>.gpx` atomically, then removes the `.rec`. If the power goes between, the next start finds both and drops the `.rec` silently. A failed Stop(Save) changes nothing: the recording goes on, the data stays in memory. | No window with the points only in a file nobody lists; the user chooses what to do with a refusing disk. |
+| **Recovery rules** | At the next start `recoverable()` salvages every `*.gpx.rec`: no point in it (a cut in the header, or before the first point), or its track file exists: removed silently. A file that cannot be read is left alone. The others are offered newest first (name, date, distance, time, points): Keep makes a real track (Full when there are 200: the `.rec` stays), Discard writes the one backup and removes it. | Q4. Nothing is saved without asking and nothing the user could want is deleted without a backup. |
+| **Save failure** | The points stay in memory; one event per streak (`SaveFailed` with CannotWrite, DiskFull or NoStick, from the system's error), a retry every 30 s, `SaveRecovered` when it works, then a whole write of the autosave file. | The canvas' "Cannot save the track ... tries again every 30 s". |
+| **Start refused** | GpsOff, WaitingForFix (no fix yet), OldFix (the fix is more than 10 s old), TracksFull (200), NoFolder, AlreadyRecording. | The canvas' three reasons plus the limits. |
+| **100,000 points** | The track is saved and the recording ends (`PointsFull`, saved = true); if the disk refuses, it waits in memory and retries every 30 s (saved = false). | The canvas' "Track is full ... was saved". |
+| **List without points** | The list reads every file once, with a reader that keeps the numbers and not the points (`keep_points = false`); the list is kept in step by the store's own changes. | 200 files of 10 MB must not be in memory; the Zero 2 W has 512 MB. |
+| **Foreign files in the folder** | A file that is not GPX is renamed `<file>.gpx.damaged` and a notice names it (the canvas' 11c, the same rule as `places.gpx`); one that is too big, or cannot be opened, is left alone; a GPX file without a track (a copy of `places.gpx`) is left alone and not listed; a file with several `<trk>` is listed as its first track and says how many more it holds (a rename keeps them all). | Never destroy a file the user put there. |
+| **Import** | `plan_import` gives the counts of the canvas' preview: New, Already here, No points, Too long (over 100,000 points), plus Over the limit (200, or beyond the 1000 `<trk>` one read keeps), and the ignored waypoints and routes. A file that cannot be read, is over 16 MB, or has no track at all (routes only) comes back as its own answer. Applying writes one file per track; a failure half way leaves the written ones and says how many. Without a start time "already here" is the same name and the same number of points. | D5. The source file is only read. |
+| **Export** | One track: `<name>.gpx` (`export_name_one`, any script); all: `tracks-YYYY-MM-DD.gpx` with one `<trk>` each. Where comes from the caller (the Places Export's Where choice, a folder path), not from this module. Answers: Nothing, NoStick (the folder is not there), NoSpace (needed and free bytes, nothing written), CannotWrite, ReadFailed. | The canvas' dialogs. |
+| **Map overlay** | `overlay_track()`: projection to screen pixels, radial decimation (half a pixel), Douglas-Peucker (1 px), culling of pieces outside the view plus 64 px; one polyline per segment run. | 100,000 points become a few hundred vertices. |
+| **Version** | `0.6.0~draft.1` in `app.json` (`"draft": true`), `kVersion`, the package test and the changelog. | The drafts' rule. |
+
+### Departures from the brief, and why
+
+- **Export of all tracks is one GPX unless it would pass 15 MB;** then it is several files (`tracks-<date>.gpx`, `tracks-<date>-part2.gpx`, ...), because one file over 16 MB could not be read back by Atlas itself (the import limit). Two 100,000 point tracks are the example.
+- **A second XML reader.** The track reader (`tracks_gpx.*`) is a second tokenizer next to the Places one: it shares the number, entity and name helpers (`gpx_xml.hpp`, thin exports from `places_gpx.cpp`, which is otherwise unchanged) and the time functions, but not the walk through the tree, so the Places reader keeps ignoring tracks exactly as before (a test reads every track fixture with both readers).
+- **Local time.** The app shows UTC today (`created_label`); `auto_track_name(t, tz_offset_s)` takes an offset so a later local-time setting changes one argument.
+
+### Tests (all unit tests, no board, no scene)
+
+`tests/test_tracks_model.cpp` (distance, recorded time, average speed, the 3 m climb filter, lowest and highest, the box; hand-worked in `tests/fixtures/tracks/README.md`), `test_tracks_gpx.cpp` (the fixtures, file-level answers,
+limits at exactly 100,000 and 100,001 points, 1000 tracks, every truncation of a file in strict and in salvage mode, hostile text, 3000 mutations, the golden text of the writer, a round trip, the Places reader still ignoring tracks),
+`test_tracks_store.cpp` (save, list, ids, 200 limit, damaged and foreign files, rename, delete with the backup, failures that change nothing, export one, all, no stick, no space, in parts, import preview and duplicates and limits,
+recovery rules, a real folder, a load on a thread), `test_tracks_recorder.cpp` (refusals, walking, driving, standing still, the gap, pause, resume, the back, the autosave rhythm, a failing disk, Stop, 100,000 points, a power loss
+cut at every byte of the autosave file, a restart), `test_tracks_overlay.cpp`. `tests/fake_track_io.hpp` is the disk in memory with the failures of a card or a stick.
+
+### Not tested, and what Phase B must know
+
+- Nothing ran on a board; the real `PosixTrackIo` is tested on a PC folder only (no stick, no full disk: the error mapping of errno is read from the code).
+- Whether the receivers on the owner's boards report altitude and a date on every fix (the canvas' open question): a fix without them gives points without `<ele>` or `<time>`, which the core handles.
+- The reading speed of 200 files on a Zero 2 W card is unmeasured; the list is read on a worker thread like Places (the store is not thread safe: load into a store of its own, hand it over).
+- Phase B calls, in order: at start `TracksStore::load()` (damaged notices) then `recoverable()`; every UI tick `Recorder::feed(sample_from_status(...))`, then `take_events()`; `leave_front()` when Atlas is hidden; `overlay_track()` for each
+  shown track on every view change.
+
+## GPX tracks, P4, phase B: the pages, the map lines, the scenes (0.6.0~draft.2, 2026-12-09)
+
+Phase B puts the core of phase A on the screen: the Tracks list, the track page, recording (the start question, the REC chip, the Recording page, Stop, leaving and returning), the lines on the map, import and export of tracks, and every dialog the
+design canvas drew. The T114 is not involved and the NavLink write path is untouched (`tests/test_package.cpp` still pins the one write). Nothing in the launcher; `cp0_lvgl` is unchanged (the map engine cannot draw a polyline, so the app layer does: see "Map lines").
+
+### Owner rulings, quoted
+
+- **"go with your recommendations"** (the owner, 2026-12-09), answering the canvas' eight questions, which gave a recommended option first. All eight recommendations are accepted and built as drawn: **Q1** no elevation chart (numbers only: climb, descent, lowest, highest); **Q2** the auto name "Track YYYY-MM-DD HH:MM";
+  **Q3** Stop always asks (Keep recording / Save / Discard, Discard asks again); **Q4** a recording a power loss cut is offered at the next start, "Recovered a track from <date>: keep it?" (Keep / Discard); **Q5** 200 tracks, 100,000 points; **Q6** the map line blue 3 px (saved) and red 5 px (recording), both with a white edge;
+  **Q7** "Hide all tracks" in the options sheet, key H; **Q8** Atlas in the back but not closed: the recording pauses with a gap and asks on return.
+- **Kept from before (D1 to D5 of the canvas and phase A):** Tracks row in the Map menu (K), Record track (R), the REC chip on the map while recording, show or hide per track (off by default except the newest), the blue keyboard focus ring (`pal::kFocus`), the row rule (a chevron, a dot or grey information on every row),
+  Esc one level back, every function by key and by tap, the title of every new page short enough to fit before the Esc.
+
+### What was built (all in `apps/deck-atlas`)
+
+| Piece | Files | What |
+| --- | --- | --- |
+| Words and numbers | `src/core/tracks_text.hpp`, `tracks_page.*` | every fixed string; distance, time, speed and height in both units; the list rows and their detail line; the track page's card; the Recording page's tiles and status; the chip; the start rules against the recorder's own order; the Stop, Leave, Return, recovery and trouble texts; the import preview counts and the notice; the export names and failures; the dialog ring's step. Pure, unit tested (`tests/test_tracks_page.cpp`) |
+| Settings | `src/core/settings.*` | `tracks_on` and `tracks_off`: the user's show and hide choices (a track is shown by default only when it is the newest); forgotten with the track |
+| List, options, keys, dialogs | `src/ui/atlas_tracks.cpp` | the folder's start (the read on the worker, then the recordings a power loss left), the list page, the row options (Ctrl+O, hold 3 s), show and hide, Hide all, the keys, `choice_dialog` (two or three buttons with a blue ring that Tab, arrows and Enter walk) |
+| Track page | `src/ui/atlas_track_page.cpp` | the page as the place page is built, Rename (the old name selected, as in Places), Delete (what goes, one backup, focus on Cancel), Zoom to track |
+| Recording | `src/ui/atlas_rec.cpp` | the recorder's tick (a sample of the position source every 100 ms), its events, the start question and refusals, Pause, Stop, Discard, Leave Atlas, "Recording was paused", Cannot save, GPS receiver lost, Track is full, the recoveries, the REC chip, the Recording page |
+| Map lines | `src/ui/atlas_tracks_map.cpp` | the points of the shown tracks read on the worker; `overlay_track()` for the view, drawn in the GPS layer (white edge pass, then the colour pass) |
+| Import, export | `src/ui/atlas_tracks_io.cpp`, `atlas_places_io.cpp` | the Places Import page reads a file's tracks too: the preview of both, the Import row's choice, the tracks of the file with their state, the import (places on the LVGL thread, tracks on the worker); the Export page of one track or all |
+| Scenes (harness only) | `src/ui/atlas_tracks_demo.*`, `tests/tools/gen_tracks_scenes.py` | made-up tracks, a scripted walk on a clock that runs ahead of the real one (41:07 at the start), a disk that fails when told to; `qa-tracks-*` at eight sizes |
+
+### Decisions of this phase (mine, for the owner's review)
+
+| Subject | Decision | Why |
+| --- | --- | --- |
+| **Map lines** | Drawn in the app's GPS layer with `lv_draw_line` (round caps): a white edge pass 3 px wider than the line (1.5 px each side), then the colour pass, so a joint of the edge never covers the line; the edge is opaque white (the canvas' 85 % would show every joint of a polyline as a dot); a green dot with a white ring at the start. The widths are pixels (3 and 5), not millimetres. | The engine (`cp0_map.h`) has markers, the position dot and its controls, no polyline layer; the places' bubble and the dot are drawn the same way. No change of `cp0_lvgl`. A 3 px line is 0.27 mm on the deck's 11 px/mm panel: judged on the board (T12 step 12) |
+| **Cache of the lines** | The polylines of a track are kept for one view (centre, zoom, scale, size) and made again only when the view or the points change; the recording's key includes its point count. A shown saved track's points are read on the worker and held (at most about 600,000 points together; past that the newest is not drawn and a notice says so); a hidden track's points are let go. | 100,000 points through the overlay on every frame of a drag would cost too much on a Zero 2 W; memory is 512 MB |
+| **Marks** | The list row is the toolkit's one-line row: a mark (a filled circle: shown on the map; an open one: hidden), the name, the distance, a chevron. The mark is text, so it has the label's colour (the canvas drew a blue line sample, a grey dashed one and a red one). A tap on the mark (the first 7 mm of the row, or the width of its glyph) shows or hides; Space does the same on the highlighted row; the rest of the row opens the page. | The toolkit's list has one line and one colour per row; a list of our own would lose the ring, the keys, the scroll and the touch rules of every other list |
+| **The second line** | The canvas' second line (date, distance, time, climb) is a line under the list for the highlighted row, in the longest words that fit. | Same reason; the numbers stay one key press away |
+| **Recording row** | The first row while recording: the red-ish value REC, Paused or No fix (short, so the name keeps its room), the long words and the live numbers in the detail line. | "Recording" as the value cut the name at 640x480 |
+| **Keys** | Zoom to track is **G** (the canvas said Z: Z is the deck's Left alias and would go back); Rename is Ctrl+R in the list, on the track page and in the sheet (the canvas gave Ctrl+R to Record too); **Record in the list is Ctrl+N** (the Add key of the Places list). R on the map echoes as Right on the map widget (the launcher's evdev code of R, as T echoes for the T114 key): the map pans an eighth to the right when R is pressed; an existing behaviour of every letter W E R T. | The keys of the canvas were proposals; the aliases decide |
+| **Stop dialog** | Keep recording (Esc), Save (Enter), Discard (red): the ring (Tab, Right, Down / Left, Up, Shift+Tab, Enter) reaches Discard, which asks once more with the focus on Cancel. The toolkit's dialog has only Enter and Esc, so `choice_dialog` adds the ring: whichever button runs first closes the dialog and the later press of the toolkit's own Enter is ignored. | A key path to every button, no key that discards in one press |
+| **Questions that must be answered** | "Recording was paused" and "Recovered a track" ignore Esc (a gap or a file that is not yours to drop); Enter takes the safe button (Resume, Keep). | A dismissed question would leave the recording in a state nobody chose |
+| **Leave** | Esc on any tab while recording asks first (Stay has the focus). The launcher closing Atlas saves the track up to then (the destructor stops the recorder). The launcher hiding it (a launcher that keeps Atlas alive) calls `leave_front`; on return "Recording was paused" asks. Atlas sets no `X-Background`, so a launcher that closes it is the likely case: T12 step 7 finds out. | Q3 and Q8 |
+| **GPS lost** | The dialog shows when the recorder says WaitingForFix and the USB receiver is gone (no device or no receiver on a USB source). A lost fix with the receiver there is the amber chip and the page only. | The canvas drew one dialog for an unplugged receiver; a tunnel is not an event to ask about |
+| **Cannot save** | Shown once per streak; "Stop recording" opens the Stop question (its Save fails again while the disk refuses, so Discard is the way out, or free space); "Keep trying" says Atlas tries in 30 s; the page's right side says "Cannot save" in red; "Saving works again" when the recorder recovers. | The canvas' two buttons |
+| **Import** | The preview's first rows are the buttons ("Import 6 + 3", Cancel) so Enter is Import at once; the Import row (Places and tracks / Places only / Tracks only) is shown only when the file holds both; the tracks of the file are listed under it (at most 40). A file without tracks is the 0.5.0 page, unchanged. Tracks are written on the worker (one atomic write each; 200 on an SD card are seconds), places on the LVGL thread. | The canvas had the Import row first and a toolbar last; a list's Enter should do the main thing |
+| **Export** | The Places Export page, with What "<name>" or "All tracks (n)", the stick rule unchanged (only a mounted stick is offered), the track's file name `<name>.gpx` or `tracks-<date>.gpx`; the files are written on the worker. A stick that is gone or an empty folder says "No USB stick found: Plug in the stick, or choose Where > Home folder."; no room: "Not enough space" with the free and the needed sizes. | The canvas' texts |
+| **Rename text** | "Up to 100 characters. The file name stays." (the canvas said the file name follows the name; the file is `track-<UTC start>.gpx` and a rename rewrites the name inside it, never the file's name). No word of the T114's 24 bytes in this dialog. | The id of a track is its file name and must not change |
+| **File row** | The track page's last information row shows the real file name (`track-20261208-081412.gpx`); the canvas drew a name-derived one. | Same |
+| **Times** | UTC, as every time of Atlas ("Created", the export file's date); the auto name and the page's "started 08:14" are UTC. | One clock; a local-time setting changes one argument (`auto_track_name`) |
+| **Shown by default** | A track is shown when the user said so, hidden when the user said so, else when it is the newest. A new recording that is saved is set to shown, so the one before it (shown only by default) goes away from the map unless it was chosen. | "Off by default except the last saved" |
+| **Version** | `0.6.0~draft.2` in `app.json` (`"draft": true`), `kVersion`, the package test. | The drafts' rule |
+
+### Departures from the design canvas, and why
+
+1. **One-line list rows, the mark as a glyph, the detail line under the list** (above): the canvas' two-line row with a coloured line sample is not what the toolkit's list can draw.
+2. **The track page is the place page's build** (name, grey information rows, action rows with their dots and chevrons) instead of a grey card with two columns at the wide sizes; the numbers and their order are the canvas'. The amber "No elevation in this track." line sits under the date.
+3. **Recording page:** the six tiles, the status line and the note as drawn; the tiles' second lines are left out at screen heights under 400 px (480x320), as the canvas did for its small size; the Time tile's note is shortened by width ("paused time not counted", "pauses not counted", "no pauses", or none).
+4. **Keys:** G, Ctrl+N, Ctrl+R (above).
+5. **Import preview:** the buttons first, the Import row second (above).
+6. **The Stop dialog's three buttons** use the toolkit's three-button dialog: where the screen is narrow it lays them out as it does for every dialog (the canvas drew them stacked at 480x320 and 320x480; see the renders).
+7. **Opaque white edge** on the lines (above).
+8. **Away dialog:** the buttons are "Stop and save" (left) and "Resume" (right, Enter); the times in the text are UTC, like the app's others.
+
+### Tests
+
+Unit tests: `tests/test_tracks_page.cpp` (numbers in both units, the list texts, the track page, the Recording tiles and status and the chip, the start check against `Recorder::start` for every refusal, the dialog texts, the import card and the list of a file's tracks, the export names and failures, the show / hide choices in the settings and
+their round trip), the new pins of `tests/test_package.cpp` (no Bluetooth, NavLink, socket or process in the Tracks pages; no log line with a name, a path or a position; the scripted walk and its environment variables only inside `#ifdef CDK_APP_DIR`; no `X-Background`; the page titles), 111,357 unit checks in all (56,981 of them the Tracks tests), 0 failed.
+Scenes: `python3 -I tests/tools/gen_tracks_scenes.py` writes `qa-tracks-*` (six QA sizes), `qa-small-tracks-*` (480x320, ppmm 630) and `qa-narrow-tracks-*` (320x480, ppmm 630): 252 files, 672 renders, all PASS (with every other scene of the app: 716 files, 1,902 renders, 0 failed). The scene environment (harness only): `DECKATLAS_TRACKS` (tokens joined by +: sample, many, cjk, long, full, one,
+noele, notime, near, import, damaged, recover, recover2, none; rec, rec-paused, rec-nofix, rec-gap, rec-short, rec-limit, walkon, late-fail, lost), `DECKATLAS_TRACKS_FAIL` (diskfull, readonly, nospace), `DECKATLAS_TRACKS_DELAY_MS` (a slow card), `DECKATLAS_EXPORT` (as for Places).
+
+### Not tested without a board, and the risks
+
+- A real walk: the real fixes' times, altitude and speed (a receiver that gives no date or no altitude gives points without them: handled, not seen); the 5 s / 10 m / 3 m rules on a real receiver's jitter.
+- The widths and the colours of the lines on the glass; the REC chip's size; the 5 px red line on a 480x320 panel.
+- A real power cut (the autosave file cut at every byte is a unit test; the recovery dialog is a scene), a really full disk (the fake disk and the demo disk), a pulled stick.
+- What the launcher does on Alt+Tab: closes Atlas (the track is saved by the destructor, or the autosave file is recovered at the next start) or keeps it (`hidden()` then pauses the recording and asks): `hide` and `show` are scenes (`away`, `away-stop`), `close` is a scene (`lifecycle-close`); the real launcher is not.
+- The speed of a long list on a Zero 2 W card (the folder is read on the worker, 200 files, numbers only) and of a long track on the map (decimated).
+- The marks' tap area (7 mm of the row's left): the harness taps a label's centre, so the scenes use the options, the track page and Space; the tap on the mark itself was not run.
+- Touch: every scene has a touch path except the mark's tap; the 3 s hold is run as `hold`.
+
+## Wording: BLE GPS, not T114 (0.6.0~draft.2, 2026-12-09)
+
+The owner's decision: the Bluetooth GPS can be any capable device, the T114 is just one, so the screens name the device and the feature **BLE GPS**. Changed (all in `src/core/t114_text.hpp`, `places_text.hpp`, `places_model.cpp`, `t114_model.cpp`, `src/ui/atlas_t114.cpp`): the Map menu row **BLE GPS waypoints** (key T stays), the header titles **BLE GPS**, **Send places** and **GPS backup** (the shortest honest words: "Send to BLE GPS" and "BLE GPS backup" do not fit before the Esc at 640x480 and 480x480; "Receive" is unchanged), the rows Send places to BLE GPS, Receive from BLE GPS, Back up the BLE GPS to a file, Send to BLE GPS, the link card's states and help ("No BLE GPS chosen", "Pair the BLE GPS in Settings > Bluetooth..."), the dialogs ("BLE GPS in use", "No room on the BLE GPS", "Cannot read the BLE GPS"), the preview and receive words ("of 8 on the BLE GPS", "Marks made on the BLE GPS"), the 24-byte note and the delete text, and the device-name fallback. The longer words take more room: the BLE GPS page's rows fall back to their shorter words ("Send places", "Back up to a file", and the new "Receive" for "Receive from BLE GPS", which was cut with dots at 480x480) at more sizes than before, by the same rule (`t114_label`: the longest words that fit with the row's value). Kept as **T114**, because they mean the Heltec T114 and its firmware: "This T114 has firmware 0.9.2. Atlas needs 0.10.0 or newer to send places.", "T114 firmware 0.10.0 keeps no time..." (send and receive), "Update the T114." (the versions are the T114 firmware's). Kept unchanged: the code names (files, namespaces, `t114_*`, `kRowT114`, `Sub::T114`), the NavLink protocol names, the setting keys, the demo device name "T114-GPS" (what the real one advertises), and the history above and in the older CHANGELOG entries. The backup file name changed: `gps-<date>.gpx`, was `t114-<date>.gpx` (owner's decision, 2026-12-09: "change prefix to gps"; the name collision rule, -2 for a name that exists, is unchanged).

@@ -1,4 +1,4 @@
-# Deck Atlas, T114 waypoints (0.5.0): Place page: Ctrl+S sends this place (the T114 page, then the preview). Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Deck Atlas, BLE GPS waypoints (0.5.0): Place page: Ctrl+S sends this place (the T114 page, then the preview). Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
 # Written by tests/tools/gen_t114_scenes.py.
 title T114: Place page: Ctrl+S sends this place (the T114 page, then the preview)
 sizes 480x320
@@ -27,4 +27,4 @@ expect textpart "of 1 place"
 key esc
 wait 800
 shot 02-back
-expect wholeif "Send to T114"
+expect wholeif "Send to BLE GPS"

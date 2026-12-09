@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Sample maker">
+  <rte><name>Only a route</name><rtept lat="12.3" lon="65.4"/><rtept lat="12.31" lon="65.41"/></rte>
+</gpx>

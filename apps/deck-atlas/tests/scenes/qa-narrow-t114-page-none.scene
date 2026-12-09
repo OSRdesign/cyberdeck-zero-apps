@@ -1,4 +1,4 @@
-# Deck Atlas, T114 waypoints (0.5.0): T114 page, no T114 chosen: the card says where to choose it; a press asks in a dialog. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Deck Atlas, BLE GPS waypoints (0.5.0): T114 page, no T114 chosen: the card says where to choose it; a press asks in a dialog. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
 # Written by tests/tools/gen_t114_scenes.py.
 title T114: T114 page, no T114 chosen: the card says where to choose it; a press asks in a dialog
 sizes 320x480
@@ -15,11 +15,11 @@ key t
 wait 2600
 shot 01-page
 expect text "No device"
-expect text "No T114 chosen"
-expect textpart "Pair the T114 in Settings > Bluetooth, then choose it in Settings > GPS receiver > Device."
+expect text "No BLE GPS chosen"
+expect textpart "Pair the BLE GPS in Settings > Bluetooth, then choose it in Settings > GPS receiver > Device."
 key enter
 wait 600
 shot 02-dialog
-expect text "No T114 chosen"
+expect text "No BLE GPS chosen"
 expect text "OK"
-expect textpart "Pair the T114 in Settings > Bluetooth. Then choose it"
+expect textpart "Pair the BLE GPS in Settings > Bluetooth. Then choose it"

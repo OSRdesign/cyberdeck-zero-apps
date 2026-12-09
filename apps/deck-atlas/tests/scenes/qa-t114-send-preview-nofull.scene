@@ -1,4 +1,4 @@
-# Deck Atlas, T114 waypoints (0.5.0): Send preview with a full T114 (128 of 128): nothing to send, the note says what to do. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Deck Atlas, BLE GPS waypoints (0.5.0): Send preview with a full T114 (128 of 128): nothing to send, the note says what to do. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
 # Written by tests/tools/gen_t114_scenes.py.
 title T114: Send preview with a full T114 (128 of 128): nothing to send, the note says what to do
 sizes 640x480 800x480 480x480 720x720 480x640 480x800
@@ -23,4 +23,4 @@ wait 3600
 shot 01-preview
 expect text "Nothing to send"
 expect text "Send 0"
-expect textpart "No room on the T114. Delete waypoints on the T114 to make room."
+expect textpart "No room on the BLE GPS. Delete waypoints on the BLE GPS to make room."

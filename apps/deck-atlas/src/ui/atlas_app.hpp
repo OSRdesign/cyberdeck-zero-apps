@@ -37,6 +37,10 @@
 #include "atlas_navlink_bt.hpp"
 #include "navlink_client.hpp"
 #include "t114_model.hpp"
+#include "tracks_overlay.hpp"
+#include "tracks_page.hpp"
+#include "tracks_recorder.hpp"
+#include "tracks_store.hpp"
 #include "source_model.hpp"
 #include "browser.hpp"
 #include "atlas_fonts.hpp"
@@ -51,6 +55,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -64,14 +69,15 @@ namespace atlasui {
 /* = X-MinSize / X-Portrait of root/usr/share/APPLaunch/applications/deck-atlas.desktop (tests/test_package.cpp) */
 constexpr int kMinW = 480, kMinH = 320;
 constexpr int kPortraitW = 320, kPortraitH = 480;
-constexpr const char *kVersion = "0.5.0";
+constexpr const char *kVersion = "0.6.0~draft.2";
 
 enum class Tab { Map = 0, Sources, Settings };
 enum class Sub { None, FileDetail, Browser, Import, Key, Shown, About, GpsStatus, PositionSource, BleChoose,
                  Places, Place, EditPos, GpxBrowser, ImportPreview, ImportReading, Export, FolderBrowser,
-                 T114, T114Choose, T114Pick, T114Preview, T114Run, T114Recv, T114Backup };
-/* where the Places pages that can start from several places (Import, Export) return to */
-enum class Origin { Map, List, Place };
+                 T114, T114Choose, T114Pick, T114Preview, T114Run, T114Recv, T114Backup,
+                 Tracks, Track, Recording };
+/* where the Places pages that can start from several places (Import, Export) return to; Tracks and TrackPage: the Tracks list and a track's page */
+enum class Origin { Map, List, Place, Tracks, TrackPage };
 
 /* Where a send came from and where Esc on its preview goes back to (T114 waypoints, atlas_t114.cpp). */
 enum class T114Back { Choose, Pick, Origin };
@@ -116,6 +122,76 @@ struct T114Ui {
     int stats_places = 0;
     std::string fw;                               /* the firmware text of the last HELLO */
     int scroll_row = 0;                           /* the read-only preview list's top row for the Up / Down keys */
+};
+
+/* Everything the Tracks pages keep (atlas_tracks*.cpp): the store, the recorder, what the pages show, the map layer's cache. */
+struct DemoTracks;   /* harness only (atlas_tracks_demo.hpp) */
+struct ShownTrack {
+    std::shared_ptr<atlas::Track> pts;     /* the points, read on the worker; null while loading or when it cannot be read */
+    bool loading = false, failed = false;
+    atlas::OverlayResult ov;               /* the polylines for `key` */
+    std::string key;
+};
+struct TracksUi {
+    std::unique_ptr<atlas::TrackFileIo> io;
+    std::unique_ptr<atlas::TracksStore> store;
+    std::unique_ptr<atlas::Recorder> rec;
+    std::string dir;
+    bool ready = false;                    /* the first read of the folder is done */
+    bool busy = false;                     /* a worker job holds the store (an export): no other change meanwhile */
+    atlas::LoadReport report;
+    std::atomic<int> progress{0};
+    std::int64_t load_delay_ms = 0;        /* demonstration mode: a slow card */
+    /* the list page */
+    std::vector<std::string> row_ids;      /* the list's rows: a track id, "" for the recording's row */
+    std::vector<std::string> row_detail, row_detail_short;
+    bool rec_row = false;                  /* the first row is the recording */
+    lv_obj_t *count = nullptr, *hint = nullptr, *detail = nullptr, *note = nullptr, *record = nullptr, *open_rec = nullptr, *bar = nullptr;
+    int press_row = -1;                    /* a press on this list row ... */
+    int press_x = 0, press_w = 0;          /* ... at x inside a row of width w */
+    std::int64_t press_ms = 0;
+    std::int64_t sel_ms = 0;
+    std::string page_id;                   /* the track page's track, and the list's highlight to return to */
+    std::string list_sel_id;
+    std::string last_sheet_id;
+    bool recover_busy = false;
+    std::vector<atlas::RecoverInfo> recover;   /* what a power loss left behind: asked one by one */
+    /* the map layer */
+    std::map<std::string, ShownTrack> shown;
+    std::string rec_key;
+    atlas::OverlayResult rec_ov;
+    int drawn_points = -1;                 /* the recording's points at the last drawing of the map */
+    std::vector<atlas::RecEvent> events;   /* what the recorder said and no dialog has taken yet */
+    int rec_state_shown = -1;              /* the Recording page's state (Pause becomes Resume) */
+    std::int64_t big_notice_ms = 0;
+    /* the REC chip */
+    lv_obj_t *chip = nullptr;
+    int chip_w = 0, chip_h = 0, chip_dx = 0, chip_dy = 0;
+    std::string chip_text;
+    int chip_state = -1;
+    /* the Recording page */
+    lv_obj_t *rp_status = nullptr, *rp_saved = nullptr, *rp_dot = nullptr, *rp_note = nullptr, *rp_keys = nullptr, *rp_grid = nullptr;
+    std::vector<lv_obj_t *> rp_value, rp_unit, rp_detail;
+    std::string rp_sig;
+    std::int64_t rp_updated = 0;
+    /* dialogs */
+    int ring = 0, ring_n = 0, ring_primary = 0;
+    std::function<void(int)> ring_press;
+    std::shared_ptr<bool> ring_done;
+    bool lost_shown = false, write_shown = false, was_front = true, away_pending = false, quit_saving = false;
+    std::int64_t away_mono = 0, away_utc = 0;
+    int stop_from = 0;                     /* 0 the page, 1 the leave dialog */
+    std::int64_t skew_ms = 0;              /* demonstration mode: the recorder's clock runs ahead of the real one */
+    std::shared_ptr<DemoTracks> demo;
+    /* import */
+    atlas::TracksGpxResult file;
+    atlas::TracksImportPlan plan;
+    bool has_places_in_file = false, has_tracks_in_file = false;
+    atlas::ImportWhat what = atlas::ImportWhat::Both;
+    std::atomic<int> read_points{0};
+    /* export */
+    bool exporting = false, export_all = false;
+    std::string export_id;
 };
 
 /* One imported archive as the pages show it (the engine's listing). */
@@ -344,6 +420,76 @@ private:
     void folder_browser_activate(std::intptr_t id);
     void show_places_error(const std::string &title, const std::string &text);
     void io_back(); /* Esc on the import, export and folder pages */
+
+    /* ---- GPX tracks (atlas_tracks.cpp, atlas_track_page.cpp, atlas_rec.cpp, atlas_tracks_map.cpp, atlas_tracks_io.cpp; docs/decisions.md "GPX tracks, P4, phase B") */
+    void tracks_start();                                   /* the store's folder, the read on the worker, then the recoverable recordings */
+    void tracks_loaded(atlas::LoadReport report, std::vector<atlas::RecoverInfo> recover);
+    void tracks_changed();                                 /* the list changed (saved, renamed, deleted, imported): pages, layer, chip */
+    bool tracks_ok() const { return trk_.ready && trk_.store; }
+    void open_tracks(bool keep_state);                     /* the list page */
+    void build_tracks_list();
+    void refill_tracks_list(bool reset);
+    std::vector<cp0::ui::ListRow> tracks_rows();
+    void tracks_activate(std::intptr_t id);
+    void tracks_selected(int index);
+    void tracks_detail();                                  /* the line under the list follows the highlight */
+    void tracks_bind_taps();
+    bool track_is_shown(const std::string &id) const;
+    void set_track_shown(const std::string &id, bool shown);
+    void toggle_track_shown(const std::string &id);
+    void hide_all_tracks();
+    void open_tracks_sheet(const std::string &id);         /* a row's options (id "": the list's own) */
+    void open_track(const std::string &id);
+    void build_track_page();
+    void track_activate(std::intptr_t id);
+    void track_page_back();
+    void zoom_to_track(const std::string &id);
+    void ask_track_rename(const std::string &id);
+    void confirm_track_delete(const std::string &id);
+    void delete_track(const std::string &id);
+    bool tracks_key(const key_item &item);
+    void choice_dialog(const std::string &title, const std::vector<std::string> &lines, const std::vector<std::pair<std::string, cp0::ui::ButtonRole>> &buttons,
+                       std::vector<std::function<void()>> acts, int focus, int esc_index, std::vector<std::string> shorts = {});
+    void choice_ring(int to);
+    /* recording */
+    std::int64_t rec_now() const;
+    std::int64_t wall_utc() const;
+    atlas::RecSample rec_sample() const;
+    void rec_tick(std::int64_t now);
+    void rec_events();
+    void rec_begin();                                      /* Record: the checks, then the start question */
+    void rec_start_now();
+    void rec_pause_or_resume();
+    void rec_ask_stop();
+    void rec_do_stop(atlas::StopAction action);
+    void rec_ask_discard();
+    void rec_ask_leave();
+    void rec_leave_front();
+    void rec_back_in_front();
+    void rec_ask_away();
+    void open_recording();
+    void build_rec_page();
+    void update_rec_page(bool force);
+    void rec_chip_update();
+    void build_rec_chip();
+    void layout_rec_chip();
+    void draw_rec_chip(lv_layer_t *layer, const lv_area_t &area);
+    static void rec_chip_draw_cb(lv_event_t *e);
+    static void rec_chip_click_cb(lv_event_t *e);
+    void ask_recoveries();
+    void load_shown_track(const std::string &id);
+    void sync_shown_tracks();                              /* the points of the tracks that are on, read on the worker; the others let go */
+    void draw_tracks(lv_layer_t *layer, const lv_area_t &area);
+    void tracks_invalidate();
+    bool tracks_demo_seed(const std::string &dir);
+    /* import and export of tracks (atlas_tracks_io.cpp) */
+    void show_import_preview_tracks();
+    void do_import_tracks();
+    void open_export_tracks(Origin from, const std::string &id, bool all);
+    void build_export_tracks_page();
+    void export_tracks_save();
+    bool want_places_part() const;
+    bool want_tracks_part() const;
     /* markers, selection, the bubble, the Menu button, the tap and the hold on the map */
     void build_markers();
     void sync_markers(bool force);
@@ -623,7 +769,7 @@ private:
     bool pos_orig_has_ele_ = false, pos_filled_ = false, pos_fill_has_ele_ = false, delete_focus_ = false, places_ctx_set_ = false;
     double pos_orig_ele_ = 0, pos_fill_ele_ = 0;
     int places_saved_ctx_ = 0;
-    bool pos_err_ = false, pos_caption_ = false, tcompact_ = false;
+    bool pos_err_ = false, pos_caption_ = false, tcompact_ = false, tdlg_plain_ = false;   /* tdlg_plain_: a text dialog with no word of the T114 (a track's name) */
     lv_obj_t *pos_act_ = nullptr, *pos_cancel_ = nullptr, *pos_save_ = nullptr;
     bool pos_user_scroll_ = false;
     int pos_pad_[3] = {-1, -1, -1};   /* the page body's own top, bottom and row padding, kept while the on-screen keyboard squeezes the page */
@@ -654,6 +800,7 @@ private:
     lv_obj_t *read_count_ = nullptr;
     bool export_for_t114_ = false;              /* the Export pages' Where choice is for Back up the T114 */
     T114Ui t114_;
+    TracksUi trk_;
     /* the export */
     std::string export_dir_, export_file_;
     atlas::ExportTarget export_default_;

@@ -1,0 +1,31 @@
+# Deck Atlas, GPX tracks (0.6.0): Export with no stick mounted (an empty mount folder is not a stick): Where is the Home folder, the file is saved there. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Export with no stick mounted (an empty mount folder is not a stick): Where is the Home folder, the file is saved there
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS sample
+env DECKATLAS_EXPORT nostick
+
+wait 2400
+keyboards 1
+key k
+wait 800
+key enter
+wait 700
+key down
+key down
+key down
+key enter
+wait 800
+shot 01-export
+expect text "Home folder"
+key enter
+wait 1200
+shot 02-saved
+expect textpart "in the Home folder as morning-walk.gpx"

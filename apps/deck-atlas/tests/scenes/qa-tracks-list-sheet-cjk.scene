@@ -1,0 +1,24 @@
+# Deck Atlas, GPX tracks (0.6.0): A row's options for a CJK name: the sheet's title is the name, cut with dots. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: A row's options for a CJK name: the sheet's title is the name, cut with dots
+sizes 640x480 800x480 480x480 720x720 480x640 480x800
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS cjk
+
+wait 2400
+keyboards 1
+key k
+wait 800
+key down
+key ctrl+o
+wait 600
+shot 01-sheet
+expect text "Show on map"
+expect text "Rename"
+key esc
+wait 400

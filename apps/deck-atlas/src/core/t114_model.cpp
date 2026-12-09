@@ -110,7 +110,7 @@ Card recv_card(const navlink::RecvPlan &p)
     Card c;
     const int n = p.ticked();
     c.head = fmt("%d to add", n);
-    c.sub = fmt("of %d on the T114", p.total);
+    c.sub = fmt("of %d on the BLE GPS", p.total);
     c.rows.push_back(crow(txt::kCntNew, p.n_new));
     c.rows.push_back(crow(txt::kCntMarks, p.n_mark));
     c.rows.push_back(crow(txt::kCntHere, p.n_here));
@@ -232,8 +232,8 @@ std::string pick_line(int picked, int total) { return fmt("%d picked of %d", pic
 std::string room_notice(const navlink::SendPlan &p)
 {
     if (p.n_noroom <= 0) return std::string();
-    if (p.to_send() <= 0) return "No room on the T114. Delete waypoints on the T114 to make room.";
-    return fmt("Room for %d only. The first %d are sent, in list order. Delete waypoints on the T114 to make room.", p.to_send(), p.to_send());
+    if (p.to_send() <= 0) return "No room on the BLE GPS. Delete waypoints on the BLE GPS to make room.";
+    return fmt("Room for %d only. The first %d are sent, in list order. Delete waypoints on the BLE GPS to make room.", p.to_send(), p.to_send());
 }
 
 std::string old_send_notice(const std::string &fw)
@@ -304,7 +304,7 @@ Words send_outcome(const navlink::SendResult &r, int there, int noroom, int skip
     case Outcome::Full:
         w.title = txt::kNoRoomTitle;
         w.text = (stored > 0 ? fmt("%d of %d sent. ", stored, total) : std::string()) +
-                 fmt("It holds %d waypoints and all are used. Delete some on the T114, then send again.", max_wp);
+                 fmt("It holds %d waypoints and all are used. Delete some on the BLE GPS, then send again.", max_wp);
         break;
     case Outcome::NotPermitted:
         w.title = txt::kNoneTitle114;
@@ -316,7 +316,7 @@ Words send_outcome(const navlink::SendResult &r, int there, int noroom, int skip
         break;
     default:
         w.title = txt::kStoppedTitle;
-        w.text = fmt("The T114 did not take all the places. %d of %d sent. Sending again is safe.", stored, total);
+        w.text = fmt("The BLE GPS did not take all the places. %d of %d sent. Sending again is safe.", stored, total);
         w.again = true;
         break;
     }
@@ -384,7 +384,7 @@ StateAsk state_ask(LinkState s, const std::string &fw)
 std::string backup_name(std::int64_t now)
 {
     const std::string iso = format_gpx_time(now);
-    return "t114-" + (iso.size() >= 10 ? iso.substr(0, 10) : std::string("1970-01-01")) + ".gpx";
+    return "gps-" + (iso.size() >= 10 ? iso.substr(0, 10) : std::string("1970-01-01")) + ".gpx";
 }
 
 std::string backup_note(int count)

@@ -1,0 +1,32 @@
+# Deck Atlas, GPX tracks (0.6.0): Esc on the map while recording asks first: Stay (focus) or Save and leave; Stay keeps recording, Save and leave ends the app. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Esc on the map while recording asks first: Stay (focus) or Save and leave; Stay keeps recording, Save and leave ends the app
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS near+rec
+
+wait 2400
+keyboards 1
+key esc
+wait 700
+shot 01-leave
+expect text "Leave Atlas?"
+expect text "Stay"
+expect text "Save and leave"
+expect textpart "no background mode"
+key enter
+wait 600
+shot 02-stayed
+expect noquit
+key esc
+wait 600
+key tab
+key enter
+wait 1500
+expect quit

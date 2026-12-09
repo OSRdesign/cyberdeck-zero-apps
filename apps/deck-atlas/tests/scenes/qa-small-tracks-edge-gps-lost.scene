@@ -1,0 +1,23 @@
+# Deck Atlas, GPX tracks (0.6.0): The USB receiver is unplugged while recording: GPS receiver lost, the recording is paused (a gap). Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: The USB receiver is unplugged while recording: GPS receiver lost, the recording is paused (a gap)
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS near+rec+rec-nofix+lost
+
+wait 2400
+wait 700
+shot 01-dialog
+expect text "GPS receiver lost"
+expect text "Stop and save"
+expect text "Wait"
+expect textpart "was unplugged"
+key enter
+wait 600
+shot 02-wait

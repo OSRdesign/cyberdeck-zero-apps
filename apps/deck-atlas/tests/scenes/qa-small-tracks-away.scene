@@ -1,0 +1,32 @@
+# Deck Atlas, GPX tracks (0.6.0): Atlas was in the back and comes back: Recording was paused (a gap); Resume goes on. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Atlas was in the back and comes back: Recording was paused (a gap); Resume goes on
+sizes 480x320
+ppmm 630
+lifecycle
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS near+rec
+
+wait 2400
+keyboards 1
+hide
+expect hidden
+wait 1200
+show
+expect visible
+wait 900
+shot 01-away
+expect text "Recording was paused"
+expect text "Stop and save"
+expect text "Resume"
+@640x480,800x480,480x480,720x720,480x640,480x800,320x480 expect textpart "Atlas was not in front from"
+@480x320 expect textpart "Atlas was away from"
+key enter
+wait 700
+shot 02-resumed
+expect notext "Recording was paused"

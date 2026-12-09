@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Sample maker">
+  <trk><name>朝の散歩 公園</name><trkseg>
+    <trkpt lat="12.350000" lon="65.450000"><time>2026-12-07T06:30:00Z</time></trkpt>
+    <trkpt lat="12.350500" lon="65.450000"><time>2026-12-07T06:30:40Z</time></trkpt>
+  </trkseg></trk>
+  <trk><name>咖啡馆环线 &amp; 老城区</name><trkseg>
+    <trkpt lat="12.360000" lon="65.460000"><time>2026-12-06T15:00:00Z</time></trkpt>
+    <trkpt lat="12.360000" lon="65.461000"><time>2026-12-06T15:01:00Z</time></trkpt>
+  </trkseg></trk>
+</gpx>

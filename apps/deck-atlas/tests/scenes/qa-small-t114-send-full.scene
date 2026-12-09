@@ -1,6 +1,6 @@
-# Deck Atlas, T114 waypoints (0.5.0): Send: the T114 answers FULL after the first place: No room on the T114, what was sent is said. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Deck Atlas, BLE GPS waypoints (0.5.0): Send: the T114 answers FULL after the first place: No room on the BLE GPS, what was sent is said. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
 # Written by tests/tools/gen_t114_scenes.py.
-title T114: Send: the T114 answers FULL after the first place: No room on the T114, what was sent is said
+title T114: Send: the T114 answers FULL after the first place: No room on the BLE GPS, what was sent is said
 sizes 480x320
 ppmm 630
 env DECKATLAS_DEMO 1
@@ -24,7 +24,7 @@ wait 3600
 key enter
 wait 4500
 shot 01-full
-expect text "No room on the T114"
+expect text "No room on the BLE GPS"
 expect text "OK"
 expect textpart "sent. It holds 128 waypoints and all are used."
 key enter

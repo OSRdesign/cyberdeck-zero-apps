@@ -18,5 +18,5 @@ key down
 key enter
 wait 600
 shot 01-place-long
-expect textpart "The T114 keeps 24 bytes. It shows:"
-expect wholeif "Latitude" "Longitude" "Elevation" "Created" "Show on map" "Rename" "Edit position" "Send to T114" "Delete"
+expect textpart "The BLE GPS keeps 24 bytes. It shows:"
+expect wholeif "Latitude" "Longitude" "Elevation" "Created" "Show on map" "Rename" "Edit position" "Send to BLE GPS" "Delete"

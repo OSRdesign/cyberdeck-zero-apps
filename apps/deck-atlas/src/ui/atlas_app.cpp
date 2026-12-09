@@ -14,6 +14,7 @@
 #include "keyboard_input.h"
 #include "places_text.hpp"
 #include "t114_text.hpp"
+#include "tracks_text.hpp"
 
 #include "cp0_map_widget.h"
 #include "cp0_ui_metrics_lvgl.h"
@@ -121,7 +122,7 @@ AtlasApp::AtlasApp(lv_obj_t *screen) : screen_(screen)
         for (const int px : {ll.text_px, ll.value_px, ll.section_px}) fonts_->cover(px);
     }
     /* the sizes the Places pages draw with, made now: the face of a size is loaded here, never in the middle of a draw */
-    for (const int px : {body_px_, body_px_ + 2, body_px_ + 4, caption_px_, caption_px_ + 1, caption_px_ + 2}) (void)fonts_->label(px);
+    for (const int px : {body_px_, body_px_ + 2, body_px_ + 4, body_px_ + 6, caption_px_, caption_px_ + 1, caption_px_ + 2, caption_px_ - 1}) (void)fonts_->label(px);
     cp0_ui_roller_page(m, cp0::ui::status_strip_left(), &layout_);
     page_ = std::make_unique<cp0::ui::Page>(screen_, layout_, cp0::ui::add_title, [this] { post([this] { back(); }); });
     cp0::ui::StatusStrip::add(page_->header());
@@ -138,6 +139,7 @@ AtlasApp::AtlasApp(lv_obj_t *screen) : screen_(screen)
     build_tabs();
     worker_ = std::make_unique<Worker>();
     places_start();
+    tracks_start();
 
     first_view();
     /* after the first view: the callback's first call would only repeat it */
@@ -158,6 +160,10 @@ AtlasApp::~AtlasApp()
     /* the order matters: the import is told to stop and the worker joined; the view saved; the widgets (the map
      * widget and its tile thread) deleted; then the store flushed and closed */
     import_cancel_ = 1;
+    if (trk_.rec && trk_.rec->active()) {   /* the launcher closes Atlas while it records: the track is saved up to now (a save that fails leaves the autosave file for the next start) */
+        const atlas::StopResult r = trk_.rec->stop(atlas::StopAction::Save, rec_now());
+        log_line("recording: Atlas closed, %s", r.ok ? "saved" : "kept as an autosave file");
+    }
     t114_end();
     if (map_) cp0_map_on_view_change(map_, nullptr, nullptr);
     if (worker_) worker_->shutdown();
@@ -360,6 +366,7 @@ void AtlasApp::build_map()
     lv_obj_add_flag(chip_, LV_OBJ_FLAG_HIDDEN);
     build_gps_controls();
     build_menu_button();   /* the Menu button at the top left, the chip moves right of it */
+    build_rec_chip();      /* the REC chip under them while a track is recorded (atlas_rec.cpp) */
 }
 
 void AtlasApp::build_tabs()
@@ -444,12 +451,17 @@ void AtlasApp::set_title()
     case Sub::EditPos: path = {"Deck Atlas", atlas::txt::kTitlePlaces, atlas::txt::kTitlePosition}; break;
     case Sub::GpxBrowser:
     case Sub::ImportPreview:
-    case Sub::ImportReading: path = {"Deck Atlas", atlas::txt::kTitlePlaces, atlas::txt::kTitleImport}; break;
-    case Sub::Export: path = {"Deck Atlas", atlas::txt::kTitlePlaces, atlas::txt::kTitleExport}; break;
+    case Sub::ImportReading:
+        path = {"Deck Atlas", io_origin_ == Origin::Tracks || io_origin_ == Origin::TrackPage ? atlas::txt::kTitleTracks : atlas::txt::kTitlePlaces, atlas::txt::kTitleImport};
+        break;
+    case Sub::Export: path = {"Deck Atlas", trk_.exporting ? atlas::txt::kTitleTracks : atlas::txt::kTitlePlaces, atlas::txt::kTitleExport}; break;
     case Sub::FolderBrowser:
         if (export_for_t114_) path = {"Deck Atlas", atlas::txt::kTitleT114, atlas::txt::kTitleBackupT114, atlas::txt::kTitleFolder};
-        else path = {"Deck Atlas", atlas::txt::kTitlePlaces, atlas::txt::kTitleExport, atlas::txt::kTitleFolder};
+        else path = {"Deck Atlas", trk_.exporting ? atlas::txt::kTitleTracks : atlas::txt::kTitlePlaces, atlas::txt::kTitleExport, atlas::txt::kTitleFolder};
         break;
+    case Sub::Tracks: path = {"Deck Atlas", atlas::txt::kTitleTracks}; break;
+    case Sub::Track: path = {"Deck Atlas", atlas::txt::kTitleTracks, atlas::txt::kTitleTrack}; break;
+    case Sub::Recording: path = {"Deck Atlas", atlas::txt::kTitleTracks, atlas::txt::kTitleRecording}; break;
     case Sub::T114: path = {"Deck Atlas", atlas::txt::kTitleT114}; break;
     case Sub::T114Choose: path = {"Deck Atlas", atlas::txt::kTitleT114, atlas::txt::kTitleSendT114}; break;
     case Sub::T114Pick: path = {"Deck Atlas", atlas::txt::kTitleT114, atlas::txt::kTitleSendT114, atlas::txt::kTitlePickPlaces}; break;
@@ -483,6 +495,12 @@ void AtlasApp::clear_page_objects()
     if (empty_note_) lv_obj_delete(empty_note_);
     empty_note_ = nullptr;
     hold_.release();
+    if (trk_.detail) lv_obj_delete(trk_.detail);
+    trk_.detail = trk_.count = trk_.hint = trk_.note = trk_.record = trk_.open_rec = trk_.bar = nullptr;
+    trk_.rp_status = trk_.rp_saved = trk_.rp_dot = trk_.rp_note = trk_.rp_keys = trk_.rp_grid = nullptr;
+    trk_.rp_value.clear();
+    trk_.rp_unit.clear();
+    trk_.rp_detail.clear();
     list_.reset();
     field_.reset();
     text_.reset();
@@ -577,6 +595,12 @@ void AtlasApp::close_sub()
         return;
     }
     switch (was) {
+    case Sub::Tracks: set_tab(Tab::Map); return;
+    case Sub::Track: track_page_back(); return;
+    case Sub::Recording:
+        open_tracks(true);
+        notice(atlas::txt::kNoticeRecKept);
+        return;
     case Sub::Places: set_tab(Tab::Map); return;
     case Sub::Place: place_back(); return;
     case Sub::EditPos: open_place(place_id_, place_from_map_); return;
@@ -623,6 +647,10 @@ void AtlasApp::back()
     }
     switch (sub_) {
     case Sub::None:
+        if (trk_.rec && trk_.rec->active()) {   /* Atlas has no background mode: leaving ends the recording, so it asks first */
+            rec_ask_leave();
+            return;
+        }
         log_line("quit: a short Esc at a tab (tab %d, place selected %u)", static_cast<int>(tab_), sel_id_);
         cdk::request_quit(0); /* a short Esc at a tab ends the app (owner decision 2026-10-13) */
         return;
@@ -677,12 +705,15 @@ void AtlasApp::close_dialog()
     dialog_.reset();
     dialog_esc_ = nullptr;
     delete_id_ = 0;
+    trk_.ring_n = 0;
+    trk_.ring_press = nullptr;
     if (page_box_ && sub_ == Sub::BleChoose) lv_obj_remove_flag(page_box_, LV_OBJ_FLAG_HIDDEN);
     if (field_) focus(field_->focus_object());
     else if (list_) focus(list_->focus_object());
     else if (!t114_.buttons.empty()) {   /* a T114 page without a list (a preview, a run): the ring goes back to its primary button */
         const int at = t114_.primary >= 0 && t114_.primary < static_cast<int>(t114_.buttons.size()) ? t114_.primary : 0;
         lv_obj_t *b = t114_.buttons[static_cast<std::size_t>(at)];
+        t114_.bar_ms = mono_ms();   /* the Enter that closed the dialog is released on the button that has the focus now: that release is not a press */
         if (!lv_obj_has_state(b, LV_STATE_DISABLED)) t114_focus_button(b);
     }
     else if (sub_ == Sub::None && tab_ == Tab::Map && map_) focus(map_);
@@ -698,6 +729,7 @@ void AtlasApp::tick()
     if (worker_) worker_->poll();
     if (credit_pending_) update_attribution();
     gps_tick(now);
+    rec_tick(now);
     pointer_poll(now);
     osk_cover();
     if (read_count_ && sub_ == Sub::ImportReading) {
@@ -825,7 +857,8 @@ void AtlasApp::view_cb(void *user, double lat, double lon, int zoom)
     self->settings_.view.lon = lon;
     self->settings_.view.zoom = zoom;
     if (self->follow_.on_view_change(lat, lon, zoom, cp0_map_get_scale(self->map_))) self->on_follow_off();
-    if (self->gps_layer_ && self->settings_.gps) lv_obj_invalidate(self->gps_layer_); /* the dot moves with the map */
+    if (self->gps_layer_ && (self->settings_.gps || !self->trk_.shown.empty() || (self->trk_.rec && self->trk_.rec->active())))
+        lv_obj_invalidate(self->gps_layer_); /* the dot and the lines of the tracks move with the map */
     if (self->credit_) lv_obj_invalidate(self->credit_); /* the scale bar follows the zoom and the latitude */
     self->update_chip();
     self->update_marker_style(false);

@@ -1,0 +1,21 @@
+# Deck Atlas, GPX tracks (0.6.0): Tracks list at the limit: 200 of 200, an amber note, Record dimmed. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Tracks list at the limit: 200 of 200, an amber note, Record dimmed
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS full
+
+wait 2400
+keyboards 1
+key k
+wait 800
+shot 01-full
+expect textpart "200 of 200 tracks"
+expect textpart "Tracks are full"
+expect whole "Record"

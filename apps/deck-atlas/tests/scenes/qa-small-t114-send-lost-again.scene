@@ -1,4 +1,4 @@
-# Deck Atlas, T114 waypoints (0.5.0): Send: Send again after the link was lost goes back to the preview, which counts what arrived as Already there. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Deck Atlas, BLE GPS waypoints (0.5.0): Send: Send again after the link was lost goes back to the preview, which counts what arrived as Already there. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
 # Written by tests/tools/gen_t114_scenes.py.
 title T114: Send: Send again after the link was lost goes back to the preview, which counts what arrived as Already there
 sizes 480x320

@@ -1,0 +1,31 @@
+# Deck Atlas, GPX tracks (0.6.0): Track page: the name, the date, the numbers in grey, then Show on map, Zoom to track, Rename, Export, Delete. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Track page: the name, the date, the numbers in grey, then Show on map, Zoom to track, Rename, Export, Delete
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS sample
+
+wait 2400
+keyboards 1
+key k
+wait 800
+key enter
+wait 700
+shot 01-top
+expect textpart "2026-12-08, started 08:14"
+expect wholeif "Show on map" "Zoom to track" "Rename" "Export" "Delete"
+key up
+key up
+wait 300
+shot 02-numbers
+expect wholeif "Distance" "Average speed" "Points"
+key esc
+wait 600
+shot 03-back
+expect textpart "6 of 200 tracks"

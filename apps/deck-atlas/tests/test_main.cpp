@@ -95,6 +95,14 @@ int main()
     const int before_t114 = g_pass;
     test_t114_model();
     std::printf("deck-atlas t114 model tests: %d checks\n", g_pass - before_t114);
+    const int before_tracks = g_pass;
+    test_tracks_model();
+    test_tracks_gpx();
+    test_tracks_store();
+    test_tracks_recorder();
+    test_tracks_overlay();
+    test_tracks_page();
+    std::printf("deck-atlas tracks tests: %d checks\n", g_pass - before_tracks);
     test_package();
     std::printf("deck-atlas core tests: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;

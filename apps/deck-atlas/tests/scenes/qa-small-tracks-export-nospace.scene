@@ -1,0 +1,34 @@
+# Deck Atlas, GPX tracks (0.6.0): Export to a stick with too little room: Not enough space, with the sizes, nothing was written. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Export to a stick with too little room: Not enough space, with the sizes, nothing was written
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS sample
+env DECKATLAS_TRACKS_FAIL nospace
+env DECKATLAS_EXPORT stick
+
+wait 2400
+keyboards 1
+key k
+wait 800
+key enter
+wait 700
+key down
+key down
+key down
+key enter
+wait 800
+key enter
+wait 1200
+shot 01-nospace
+expect text "Not enough space"
+expect text "OK"
+expect textpart "The stick has 2 KB free; this file needs"
+key enter
+wait 600

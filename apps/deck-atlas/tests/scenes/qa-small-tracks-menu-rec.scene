@@ -1,0 +1,28 @@
+# Deck Atlas, GPX tracks (0.6.0): Map menu while recording: the second row is Recording with the elapsed time, a chevron; it opens the Recording page. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Map menu while recording: the second row is Recording with the elapsed time, a chevron; it opens the Recording page
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS near+rec
+
+wait 2400
+keyboards 1
+key ctrl+o
+wait 600
+shot 01-menu
+expect textpart "Recording  4"
+expect text "Tracks (3)"
+key down
+key down
+key enter
+wait 700
+shot 02-recording-page
+expect textpart "Recording"
+key esc
+wait 700

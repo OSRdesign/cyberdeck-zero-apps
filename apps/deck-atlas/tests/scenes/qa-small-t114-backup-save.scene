@@ -1,4 +1,4 @@
-# Deck Atlas, T114 waypoints (0.5.0): Back up: Save file reads the T114 and writes the GPX to the home folder; the result, then the T114 page. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Deck Atlas, BLE GPS waypoints (0.5.0): Back up: Save file reads the T114 and writes the GPX to the home folder; the result, then the T114 page. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
 # Written by tests/tools/gen_t114_scenes.py.
 title T114: Back up: Save file reads the T114 and writes the GPX to the home folder; the result, then the T114 page
 sizes 480x320
@@ -23,8 +23,8 @@ wait 1500
 shot 01-saved
 expect text "Saved"
 expect text "OK"
-expect textpart "7 waypoints in the Home folder as t114-2026-12-05.gpx."
+expect textpart "7 waypoints in the Home folder as gps-2026-12-05.gpx."
 key enter
 wait 1500
 shot 02-page
-expect wholeif "Send places to T114" "Receive from T114" "Back up the T114 to a file"
+expect wholeif "Send places to BLE GPS" "Receive from BLE GPS" "Back up the BLE GPS to a file" "Send places" "Receive" "Back up to a file" "Back up"

@@ -1,0 +1,33 @@
+# Deck Atlas, GPX tracks (0.6.0): Recovered track, Discard: asks once more (focus on Cancel, one backup), Cancel goes back to the question, Discard removes it. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Recovered track, Discard: asks once more (focus on Cancel, one backup), Cancel goes back to the question, Discard removes it
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS near+recover
+
+wait 2400
+wait 600
+keyboards 1
+key left
+wait 300
+key enter
+wait 700
+shot 01-confirm
+expect text "Discard this track?"
+expect text "Cancel"
+expect text "Discard"
+expect textpart "Recovered track from 2026-12-08 14:32"
+key tab
+key enter
+wait 800
+shot 02-discarded
+expect notext "Discard this track?"
+key k
+wait 800
+expect textpart "3 of 200 tracks"
