@@ -348,11 +348,11 @@ void results()
 
 void backup()
 {
-    CHECK_EQ(backup_name(1796507763), "t114-2026-12-05.gpx");
-    CHECK_EQ(backup_name(0), "t114-1970-01-01.gpx");
+    CHECK_EQ(backup_name(1796507763), "gps-2026-12-05.gpx");
+    CHECK_EQ(backup_name(0), "gps-1970-01-01.gpx");
     CHECK_EQ(waypoints_word(1), "1 waypoint");
     CHECK_EQ(waypoints_word(8), "8 waypoints");
-    CHECK_EQ(backup_done_text(8, "in the Home folder", "t114-2026-12-07.gpx"), "8 waypoints in the Home folder as t114-2026-12-07.gpx.");
+    CHECK_EQ(backup_done_text(8, "in the Home folder", "gps-2026-12-07.gpx"), "8 waypoints in the Home folder as gps-2026-12-07.gpx.");
     CHECK_EQ(backup_note(8), "Reads the 8 waypoints and saves them as a GPX file. Places in Atlas are not changed. A waypoint without a position is left out.");
     std::vector<Waypoint> d = {wp(1, "Cafe", 48.85, 2.35), wp(2, "Cafe", 48.85, 2.35), wp(3, "Nowhere", 0, 0)};
     d[0].alt = 412;

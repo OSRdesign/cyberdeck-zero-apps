@@ -41,7 +41,7 @@ Board captures where said; the others are PC renders.
   `~/.local/share/cyberdeckzero/places/places.gpx`. See the [user guide](docs/USER-GUIDE.md#places-040).
 * **BLE GPS waypoints** (0.5.0, where it was named "T114 waypoints"; from 0.6.0 the words say BLE GPS, as any capable Bluetooth GPS can be used and the T114-GPS is one): the **BLE GPS waypoints** page of the Map menu (key T) shows the link to your BLE GPS (the one chosen in Settings > GPS receiver > Device, paired in the launcher) and offers
   **Send places to BLE GPS** (all places, those on the map view, or ones you pick; a **preview** counts what would happen before anything is written), **Receive from BLE GPS** (a preview with ticks; the marks you made on the device
-  keep their names and dates) and **Back up the BLE GPS to a file** (a GPX file, still named `t114-<date>.gpx`; Places is not changed). **Send to BLE GPS** is also on the place page and in a Places row's options. Atlas never deletes a waypoint on the device and never pairs.
+  keep their names and dates) and **Back up the BLE GPS to a file** (a GPX file named `gps-<date>.gpx`; Places is not changed). **Send to BLE GPS** is also on the place page and in a Places row's options. Atlas never deletes a waypoint on the device and never pairs.
   See the [user guide](docs/USER-GUIDE.md#ble-gps-waypoints-050).
 * **GPS** (off by default, listen-only): position dot, follow mode, status page, `position.state` for other apps. The
   position never leaves the deck. A **USB** receiver, or 0.3.0 a **Bluetooth** one paired in the launcher: Settings > GPS

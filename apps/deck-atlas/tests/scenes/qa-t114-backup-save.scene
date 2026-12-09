@@ -22,7 +22,7 @@ wait 1500
 shot 01-saved
 expect text "Saved"
 expect text "OK"
-expect textpart "7 waypoints in the Home folder as t114-2026-12-05.gpx."
+expect textpart "7 waypoints in the Home folder as gps-2026-12-05.gpx."
 key enter
 wait 1500
 shot 02-page

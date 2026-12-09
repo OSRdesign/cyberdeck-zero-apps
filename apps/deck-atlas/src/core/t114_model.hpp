@@ -108,7 +108,7 @@ struct StateAsk {
 StateAsk state_ask(LinkState s, const std::string &fw);
 
 /* ---- back up ---- */
-std::string backup_name(std::int64_t now);              /* "t114-2026-12-07.gpx" (UTC) */
+std::string backup_name(std::int64_t now);              /* "gps-2026-12-07.gpx" (UTC) */
 std::string backup_note(int count);                     /* the page's note */
 /* Every waypoint with a usable position as a Place (name, position, elevation, symbol text, time when the device keeps one). */
 std::vector<Place> backup_places(const std::vector<navlink::Waypoint> &dev, bool device_has_time, int *left_out);

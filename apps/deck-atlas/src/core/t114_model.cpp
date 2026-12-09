@@ -384,7 +384,7 @@ StateAsk state_ask(LinkState s, const std::string &fw)
 std::string backup_name(std::int64_t now)
 {
     const std::string iso = format_gpx_time(now);
-    return "t114-" + (iso.size() >= 10 ? iso.substr(0, 10) : std::string("1970-01-01")) + ".gpx";
+    return "gps-" + (iso.size() >= 10 ? iso.substr(0, 10) : std::string("1970-01-01")) + ".gpx";
 }
 
 std::string backup_note(int count)

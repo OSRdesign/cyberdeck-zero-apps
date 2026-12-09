@@ -247,16 +247,16 @@ scene("recv-full", "Receive when Places is full (2000): the button has nothing t
 # ---------------------------------------------------------------------------------------------------- back up
 BACKUP = ["wait 900"] + to_t114_key() + [DOWN, DOWN, "key enter", "wait 800"]
 BK_ROWS = WIF("What", "Where", "File", "Save file")
-scene("backup-page", "Back up the BLE GPS to a file: what, where (the Export choice), the file name, Save file", BACKUP + ["shot 01-page"] + BK_ROWS + WIF("What", "Where", "File") + TP("Home folder") + TP(".gpx") + ["@%s expect textpart \"(8)\"" % NOT_SQ, "expect wholeif \"All on the BLE GPS (8)\" \"All (8)\"", "@%s expect textpart \"t114-2026-12-05.gpx\"" % NOT_SQ] +
+scene("backup-page", "Back up the BLE GPS to a file: what, where (the Export choice), the file name, Save file", BACKUP + ["shot 01-page"] + BK_ROWS + WIF("What", "Where", "File") + TP("Home folder") + TP(".gpx") + ["@%s expect textpart \"(8)\"" % NOT_SQ, "expect wholeif \"All on the BLE GPS (8)\" \"All (8)\"", "@%s expect textpart \"gps-2026-12-05.gpx\"" % NOT_SQ] +
       TP("Reads the 8 waypoints and saves them as a GPX file. Places in Atlas are not changed.") + ["key esc", "wait 700", "shot 02-back"] + CARD_ROWS, places="sample")
 scene("backup-save", "Back up: Save file reads the T114 and writes the GPX to the home folder; the result, then the T114 page", BACKUP + ["key enter", "wait 1500", "shot 01-saved"] + T("Saved", "OK") +
-      TP("7 waypoints in the Home folder as t114-2026-12-05.gpx.") + ["key enter", "wait 1500", "shot 02-page"] + CARD_ROWS, places="sample")
-scene("backup-stick", "Back up to the first USB stick", BACKUP + ["shot 01-page"] + TP("USB stick") + ['tap "Save file"', "wait 1500", "shot 02-saved"] + T("Saved", "OK") + TP("7 waypoints on the USB stick as t114-2026-12-05.gpx."),
+      TP("7 waypoints in the Home folder as gps-2026-12-05.gpx.") + ["key enter", "wait 1500", "shot 02-page"] + CARD_ROWS, places="sample")
+scene("backup-stick", "Back up to the first USB stick", BACKUP + ["shot 01-page"] + TP("USB stick") + ['tap "Save file"', "wait 1500", "shot 02-saved"] + T("Saved", "OK") + TP("7 waypoints on the USB stick as gps-2026-12-05.gpx."),
       places="sample", extra={"DECKATLAS_EXPORT": "stick"})
 scene("backup-fail", "Back up to a stick that cannot be written: nothing is written, the words say so", BACKUP + ['tap "Save file"', "wait 1500", "shot 01-cannot-save"] + T("Cannot save the file", "OK") +
       TP("The stick is full or read-only. Nothing was written."), places="sample", extra={"DECKATLAS_EXPORT": "fail"})
 scene("backup-nostick", "Back up on a board where /mnt/cyberdeck is an empty folder and no stick is mounted: Where is the Home folder, and Save works", BACKUP + ["shot 01-page"] + TP("Home folder") + NT("USB stick") + ['tap "Save file"', "wait 1500", "shot 02-saved"] +
-      T("Saved", "OK") + TP("7 waypoints in the Home folder as t114-2026-12-05.gpx."), places="sample", extra={"DECKATLAS_EXPORT": "nostick"})
+      T("Saved", "OK") + TP("7 waypoints in the Home folder as gps-2026-12-05.gpx."), places="sample", extra={"DECKATLAS_EXPORT": "nostick"})
 scene("backup-gone", "Back up to a stick that was pulled (nothing is mounted there any more): the message says so", BACKUP + ["shot 01-page"] + TP("USB stick") + ['tap "Save file"', "wait 1500", "shot 02-no-stick"] +
       T("Cannot save the file", "OK") + TP("No USB stick found. Choose another place."), places="sample", extra={"DECKATLAS_EXPORT": "gone"})
 scene("backup-where", "Back up: the Where row opens the folder chooser (the Export one), and comes back to Back up", BACKUP + ['tap "Where"', "wait 400", 'tap "Where"', "wait 900", "shot 01-where"] + WIF("Where") +
