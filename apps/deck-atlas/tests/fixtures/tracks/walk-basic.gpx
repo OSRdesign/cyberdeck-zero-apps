@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Sample maker" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>ignored</name></metadata>
+  <trk>
+    <name>Harbour loop</name>
+    <desc>not read</desc>
+    <trkseg>
+      <trkpt lat="12.300000" lon="65.400000"><ele>100.0</ele><time>2026-12-08T10:00:00Z</time></trkpt>
+      <trkpt lat="12.301000" lon="65.400000"><ele>101.0</ele><time>2026-12-08T10:00:10Z</time></trkpt>
+      <trkpt lat="12.302000" lon="65.400000"><ele>104.0</ele><time>2026-12-08T10:00:20Z</time></trkpt>
+      <trkpt lat="12.303000" lon="65.400000"><ele>100.5</ele><time>2026-12-08T10:00:30Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

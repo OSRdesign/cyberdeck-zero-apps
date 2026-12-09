@@ -9,6 +9,7 @@
 #include "atlas_app.hpp"
 #include "atlas_util.hpp"
 
+#include "atlas_tracks_demo.hpp"
 #include "format.hpp"
 
 #include "cp0_ui_metrics_lvgl.h"
@@ -72,6 +73,8 @@ void AtlasApp::io_back()
     switch (io_origin_) {
     case Origin::List: open_places(true); break;
     case Origin::Place: open_place(place_id_, place_from_map_); break;
+    case Origin::Tracks: open_tracks(true); break;
+    case Origin::TrackPage: open_track(trk_.page_id); break;
     default: set_tab(Tab::Map); break;
     }
 }
@@ -82,11 +85,12 @@ void AtlasApp::show_places_error(const std::string &title, const std::string &te
 
 void AtlasApp::open_import(Origin from)
 {
-    if (!places_ready_) {
+    if (!places_ready_ || !trk_.ready) {
         notice(atlas::txt::kLoading);
         return;
     }
     io_origin_ = from;
+    trk_.exporting = false;
     import_dir_.clear();
     open_gpx_browser("");
 }
@@ -114,6 +118,7 @@ void AtlasApp::open_gpx_browser(const std::string &path)
     if (demo_) {
         if (const char *b = std::getenv("DECKATLAS_BROWSE"); b && *b) demo_root = b;
 #ifdef CDK_APP_DIR
+        if (demo_root.empty() && trk_.demo && !trk_.demo->import_dir.empty()) demo_root = trk_.demo->import_dir;   /* the Import scenes of the tracks */
         if (demo_root.empty()) demo_root = std::string(CDK_APP_DIR) + "/tests/fixtures/places";
 #endif
     }
@@ -225,8 +230,10 @@ void AtlasApp::start_gpx_read(const std::string &path)
     if (!worker_) return;
     const int req = ++read_req_;
     read_progress_.store(0);
+    trk_.read_points.store(0);
     worker_->submit([this, req, path]() -> Worker::Done {
         auto result = std::make_shared<atlas::GpxResult>();
+        auto tfile = std::make_shared<atlas::TracksGpxResult>();
         std::string text;
         const std::uint64_t size = atlas::file_size(path);
         if (size > atlas::kGpxMaxBytes) {
@@ -235,10 +242,16 @@ void AtlasApp::start_gpx_read(const std::string &path)
             result->error = atlas::GpxError::NotXml;
         } else {
             *result = atlas::parse_gpx(text, &read_progress_);
+            if (result->ok()) {   /* the same text, read again for its tracks (the Places reader leaves them out) */
+                atlas::TracksParseOptions opt;
+                opt.progress = &trk_.read_points;
+                *tfile = atlas::parse_tracks_gpx(text, opt);
+            }
         }
-        return [this, req, result] {
+        return [this, req, result, tfile] {
             if (req != read_req_ || sub_ != Sub::ImportReading) return;
             parsed_ = std::move(*result);
+            trk_.file = std::move(*tfile);
             read_count_ = nullptr;
             if (!parsed_.ok()) {
                 import_error_ = parsed_.error == atlas::GpxError::TooBig ? atlas::txt::kBigFileText : atlas::txt::kBadFileText;
@@ -246,12 +259,21 @@ void AtlasApp::start_gpx_read(const std::string &path)
                 message(atlas::txt::kBadFileTitle, import_error_);
                 return;
             }
-            if (parsed_.wpt_total == 0) {
+            trk_.has_places_in_file = parsed_.wpt_total > 0;
+            trk_.has_tracks_in_file = trk_.file.ok() && trk_.file.trk_total > 0;
+            if (!trk_.has_places_in_file && !trk_.has_tracks_in_file) {
+                const bool routes = parsed_.has_tracks || trk_.file.rte_count > 0;
                 open_gpx_browser(import_dir_);
-                message(parsed_.has_tracks ? atlas::txt::kNoneTitle : atlas::txt::kNoneTitle, parsed_.has_tracks ? atlas::txt::kNoneText : atlas::txt::kEmptyFileText);
+                message(atlas::txt::kNothingTitle, routes ? atlas::txt::kNothingRoutes : atlas::txt::kNothingEmpty);
                 return;
             }
-            plan_ = places_->plan_import(parsed_);
+            if (trk_.has_places_in_file) plan_ = places_->plan_import(parsed_);
+            else plan_ = atlas::ImportPlan();
+            if (trk_.has_tracks_in_file) trk_.plan = trk_.store->plan_import(trk_.file);
+            else trk_.plan = atlas::TracksImportPlan();
+            trk_.what = trk_.has_places_in_file && trk_.has_tracks_in_file ? atlas::ImportWhat::Both
+                        : trk_.has_tracks_in_file                           ? atlas::ImportWhat::TracksOnly
+                                                                            : atlas::ImportWhat::PlacesOnly;
             show_import_preview();
         };
     });
@@ -260,6 +282,10 @@ void AtlasApp::start_gpx_read(const std::string &path)
 void AtlasApp::show_import_preview()
 {
     using namespace atlas;
+    if (trk_.has_tracks_in_file) {   /* a file with tracks: the preview of places and tracks (atlas_tracks_io.cpp); a file without them is the page below, as in 0.5.0 */
+        show_import_preview_tracks();
+        return;
+    }
     clear_page_objects();
     sub_ = Sub::ImportPreview;
     show_tabs(false);
@@ -320,6 +346,10 @@ void AtlasApp::show_import_preview()
 
 void AtlasApp::do_import()
 {
+    if (trk_.has_tracks_in_file) {
+        do_import_tracks();
+        return;
+    }
     if (plan_.add.empty()) return;
     const int added = static_cast<int>(plan_.add.size()), skipped = plan_.skipped();
     const atlas::StoreResult r = places_->apply_import(plan_);
@@ -348,6 +378,7 @@ void AtlasApp::open_export(Origin from, std::uint32_t one_id)
     io_origin_ = from;
     export_one_id_ = one_id;
     export_for_t114_ = false;
+    trk_.exporting = false;
     prepare_export_target();
     build_export_page();
 }
@@ -394,6 +425,10 @@ void AtlasApp::export_return()
 void AtlasApp::build_export_page()
 {
     using namespace atlas;
+    if (trk_.exporting) {   /* the Export page of a track or of all tracks (atlas_tracks_io.cpp) */
+        build_export_tracks_page();
+        return;
+    }
     if (tdlg_) close_text_dialog();
     close_sheet();
     clear_page_objects();
@@ -445,7 +480,10 @@ void AtlasApp::export_activate(std::intptr_t id)
 {
     if (dialog_) return;
     if (id == kExpWhereRow) open_folder_browser("");
-    else if (id == kExpSaveRow) export_save();
+    else if (id == kExpSaveRow) {
+        if (trk_.exporting) export_tracks_save();
+        else export_save();
+    }
 }
 
 std::string AtlasApp::save_fail_text(const std::string &dir)

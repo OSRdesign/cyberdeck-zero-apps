@@ -13,7 +13,11 @@ env DECKATLAS_PLACES sample
 wait 2800
 tap "Menu"
 wait 500
-tap "Add here"
+key down
+key down
+key down
+key down
+wait 400
 tap "Add here"
 wait 800
 wait 700

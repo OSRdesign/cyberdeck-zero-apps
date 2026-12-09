@@ -56,12 +56,12 @@ void link_card()
         const char *label, *help;
         Tone tone;
     } want[] = {{LinkState::Connected, "Connected", "Ready to send and receive.", Tone::Ok},
-                {LinkState::Connecting, "Connecting...", "Trying the remembered T114. A few seconds.", Tone::Normal},
-                {LinkState::NotConnected, "Not connected", "Switch the T114 on and keep it close. Atlas tries again every few seconds.", Tone::Warn},
-                {LinkState::InUse, "In use by another device", "The T114 talks to one device at a time. Close the other app, then wait.", Tone::Warn},
+                {LinkState::Connecting, "Connecting...", "Trying the remembered BLE GPS. A few seconds.", Tone::Normal},
+                {LinkState::NotConnected, "Not connected", "Switch the BLE GPS on and keep it close. Atlas tries again every few seconds.", Tone::Warn},
+                {LinkState::InUse, "In use by another device", "The BLE GPS talks to one device at a time. Close the other app, then wait.", Tone::Warn},
                 {LinkState::BluetoothOff, "Bluetooth is off", "Switch it on in Settings > Bluetooth.", Tone::Bad},
-                {LinkState::NoDevice, "No T114 chosen", "Pair the T114 in Settings > Bluetooth, then choose it in Settings > GPS receiver > Device.", Tone::Normal},
-                {LinkState::NotPaired, "Not paired", "Pair the T114 in Settings > Bluetooth, then open this page again.", Tone::Warn},
+                {LinkState::NoDevice, "No BLE GPS chosen", "Pair the BLE GPS in Settings > Bluetooth, then choose it in Settings > GPS receiver > Device.", Tone::Normal},
+                {LinkState::NotPaired, "Not paired", "Pair the BLE GPS in Settings > Bluetooth, then open this page again.", Tone::Warn},
                 {LinkState::FirmwareOld, "Firmware too old", "Atlas needs firmware 0.10.0 or newer to send places. Update the T114.", Tone::Warn}};
     std::set<std::string> labels;
     for (const auto &w : want) {
@@ -84,8 +84,8 @@ void link_card()
     /* the states that need the user: the dialogs of the canvas' edge sheet, the others a notice with the state's help */
     const StateAsk busy = state_ask(LinkState::InUse, "0.11.0");
     CHECK(busy.dialog && busy.try_again);
-    CHECK_EQ(busy.title, "T114 in use");
-    CHECK_EQ(busy.text, "Another device is connected to the T114. Close it there, then try again.");
+    CHECK_EQ(busy.title, "BLE GPS in use");
+    CHECK_EQ(busy.text, "Another device is connected to the BLE GPS. Close it there, then try again.");
     const StateAsk old = state_ask(LinkState::FirmwareOld, "0.9.2");
     CHECK(old.dialog && !old.try_again);
     CHECK_EQ(old.title, "Firmware too old");
@@ -102,8 +102,8 @@ void link_card()
     for (const LinkState s : {LinkState::NoDevice, LinkState::NotPaired}) {
         const StateAsk a = state_ask(s, "");
         CHECK(a.dialog && !a.try_again);
-        CHECK_EQ(a.title, "No T114 chosen");
-        CHECK_EQ(a.text, "Pair the T114 in Settings > Bluetooth. Then choose it in Settings > GPS receiver > Device.");
+        CHECK_EQ(a.title, "No BLE GPS chosen");
+        CHECK_EQ(a.text, "Pair the BLE GPS in Settings > Bluetooth. Then choose it in Settings > GPS receiver > Device.");
     }
 
     /* the card's lines: the battery only when the GPS session of the same device gave it */
@@ -219,7 +219,7 @@ void send_preview()
     CHECK_EQ(cr.head, "2 to send");
     CHECK_EQ(cr.sub, "of 12 places");
     CHECK_EQ(cr.rows[3].value, "10");
-    CHECK_EQ(room_notice(pr), "Room for 2 only. The first 2 are sent, in list order. Delete waypoints on the T114 to make room.");
+    CHECK_EQ(room_notice(pr), "Room for 2 only. The first 2 are sent, in list order. Delete waypoints on the BLE GPS to make room.");
     CHECK_EQ(send_card(pr, 100).rows[3].name, "No room (100 limit)");
     const auto gr = send_groups(pr, twelve, {});
     CHECK_EQ(gr.back().title, "No room");
@@ -231,7 +231,7 @@ void send_preview()
     all128.push_back(wp(0x301, "Y", 2, 2));
     const SendPlan pf = plan_send(twelve, all128, dev(true, 128, 128));
     CHECK(pf.nothing_to_send());
-    CHECK_EQ(room_notice(pf), "No room on the T114. Delete waypoints on the T114 to make room.");
+    CHECK_EQ(room_notice(pf), "No room on the BLE GPS. Delete waypoints on the BLE GPS to make room.");
 }
 
 /* the canvas' 6b: 8 on the T114: 2 new, 3 marks, 2 already here, 1 without a position */
@@ -248,11 +248,11 @@ void receive_preview()
     const RecvPlan plan = plan_receive(d, have, true);
     const Card c = recv_card(plan);
     CHECK_EQ(c.head, "5 to add");
-    CHECK_EQ(c.sub, "of 8 on the T114");
+    CHECK_EQ(c.sub, "of 8 on the BLE GPS");
     CHECK_EQ(c.rows.size(), 4u);
     CHECK_EQ(c.rows[0].name, "New");
     CHECK_EQ(c.rows[0].value, "2");
-    CHECK_EQ(c.rows[1].name, "Marks made on the T114");
+    CHECK_EQ(c.rows[1].name, "Marks made on the BLE GPS");
     CHECK_EQ(c.rows[1].value, "3");
     CHECK_EQ(c.rows[2].name, "Already here");
     CHECK_EQ(c.rows[2].value, "2");
@@ -262,7 +262,7 @@ void receive_preview()
     CHECK_EQ(g.size(), 4u);
     CHECK_EQ(g[0].title, "New");
     CHECK(g[0].items[0].tick && g[0].items[0].ticked);
-    CHECK_EQ(g[1].title, "Marks made on the T114");
+    CHECK_EQ(g[1].title, "Marks made on the BLE GPS");
     CHECK_EQ(g[1].items.size(), 3u);
     CHECK_EQ(g[1].items[0].label, "Mark 3");
     CHECK_EQ(g[1].items[0].value, "2026-12-05 14:20");
@@ -325,18 +325,18 @@ void results()
     r.outcome = Outcome::Full;
     r.stored = 0;
     w = send_outcome(r, 0, 0, 0, 128, "");
-    CHECK_EQ(w.title, "No room on the T114");
-    CHECK_EQ(w.text, "It holds 128 waypoints and all are used. Delete some on the T114, then send again.");
+    CHECK_EQ(w.title, "No room on the BLE GPS");
+    CHECK_EQ(w.text, "It holds 128 waypoints and all are used. Delete some on the BLE GPS, then send again.");
     r.stored = 3;
-    CHECK_EQ(send_outcome(r, 0, 0, 0, 128, "").text, "3 of 12 sent. It holds 128 waypoints and all are used. Delete some on the T114, then send again.");
+    CHECK_EQ(send_outcome(r, 0, 0, 0, 128, "").text, "3 of 12 sent. It holds 128 waypoints and all are used. Delete some on the BLE GPS, then send again.");
     r.outcome = Outcome::NotPermitted;
-    CHECK_EQ(send_outcome(r, 0, 0, 0, 128, "").title, "No T114 chosen");
+    CHECK_EQ(send_outcome(r, 0, 0, 0, 128, "").title, "No BLE GPS chosen");
     r.outcome = Outcome::NoAnswer;
     w = send_outcome(r, 0, 0, 0, 128, "");
     CHECK_EQ(w.title, "Send stopped");
     CHECK(w.again);
     CHECK_EQ(read_failure(Outcome::LinkLost, "").title, "Link lost");
-    CHECK_EQ(read_failure(Outcome::NoAnswer, "").title, "Cannot read the T114");
+    CHECK_EQ(read_failure(Outcome::NoAnswer, "").title, "Cannot read the BLE GPS");
     CHECK_EQ(read_failure(Outcome::FirmwareOld, "0.9.2").text, "This T114 has firmware 0.9.2. Atlas needs 0.10.0 or newer to send places.");
     CHECK_EQ(added_text(5, 2, 1), "5 added to Places. 2 already here, 1 without position.");
     CHECK_EQ(added_text(5, 0, 0), "5 added to Places.");
@@ -455,12 +455,12 @@ void leave_cancels_cleanly()
 /* the strings of the design canvas, word for word (a change here is a change of the screens the owner approved) */
 void canvas_strings()
 {
-    CHECK_EQ(std::string(txt::kRowT114), "T114 waypoints");
-    CHECK_EQ(std::string(txt::kActSendT114), "Send to T114");
-    CHECK_EQ(std::string(txt::kRowSendPlaces), "Send places to T114");
-    CHECK_EQ(std::string(txt::kRowReceive), "Receive from T114");
-    CHECK_EQ(std::string(txt::kRowBackup), "Back up the T114 to a file");
-    CHECK_EQ(std::string(txt::kPairNote), "Pair the T114 in Settings > Bluetooth. Atlas never pairs or switches Bluetooth on.");
+    CHECK_EQ(std::string(txt::kRowT114), "BLE GPS waypoints");
+    CHECK_EQ(std::string(txt::kActSendT114), "Send to BLE GPS");
+    CHECK_EQ(std::string(txt::kRowSendPlaces), "Send places to BLE GPS");
+    CHECK_EQ(std::string(txt::kRowReceive), "Receive from BLE GPS");
+    CHECK_EQ(std::string(txt::kRowBackup), "Back up the BLE GPS to a file");
+    CHECK_EQ(std::string(txt::kPairNote), "Pair the BLE GPS in Settings > Bluetooth. Atlas never pairs or switches Bluetooth on.");
     CHECK_EQ(std::string(txt::kSecWhich), "Which places?");
     CHECK_EQ(std::string(txt::kRowAll), "All places");
     CHECK_EQ(std::string(txt::kRowMapView), "Places on the map view");
@@ -468,17 +468,17 @@ void canvas_strings()
     CHECK_EQ(std::string(txt::kChooseNote), "You see what will be sent before anything is written.");
     CHECK_EQ(std::string(txt::kKeySend), "Ctrl+S send");
     CHECK_EQ(std::string(txt::kKeySpace), "Space picks");
-    CHECK_EQ(std::string(txt::kSendingHead), "Sending to the T114");
-    CHECK_EQ(std::string(txt::kReadingHead), "Reading the T114");
+    CHECK_EQ(std::string(txt::kSendingHead), "Sending to the BLE GPS");
+    CHECK_EQ(std::string(txt::kReadingHead), "Reading the BLE GPS");
     CHECK_EQ(std::string(txt::kStopping), "Stopping...");
     CHECK_EQ(std::string(txt::kAfterThis), "after this place");
     CHECK_EQ(std::string(txt::kEscCancels), "Esc cancels");
     CHECK_EQ(std::string(txt::kNothingToReceive), "Nothing to receive");
-    CHECK_EQ(std::string(txt::kNoWaypoints), "The T114 has no waypoints.");
+    CHECK_EQ(std::string(txt::kNoWaypoints), "The BLE GPS has no waypoints.");
     CHECK_EQ(std::string(txt::kBtOffTitle), "Bluetooth is off");
     CHECK_EQ(std::string(txt::kBtOffText), "Switch it on in Settings > Bluetooth. Atlas does not switch it on.");
-    CHECK_EQ(std::string(txt::kNoneTitle114), "No T114 chosen");
-    CHECK_EQ(std::string(txt::kNoneText114), "Pair the T114 in Settings > Bluetooth. Then choose it in Settings > GPS receiver > Device.");
+    CHECK_EQ(std::string(txt::kNoneTitle114), "No BLE GPS chosen");
+    CHECK_EQ(std::string(txt::kNoneText114), "Pair the BLE GPS in Settings > Bluetooth. Then choose it in Settings > GPS receiver > Device.");
     CHECK_EQ(std::string(txt::kAddedTitle), "Added");
     CHECK_EQ(std::string(txt::kSentTitle), "Sent");
     CHECK_EQ(std::string(txt::kBtnSendAgain), "Send again");

@@ -69,7 +69,7 @@ constexpr const char *kLabelNote = "Note";
 
 /* delete */
 constexpr const char *kDeleteLong = "Delete this place?";
-constexpr const char *kDeleteText1 = "It is removed from Atlas. A copy on the T114 is not touched.";
+constexpr const char *kDeleteText1 = "It is removed from Atlas. A copy on the BLE GPS is not touched.";
 constexpr const char *kDeleteText2 = "This cannot be undone.";
 constexpr const char *kCancel = "Cancel";
 constexpr const char *kOk = "OK";

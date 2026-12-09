@@ -29,7 +29,7 @@ expect textpart "Up to 100 characters."
 type "Cafe by the old railway station"
 wait 400
 shot 02-rename-t114
-expect textpart "The T114 keeps 24 bytes."
+expect textpart "The BLE GPS keeps 24 bytes."
 key enter
 wait 700
 shot 03-renamed

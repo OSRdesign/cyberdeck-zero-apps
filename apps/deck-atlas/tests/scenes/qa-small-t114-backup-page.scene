@@ -1,6 +1,6 @@
-# Deck Atlas, T114 waypoints (0.5.0): Back up the T114 to a file: what, where (the Export choice), the file name, Save file. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Deck Atlas, BLE GPS waypoints (0.5.0): Back up the BLE GPS to a file: what, where (the Export choice), the file name, Save file. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
 # Written by tests/tools/gen_t114_scenes.py.
-title T114: Back up the T114 to a file: what, where (the Export choice), the file name, Save file
+title T114: Back up the BLE GPS to a file: what, where (the Export choice), the file name, Save file
 sizes 480x320
 ppmm 630
 env DECKATLAS_DEMO 1
@@ -23,10 +23,11 @@ expect wholeif "What" "Where" "File" "Save file"
 expect wholeif "What" "Where" "File"
 expect textpart "Home folder"
 expect textpart ".gpx"
-@640x480,800x480,720x720,480x640,480x800,480x320,320x480 expect textpart "All on the T114 (8)"
+@640x480,800x480,720x720,480x640,480x800,480x320,320x480 expect textpart "(8)"
+expect wholeif "All on the BLE GPS (8)" "All (8)"
 @640x480,800x480,720x720,480x640,480x800,480x320,320x480 expect textpart "t114-2026-12-05.gpx"
 expect textpart "Reads the 8 waypoints and saves them as a GPX file. Places in Atlas are not changed."
 key esc
 wait 700
 shot 02-back
-expect wholeif "Send places to T114" "Receive from T114" "Back up the T114 to a file"
+expect wholeif "Send places to BLE GPS" "Receive from BLE GPS" "Back up the BLE GPS to a file" "Send places" "Receive" "Back up to a file" "Back up"

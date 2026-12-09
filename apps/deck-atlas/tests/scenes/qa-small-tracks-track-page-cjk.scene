@@ -1,0 +1,21 @@
+# Deck Atlas, GPX tracks (0.6.0): Track page with a CJK name. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Track page with a CJK name
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS cjk
+
+wait 2400
+keyboards 1
+key k
+wait 800
+key enter
+wait 700
+shot 01-top
+expect wholeif "Show on map" "Zoom to track" "Rename" "Export" "Delete"

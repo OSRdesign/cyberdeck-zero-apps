@@ -14,8 +14,7 @@ key ctrl+o
 wait 600
 shot 01-menu-no-gps
 expect text "Places (9)"
-expect text "T114 waypoints"
-expect text "Add here"
-expect wholeif "Add at map centre" "Import GPX" "Export places"
+expect text "BLE GPS waypoints"
+expect wholeif "Add here" "Add at map centre" "Import GPX" "Export places"
 expect notext "GPS status"
 expect notext "Follow me"

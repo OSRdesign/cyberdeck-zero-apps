@@ -413,6 +413,7 @@ void AtlasApp::gps_layer_cb(lv_event_t *e)
     auto *self = static_cast<AtlasApp *>(lv_event_get_user_data(e));
     lv_area_t a;
     lv_obj_get_coords(self->gps_layer_, &a);
+    self->draw_tracks(lv_event_get_layer(e), a);   /* the lines of the tracks under the dot (atlas_tracks_map.cpp) */
     self->draw_gps(lv_event_get_layer(e), a);
     self->draw_marker_extras(lv_event_get_layer(e), a);   /* the bubble, the hold ring, the crosshair (atlas_markers.cpp) */
 }

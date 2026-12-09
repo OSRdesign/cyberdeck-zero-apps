@@ -1,0 +1,36 @@
+# Deck Atlas, GPX tracks (0.6.0): Export by touch: the row options, Export this track, Save file, OK. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Export by touch: the row options, Export this track, Save file, OK
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS sample
+env DECKATLAS_EXPORT stick
+
+wait 2400
+tap "Menu"
+wait 600
+tap "Tracks (6)"
+wait 400
+tap "Tracks (6)"
+wait 800
+hold "○ Harbour loop" 3400
+wait 600
+tap "Export this track"
+wait 400
+tap "Export this track"
+wait 900
+shot 01-export
+expect text "Save file"
+tap "Save file"
+wait 1200
+shot 02-saved
+expect text "Saved"
+tap "OK"
+wait 800
+shot 03-back

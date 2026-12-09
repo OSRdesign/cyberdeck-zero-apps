@@ -207,7 +207,7 @@ boards. If one of these misbehaves, the status page and the log (`journalctl`, l
 ## Places (0.4.0, Rename 0.4.1)
 
 Places are spots you name and keep: a car park, a camp, a view. They show on the map as pins, they are listed on a page of their own, and
-they can come in from and go out to GPX files. They stay on this device until you send them to a T114 yourself (see [T114 waypoints](#t114-waypoints-050)); there is no network.
+they can come in from and go out to GPX files. They stay on this device until you send them to a BLE GPS yourself (see [BLE GPS waypoints](#ble-gps-waypoints-050)); there is no network.
 
 **What was tried on a board.** Places was tried on seveninch (Pi 4B, 800x480) with a keyboard. **Not tested on a board:** the touch steps (the 3 s hold, the Menu button, the taps), a real export to a USB stick, 2000 places at once, a damaged `places.gpx`, Alt+Tab, the keyboard focus ring (checked only in headless scenes), and the portrait boards.
 
@@ -237,12 +237,12 @@ position the list is sorted by newest and says so in amber. With a physical keyb
 ignoring case, at once; Esc clears the text, a second Esc goes back). Without a keyboard there is no search field: use Sort by Name. Each row is the name (cut
 with dots), the distance in green, and a chevron. The order is computed when the page opens and when Sort or the search changes, never under your finger; the
 distances refresh every 10 s.
-**Options of a row** (Ctrl+O, or a hold of 3 s on the row): Show on map, Rename (Ctrl+R), Edit position, Export this place, Send to T114 (Ctrl+S), Delete (it asks), then Import GPX and Export all
+**Options of a row** (Ctrl+O, or a hold of 3 s on the row): Show on map, Rename (Ctrl+R), Edit position, Export this place, Send to BLE GPS (Ctrl+S), Delete (it asks), then Import GPX and Export all
 places. Ctrl+O on an empty list offers the last two. The list can hold **2000** places; at 2000 Add is dimmed and the map menu's Add rows say "Places are full".
 
-**The place page.** The name (two lines at most), the distance and direction, the note when there is one, and, for a name over 24 bytes, a grey line "The T114 keeps 24 bytes. It shows: ... Atlas keeps the full name." (the
-T114 cuts a name when you send it; the name stored in Places is never cut). Rows: Latitude, Longitude, Elevation, Created (UTC, grey information), then
-**Show on map** (centres the place at zoom 16 or closer, selects it, switches Follow off), **Rename**, **Edit position**, **Send to T114** (Ctrl+S), **Delete**.
+**The place page.** The name (two lines at most), the distance and direction, the note when there is one, and, for a name over 24 bytes, a grey line "The BLE GPS keeps 24 bytes. It shows: ... Atlas keeps the full name." (the
+device cuts a name when you send it; the name stored in Places is never cut). Rows: Latitude, Longitude, Elevation, Created (UTC, grey information), then
+**Show on map** (centres the place at zoom 16 or closer, selects it, switches Follow off), **Rename**, **Edit position**, **Send to BLE GPS** (Ctrl+S), **Delete**.
 **Delete** asks with the focus on Cancel (Enter alone cancels; Tab, Right or Down moves the ring to Delete and Enter confirms; Left, Up or Shift+Tab go back; a tap works too) and cannot be undone; Atlas keeps one backup, `places.gpx.bak`.
 **Edit position:** one field, "latitude, longitude": `12.3456, 65.4321`, `N 12.3456 E 65.4321`, `12.3456 S, 65.4321 W` (signs or N S E W); Use map centre and Use my position fill it;
 a wrong text is explained in one line and the field stays. By keys: Tab / Shift+Tab or Down / Up walk a blue ring over Use map centre, Use my position, the field, Cancel and Save; Left / Right move between the two buttons of a row; Enter acts (in the field it saves). Typing a new position or Use map centre clears the place's elevation (it shows "unknown"); Use my position sets it from a 3D fix (else clears it).
@@ -251,8 +251,8 @@ a wrong text is explained in one line and the field stays. By keys: Tab / Shift+
 **Import GPX.** Menu > Import GPX: the file browser (your home folder and every USB stick or card; folders and `.gpx` files only). Choosing a file reads it and shows a **preview**
 before anything is written: "38 places", "9 skipped", and the reasons: **New**, **Already here**, **No position**, **Over the limit** (when the list would pass 2000). Import 38 adds the
 new ones in one save; Cancel (or Esc) adds nothing. A place is "Already here" when a stored place has the same name (ignoring case) within 5 m; so importing the same file twice adds nothing the second time.
-Only places (waypoints) are read, with name, position, elevation, time, symbol and note; tracks, routes and every other tag are left out, and the file you chose is never changed.
-A file that is not GPX, is cut or damaged, or is over 16 MB says so and changes nothing; a file with tracks only says "No places in this file".
+A file that also holds **tracks** shows the preview of places and tracks together (see [GPX tracks](#gpx-tracks-060)); a file without tracks is read as described here: places (waypoints) with name, position, elevation, time, symbol and note; routes and every other tag are left out, and the file you chose is never changed.
+A file that is not GPX, is cut or damaged, or is over 16 MB says so and changes nothing; a file with routes only says "Nothing to import".
 
 **Export.** Menu > Export places (or "Export this place" in a row's options): a GPX 1.1 file with name, position, elevation, time, symbol and note of each place. **What**: all places or the one;
 **Where**: the first USB stick or card that is really mounted (an empty folder under /mnt, /media or /run/media with nothing mounted on it is not a stick), else your home folder (the row opens a folder chooser to change it); **File**: `places-2026-12-06.gpx`, or `<name>.gpx` for one place (a name that exists gets -2, -3...). Save file
@@ -261,40 +261,96 @@ writes it through a temporary file and tells you where it went. If the stick is 
 **Where the places are kept.** `~/.local/share/cyberdeckzero/places/places.gpx` is the whole store (any GPX viewer opens it); `places.gpx.bak` is the file as it was before your last change. Every change
 is written whole through a temporary file and a rename, so a power cut leaves the old file. A damaged `places.gpx` is kept next to the new one as `places.gpx.damaged`. Atlas has no setting for Places.
 
-## T114 waypoints (0.5.0)
+## BLE GPS waypoints (0.5.0)
 
-A **T114** is the small GPS and mesh device ("T114-GPS") that Atlas can already use as a Bluetooth GPS. With firmware 0.10.0 or newer it also keeps **waypoints**: named spots, up to 128. Atlas can **send** your places to it,
-**receive** the waypoints it holds (the marks you made on the T114 included) and **back them up to a file**. It does this over the same Bluetooth link, and it follows the same rule as everything else in Atlas that touches a device:
-**you see what would happen before anything is written**, and Atlas never deletes a waypoint on the T114, never pairs it, never switches Bluetooth on.
+Up to 0.5.0 this was called **T114 waypoints**; from 0.6.0 the screens say **BLE GPS**, because the device can be any capable Bluetooth GPS. The one
+tried so far is the **T114-GPS** (a small GPS and mesh device that Atlas can already use as a Bluetooth GPS): with firmware 0.10.0 or newer it also keeps **waypoints**, named spots, up to 128. Atlas can **send** your places to the device,
+**receive** the waypoints it holds (the marks you made on the device included) and **back them up to a file**. It does this over the same Bluetooth link, and it follows the same rule as everything else in Atlas that touches a device:
+**you see what would happen before anything is written**, and Atlas never deletes a waypoint on the device, never pairs it, never switches Bluetooth on.
 
-**What was tried on a board.** Tried on seveninch (Pi 4B, 800x480) with a real T114-GPS on firmware 0.11.0. **Not tested on hardware:** the T114 switched off in the middle of a send (Link lost), leaving Atlas in the middle of a send, the real error text when another device holds the T114, and firmware 0.10.0 (a scripted T114 only). The steps are in [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md), T11.
+**What was tried on a board.** Tried on seveninch (Pi 4B, 800x480) with a real T114-GPS on firmware 0.11.0. **Not tested on hardware:** the T114 switched off in the middle of a send (Link lost), leaving Atlas in the middle of a send, the real error text when another device holds the T114, firmware 0.10.0 (a scripted T114 only), and any other Bluetooth GPS. The steps are in [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md), T11.
 
-**Before you start.** Pair the T114 in the launcher's Settings > Bluetooth, then choose it in Atlas: Settings > GPS receiver > Device. One device does both jobs (the GPS and the waypoints). The T114 talks to one device at a time: close the phone app that may hold it.
+**Before you start.** Pair the BLE GPS in the launcher's Settings > Bluetooth, then choose it in Atlas: Settings > GPS receiver > Device. One device does both jobs (the GPS and the waypoints). The device talks to one device at a time: close the phone app that may hold it.
 
-**The T114 page.** Map menu > **T114 waypoints** (key **T** on the map). The card at the top is the link: the name, how it is (Connected, Connecting..., Not connected, In use by another device, Bluetooth is off, No T114 chosen,
-Not paired, Firmware too old; the page's title is just "T114", and "Receive" on the receive page) and, when it is connected, the firmware, the waypoints it holds ("8 of 128"), its free space and, when the Bluetooth GPS is on for the same T114, its battery. Atlas connects when the page opens and tries again every few seconds while
-it is open. The three rows are dimmed until the T114 is connected; a press on a dimmed row says why (a line, or a short dialog). Keys: **Ctrl+S** Send, **Ctrl+R** Receive, **Ctrl+B** Back up, Esc back. When you leave the pages the link is let go
+**The BLE GPS page.** Map menu > **BLE GPS waypoints** (key **T** on the map). The card at the top is the link: the name, how it is (Connected, Connecting..., Not connected, In use by another device, Bluetooth is off, No BLE GPS chosen,
+Not paired, Firmware too old; the page's title is just "BLE GPS", and "Receive" on the receive page) and, when it is connected, the firmware, the waypoints it holds ("8 of 128"), its free space and, when the Bluetooth GPS is on for the same device, its battery. Atlas connects when the page opens and tries again every few seconds while
+it is open. The three rows are dimmed until the device is connected; a press on a dimmed row says why (a line, or a short dialog). Keys: **Ctrl+S** Send, **Ctrl+R** Receive, **Ctrl+B** Back up, Esc back. When you leave the pages the link is let go
 (a link the GPS holds stays).
 
-**Send places to T114.** Step 1, which places: **All places**, **Places on the map view** (the ones the Map tab shows now) or **Pick places** (a list with a box in front of each: a tap or **Space** ticks, **Ctrl+A** ticks all or none, the buttons are
-Cancel, All / None and Next with the count; Tab and the arrow keys reach the buttons). Step 2 is the **preview**, always: Atlas reads the T114's waypoints first, then counts what would happen, one group per place:
-**New** (will be sent), **Name cut to 24 bytes** (the T114 keeps 24 bytes of a name; the row shows the name as it will get it and "was 63 bytes"; Atlas keeps the full name), **Already there** (the T114 holds the same place: the same name, ignoring case,
-within 5 m), **No room (128 limit)** (the T114 is full: the first places that fit are sent, in list order, the rest are listed in red and the amber note says how to make room: delete waypoints on the T114 itself) and **Skipped** (the same place
-twice in your selection). The button says **Send 12**; it is dimmed when there is nothing to send. With firmware 0.10.0 an amber line says the T114 keeps no time: the places go without it. Only the button starts the sending. Progress shows a bar, "7 of 12" and the name
+**Send places to BLE GPS.** Step 1, which places (the page is titled "Send places"): **All places**, **Places on the map view** (the ones the Map tab shows now) or **Pick places** (a list with a box in front of each: a tap or **Space** ticks, **Ctrl+A** ticks all or none, the buttons are
+Cancel, All / None and Next with the count; Tab and the arrow keys reach the buttons). Step 2 is the **preview**, always: Atlas reads the device's waypoints first, then counts what would happen, one group per place:
+**New** (will be sent), **Name cut to 24 bytes** (the device keeps 24 bytes of a name; the row shows the name as it will get it and "was 63 bytes"; Atlas keeps the full name), **Already there** (the device holds the same place: the same name, ignoring case,
+within 5 m), **No room (128 limit)** (the device is full: the first places that fit are sent, in list order, the rest are listed in red and the amber note says how to make room: delete waypoints on the device itself) and **Skipped** (the same place
+twice in your selection). The button says **Send 12**; it is dimmed when there is nothing to send. With T114 firmware 0.10.0 an amber line says the T114 keeps no time: the places go without it. Only the button starts the sending. Progress shows a bar, "7 of 12" and the name
 of the place being sent; **Cancel** (or Esc) stops after the place in flight, no question asked: what was sent stays and sending again is safe. The result is a dialog: "12 sent, 2 already there, 1 skipped.", or "Cancelled", or "Link lost":
-"7 of 12 sent; the rest was not sent. Sending again is safe." with **Send again**, which goes back to the preview (the places that arrived now count as Already there). Atlas sends one place at a time and counts only what the T114 confirmed.
+"7 of 12 sent; the rest was not sent. Sending again is safe." with **Send again**, which goes back to the preview (the places that arrived now count as Already there). Atlas sends one place at a time and counts only what the device confirmed.
 
-**Send to T114 on one place.** On the place page, and in a Places row's options (Ctrl+S on the row): the T114 page connects, reads the T114 and shows the preview of that one place.
+**Send to BLE GPS on one place.** On the place page, and in a Places row's options (Ctrl+S on the row): the BLE GPS page connects, reads the device and shows the preview of that one place.
 
-**Receive from T114.** Atlas reads all the waypoints ("Reading the T114", a bar, Cancel), then shows a preview: **New** and **Marks made on the T114** (the points you made with "mark here": they keep their name "Mark 3" and their date and time, shown in the list; with firmware 0.10.0 they
-have no date) are ticked and can be unticked; **Already here** (the same name within 5 m of a place you have) and **No position** are greyed and cannot be added. **Add 5 to Places** adds the ticked ones in one save; the places get the T114's name and symbol. If Places is full (2000) the button is dimmed and an amber
-note says so. Receiving again offers only the places you unticked the first time (everything you added is Already here). A T114 with no waypoints says "Nothing to receive".
+**Receive from BLE GPS.** Atlas reads all the waypoints ("Reading the BLE GPS", a bar, Cancel), then shows a preview: **New** and **Marks made on the BLE GPS** (the points you made with "mark here": they keep their name "Mark 3" and their date and time, shown in the list; with T114 firmware 0.10.0 they
+have no date) are ticked and can be unticked; **Already here** (the same name within 5 m of a place you have) and **No position** are greyed and cannot be added. **Add 5 to Places** adds the ticked ones in one save; the places get the device's name and symbol. If Places is full (2000) the button is dimmed and an amber
+note says so. Receiving again offers only the places you unticked the first time (everything you added is Already here). A device with no waypoints says "Nothing to receive".
 
-**Back up the T114 to a file.** Reads everything on the T114 and saves it as a GPX file, `t114-2026-12-07.gpx` (the page is titled "T114 backup"), to the first USB stick or else the home folder (the **Where** row opens the same folder chooser as Export). Places is not changed. A waypoint without a position is left out. If the stick is full or read-only it says so, and if no stick is mounted there any more it says "No USB stick found. Choose another place."; nothing is written. The Where row works as in Export: a stick only when one is really mounted, else the home folder.
+**Back up the BLE GPS to a file.** Reads everything on the device and saves it as a GPX file, `t114-2026-12-07.gpx` (the file name keeps its 0.5.0 form; the page is titled "GPS backup"), to the first USB stick or else the home folder (the **Where** row opens the same folder chooser as Export). Places is not changed. A waypoint without a position is left out. If the stick is full or read-only it says so, and if no stick is mounted there any more it says "No USB stick found. Choose another place."; nothing is written. The Where row works as in Export: a stick only when one is really mounted, else the home folder.
 
-**If you leave Atlas while a send is going (Alt+Tab, or the launcher closes it), the send is cancelled cleanly: what the T114 confirmed stays, nothing is half-written, and the result says Cancelled when you come back.
+**If you leave Atlas while a send is going (Alt+Tab, or the launcher closes it), the send is cancelled cleanly: what the device confirmed stays, nothing is half-written, and the result says Cancelled when you come back.
 
-**What Atlas does not do.** It does not delete a waypoint on the T114 (a full T114 is emptied with its own buttons), does not send routes, has no "Go to on the T114", does not pair, does not switch Bluetooth on, and does not scan. If the link is lost while sending or reading it stops and says so; nothing is half-written on your side, and what the T114 already has stays there.
+**What Atlas does not do.** It does not delete a waypoint on the device (a full device is emptied with its own buttons), does not send routes, has no "Go to" on the device, does not pair, does not switch Bluetooth on, and does not scan. If the link is lost while sending or reading it stops and says so; nothing is half-written on your side, and what the device already has stays there.
+
+## GPX tracks (0.6.0)
+
+A **track** is the line of a walk: the points the GPS reported, with their time and height, kept as one GPX file. Atlas records a track while it is open and in front, shows tracks on the map, lists them with distance, time and climb,
+and reads and writes GPX tracks. The BLE GPS waypoints are not involved (no Bluetooth write, no NavLink): tracks stay on this device until you export them.
+
+**What was tried on a board.** Nothing yet: the pages, the recorder and the map lines are tested on the PC (unit tests, scripted fixes, headless scenes at eight sizes). **Not tested on a board:** a real walk, a real USB receiver or BLE GPS as the source, a power cut during a recording,
+the launcher's Alt+Tab and close during a recording, a full disk, a pulled stick, the line widths on the glass, the speed of a long list on a slow card. The steps are in [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md), T12.
+
+**Recording only runs while Atlas is open and in front.** Atlas has no background mode (no `X-Background`), and the screens say so wherever it matters: in the start question, on the Recording page, when you leave and when you come back. A recording needs a **fix**: the GPS must be on
+(Settings > GPS receiver) with a 2D or 3D fix younger than 10 s. The source is whatever the GPS settings say (a USB receiver, or the Bluetooth GPS; Atlas never pairs and never writes to the BLE GPS).
+
+**The Map menu** has two new rows after Places: **Tracks (6)** (key **K**) and **Record track** (key **R**); while a recording runs the second row is **Recording 41:07** and opens the Recording page. On the map a **REC chip** sits under the Menu button and the GPS chip while a recording
+runs: a red ring and dot and the recorded time ("REC 41:07"); amber with two bars when paused ("PAUSED 41:07"); amber "NO FIX" while the fix is lost. A tap on it (or R) opens the Recording page.
+
+**Lines on the map.** The saved tracks that are shown are drawn in blue, 3 px with a white edge; the recording is red, 5 px with the same edge, with a green dot at its start. A hole in the fix (a gap) leaves the line open: Atlas never draws a straight line across it. A saved track is shown
+only when you say so, except the newest, which is shown by default (**Space** in the list, the Track page's Show on map, the options sheet, or a tap on the mark in front of the name); **Hide all tracks** (key **H**, or in the options) hides every saved track at once. Your choices are kept in `settings.conf`.
+A track far from the view costs nothing; a very long one is simplified for drawing (100,000 points become a few hundred vertices at the zoom you look at); the file keeps every point. The points of the tracks that are shown are held in memory (at most about 600,000 together).
+
+**Start.** **Record** (the red button in the Tracks list, **Ctrl+N** there, **R** on the map, or Menu > Record track). If it cannot start it says why in one plain dialog and nothing is created: **Cannot start yet** (no fix yet), **GPS is off**, **Position is old** (the last fix is more than 10 s old),
+**Tracks are full** (200). With a fix the start question shows the name ("Track 2026-12-08 14:32", the date and time of the first fix, UTC like every time in Atlas; you can rename it later), the source ("USB receiver (u-blox, ttyACM0)" or "Bluetooth GPS (name)"), the fix quality and the rule:
+**a point every 5 s or 10 m moved, nothing while you stand still** (the 5 s rule needs 3 m of movement: a receiver's jitter at rest writes nothing). **Start** has the focus (Enter); Esc cancels.
+
+**The Recording page.** Status line (a red dot and **Recording**, amber **Paused** or **Waiting for fix**) and, at the right, when the track was last saved ("Saved 12 s ago"; red **Cannot save** when a save fails). Six tiles: **Distance**, **Time** (the recorded time: pauses and fix gaps are not counted), **Speed** (now, and the average), **Points** (and the segments),
+**Climb** (with the total descent) and **Altitude** (with the lowest and highest of the track); distance and speed follow Settings > Units (km and km/h, or mi and mph). Buttons: **Pause** / **Resume** (Space), **Stop** (S), **Map** (M). **Esc** goes back to the Tracks list; the recording goes on, and a notice says so.
+While the fix is lost the status says so with the age of the last fix, the speed is blank, and a new segment starts when the fix is back (a gap, no straight line). On the small screens the tiles' second lines are left out.
+
+**Stop** always asks: it shows what will be saved, then **Keep recording** (Esc), **Save** (focus, Enter) and **Discard** (red: Tab or Right moves the ring to it, Enter presses it, or a tap). A very short track (under 10 points or 50 m) says so ("Only 3 points, 12 m. That is probably not a walk."). **Discard** asks once more with the focus on Cancel
+and keeps one backup copy, `last-deleted.gpx.bak`, until the next delete. Save writes the final file and the track is listed first (shown on the map).
+
+**Leaving.** Esc on the map (the way out of Atlas) while a recording runs asks **Leave Atlas?**: **Stay** (focus) or **Save and leave**, which saves the track up to now and exits. If the launcher closes Atlas, the track is saved up to then. If the launcher keeps Atlas alive while another app is in front, nothing is recorded meanwhile; on return the recording is paused
+with a gap and **Recording was paused** asks **Resume** (focus) or **Stop and save**. If the power goes, the next start offers **Recovered a track from 2026-12-08 14:32: 3.42 km, 41 min, 412 points. Atlas was closed before it was saved. Keep it?** (Keep, or Discard, which asks once more).
+
+**If something goes wrong while recording.** **Cannot save the track**: the disk is full or read-only; the new points stay in memory, Atlas tries again every 30 s, the page says "Cannot save", and the dialog offers **Stop recording** (the Stop question) or **Keep trying**. **GPS receiver lost**: a USB receiver was unplugged; recording is paused with a gap; **Wait** (plug it in again) or **Stop and save**.
+**Track is full**: at 100,000 points the track is saved and the recording ends.
+
+**The Tracks list.** Tracks > **Tracks (n)** (K). The bar has **Record** (dimmed while a recording runs and at 200 tracks; then **Open recording** is beside it). Under it "6 of 200 tracks, 1 on the map" (whole, in the longest words that fit) and the hint ("Space: show or hide   Ctrl+O: options", or "Hold 3 s: options" without a keyboard). Each row is a mark, the name (cut with dots),
+the distance and a chevron; the mark is a filled circle for a track that is shown on the map and an open one for a hidden track (a tap on the mark shows or hides it; so does Space on the row). The first row is the recording while one runs (a red value: REC, Paused or No fix). The line under the list tells the highlighted row's date, distance, time and climb. Newest first. Enter, or a tap on the row, opens the **track page**.
+**Options of a row** (Ctrl+O, or a hold of 3 s): Show on map / Hide from map (Space), Rename (Ctrl+R), Export this track, Hide all tracks (H), Import GPX, Export all tracks, Delete (it asks). With no track: Import GPX only.
+
+**The track page.** The name (two lines at most) and "2026-12-08, started 08:14"; the numbers as grey rows: **Distance**, **Time**, **Average speed**, **Points** ("312, 1 segment"), **Climb**, **Descent**, **Lowest**, **Highest** and the **File**; a track without elevation shows dashes and one amber line ("No elevation in this track."); a track without time shows dashes for the time and the speed.
+Then the actions: **Show on map** (value Shown / Hidden; Space), **Zoom to track** (key **G**: the map fits the track; Z is the deck's Left key), **Rename** (Ctrl+R; the old name is selected: typing replaces it, Left or End keeps it), **Export** (Ctrl+E), **Delete** (it shows what goes and keeps one backup; the focus is on Cancel: Enter cancels, Tab then Enter deletes).
+Climb is counted with a 3 m noise filter. There is no elevation chart: the numbers answer the usual question.
+
+**Import.** Import GPX (the Map menu, the Places options, or the Tracks options) now reads a file's **tracks** as well as its places. The preview, shown before anything is written, counts both ("38 places, 4 tracks"; **New**, **Already here**, **No position**; **New**, **Already here**, **No points**, **Too long**) and lists the tracks of the file
+with their state ("4.2 km, new"). A track is **Already here** when a stored track has the same name and the same start time (without a start time: the same name and number of points). With both kinds in the file the **Import** row chooses **Places and tracks**, **Places only** or **Tracks only**. The first row, **Import 38 + 4**, writes; Cancel or Esc writes nothing; the file is never changed.
+Routes and extra tags are left out. A file with routes only says "Nothing to import"; a damaged file or one over 16 MB says so. A track over 100,000 points is not imported (**Too long**). A file without tracks is the Places import as before.
+
+**Export.** **Export** on the track page (or "Export this track") and "Export all tracks" in the options: the same Export page as Places: **What**, **Where** (the first USB stick or card that is really mounted, else the home folder; the row opens the folder chooser), **File** (`morning-walk.gpx` for one track, `tracks-2026-12-08.gpx` for all, one `trk` each; a name that exists gets -2, -3), **Save file**. A GPX 1.1 file with
+the points, time and elevation: other GPX programs open it. If no stick is there it says "No USB stick found" ("Plug in the stick, or choose Where > Home folder."); if there is no room, "Not enough space" with the sizes; nothing is left half written. An export of all tracks that would pass 15 MB is split into `tracks-<date>.gpx`, `tracks-<date>-part2.gpx`... so that Atlas can read every part back.
+
+**Where the tracks are kept.** `~/.local/share/cyberdeckzero/tracks/` (next to `places/`): one GPX file per track, `track-20261208-143207.gpx` (the UTC start; the display name is inside, so any script works as a name and a rename rewrites the file). **These files are the store**: copy them by USB stick like any GPX. `last-deleted.gpx.bak` is the one backup; `<file>.gpx.damaged`
+is a file that could not be read at the start (a notice names it; Atlas never deletes a file you put there); `<id>.gpx.rec` is the autosave of a recording that is going (written at once and then every 30 s); it is removed when the track is saved. At most **200 tracks** and **100,000 points** each.
+
+**Limits.** No route following (no "follow this track", no off-track alert), no editing of points, no elevation chart, no recording in the background, no recording interval setting (5 s or 10 m), no totals across tracks, no tracks on the BLE GPS. Times are UTC. A fix without altitude gives points without height (no climb); a receiver without a date uses the deck's clock.
 
 ## Map files: where they come from
 
@@ -344,15 +400,16 @@ import page and the record of each file say so. Deck Atlas never downloads areas
 | `~/.config/deck-atlas/settings.conf` | units, display scale, cache size, offline mode, what the map shows, the last view, the sources whose terms you accepted, the GPS rows (only when changed from Off / Auto / Auto) (key=value lines, written atomically, mode 0600) |
 | `$APPLAUNCH_STATE_DIR/position.state` | the deck's position for other apps, while the GPS is on (above); removed at exit |
 | `~/.local/share/cyberdeckzero/places/places.gpx` | your places, a GPX 1.1 file (the whole store); `places.gpx.bak` is the file before your last change, `places.gpx.damaged` a copy of an unreadable one; written atomically, only by a change you make |
+| `~/.local/share/cyberdeckzero/tracks/` | your tracks: one GPX file per track (`track-20261208-143207.gpx`, the whole store; any GPX viewer opens it); `last-deleted.gpx.bak` the one backup of a delete or a discard; `<file>.gpx.damaged` a copy of a file that could not be read; `<id>.gpx.rec` the autosave of a recording that is going (removed when it is saved); written atomically, only by a recording, a rename, a delete or an import you make |
 | `~/.local/share/cyberdeckzero/maps/` | the shared map store of the engine (any app may read it; Mesh Hop will): `archives/` (imported files and their records), `tiles/` (the saved online tiles, one MBTiles per source, within the cache cap), `sources/` (your switches and keys), `state/` (daily counts and pauses) |
 
-Reset: delete `~/.config/deck-atlas` (settings) and `~/.local/share/cyberdeckzero/maps` (every map, key and saved tile). Your places are in `~/.local/share/cyberdeckzero/places`: keep a copy of `places.gpx` before you delete the folder.
+Reset: delete `~/.config/deck-atlas` (settings) and `~/.local/share/cyberdeckzero/maps` (every map, key and saved tile). Your places are in `~/.local/share/cyberdeckzero/places` and your tracks in `~/.local/share/cyberdeckzero/tracks`: keep a copy of `places.gpx` and of the track files before you delete those folders.
 
 ## Multitasking
 
 None (no `X-Background`): this version does not answer the launcher's lifecycle protocol, so it owns the panel until it
-exits. So the GPS reader and `position.state` work only while Deck Atlas is in front; `X-Background=run` (report 054 7.4)
-comes with the recording of tracks.
+exits. So the GPS reader and `position.state` work only while Deck Atlas is in front, and **a track is recorded only while it is in front**: if the launcher hides it (a launcher that keeps it alive), the recorder pauses with a gap and asks on return;
+if the launcher closes it, the track is saved up to then (see [GPX tracks](#gpx-tracks-060)). `X-Background` (report 054 7.4) is not set: a recording in the background is not offered.
 
 ## Known limits
 
@@ -366,7 +423,7 @@ comes with the recording of tracks.
   length, and 2x is the engine's largest scale (the one over-zoom level magnifies further, blurred). Keep Auto; zoom
   15 is the first level with street names, 16-17 for house numbers. Sharper text on the deck needs 512 px ("@2x")
   tiles in the imported file (the engine draws them 1:1 at 2x) or the vector rendering of a later phase.
-- No tracks yet; no area download (the engine's phase 0.2, Geoapify only). **Places:** GPX waypoints only (tracks, routes and every other tag are left out of an import and not kept), at most 2000, a file of at most 16 MB; every place is a pin (the GPX symbol text is kept and exported, not drawn); no undo for a delete (the one backup is the file before the last change); names compare ignoring ASCII case only; the 3 s hold needs a still finger (a trembling one cancels it: the Menu button does the same); search only with a physical keyboard. **T114 (0.5.0):** Atlas sends, receives and backs up waypoints and nothing else: it never deletes a waypoint on the T114, never pairs it, has no Go to and no routes; it talks to one T114, the one chosen for the GPS, and the T114 talks to one device at a time.
+- No area download (the engine's phase 0.2, Geoapify only). **Tracks (0.6.0):** recorded only while Atlas is in front; at most 200 tracks of 100,000 points; no route following, no point editing, no elevation chart, no interval setting, UTC times; the lines on the map are 3 px (saved) and 5 px (recording) whatever the screen; a file of more than 16 MB is refused. **Places:** GPX waypoints only (routes and every other tag are left out of an import and not kept), at most 2000, a file of at most 16 MB; every place is a pin (the GPX symbol text is kept and exported, not drawn); no undo for a delete (the one backup is the file before the last change); names compare ignoring ASCII case only; the 3 s hold needs a still finger (a trembling one cancels it: the Menu button does the same); search only with a physical keyboard. **BLE GPS waypoints (0.5.0):** Atlas sends, receives and backs up waypoints and nothing else: it never deletes a waypoint on the device, never pairs it, has no Go to and no routes; it talks to one BLE GPS, the one chosen for the GPS, and the device talks to one device at a time.
 - One source on the map at a time (all files, one file, or one online source); no overlay of an online source over a
   file.
 - Vector tiles (pbf), WebP and brotli / zstd PMTiles directories are refused (raster first).

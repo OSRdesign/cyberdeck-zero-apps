@@ -1,0 +1,30 @@
+# Deck Atlas, GPX tracks (0.6.0): A row's options with a keyboard (Ctrl+O): the keys are shown; Esc closes. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: A row's options with a keyboard (Ctrl+O): the keys are shown; Esc closes
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS sample
+
+wait 2400
+keyboards 1
+key k
+wait 800
+key down
+key ctrl+o
+wait 600
+shot 01-sheet
+expect text "Harbour loop"
+expect text "Show on map"
+expect text "Rename"
+expect text "Export this track"
+expect text "Esc closes"
+key esc
+wait 400
+shot 02-closed
+expect notext "Esc closes"

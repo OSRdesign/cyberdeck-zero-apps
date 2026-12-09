@@ -1,4 +1,4 @@
-# Deck Atlas, T114 waypoints (0.5.0): T114 page, the T114 does not answer: Not connected (amber), the rows dimmed, a press shows the help as a notice. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Deck Atlas, BLE GPS waypoints (0.5.0): T114 page, the T114 does not answer: Not connected (amber), the rows dimmed, a press shows the help as a notice. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
 # Written by tests/tools/gen_t114_scenes.py.
 title T114: T114 page, the T114 does not answer: Not connected (amber), the rows dimmed, a press shows the help as a notice
 sizes 320x480
@@ -16,8 +16,8 @@ key t
 wait 2600
 shot 01-page
 expect text "Not connected"
-expect textpart "Switch the T114 on and keep it close."
-expect wholeif "Send places to T114" "Receive from T114" "Back up the T114 to a file"
+expect textpart "Switch the BLE GPS on and keep it close."
+expect wholeif "Send places to BLE GPS" "Receive from BLE GPS" "Back up the BLE GPS to a file" "Send places" "Receive" "Back up to a file" "Back up"
 key enter
 wait 500
 shot 02-notice

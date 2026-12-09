@@ -158,9 +158,60 @@ for the tap (`t114_bind_taps`; the toolkit's rule is select first, act on the se
 `connecting`, `off`, `inuse`, `btoff`, `unpaired`, `empty`, `full` (126 of 128), `fullstore` (128), `slow` (answers 450 ms apart), `lost` (the link goes down after the 3rd put), `readlost`, `fullreply`. The scene environment: `DECKATLAS_T114=<tokens joined by +>`, `DECKATLAS_BLE_DEVICE=T114-GPS` (the device chosen),
 `DECKATLAS_PLACES=t114` (15 places: 9 new, 3 with a long name, 2 on the scripted T114, 1 twice). Run 2 jobs at a time: `taskset -c 0,1`, and the other rules of `docs/DEVELOPMENT.md` above.
 
+## GPX tracks (P4, phase A)
+
+0.6.0~draft.1 (rulings, the gap threshold and every departure: `decisions.md`, "GPX tracks, P4, phase A"). The core of recording, storing, importing, exporting and drawing tracks, and its tests; **no page, no scene, nothing on the screen** yet (phase B).
+All files are MIT, pure (no LVGL, no engine), and the disk and the clock are parameters, so every sequence is a unit test.
+
+| Layer | Files | Role |
+| --- | --- | --- |
+| Model | `src/core/tracks_model.*` | `Track` (name, segments of `TrackPoint`), `StatsAccumulator` / `compute_stats` (distance, recorded time, average speed, climb with the 3 m filter, lowest and highest, box), `auto_track_name`, the limits `kTracksMax` 200, `kTrackPointsMax` 100,000 |
+| GPX | `src/core/tracks_gpx.*`, `gpx_xml.hpp` | `parse_tracks_gpx` (strict; `keep_points = false` for the list; `salvage = true` for a cut autosave file) and the writer; answers CannotRead, TooBig (16 MB), NoTracks; the helpers shared with `places_gpx.cpp` |
+| Store | `src/core/tracks_store.*` | `TrackFileIo` (a `FileIo` plus append, remove, rename, list, sizes, free space, the system's error) and `PosixTrackIo`; `TracksStore`: the Tracks folder (`tracks_dir()`), list, load, save, rename, delete with `last-deleted.gpx.bak`, export, import plan and apply, recovery of `.gpx.rec` files |
+| Recorder | `src/core/tracks_recorder.*` | `Recorder`: Idle, Recording, Paused (User or Away), WaitingForFix; `feed(RecSample)`, `start`, `pause`, `resume`, `leave_front`, `stop(Save or Discard)`; events; the 30 s autosave; `sample_from_status()` reads the position source's `GpsStatus` |
+| Overlay | `src/core/tracks_overlay.*` | `overlay_track()`: a track as simplified screen polylines for one view (radial decimation, Douglas-Peucker, culling) |
+
+**The rules in one place.** A point every 5 s or 10 m, none while standing still (3 m floor); no valid fix for 10 s is a gap (a new segment, state WaitingForFix); Start needs a fix younger than 10 s; the autosave file `<id>.gpx.rec` is a GPX text that is a valid
+prefix, saved at once and then every 30 s (a whole atomic write first and after a failure, appends otherwise); Stop(Save) writes `<id>.gpx` atomically and removes the `.rec`; the next start offers every `.rec` that holds a point. The files of the Tracks
+folder are the store (`track-YYYYMMDD-HHMMSS.gpx`, the display name inside), `~/.local/share/cyberdeckzero/tracks` (`DECKATLAS_TRACKS_DIR` for tests, next to `places`).
+
+**Tests.** `test_tracks_model.cpp`, `test_tracks_gpx.cpp`, `test_tracks_store.cpp`, `test_tracks_recorder.cpp`, `test_tracks_overlay.cpp` and the fixtures in `tests/fixtures/tracks` (a README with the hand-worked numbers; a 3-segment file, a file without
+elevation or time, CJK names, a damaged file, routes only); `tests/fake_track_io.hpp` is the disk in memory with failures. Run plain, with ASan + UBSan and with TSan (the same unit binary; `build.sh host` runs the plain one). A power loss is tested by cutting the
+autosave file at every byte offset; the Places import still ignoring tracks is tested with both readers on every fixture.
+
+## GPX tracks (P4, phase B)
+
+0.6.0~draft.2 (rulings, every departure from the canvas and the risks: `decisions.md`, "GPX tracks, P4, phase B"). The pages on top of phase A; nothing in the launcher, `cp0_lvgl` unchanged.
+
+| File | Role |
+| --- | --- |
+| `src/core/tracks_text.hpp` | every fixed string of the Tracks pages (the canvas' strings table) |
+| `src/core/tracks_page.*` | pure and unit tested (`tests/test_tracks_page.cpp`): the numbers (km or mi), the list rows and detail lines, the track page's card, the Recording tiles and status, the chip's words, `trk_check_start` (the recorder's refusals in the recorder's order), the dialog texts, the import card and the file's track list, the export names and failures, `dialog_ring_step` |
+| `src/core/settings.*` | `tracks_on` / `tracks_off` (the show and hide choices), `track_shown`, `set_track_shown`, `prune_track_choices` |
+| `src/ui/atlas_tracks.cpp` | `TracksUi` (in `atlas_app.hpp`) holds the store, the recorder and what the pages show; the start (read on the worker, `recoverable()`), the list page, the row options, show and hide, keys (`tracks_key`, called first by `places_key`), `choice_dialog` and its ring |
+| `src/ui/atlas_rec.cpp` | `rec_tick` (every 100 ms: `Recorder::feed(sample)`, `take_events()`), the start question and refusals, Pause / Stop / Discard / Leave, the return from the back, trouble dialogs, the recoveries, the REC chip, the Recording page (its button bar is the T114 pages' `t114_bar`, so `t114_family()` includes `Sub::Recording` for the ring keys) |
+| `src/ui/atlas_track_page.cpp` | the track page, Rename, Delete, Zoom to track |
+| `src/ui/atlas_tracks_map.cpp` | the points of the shown tracks (worker), the cache of the polylines per view, `draw_tracks` (called from the GPS layer before the dot) |
+| `src/ui/atlas_tracks_io.cpp` | the preview of places and tracks, the import (tracks on the worker), the Export page of tracks; `atlas_places_io.cpp` reads a file twice (the Places reader and `parse_tracks_gpx`) and dispatches |
+| `src/ui/atlas_tracks_demo.*` | **harness only** (inside `#ifdef CDK_APP_DIR`): made-up tracks, a scripted walk on a clock that runs ahead (the "skew": `rec_now()` is `mono_ms() + skew`), a disk that fails when told to, the Import folder |
+| `tests/tools/gen_tracks_scenes.py` | writes `qa-tracks-*`, `qa-small-tracks-*`, `qa-narrow-tracks-*` |
+
+**The recorder's clock.** The recorder has none: the app passes `rec_now()` and a `RecSample` (`sample_from_status(gps_status_, ...)`, or the scripted walk in a scene). While Atlas is hidden (`cdk::hidden()`) nothing is fed and `leave_front()` is called once;
+on return a dialog asks. The destructor stops a recording that is going (Save), so a launcher that closes Atlas loses nothing.
+
+**The map lines.** The engine's widget has no polyline layer: `atlas_tracks_map.cpp` draws them in the GPS layer (`lv_draw_line`, round caps): a white pass (width + 3) and a colour pass per track, blue 3 px saved, red 5 px recording; `overlay_track()` makes the polylines for the view and they are kept until the view or the points change (`ShownTrack::key`).
+The points of a shown saved track are read on the worker with a reader of its own (`TracksStore::load_track` is `const` and needs no list), at most about 600,000 together.
+
+**Dialogs with a ring.** `choice_dialog(title, lines, buttons, actions, focus, esc_index)`: two or three toolkit buttons plus a blue ring that Tab, Right and Down / Left, Up and Shift+Tab move (`delete_dialog_key_of`, `dialog_ring_step`) and Enter presses; the first press closes the dialog and any later one
+(the toolkit's own Enter for the Primary button) is ignored. Used by Start, Stop, Discard, Leave, Return, the recoveries, Cannot save, GPS lost and Delete.
+
+**Keys that are not letters of your choice.** On the deck W E R T are Up, Down, Right, Left (the raw evdev codes are the LVGL keys) and F X Z C are Up, Down, Left, Right (the navigation aliases): none of them is a command of the Tracks pages except R on the map (its echo pans the map an eighth to the right, as T does for the T114 page).
+
+**Scenes.** `python3 -I tests/tools/gen_tracks_scenes.py` (see `decisions.md` for the environment). Run them as the others: `build.sh host`; `OMP_NUM_THREADS=2` for two jobs. A scene's runtime folder keeps `settings.conf`: a re-run into the same output folder starts with the choices of the last run (the build script clears the output first).
+
 ## Roadmap
 
 1. **GPS, next steps**: set the system clock from the receiver (an offer with a sudo prompt, never automatic),
    `X-Background=run` for recording. (The GPS status page with satellites, DOP and the receiver's name is in 0.2.0.)
-2. Tracks (record, list, show, GPX export); the area download (Geoapify). (Places, with GPX import and export: 0.4.0.)
+2. Tracks: route following (follow this track, off-track alert), editing points, an elevation chart, recording in the background (`X-Background`); the area download (Geoapify). (Tracks recording, pages, map lines, import and export: 0.6.0~draft.2.) (Places, with GPX import and export: 0.4.0.)
 3. Mesh Hop shows its nodes on the same engine and store (read-only, report 054 6.2).

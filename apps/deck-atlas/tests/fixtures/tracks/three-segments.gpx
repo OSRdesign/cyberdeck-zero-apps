@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Sample maker">
+  <trk>
+    <name>Three pieces</name>
+    <trkseg>
+      <trkpt lat="12.300000" lon="65.400000"><ele>10</ele><time>2026-12-08T10:00:00Z</time></trkpt>
+      <trkpt lat="12.301000" lon="65.400000"><ele>10</ele><time>2026-12-08T10:01:00Z</time></trkpt>
+    </trkseg>
+    <trkseg>
+      <trkpt lat="12.310000" lon="65.400000"><ele>20</ele><time>2026-12-08T10:10:00Z</time></trkpt>
+      <trkpt lat="12.311000" lon="65.400000"><ele>20</ele><time>2026-12-08T10:10:30Z</time></trkpt>
+      <trkpt lat="12.312000" lon="65.400000"><ele>20</ele><time>2026-12-08T10:11:00Z</time></trkpt>
+    </trkseg>
+    <trkseg/>
+    <trkseg>
+      <trkpt lat="12.320000" lon="65.400000"><ele>30</ele><time>2026-12-08T10:15:00Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

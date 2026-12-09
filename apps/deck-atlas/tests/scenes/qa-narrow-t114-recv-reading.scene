@@ -1,4 +1,4 @@
-# Deck Atlas, T114 waypoints (0.5.0): Receive: reading the T114, page by page. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Deck Atlas, BLE GPS waypoints (0.5.0): Receive: reading the T114, page by page. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
 # Written by tests/tools/gen_t114_scenes.py.
 title T114: Receive: reading the T114, page by page
 sizes 320x480
@@ -18,7 +18,7 @@ key down
 key enter
 wait 300
 shot 01-reading
-expect text "Reading the T114"
+expect text "Reading the BLE GPS"
 expect text "Cancel"
 expect textpart " of 8"
 wait 6000

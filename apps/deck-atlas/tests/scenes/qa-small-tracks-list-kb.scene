@@ -1,0 +1,38 @@
+# Deck Atlas, GPX tracks (0.6.0): Tracks list with a keyboard: the marks, counts, the detail line; Space shows or hides, H hides all. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Tracks list with a keyboard: the marks, counts, the detail line; Space shows or hides, H hides all
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS sample
+
+wait 2400
+keyboards 1
+key k
+wait 800
+shot 01-list
+expect whole "Record"
+expect textpart "tracks"
+expect textpart "Space: show or hide"
+expect text "● Morning walk"
+expect text "○ Harbour loop"
+key down
+wait 300
+shot 02-second-row
+key space
+wait 500
+shot 03-shown
+expect text "● Harbour loop"
+key space
+wait 400
+expect text "○ Harbour loop"
+key h
+wait 500
+shot 04-all-hidden
+expect text "○ Morning walk"
+expect textpart "0 on the map"

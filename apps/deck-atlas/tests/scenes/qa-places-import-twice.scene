@@ -14,6 +14,8 @@ key down
 key down
 key down
 key down
+key down
+key down
 key enter
 wait 800
 key enter
@@ -29,6 +31,8 @@ key down
 key down
 key down
 key down
+key down
+key down
 key enter
 wait 800
 key enter
@@ -37,8 +41,8 @@ tap "sample.gpx"
 tap "sample.gpx"
 wait 1000
 shot 01-preview-nothing-new
-expect whole "0 places"
-expect whole "14 skipped"
+expect whole "0 places, 0 tracks"
+expect whole "15 skipped"
 expect whole "Import"
 expect whole "Cancel"
 key esc

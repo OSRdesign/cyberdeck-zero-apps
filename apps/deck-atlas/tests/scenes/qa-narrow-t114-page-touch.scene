@@ -1,4 +1,4 @@
-# Deck Atlas, T114 waypoints (0.5.0): T114 page by touch: a tap on a dimmed row (not connected) shows the help. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Deck Atlas, BLE GPS waypoints (0.5.0): T114 page by touch: a tap on a dimmed row (not connected) shows the help. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
 # Written by tests/tools/gen_t114_scenes.py.
 title T114: T114 page by touch: a tap on a dimmed row (not connected) shows the help
 sizes 320x480
@@ -13,14 +13,14 @@ env DECKATLAS_PLACES n47
 wait 900
 tap "Menu"
 wait 500
-tap "T114 waypoints"
+tap "BLE GPS waypoints"
 wait 400
-tap "T114 waypoints"
+tap "BLE GPS waypoints"
 wait 2600
 shot 01-page
 expect text "Not connected"
-@640x480,800x480,720x720,480x640,480x800,480x320,320x480 tap "Send places to T114"
-@480x480 tap "Send places"
+@640x480,800x480,720x720,480x800,480x320 tap "Send places to BLE GPS"
+@480x480,480x640,320x480 tap "Send places"
 wait 500
 shot 02-notice
-expect textpart "Switch the T114 on and keep it close"
+expect textpart "Switch the BLE GPS on and keep it close"

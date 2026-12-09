@@ -1,6 +1,6 @@
-# Deck Atlas, Places (0.4.0): Import GPX: a damaged file and a file with tracks only. Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+# Deck Atlas, Places (0.4.0): Import GPX: a damaged file, and a file with tracks only (read as tracks since 0.6.0: its preview; Esc goes back). Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
 # Written by tests/tools/gen_places_scenes.py.
-title Places: Import GPX: a damaged file and a file with tracks only
+title Places: Import GPX: a damaged file, and a file with tracks only (read as tracks since 0.6.0: its preview; Esc goes back)
 sizes 480x320
 ppmm 630
 env DECKATLAS_DEMO 1
@@ -11,6 +11,8 @@ wait 1500
 keyboards 1
 key ctrl+o
 wait 500
+key down
+key down
 key down
 key down
 key down
@@ -33,10 +35,12 @@ key down
 key enter
 wait 1000
 shot 02-tracks-only
-expect text "No places in this file"
-expect text "OK"
-expect textpart "It has tracks or routes only."
-key enter
-wait 500
+expect whole "1 track"
+expect whole "Import 1"
+expect whole "Cancel"
+expect textpart "Tracks keep their points"
+key esc
+wait 600
 shot 03-back-in-browser
-expect wholeif "sample.gpx"
+expect wholeif "sample.gpx" "tracks-only.gpx"
+expect notext "Import 1"

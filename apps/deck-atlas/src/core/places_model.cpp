@@ -94,7 +94,7 @@ std::string t114_note(const std::string &name)
     if (!exceeds_t114(name)) return std::string();
     std::string cut = t114_name(name);
     while (!cut.empty() && cut.back() == ' ') cut.pop_back();   /* no blank before the full stop */
-    return std::string("The T114 keeps 24 bytes. It shows: ") + cut + ". Atlas keeps the full name.";
+    return std::string("The BLE GPS keeps 24 bytes. It shows: ") + cut + ". Atlas keeps the full name.";
 }
 
 std::string delete_title(const std::string &name, int max_chars)

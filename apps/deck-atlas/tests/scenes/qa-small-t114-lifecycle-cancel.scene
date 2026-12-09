@@ -1,4 +1,4 @@
-# Deck Atlas, T114 waypoints (0.5.0): Leaving Atlas (the launcher hides it) while a send is going: the send is cancelled cleanly and the result says Cancelled when the app is shown again. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Deck Atlas, BLE GPS waypoints (0.5.0): Leaving Atlas (the launcher hides it) while a send is going: the send is cancelled cleanly and the result says Cancelled when the app is shown again. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
 # Written by tests/tools/gen_t114_scenes.py.
 title T114: Leaving Atlas (the launcher hides it) while a send is going: the send is cancelled cleanly and the result says Cancelled when the app is shown again
 sizes 480x320
@@ -38,4 +38,4 @@ expect textpart "The rest was not sent. Sending again is safe."
 key enter
 wait 2200
 shot 03-page
-expect wholeif "Send places to T114" "Receive from T114" "Back up the T114 to a file"
+expect wholeif "Send places to BLE GPS" "Receive from BLE GPS" "Back up the BLE GPS to a file" "Send places" "Receive" "Back up to a file" "Back up"

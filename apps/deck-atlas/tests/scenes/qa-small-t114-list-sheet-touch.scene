@@ -1,6 +1,6 @@
-# Deck Atlas, T114 waypoints (0.5.0): Places list without a keyboard: the hold's sheet has Send to T114, no key hint. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Deck Atlas, BLE GPS waypoints (0.5.0): Places list without a keyboard: the hold's sheet has Send to BLE GPS, no key hint. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
 # Written by tests/tools/gen_t114_scenes.py.
-title T114: Places list without a keyboard: the hold's sheet has Send to T114, no key hint
+title T114: Places list without a keyboard: the hold's sheet has Send to BLE GPS, no key hint
 sizes 480x320
 ppmm 630
 env DECKATLAS_DEMO 1
@@ -22,9 +22,9 @@ expect notext "Ctrl+S"
 dragon "Export this place" -0.2
 wait 400
 shot 01b-scrolled
-tap "Send to T114"
+tap "Send to BLE GPS"
 wait 400
-tap "Send to T114"
+tap "Send to BLE GPS"
 wait 3600
 shot 02-preview
 expect text "Send 1"

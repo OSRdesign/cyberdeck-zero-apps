@@ -1,0 +1,18 @@
+# Deck Atlas, GPX tracks (0.6.0): Tracks list with a 90 character name on the first row. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Tracks list with a 90 character name on the first row
+sizes 640x480 800x480 480x480 720x720 480x640 480x800
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS long
+
+wait 2400
+keyboards 1
+key k
+wait 800
+shot 01-list
+expect textpart "2 of 200 tracks"

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Sample maker">
+  <wpt lat="12.3" lon="65.4"><name>A waypoint, not a track</name></wpt>
+  <rte><name>A route, not a track</name><rtept lat="12.3" lon="65.4"/></rte>
+  <trk><name>Preview one</name><trkseg>
+    <trkpt lat="12.300000" lon="65.400000"><time>2026-11-01T08:00:00Z</time></trkpt>
+    <trkpt lat="12.301000" lon="65.400000"><time>2026-11-01T08:01:00Z</time></trkpt>
+  </trkseg></trk>
+  <trk><name>Preview two</name><trkseg>
+    <trkpt lat="12.310000" lon="65.400000"><time>2026-11-02T08:00:00Z</time></trkpt>
+    <trkpt lat="95.000000" lon="65.400000"><time>2026-11-02T08:00:30Z</time></trkpt>
+    <trkpt lat="12.311000" lon="65.400000"><time>2026-11-02T08:01:00Z</time></trkpt>
+  </trkseg></trk>
+  <trk><name>Empty one</name><trkseg/></trk>
+  <trk><name>No time</name><trkseg>
+    <trkpt lat="12.320000" lon="65.400000"/>
+    <trkpt lat="12.321000" lon="65.400000"/>
+  </trkseg></trk>
+</gpx>

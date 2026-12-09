@@ -1,0 +1,31 @@
+# Deck Atlas, GPX tracks (0.6.0): Stop: what will be saved, then Keep recording, Save (focus), Discard; Esc keeps recording. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Stop: what will be saved, then Keep recording, Save (focus), Discard; Esc keeps recording
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS near+rec
+
+wait 2400
+keyboards 1
+key r
+wait 800
+key s
+wait 600
+shot 01-stop
+expect text "Stop recording?"
+expect text "Save"
+expect text "Discard"
+expect textpart "Keep"
+expect textpart "Track 2026-12-08 14:32"
+@640x480,800x480,480x480,720x720,480x640,480x800 expect textpart "It is saved as a GPX file"
+key esc
+wait 500
+shot 02-kept
+expect notext "Stop recording?"
+expect whole "Pause"

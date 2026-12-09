@@ -45,7 +45,7 @@ struct DetailRow {
 };
 /* Latitude, Longitude, Elevation, Created (the info rows) */
 std::vector<DetailRow> detail_rows(const Place &p, Units units);
-/* "The T114 keeps 24 bytes. It shows: <cut>. Atlas keeps the full name." only when the name is over 24 bytes, else "" */
+/* "The BLE GPS keeps 24 bytes. It shows: <cut>. Atlas keeps the full name." only when the name is over 24 bytes, else "" */
 std::string t114_note(const std::string &name);
 /* "Delete Cafe?", or "Delete this place?" when the name does not fit max_chars */
 std::string delete_title(const std::string &name, int max_chars);

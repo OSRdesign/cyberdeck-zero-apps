@@ -1,0 +1,22 @@
+# Deck Atlas, GPX tracks (0.6.0): A track reaches 100,000 points: it is saved and the recording ends, Track is full. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: A track reaches 100,000 points: it is saved and the recording ends, Track is full
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS near+rec-limit
+
+wait 2400
+wait 9000
+shot 01-dialog
+expect text "Track is full"
+expect text "OK"
+expect textpart "100,000 points is the limit"
+key enter
+wait 800
+shot 02-map

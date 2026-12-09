@@ -1,0 +1,31 @@
+# Deck Atlas, GPX tracks (0.6.0): Record by touch: the Menu button, Record track; the question; Start; the list's Record button is dimmed. Synthetic only: tracks and a walk made up round the demonstration GPS's point (src/ui/atlas_tracks_demo.cpp, harness only).
+# Written by tests/tools/gen_tracks_scenes.py.
+title Tracks: Record by touch: the Menu button, Record track; the question; Start; the list's Record button is dimmed
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_TRACKS sample
+
+wait 2400
+tap "Menu"
+wait 600
+tap "Record track"
+wait 400
+tap "Record track"
+wait 700
+shot 01-question
+expect text "Record a track?"
+tap "Start"
+wait 1500
+shot 02-recording
+tap "Menu"
+wait 600
+shot 03-menu
+expect textpart "Recording  "
+key esc
+wait 400

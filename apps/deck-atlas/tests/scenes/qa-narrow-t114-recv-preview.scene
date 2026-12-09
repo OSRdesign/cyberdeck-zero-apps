@@ -1,4 +1,4 @@
-# Deck Atlas, T114 waypoints (0.5.0): Receive: the preview and pick: New and marks ticked, already here and no position greyed. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
+# Deck Atlas, BLE GPS waypoints (0.5.0): Receive: the preview and pick: New and marks ticked, already here and no position greyed. Synthetic only: places made up round the demonstration GPS's point (src/core/places_demo.cpp) and the scripted T114 of the harness (src/ui/atlas_t114_demo.hpp).
 # Written by tests/tools/gen_t114_scenes.py.
 title T114: Receive: the preview and pick: New and marks ticked, already here and no position greyed
 sizes 320x480
@@ -20,13 +20,13 @@ wait 700
 shot 01-preview
 expect text "5 to add"
 expect text "New"
-expect text "Marks made on the T114"
+expect text "Marks made on the BLE GPS"
 expect text "Already here"
 expect text "No position"
 expect text "Cancel"
 expect text "None"
 expect text "Add 5 to Places"
-expect textpart "of 8 on the T114"
+expect textpart "of 8 on the BLE GPS"
 expect wholeif "Lookout post" "Water point" "Mark 3" "2026-12-05 14:20" "already here" "no position"
 key down
 key space
