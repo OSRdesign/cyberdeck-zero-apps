@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-08T18:42:50+00:00",
+  "generated_at": "2026-12-09T23:42:17+00:00",
   "registry_id": "cyberdeck-zero-apps",
   "device_targets": [
     "CyberdeckZero"
@@ -102,19 +102,19 @@
       "share_code": "deck-atlas",
       "title": "Deck Atlas",
       "summary": "Offline maps on the deck: your MBTiles, PMTiles and tile folders.",
-      "description": "Offline maps: import MBTiles or PMTiles files or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, import and export GPX, send them to a T114. An optional USB or Bluetooth GPS shows your position and writes position.state; off until switched on. Online sources (OpenTopoMap, Thunderforest, Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode).",
+      "description": "Offline maps: import MBTiles, PMTiles or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, import and export GPX, send them to a BLE GPS. Tracks: record and show GPX tracks. A USB or Bluetooth GPS (off until switched on) shows your position and writes position.state. Online sources (OpenTopoMap, Thunderforest, Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode).",
       "locales": {
         "en": {
           "title": "Deck Atlas",
           "summary": "Offline maps on the deck: your MBTiles, PMTiles and tile folders.",
-          "description": "Offline maps: import MBTiles or PMTiles files or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, import and export GPX, send them to a T114. An optional USB or Bluetooth GPS shows your position and writes position.state; off until switched on. Online sources (OpenTopoMap, Thunderforest, Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode)."
+          "description": "Offline maps: import MBTiles, PMTiles or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, import and export GPX, send them to a BLE GPS. Tracks: record and show GPX tracks. A USB or Bluetooth GPS (off until switched on) shows your position and writes position.state. Online sources (OpenTopoMap, Thunderforest, Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode)."
         }
       },
       "i18n": {
         "en": {
           "title": "Deck Atlas",
           "summary": "Offline maps on the deck: your MBTiles, PMTiles and tile folders.",
-          "description": "Offline maps: import MBTiles or PMTiles files or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, import and export GPX, send them to a T114. An optional USB or Bluetooth GPS shows your position and writes position.state; off until switched on. Online sources (OpenTopoMap, Thunderforest, Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode)."
+          "description": "Offline maps: import MBTiles, PMTiles or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, import and export GPX, send them to a BLE GPS. Tracks: record and show GPX tracks. A USB or Bluetooth GPS (off until switched on) shows your position and writes position.state. Online sources (OpenTopoMap, Thunderforest, Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode)."
         }
       },
       "categories": [
@@ -124,9 +124,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.5.0",
+      "version": "0.6.0",
       "published_at": "2026-11-07T16:14:35+00:00",
-      "updated_at": "2026-12-08T18:42:50+00:00",
+      "updated_at": "2026-12-09T23:42:16+00:00",
       "review": {
         "status": "approved"
       },
@@ -135,10 +135,10 @@
       "download": {
         "type": "deb",
         "package": "deck-atlas",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/deck-atlas_0.5.0_amd64.deb",
-        "md5": "17b36438cc6e47abbc80cd22e7119639",
-        "sha256": "944d6d99a64eabc847d6bb35d32f2873a8f80c0cce7e2862cd29f9ffe9675ac5",
-        "size": 2159060
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/deck-atlas_0.6.0_amd64.deb",
+        "md5": "2b5e571bdbb15dd921afff824c61aabb",
+        "sha256": "411b9caf5fb8dbe3e1e867e864076898659397e2167b7d5ed4cae95bbe4daed9",
+        "size": 2368056
       },
       "depends": "libfreetype6, libinput10, libxkbcommon0, libsqlite3-0, libcurl4t64, ca-certificates",
       "permissions": {
