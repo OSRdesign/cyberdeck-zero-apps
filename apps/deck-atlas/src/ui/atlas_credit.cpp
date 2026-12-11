@@ -6,6 +6,8 @@
  * moved out of sight: the widget is taller than the view by `reserve_` pixels and the map's parent clips it, so the
  * engine's bottom rows lie below the edge. The widget's centre is then lower than the view's middle by half of that;
  * visible_center() / set_visible_center() convert, and every place that cares where the middle of the view is uses them.
+ * The route editor's short view also lets the widget reach `map_top_` pixels above the view (its zoom buttons come up
+ * into the view): the centre is then lower by half of reserve_ - map_top_.
  */
 #include "atlas_app.hpp"
 #include "atlas_util.hpp"
@@ -60,24 +62,24 @@ void AtlasApp::visible_center(double &lat, double &lon) const
     if (!map_) return;
     double clat = 0, clon = 0;
     cp0_map_get_center(map_, &clat, &clon);
-    atlas::shift_down_px(clat, clon, cp0_map_get_zoom(map_), cp0_map_get_scale(map_), -reserve_ / 2.0, lat, lon);
+    atlas::shift_down_px(clat, clon, cp0_map_get_zoom(map_), cp0_map_get_scale(map_), -(reserve_ - map_top_) / 2.0, lat, lon);
 }
 
 void AtlasApp::set_visible_center(double lat, double lon)
 {
     if (!map_) return;
     double clat = 0, clon = 0;
-    atlas::shift_down_px(lat, lon, cp0_map_get_zoom(map_), cp0_map_get_scale(map_), reserve_ / 2.0, clat, clon);
+    atlas::shift_down_px(lat, lon, cp0_map_get_zoom(map_), cp0_map_get_scale(map_), (reserve_ - map_top_) / 2.0, clat, clon);
     cp0_map_set_center(map_, clat, clon);
 }
 
 void AtlasApp::apply_reserve(int reserve)
 {
-    if (!map_ || (reserve == reserve_ && map_h_ == view_h_ + reserve)) return;
+    if (!map_ || (reserve == reserve_ && map_h_ == view_h_ + reserve + map_top_)) return;
     double lat = 0, lon = 0;
     visible_center(lat, lon);
     reserve_ = reserve;
-    map_h_ = view_h_ + reserve;
+    map_h_ = view_h_ + reserve + map_top_;
     lv_obj_set_size(map_, w_, map_h_);
     set_visible_center(lat, lon);
 }

@@ -4,11 +4,14 @@
  * Deck Atlas tests: the package files. X-MinSize and X-Portrait of the .desktop file must equal AppSpec's numbers
  * (kMinW etc. in src/ui/atlas_app.hpp, read here as text because the UI needs LVGL); no X-Background (the app does not
  * answer the lifecycle protocol); the manifest's depends carry SQLite, libcurl and the CA certificates; the map engine
- * is switched on for this app only; the icon, the licence file; the OSM Foundation servers appear nowhere as a source.
+ * is switched on for this app only; the icon, the licence file; the OSM Foundation servers appear nowhere as a source; the NavLink, tracks and
+ * routes invariants (what may be sent to a device, what each core may touch).
  */
 #include "check.hpp"
 
+#include <dirent.h>
 #include <string>
+#include <vector>
 
 namespace {
 bool has(const std::string &hay, const std::string &needle) { return hay.find(needle) != std::string::npos; }
@@ -31,7 +34,7 @@ void test_package()
     const std::string hpp = test_read_file(app + "/src/ui/atlas_app.hpp");
     CHECK(has(hpp, "kMinW = 480, kMinH = 320"));
     CHECK(has(hpp, "kPortraitW = 320, kPortraitH = 480"));
-    CHECK(has(hpp, "kVersion = \"0.6.0\""));
+    CHECK(has(hpp, "kVersion = \"0.7.0~draft.1\""));
     const std::string icon = test_read_file(app + "/root/usr/share/APPLaunch/share/images/deck-atlas.png");
     CHECK(!icon.empty());
     CHECK(icon == test_read_file(app + "/icon.png"));
@@ -41,12 +44,12 @@ void test_package()
     const std::string manifest = test_read_file(app + "/app.json");
     CHECK(has(manifest, "\"share_code\": \"deck-atlas\""));
     CHECK(has(manifest, "\"package\": \"deck-atlas\""));
-    CHECK(has(manifest, "\"version\": \"0.6.0\""));
+    CHECK(has(manifest, "\"version\": \"0.7.0~draft.1\""));
     CHECK(has(manifest, "\"title\": \"Deck Atlas\""));
     CHECK(has(manifest, "\"license\": \"MIT\""));
     CHECK(has(manifest, "\"arch\": [\"arm64\", \"amd64\"]"));
-    CHECK(!has(manifest, "\"draft\""));   /* 0.6.0 is a release: no draft flag */
-    CHECK(has(manifest, "\"version\": \"0.6.0\""));
+    CHECK(has(manifest, "\"draft\": true"));   /* 0.7.0~draft.1 (Routes, P5a: the core and its pages, not board-tested yet) is a draft */
+    CHECK(has(manifest, "\"version\": \"0.7.0~draft.1\""));
     CHECK(has(manifest, "\"recommends\": \"bluez\""));
     CHECK(has(manifest, "libsqlite3-0"));
     CHECK(has(manifest, "libcurl4t64"));
@@ -127,15 +130,19 @@ void test_package()
         CHECK(has(backend, "constexpr const char *kNavTx = \"62d85b40-fb67-4348-9685-fee25e6a0003\""));
         CHECK(!has(backend, "\"ReadValue\", Op::NavPut"));
     }
-    /* NavLink (0.5.0): only the five messages of the codec; no delete, route, navigation, configuration or track message anywhere; the
-     * device's identity is never read into a field or logged; the client has one place that writes and nothing else calls the transport;
-     * no log line carries an address or a name; no network, no pairing */
+    /* NavLink (0.5.0, routes 0.7.0): only the eleven messages of the codec (five for waypoints, six for routes: the upload and the read-only
+     * listing); no delete, navigation, configuration or track message anywhere; the route messages only in the codec, the client and the route
+     * plan; the device's identity is never read into a field or logged; the client has one place that writes and nothing else calls the
+     * transport; no log line carries an address or a name; no network, no pairing */
     {
-        const char *const nl_files[] = {"navlink_codec.hpp", "navlink_codec.cpp", "navlink_plan.hpp", "navlink_plan.cpp", "navlink_client.hpp",
-                                        "navlink_client.cpp", "navlink_bt.hpp", "navlink_bt.cpp", "../ui/atlas_navlink_bt.hpp", "../ui/atlas_navlink_bt.cpp"};
-        const char *const nl_banned[] = {"WP_DEL", "RT_BEGIN", "RT_POINTS", "RT_END", "RT_ABORT", "RT_DEL", "RT_LIST", "RT_GET", "NAV_GOTO", "NAV_ROUTE", "NAV_CTRL",
-                                         "NAV_STATE", "CFG_SET", "CFG_GET", "TRK_", "STREAM_SET", "device_id", "\"Pair\"", "RemoveDevice", "StartDiscovery",
-                                         "\"Trusted\"", "RegisterAgent", "socket(", "getaddrinfo", "curl_", "popen(", "system(", "fork(", "ofstream", "fopen("};
+        const char *const nl_files[] = {"navlink_codec.hpp", "navlink_codec.cpp", "navlink_plan.hpp", "navlink_plan.cpp", "navlink_route_plan.hpp",
+                                        "navlink_route_plan.cpp", "navlink_client.hpp", "navlink_client.cpp", "navlink_bt.hpp", "navlink_bt.cpp",
+                                        "../ui/atlas_navlink_bt.hpp", "../ui/atlas_navlink_bt.cpp"};
+        const char *const nl_banned[] = {"WP_DEL", "RT_DEL", "kRtDel", "kWpDel", "NAV_GOTO", "NAV_ROUTE", "NAV_CTRL", "NAV_STATE", "CFG_SET", "CFG_GET", "TRK_",
+                                         "STREAM_SET", "device_id", "\"Pair\"", "RemoveDevice", "StartDiscovery", "\"Trusted\"", "RegisterAgent", "socket(",
+                                         "getaddrinfo", "curl_", "popen(", "system(", "fork(", "ofstream", "fopen("};
+        /* where the route messages may be named: the codec builds them, the client sends them, the route plan explains them */
+        const char *const rt_names[] = {"RT_BEGIN", "RT_POINTS", "RT_END", "RT_ABORT", "RT_LIST", "RT_GET"};
         for (const char *f : nl_files) {
             const std::string text = test_read_file(app + "/src/core/" + f);
             CHECK(!text.empty());
@@ -144,20 +151,63 @@ void test_package()
                 if (found) std::fprintf(stderr, "navlink: %s contains %s\n", f, b);
                 CHECK(!found);
             }
+            const std::string fs = f;
+            const bool route_file = fs.rfind("navlink_codec.", 0) == 0 || fs.rfind("navlink_client.", 0) == 0 || fs.rfind("navlink_route_plan.", 0) == 0;
+            if (route_file) continue;
+            for (const char *b : rt_names) {
+                const bool found = has(text, b);
+                if (found) std::fprintf(stderr, "navlink: %s names %s\n", f, b);
+                CHECK(!found);
+            }
         }
+        /* the codec's request types: exactly these eleven, in this order (a strict allowlist: 0x24, the route delete, is not one of them) */
         const std::string codec = test_read_file(app + "/src/core/navlink_codec.hpp");
-        CHECK(has(codec, "kHello = 0x01,"));
-        CHECK(has(codec, "kWpPut = 0x10,"));
-        CHECK(has(codec, "kWpList = 0x12,"));
-        CHECK(has(codec, "kWpPut2 = 0x13,"));
-        CHECK(has(codec, "kWpList2 = 0x14,"));
+        const std::size_t enum_at = codec.find("enum Type : std::uint8_t {");
+        CHECK(enum_at != std::string::npos);
+        const std::size_t enum_end = codec.find("};", enum_at);
+        CHECK(enum_end != std::string::npos);
+        CHECK_EQ(codec.substr(enum_at, enum_end + 2 - enum_at),
+                 std::string("enum Type : std::uint8_t {\n"
+                             "    kHello = 0x01,\n"
+                             "    kWpPut = 0x10,\n"
+                             "    kWpList = 0x12,\n"
+                             "    kWpPut2 = 0x13,\n"
+                             "    kWpList2 = 0x14,\n"
+                             "    kRtBegin = 0x20,\n"
+                             "    kRtPoints = 0x21,\n"
+                             "    kRtEnd = 0x22,\n"
+                             "    kRtAbort = 0x23,\n"
+                             "    kRtList = 0x25,\n"
+                             "    kRtGet = 0x26,\n"
+                             "};"));
+        const std::string codec_cpp = test_read_file(app + "/src/core/navlink_codec.cpp");
+        CHECK(has(codec_cpp, "    case kRtGet: return true;\n    default: return false;"));
         /* the one write path of the client */
         const std::string client = test_read_file(app + "/src/core/navlink_client.cpp");
         std::size_t writes = 0;
         for (std::size_t a = 0; (a = client.find("t.write(", a)) != std::string::npos; a += 8) ++writes;
         CHECK_EQ(writes, 1u);
         CHECK(has(client, "if (put && op != Op::Send) return false;"));
-        for (const char *f : {"navlink_codec.cpp", "navlink_plan.cpp", "navlink_client.hpp", "navlink_plan.hpp", "navlink_codec.hpp"}) {
+        /* the one route write path: RT_BEGIN, RT_POINTS, RT_END and RT_ABORT go out only while send_route() runs, each from one place */
+        CHECK(has(client, "const bool route_write = ptype == kRtBegin || ptype == kRtPoints || ptype == kRtEnd || ptype == kRtAbort;"));
+        CHECK(has(client, "if (route_write && op != Op::SendRoute) return false;"));
+        auto count_of = [](const std::string &hay, const std::string &needle) {
+            std::size_t n = 0;
+            for (std::size_t a = 0; (a = hay.find(needle, a)) != std::string::npos; a += needle.size()) ++n;
+            return n;
+        };
+        CHECK_EQ(count_of(client, "begin_request(kRtBegin"), 1u);
+        CHECK_EQ(count_of(client, "begin_request(kRtPoints"), 1u);
+        CHECK_EQ(count_of(client, "begin_request(kRtEnd"), 1u);
+        CHECK_EQ(count_of(client, "begin_request(kRtAbort"), 1u);   /* in route_abort_first: only after this upload's own RT_BEGIN */
+        CHECK(has(client, "if (o == Outcome::Ok || !rt_staged || !t.connected()) return false;"));
+        CHECK_EQ(count_of(client, "Op::SendRoute;"), 1u);              /* set by send_route() alone */
+        /* a route upload needs the ConfirmedRouteSend that only confirm(const RoutePlan &) makes */
+        const std::string rplan = test_read_file(app + "/src/core/navlink_route_plan.hpp");
+        CHECK(has(rplan, "private:\n    ConfirmedRouteSend() = default;\n    friend std::optional<ConfirmedRouteSend> confirm(const RoutePlan &plan);"));
+        CHECK(has(test_read_file(app + "/src/core/navlink_client.hpp"), "bool send_route(const ConfirmedRouteSend &plan, ProgressFn progress"));
+        for (const char *f : {"navlink_codec.cpp", "navlink_plan.cpp", "navlink_client.hpp", "navlink_plan.hpp", "navlink_codec.hpp", "navlink_route_plan.hpp",
+                              "navlink_route_plan.cpp"}) {
             const std::string text = test_read_file(app + "/src/core/" + f);
             CHECK(!has(text, ".write("));
             CHECK(!has(text, "navlink_put("));
@@ -396,6 +446,135 @@ void test_package()
     /* the track fixtures are made up: the open sea (12.3 N, 65.4 E), every file has content */
     for (const char *f : {"walk-basic.gpx", "three-segments.gpx", "no-ele-no-time.gpx", "cjk-names.gpx", "preview.gpx", "routes-only.gpx", "damaged.gpx", "README.md"})
         CHECK(!test_read_file(app + "/tests/fixtures/tracks/" + f).empty());
+    /* Routes (0.7.0~draft.1, P5a phase A): the core reads and writes GPX files in the Routes folder and does arithmetic, nothing else: no Bluetooth, no
+     * NavLink code (its device limits are numbers with their source in a comment), no socket, no network, no process, no LVGL. The user-visible words say
+     * "BLE GPS", never the board's name. Phase B puts it on the screen: the pages' words and the Send preview are pure core (routes_page, route_send_model);
+     * one file of the pages (atlas_route_send.cpp) lists the device's routes, plans and sends; the only write is Client::send_route with the
+     * ConfirmedRouteSend that confirm() makes, from the Send preview's Send button alone. */
+    {
+        const char *const routes_files[] = {"routes_model.hpp", "routes_model.cpp", "routes_text.hpp", "routes_gpx.hpp", "routes_gpx.cpp", "routes_store.hpp",
+                                            "routes_store.cpp", "routes_fit.hpp", "routes_fit.cpp"};
+        const char *const routes_banned[] = {"#include \"navlink", "#include \"t114", "#include \"ble", "#include \"bluez", "#include \"gps_", "#include \"position_",
+                                             "#include <lvgl", "#include \"lvgl", "lv_obj", "bluez", "BlueZ", "GATT", "WriteValue", "socket(", "getaddrinfo",
+                                             "curl_", "popen(", "system(", "execv", "fork(", "Transport", "->send("};
+        for (const char *f : routes_files) {
+            const std::string text = test_read_file(app + "/src/core/" + f);
+            CHECK(!text.empty());
+            for (const char *b : routes_banned) {
+                const bool found = has(text, b);
+                if (found) std::fprintf(stderr, "routes: %s contains %s\n", f, b);
+                CHECK(!found);
+            }
+        }
+        const std::string rt = test_read_file(app + "/src/core/routes_text.hpp");
+        CHECK(!has(rt, "T114") && has(rt, "BLE GPS"));
+        CHECK(has(rt, "kRouteAutoPrefix = \"Route\""));
+        /* the limits: one block, each number with its source */
+        const std::string rm = test_read_file(app + "/src/core/routes_model.hpp");
+        CHECK(has(rm, "constexpr int kRoutesMax = 100;"));
+        CHECK(has(rm, "constexpr std::size_t kDevRouteNameBytes = 24;   /* NAVLINK.md 5.4,"));
+        CHECK(has(rm, "constexpr std::size_t kDevPointLabelBytes = 12;  /* NAVLINK.md 5.4,"));
+        CHECK(has(rm, "constexpr double kDevLegMaxM = 200000.0;         /* NAVLINK.md 5.5 and 6.1"));
+        /* the pages' words and the Send preview: pure (no LVGL, no Bluetooth, no transport, no confirm) */
+        for (const char *f : {"routes_page.hpp", "routes_page.cpp", "route_send_model.hpp", "route_send_model.cpp"}) {
+            const std::string text = test_read_file(app + "/src/core/" + f);
+            CHECK(!text.empty());
+            for (const char *b : {"lvgl", "lv_", "bluez", "BlueZ", "WriteValue", "socket(", "fopen(", "ofstream", ".write(", "->send", "confirm(", "Client", "popen(",
+                                  "system(", "T114\""}) {
+                const bool found = has(text, b);
+                if (found) std::fprintf(stderr, "routes pages model: %s contains %s\n", f, b);
+                CHECK(!found);
+            }
+        }
+        /* the pages */
+        std::vector<std::string> ui_files;
+        if (DIR *d = ::opendir((app + "/src/ui").c_str())) {
+            while (struct dirent *e = ::readdir(d)) {
+                const std::string n = e->d_name;
+                if (n.size() > 4 && (n.compare(n.size() - 4, 4, ".cpp") == 0 || n.compare(n.size() - 4, 4, ".hpp") == 0)) ui_files.push_back(n);
+            }
+            ::closedir(d);
+        }
+        CHECK(ui_files.size() > 20u);
+        auto count_in = [](const std::string &hay, const std::string &needle) {
+            std::size_t n = 0;
+            for (std::size_t a = 0; (a = hay.find(needle, a)) != std::string::npos; a += needle.size()) ++n;
+            return n;
+        };
+        std::size_t confirms = 0, sends = 0, lists = 0, do_sends = 0;
+        for (const std::string &f : ui_files) {
+            const std::string text = test_read_file(app + "/src/ui/" + f);
+            const bool send_file = f == "atlas_route_send.cpp";
+            /* the device's route messages and the operations the app does not have are named nowhere in the pages */
+            for (const char *b : {"get_route(", "RT_BEGIN", "RT_POINTS", "RT_END", "RT_ABORT", "RT_LIST", "RT_GET", "RT_DEL", "NAV_", "CFG_"}) {
+                const bool found = has(text, b);
+                if (found) std::fprintf(stderr, "routes pages: %s names %s\n", f.c_str(), b);
+                CHECK(!found);
+            }
+            /* reading, planning and sending: in atlas_route_send.cpp only */
+            if (!send_file)
+                for (const char *b : {"plan_route_send(", "list_routes(", "send_route(", "rte_.conf ="}) {
+                    const bool found = has(text, b);
+                    if (found) std::fprintf(stderr, "routes pages: %s calls %s outside atlas_route_send.cpp\n", f.c_str(), b);
+                    CHECK(!found);
+                }
+            /* the confirmed send is a type of atlas_app.hpp's state and of the send file, nowhere else */
+            if (f != "atlas_app.hpp" && !send_file) CHECK(!has(text, "ConfirmedRouteSend"));
+            confirms += count_in(text, "rte_.conf = atlas::navlink::confirm(rte_.plan);");
+            sends += count_in(text, "client->send_route(");
+            lists += count_in(text, "client->list_routes(");
+            if (f != "atlas_app.hpp") do_sends += count_in(text, "route_do_send();");
+        }
+        CHECK_EQ(confirms, 1u);   /* the one confirm of a route plan */
+        CHECK_EQ(sends, 1u);      /* the one route write */
+        CHECK_EQ(lists, 1u);      /* the one listing of the device's routes (read only) */
+        CHECK_EQ(do_sends, 1u);   /* route_do_send() is called from the Send preview's Send button alone */
+        const std::string rsend = test_read_file(app + "/src/ui/atlas_route_send.cpp");
+        CHECK(has(rsend, "if (!v.blocked) acts[1] = [this] { route_do_send(); };   /* the only way to a write */"));
+        CHECK(has(rsend, "void AtlasApp::route_do_send()\n{\n    if (sub_ != Sub::RoutePreview || !rte_.plan.ok()) return;"));
+        CHECK(!has(rsend, "client->send(") && !has(rsend, "WP_"));
+        CHECK(has(test_read_file(app + "/src/ui/atlas_app.hpp"), "void route_do_send();"));
+        /* the focus of the Send preview starts on Cancel: Enter alone never sends */
+        CHECK(has(rsend, "if (!t114_.buttons.empty()) t114_focus_button(t114_.buttons[0]);"));
+        /* the waypoint pages stay as they were: no route operation in them */
+        {
+            const std::string t114ui = test_read_file(app + "/src/ui/atlas_t114.cpp");
+            for (const char *b : {"send_route(", "list_routes(", "plan_route_send(", "ConfirmedRouteSend", "rte_.conf"}) CHECK(!has(t114ui, b));
+        }
+        /* the Routes pages: no Bluetooth, no transport, no network, no process; the scenes' made-up routes exist only in the harness build */
+        const char *const route_ui[] = {"atlas_routes.cpp", "atlas_route_edit.cpp", "atlas_routes_map.cpp", "atlas_route_send.cpp", "atlas_routes_io.cpp",
+                                        "atlas_routes_demo.hpp", "atlas_routes_demo.cpp"};
+        for (const char *f : route_ui) {
+            const std::string text = test_read_file(app + "/src/ui/" + f);
+            CHECK(!text.empty());
+            for (const char *b : {"bluez", "BlueZ", "socket(", "popen(", "system(", "fork(", "curl_", "navlink_put(", ".write(", "Transport"}) {
+                const bool found = has(text, b);
+                if (found) std::fprintf(stderr, "routes pages: %s contains %s\n", f, b);
+                CHECK(!found);
+            }
+            if (std::string(f) != "atlas_route_send.cpp") CHECK(!has(text, "client->"));
+            /* no log line holds a name, a path or a position: counts only */
+            std::size_t at = 0;
+            while ((at = text.find("log_line(", at)) != std::string::npos) {
+                const std::size_t end = text.find(";\n", at);
+                const std::string call = text.substr(at, end - at);
+                const bool leak = has(call, ".c_str()") || has(call, "name") || has(call, "path") || has(call, "dir") || has(call, "lat") || has(call, "lon");
+                if (leak) std::fprintf(stderr, "routes log leaks: %s\n", call.c_str());
+                CHECK(!leak);
+                at += 9;
+            }
+        }
+        CHECK(has(test_read_file(app + "/src/ui/atlas_routes_demo.cpp"), "#ifdef CDK_APP_DIR"));
+        CHECK(has(test_read_file(app + "/src/ui/atlas_routes.cpp"), "#ifdef CDK_APP_DIR\n    if (demo_) {   /* the scenes: made-up routes"));
+        /* the lines on the map: magenta with a white edge, in the app's own layer */
+        const std::string rmap = test_read_file(app + "/src/ui/atlas_routes_map.cpp");
+        CHECK(has(rmap, "lv_draw_line(") && has(rmap, "kMagentaPx = 5") && has(rmap, "constexpr std::uint32_t kMagenta = 0xD946EF;"));
+        /* the menu row and its key */
+        CHECK(has(rt, "kRowRoutes = \"Routes\""));
+        CHECK(has(test_read_file(app + "/src/ui/atlas_places.cpp"), "key(\"U\"), ValueTone::Muted, kMnRoutes, RowAffordance::Open"));
+        /* the route fixtures are made up: the open sea (12.3 N, 65.4 E) */
+        for (const char *f : {"coast-walk.gpx", "mixed.gpx", "README.md"}) CHECK(!test_read_file(app + "/tests/fixtures/routes/" + f).empty());
+    }
     /* no tile server of the OSM Foundation anywhere in the app's sources */
     for (const char *f : {"/src/ui/atlas_app.cpp", "/src/ui/atlas_sources.cpp", "/src/ui/atlas_import.cpp",
                           "/src/ui/atlas_settings.cpp", "/src/core/source_model.cpp"})

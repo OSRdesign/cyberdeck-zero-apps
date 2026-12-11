@@ -139,12 +139,18 @@ void request_whitelist()
             ++allowed;
             CHECK(!f.empty());
         } else {
-            CHECK(f.empty());   /* no delete (0x11), route (0x2x), navigation (0x3x), configuration, track message can be built */
+            CHECK(f.empty());   /* no delete (0x11, 0x24), navigation (0x3x), configuration, track message can be built */
         }
     }
-    CHECK_EQ(allowed, 5);
+    /* 0.7.0: the five waypoint messages and the six route messages of the upload and the read-only listing, nothing else */
+    CHECK_EQ(allowed, 11);
     CHECK(request_allowed(kHello) && request_allowed(kWpPut) && request_allowed(kWpPut2) && request_allowed(kWpList) && request_allowed(kWpList2));
-    CHECK(!request_allowed(0x11) && !request_allowed(0x24) && !request_allowed(0x30) && !request_allowed(0x32) && !request_allowed(0x50));
+    CHECK(request_allowed(kRtBegin) && request_allowed(kRtPoints) && request_allowed(kRtEnd) && request_allowed(kRtAbort) && request_allowed(kRtList) &&
+          request_allowed(kRtGet));
+    CHECK(!request_allowed(0x11) && !request_allowed(0x24) && !request_allowed(0x30) && !request_allowed(0x31) && !request_allowed(0x32) &&
+          !request_allowed(0x33) && !request_allowed(0x40) && !request_allowed(0x41) && !request_allowed(0x50) && !request_allowed(0x02) &&
+          !request_allowed(0x03) && !request_allowed(0x15) && !request_allowed(0x27));
+    CHECK(kRtBegin == 0x20 && kRtPoints == 0x21 && kRtEnd == 0x22 && kRtAbort == 0x23 && kRtList == 0x25 && kRtGet == 0x26);
 }
 
 void stream_reassembly()

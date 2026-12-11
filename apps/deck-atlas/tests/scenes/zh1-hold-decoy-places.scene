@@ -1,0 +1,30 @@
+# The 3 s hold with a second pointer listed first that never presses (DECKATLAS_DECOY_POINTER=1): on a board the
+# launcher toolkit's compatibility-window pointer is that one. Before the fix the hold read only the first pointer and
+# never fired (the release acted as a tap). The hold opens the options; its release does not act as a tap (the list stays).
+# Synthetic only: places made up round the demonstration GPS's point by src/core/places_demo.cpp.
+title Hold 3 s with a decoy pointer: Places list
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_DECOY_POINTER 1
+env DECKATLAS_VIEW_FIXTURE 16
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_PLACES n47
+
+wait 2800
+key p
+wait 800
+expect textpart "Hold 3 s: options"
+hold "Cafe" 3400
+wait 600
+shot 01-options-by-hold
+expect text "Show on map"
+expect text "Esc closes"
+key esc
+wait 400
+shot 02-list-again
+expect textpart "Hold 3 s: options"
+expect textpart "47 of 2000 places"

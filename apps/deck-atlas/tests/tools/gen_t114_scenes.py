@@ -103,16 +103,21 @@ def to_t114_key():
     return ["keyboards 1", "key t", LINK]
 
 
+MENU_TO_T114 = 4   # Places, Tracks, Record track, Routes (0.7.0), BLE GPS waypoints: below the sheet's edge on some screens, so the keys bring it up
+
+
 def to_t114_touch():
-    return ['tap "Menu"', "wait 500", 'tap "BLE GPS waypoints"', "wait 400", 'tap "BLE GPS waypoints"', LINK]
+    # a highlighted row acts on the first tap
+    return ['tap "Menu"', "wait 500"] + [DOWN] * MENU_TO_T114 + ["wait 400", 'tap "BLE GPS waypoints"', LINK]
 
 
 # ---------------------------------------------------------------------------------------------------- entry points
 scene("menu", "Map menu with the BLE GPS waypoints row (keyboard: key T), then the page", ["wait 1800", "keyboards 1", "key ctrl+o", "wait 600", "shot 01-menu"] +
-      T("Places (47)", "BLE GPS waypoints", "Esc closes") + WIF("Add here", "Follow me") + ["key esc", "wait 400", "key t", LINK, "shot 02-page"] + T("Connected") + CARD_ROWS,
+      T("Places (47)", "Esc closes") + WIF("BLE GPS waypoints", "Add here", "Follow me") + [DOWN] * MENU_TO_T114 + ["wait 400", "shot 01b-row"] + T("BLE GPS waypoints") +
+      ["key esc", "wait 400", "key t", LINK, "shot 02-page"] + T("Connected") + CARD_ROWS,
       places="n47", gps=True)
 scene("menu-touch", "Map menu opened by the Menu button (no key letters), the row opens the page", ['wait 1800', 'tap "Menu"', "wait 600", "shot 01-menu"] +
-      T("Places (47)", "BLE GPS waypoints") + ['tap "BLE GPS waypoints"', "wait 400", 'tap "BLE GPS waypoints"', LINK, "shot 02-page"] + T("Connected") + CARD_ROWS +
+      T("Places (47)") + WIF("BLE GPS waypoints") + [DOWN] * MENU_TO_T114 + ["wait 400", 'tap "BLE GPS waypoints"', LINK, "shot 02-page"] + T("Connected") + CARD_ROWS +
       ["key esc", "wait 600", "shot 03-back-on-map", "expect noquit"], places="n47", gps=True)
 OPEN_CAFE = ["key p", "wait 700", 'tap "Cafe"', "wait 400", 'tap "Cafe"', "wait 600"]   # the Sort row is highlighted first: the first tap selects, the second opens
 scene("place-row", "Place page: the Send to BLE GPS row after Edit position; Enter opens the T114 page, which goes on to the preview of this place", ["wait 1500"] + OPEN_CAFE +

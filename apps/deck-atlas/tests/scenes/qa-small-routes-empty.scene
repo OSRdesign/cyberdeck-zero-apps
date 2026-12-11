@@ -1,0 +1,33 @@
+# Deck Atlas, Routes (0.7.0): Routes list, empty: No routes yet, what a route is, 0 of 100 routes; New route has the focus. Synthetic only: routes and places made up round the demonstration GPS's point (src/ui/atlas_routes_demo.cpp, src/core/places_demo.cpp) and the scripted BLE GPS of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_routes_scenes.py.
+title Routes: Routes list, empty: No routes yet, what a route is, 0 of 100 routes; New route has the focus
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_ROUTES none
+env DECKATLAS_PLACES sample
+
+wait 2400
+keyboards 1
+key u
+wait 800
+shot 01-empty
+expect whole "No routes yet"
+expect whole "0 of 100 routes"
+expect whole "Import GPX"
+expect whole "New route"
+expect textpart "A route is an ordered list of points"
+expect textpart "spots you pick on the map"
+key enter
+wait 900
+shot 02-editor
+expect text "Add here"
+expect text "Add place"
+expect text "Points"
+expect text "Undo"
+expect text "Done"

@@ -75,6 +75,8 @@ void AtlasApp::io_back()
     case Origin::Place: open_place(place_id_, place_from_map_); break;
     case Origin::Tracks: open_tracks(true); break;
     case Origin::TrackPage: open_track(trk_.page_id); break;
+    case Origin::Routes: open_routes(true); break;
+    case Origin::RoutePage: open_route(rte_.page_id); break;
     default: set_tab(Tab::Map); break;
     }
 }
@@ -91,6 +93,7 @@ void AtlasApp::open_import(Origin from)
     }
     io_origin_ = from;
     trk_.exporting = false;
+    rte_.importing = rte_.exporting = false;
     import_dir_.clear();
     open_gpx_browser("");
 }
@@ -118,6 +121,7 @@ void AtlasApp::open_gpx_browser(const std::string &path)
     if (demo_) {
         if (const char *b = std::getenv("DECKATLAS_BROWSE"); b && *b) demo_root = b;
 #ifdef CDK_APP_DIR
+        if (demo_root.empty() && rte_.importing) demo_root = std::string(CDK_APP_DIR) + "/tests/fixtures/routes";   /* the Import scenes of the routes */
         if (demo_root.empty() && trk_.demo && !trk_.demo->import_dir.empty()) demo_root = trk_.demo->import_dir;   /* the Import scenes of the tracks */
         if (demo_root.empty()) demo_root = std::string(CDK_APP_DIR) + "/tests/fixtures/places";
 #endif
@@ -159,7 +163,13 @@ void AtlasApp::gpx_browser_loaded(const std::string &path, std::vector<atlas::Br
     if (!error.empty()) lrows.push_back(ListRow::item(error, "", ValueTone::Bad, -1, RowAffordance::Info));
     const int first = static_cast<int>(lrows.size());
     for (std::size_t i = 0; i < gpx_rows_.size(); ++i) lrows.push_back(browse_row(gpx_rows_[i], static_cast<std::intptr_t>(i)));
-    lrows.push_back(ListRow::item(atlas::txt::kOnlyGpx, "", ValueTone::Muted, -1, RowAffordance::Info));
+    {   /* the sentence, or its short form where the row would cut it */
+        const cp0_ui_list_layout_t &ll = list_->layout();
+        lv_point_t p{0, 0};
+        lv_text_get_size(&p, atlas::txt::kOnlyGpx, fonts_ ? fonts_->label(ll.text_px) : cp0_ui_font_px(ll.text_px), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        const bool fits = p.x * 112 / 100 <= ll.w - 2 * ll.inset;   /* the bold of a highlighted row */
+        lrows.push_back(ListRow::item(fits ? atlas::txt::kOnlyGpx : atlas::txt::kOnlyGpxShort, "", ValueTone::Muted, -1, RowAffordance::Info));
+    }
     int sel = first;
     for (std::size_t i = 0; i < gpx_rows_.size(); ++i) {
         const atlas::RowKind k = gpx_rows_[i].kind;
@@ -202,6 +212,10 @@ void AtlasApp::gpx_browser_back()
 
 void AtlasApp::start_gpx_read(const std::string &path)
 {
+    if (rte_.importing) {   /* Import GPX of the Routes list: the file's routes (atlas_routes_io.cpp) */
+        start_routes_read(path);
+        return;
+    }
     close_dialog();
     clear_page_objects();
     sub_ = Sub::ImportReading;
@@ -346,6 +360,10 @@ void AtlasApp::show_import_preview()
 
 void AtlasApp::do_import()
 {
+    if (rte_.importing) {
+        do_import_routes();
+        return;
+    }
     if (trk_.has_tracks_in_file) {
         do_import_tracks();
         return;
@@ -379,6 +397,7 @@ void AtlasApp::open_export(Origin from, std::uint32_t one_id)
     export_one_id_ = one_id;
     export_for_t114_ = false;
     trk_.exporting = false;
+    rte_.importing = rte_.exporting = false;
     prepare_export_target();
     build_export_page();
 }
@@ -427,6 +446,10 @@ void AtlasApp::build_export_page()
     using namespace atlas;
     if (trk_.exporting) {   /* the Export page of a track or of all tracks (atlas_tracks_io.cpp) */
         build_export_tracks_page();
+        return;
+    }
+    if (rte_.exporting) {   /* the Export page of a route or of all routes (atlas_routes_io.cpp) */
+        build_export_routes_page();
         return;
     }
     if (tdlg_) close_text_dialog();
@@ -482,6 +505,7 @@ void AtlasApp::export_activate(std::intptr_t id)
     if (id == kExpWhereRow) open_folder_browser("");
     else if (id == kExpSaveRow) {
         if (trk_.exporting) export_tracks_save();
+        else if (rte_.exporting) export_routes_save();
         else export_save();
     }
 }

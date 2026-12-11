@@ -102,6 +102,7 @@ constexpr const char *kFullDialogText = "2000 places is the limit. Delete some p
 /* import */
 constexpr const char *kPickWhere = "Where is your GPX file?";
 constexpr const char *kOnlyGpx = "Only .gpx files are shown.";
+constexpr const char *kOnlyGpxShort = "Only .gpx files";   /* a row too narrow for the sentence (big type) */
 constexpr const char *kNoGpxHere = "No folders or .gpx files here";
 constexpr const char *kPreviewNew = "New";
 constexpr const char *kPreviewHere = "Already here";

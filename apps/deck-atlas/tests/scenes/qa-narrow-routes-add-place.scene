@@ -1,0 +1,38 @@
+# Deck Atlas, Routes (0.7.0): Add place: the saved places, nearest to the crosshair first; Enter adds the place as a named point. Synthetic only: routes and places made up round the demonstration GPS's point (src/ui/atlas_routes_demo.cpp, src/core/places_demo.cpp) and the scripted BLE GPS of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_routes_scenes.py.
+title Routes: Add place: the saved places, nearest to the crosshair first; Enter adds the place as a named point
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_ROUTES sample
+env DECKATLAS_PLACES sample
+
+wait 2400
+keyboards 1
+key u
+wait 800
+key down
+key enter
+wait 800
+key down
+key down
+key enter
+wait 1000
+key p
+wait 800
+shot 01-places
+expect text "Cafe"
+key enter
+wait 900
+shot 02-added
+expect textpart "13 points"
+key l
+wait 800
+key end
+wait 400
+shot 03-points

@@ -1,0 +1,45 @@
+# Deck Atlas, Routes (0.7.0): Route page: Ctrl+O, the options Rename, Export GPX, Delete; Delete asks (Cancel has the focus, one backup). Synthetic only: routes and places made up round the demonstration GPS's point (src/ui/atlas_routes_demo.cpp, src/core/places_demo.cpp) and the scripted BLE GPS of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_routes_scenes.py.
+title Routes: Route page: Ctrl+O, the options Rename, Export GPX, Delete; Delete asks (Cancel has the focus, one backup)
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_ROUTES sample
+env DECKATLAS_PLACES sample
+
+wait 2400
+keyboards 1
+key u
+wait 800
+key down
+key enter
+wait 800
+key ctrl+o
+wait 600
+shot 01-sheet
+expect text "Rename"
+expect text "Export GPX"
+expect text "Delete"
+key esc
+wait 400
+key ctrl+o
+wait 500
+key down
+key down
+key enter
+wait 700
+shot 02-delete
+expect textpart "Delete Harbour"
+expect text "Cancel"
+expect textpart "last-deleted.gpx.bak"
+key tab
+key enter
+wait 900
+shot 03-deleted
+expect text "2 of 100 routes"
+expect notext "● Harbour loop"

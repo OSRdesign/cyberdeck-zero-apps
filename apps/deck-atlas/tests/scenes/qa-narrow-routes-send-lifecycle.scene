@@ -1,0 +1,38 @@
+# Deck Atlas, Routes (0.7.0): Leaving Atlas (the launcher hides it) while a route is sent: the send is cancelled cleanly, the result says Cancelled when the app is shown again. Synthetic only: routes and places made up round the demonstration GPS's point (src/ui/atlas_routes_demo.cpp, src/core/places_demo.cpp) and the scripted BLE GPS of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_routes_scenes.py.
+title Routes: Leaving Atlas (the launcher hides it) while a route is sent: the send is cancelled cleanly, the result says Cancelled when the app is shown again
+sizes 320x480
+ppmm 630
+lifecycle
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_ROUTES long
+env DECKATLAS_PLACES sample
+env DECKATLAS_T114 ok+slow
+env DECKATLAS_BLE_DEVICE T114-GPS
+
+wait 2400
+keyboards 1
+key u
+wait 800
+key enter
+wait 800
+key ctrl+s
+wait 2600
+wait 1500
+key right
+key enter
+wait 900
+shot 01-sending
+hide
+expect hidden
+wait 1500
+show
+expect visible
+wait 1000
+shot 02-after-show
+expect text "Cancelled"

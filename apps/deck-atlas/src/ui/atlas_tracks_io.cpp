@@ -174,6 +174,7 @@ void AtlasApp::open_export_tracks(Origin from, const std::string &id, bool all)
     if (all && trk_.store->size() == 0) return;
     io_origin_ = from;
     trk_.exporting = true;
+    rte_.importing = rte_.exporting = false;
     trk_.export_all = all;
     trk_.export_id = id;
     export_for_t114_ = false;

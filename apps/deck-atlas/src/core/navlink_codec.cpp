@@ -1,11 +1,12 @@
 /*
  * SPDX-License-Identifier: MIT
  *
- * Deck Atlas, T114 waypoints (0.5.0, phase A): the NavLink codec. A port, for this app, of tools/navlink/navlink.py and
- * lib/navlink/navlink.cpp of the T114 firmware repository (MIT, OSRdesign). See navlink_codec.hpp.
+ * Deck Atlas, T114 waypoints (0.5.0, phase A) and Routes (0.7.0, P5a phase A): the NavLink codec. A port, for this app, of
+ * tools/navlink/navlink.py and lib/navlink/navlink.cpp of the T114 firmware repository (MIT, OSRdesign). See navlink_codec.hpp.
  */
 #include "navlink_codec.hpp"
 
+#include <array>
 #include <cstring>
 
 namespace atlas {
@@ -70,6 +71,22 @@ bool cobs_decode(const std::uint8_t *d, std::size_t n, Bytes &out)
     return true;
 }
 
+std::uint32_t crc32(const std::uint8_t *d, std::size_t n, std::uint32_t crc)
+{
+    static const std::array<std::uint32_t, 256> table = [] {
+        std::array<std::uint32_t, 256> t{};
+        for (std::uint32_t i = 0; i < 256; ++i) {
+            std::uint32_t c = i;
+            for (int k = 0; k < 8; ++k) c = (c & 1) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+            t[i] = c;
+        }
+        return t;
+    }();
+    std::uint32_t c = ~crc;
+    for (std::size_t i = 0; i < n; ++i) c = table[(c ^ d[i]) & 0xFF] ^ (c >> 8);
+    return ~c;
+}
+
 Bytes encode_frame(std::uint8_t type, std::uint8_t seq, const Bytes &payload)
 {
     if (payload.size() > kMaxPayload) return Bytes();
@@ -92,7 +109,20 @@ Bytes encode_frame(std::uint8_t type, std::uint8_t seq, const Bytes &payload)
 
 bool request_allowed(std::uint8_t type)
 {
-    return type == kHello || type == kWpPut || type == kWpList || type == kWpPut2 || type == kWpList2;
+    switch (type) {
+    case kHello:
+    case kWpPut:
+    case kWpList:
+    case kWpPut2:
+    case kWpList2:
+    case kRtBegin:
+    case kRtPoints:
+    case kRtEnd:
+    case kRtAbort:
+    case kRtList:
+    case kRtGet: return true;
+    default: return false;   /* the deletes, navigation, configuration, track, stream: never built */
+    }
 }
 
 Bytes encode_request(std::uint8_t type, std::uint8_t seq, const Bytes &payload)
@@ -200,9 +230,9 @@ bool utf8_ok(const std::string &s)
     return true;
 }
 
-bool name_ok(const std::string &s)
+bool text_ok(const std::string &s, std::size_t min, std::size_t max)
 {
-    if (s.empty() || s.size() > kWpNameMax) return false;
+    if (s.size() < min || s.size() > max) return false;
     for (const char ch : s) {
         const unsigned char c = static_cast<unsigned char>(ch);
         if (c < 0x20 || c == 0x7F) return false;
@@ -210,12 +240,13 @@ bool name_ok(const std::string &s)
     return utf8_ok(s);
 }
 
+bool name_ok(const std::string &s) { return text_ok(s, 1, kWpNameMax); }
+
+bool coords_ok(std::int32_t lat, std::int32_t lon) { return lat >= -900000000 && lat <= 900000000 && lon >= -1800000000 && lon <= 1800000000; }
+
 } // namespace
 
-bool waypoint_valid(const Waypoint &w)
-{
-    return w.lat >= -900000000 && w.lat <= 900000000 && w.lon >= -1800000000 && w.lon <= 1800000000 && name_ok(w.name);
-}
+bool waypoint_valid(const Waypoint &w) { return coords_ok(w.lat, w.lon) && name_ok(w.name); }
 
 std::size_t waypoint_size(const Waypoint &w, bool v2)
 {
@@ -257,6 +288,54 @@ std::size_t fit_count(const std::vector<Waypoint> &wps, std::size_t first, bool 
     return n;
 }
 
+/* ---- routes ---- */
+
+bool route_point_rec_valid(const RoutePointRec &p) { return coords_ok(p.lat, p.lon) && text_ok(p.label, 0, kRtLabelMax); }
+
+std::size_t route_point_size(const RoutePointRec &p) { return kRtPointFixed + p.label.size(); }
+
+bool encode_route_point(const RoutePointRec &p, Bytes &out)
+{
+    if (!route_point_rec_valid(p)) return false;
+    put_u32(out, static_cast<std::uint32_t>(p.lat));
+    put_u32(out, static_cast<std::uint32_t>(p.lon));
+    out.push_back(p.flags);
+    out.push_back(static_cast<std::uint8_t>(p.label.size()));
+    out.insert(out.end(), p.label.begin(), p.label.end());
+    return true;
+}
+
+std::uint32_t route_points_crc(const std::vector<RoutePointRec> &pts)
+{
+    std::uint32_t c = 0;
+    Bytes rec;
+    for (const RoutePointRec &p : pts) {
+        rec.clear();
+        if (!encode_route_point(p, rec)) return 0;
+        c = crc32(rec.data(), rec.size(), c);
+    }
+    return c;
+}
+
+bool route_header_valid(const RouteHeader &h)
+{
+    return text_ok(h.name, 1, kRtNameMax) && (h.flags & ~kRtRouteLoop) == 0 && (h.corridor == 0 || (h.corridor >= 5 && h.corridor <= 5000)) &&
+           h.npoints >= 2;
+}
+
+std::size_t rt_points_fit(const std::vector<RoutePointRec> &pts, std::size_t first, std::size_t max_payload, std::size_t limit)
+{
+    if (limit > kRtChunkMax) limit = kRtChunkMax;
+    std::size_t used = 3, n = 0;   /* start u16, count u8 */
+    for (std::size_t i = first; i < pts.size() && n < limit; ++i) {
+        const std::size_t s = route_point_size(pts[i]);
+        if (used + s > max_payload) break;
+        used += s;
+        ++n;
+    }
+    return n;
+}
+
 /* ------------------------------------------------------------------------------------------------ requests */
 
 Bytes hello_payload(const std::string &client)
@@ -290,6 +369,57 @@ bool put_payload(const std::vector<Waypoint> &wps, std::size_t first, std::size_
 Bytes list_payload(std::uint16_t start, std::uint8_t max)
 {
     Bytes p;
+    put_u16(p, start);
+    p.push_back(max);
+    return p;
+}
+
+bool rt_begin_payload(const RouteHeader &h, Bytes &out)
+{
+    out.clear();
+    if (!route_header_valid(h)) return false;
+    put_u32(out, h.id);
+    out.push_back(h.flags);
+    put_u16(out, h.corridor);
+    put_u16(out, h.npoints);
+    put_u32(out, h.length_m);
+    out.push_back(static_cast<std::uint8_t>(h.name.size()));
+    out.insert(out.end(), h.name.begin(), h.name.end());
+    return true;
+}
+
+bool rt_points_payload(const std::vector<RoutePointRec> &pts, std::size_t first, std::size_t count, Bytes &out)
+{
+    out.clear();
+    if (count == 0 || count > kRtChunkMax || first > pts.size() || count > pts.size() - first || first > 0xFFFF) return false;
+    put_u16(out, static_cast<std::uint32_t>(first));
+    out.push_back(static_cast<std::uint8_t>(count));
+    for (std::size_t i = 0; i < count; ++i) {
+        if (!encode_route_point(pts[first + i], out)) {
+            out.clear();
+            return false;
+        }
+    }
+    if (out.size() > kMaxPayload) {
+        out.clear();
+        return false;
+    }
+    return true;
+}
+
+Bytes rt_end_payload(std::uint32_t crc)
+{
+    Bytes p;
+    put_u32(p, crc);
+    return p;
+}
+
+Bytes rt_list_payload(std::uint16_t start, std::uint8_t max) { return list_payload(start, max); }
+
+Bytes rt_get_payload(std::uint32_t id, std::uint16_t start, std::uint8_t max)
+{
+    Bytes p;
+    put_u32(p, id);
     put_u16(p, start);
     p.push_back(max);
     return p;
@@ -377,6 +507,74 @@ bool parse_list(const std::uint8_t *b, std::size_t n, bool v2, std::uint16_t &to
         out.push_back(std::move(w));
     }
     total = tot;
+    return true;
+}
+
+bool parse_rt_points(const std::uint8_t *b, std::size_t n, std::uint16_t &next_expected)
+{
+    if (n < 2) return false;
+    next_expected = static_cast<std::uint16_t>(get_u16(b));
+    return true;
+}
+
+bool parse_rt_end(const std::uint8_t *b, std::size_t n, std::uint32_t &length_m, std::uint32_t &store_rev)
+{
+    if (n < 8) return false;
+    length_m = get_u32(b);
+    store_rev = get_u32(b + 4);
+    return true;
+}
+
+bool parse_rt_list(const std::uint8_t *b, std::size_t n, std::uint16_t &total, std::vector<RouteEntry> &out)
+{
+    if (n < 3) return false;
+    const std::uint16_t tot = static_cast<std::uint16_t>(get_u16(b));
+    const std::size_t count = b[2];
+    std::size_t i = 3;
+    const std::size_t before = out.size();
+    for (std::size_t k = 0; k < count; ++k) {
+        /* id u32, flags u8, corridor u16, npoints u16, length_m u32, name str: 13 bytes and the name's length */
+        if (n - i < 14) { out.resize(before); return false; }
+        RouteEntry e;
+        e.id = get_u32(b + i);
+        e.flags = b[i + 4];
+        e.corridor = static_cast<std::uint16_t>(get_u16(b + i + 5));
+        e.npoints = static_cast<std::uint16_t>(get_u16(b + i + 7));
+        e.length_m = get_u32(b + i + 9);
+        const std::size_t nl = b[i + 13];
+        i += 14;
+        if (nl > n - i) { out.resize(before); return false; }
+        e.name.assign(reinterpret_cast<const char *>(b + i), nl);
+        i += nl;
+        out.push_back(std::move(e));
+    }
+    total = tot;
+    return true;
+}
+
+bool parse_rt_get(const std::uint8_t *b, std::size_t n, std::uint16_t &npoints, std::uint16_t &start, std::vector<RoutePointRec> &out)
+{
+    if (n < 5) return false;
+    const std::uint16_t np = static_cast<std::uint16_t>(get_u16(b));
+    const std::uint16_t st = static_cast<std::uint16_t>(get_u16(b + 2));
+    const std::size_t count = b[4];
+    std::size_t i = 5;
+    const std::size_t before = out.size();
+    for (std::size_t k = 0; k < count; ++k) {
+        if (n - i < kRtPointFixed) { out.resize(before); return false; }
+        RoutePointRec p;
+        p.lat = static_cast<std::int32_t>(get_u32(b + i));
+        p.lon = static_cast<std::int32_t>(get_u32(b + i + 4));
+        p.flags = b[i + 8];
+        const std::size_t nl = b[i + 9];
+        i += kRtPointFixed;
+        if (nl > n - i) { out.resize(before); return false; }
+        p.label.assign(reinterpret_cast<const char *>(b + i), nl);
+        i += nl;
+        out.push_back(std::move(p));
+    }
+    npoints = np;
+    start = st;
     return true;
 }
 

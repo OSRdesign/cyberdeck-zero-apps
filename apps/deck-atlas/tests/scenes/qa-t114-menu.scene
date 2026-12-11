@@ -18,9 +18,15 @@ key ctrl+o
 wait 600
 shot 01-menu
 expect text "Places (47)"
-expect text "BLE GPS waypoints"
 expect text "Esc closes"
-expect wholeif "Add here" "Follow me"
+expect wholeif "BLE GPS waypoints" "Add here" "Follow me"
+key down
+key down
+key down
+key down
+wait 400
+shot 01b-row
+expect text "BLE GPS waypoints"
 key esc
 wait 400
 key t

@@ -52,7 +52,7 @@ DOWN = "key down"
 # highlight (a key press is not a physical keyboard: the on-screen one still shows) and the list scrolls the highlighted row into view, so it can be
 # tapped at every size: a highlighted row acts on the first tap. (A drag does not do: how far it throws differs by size, and where the sheet cannot
 # scroll a drag that starts on a row ends as a tap on that row.)
-MENU_TO_ADD_HERE = 4   # Places, Tracks, Record track, BLE GPS waypoints, Add here
+MENU_TO_ADD_HERE = 5   # Places, Tracks, Record track, Routes (0.7.0), BLE GPS waypoints, Add here
 
 # ---------------------------------------------------------------------------------------------------- the map
 scene("map", "map with place markers, one selected (bubble with distance)", {"DECKATLAS_PLACES": "sample", "DECKATLAS_PLACE_SELECT": "Cafe"},
@@ -70,16 +70,16 @@ scene("map-keys", "selecting by key: ] and [ select the next and previous place,
                "shot 03-opened"] + WIF("Latitude") + ["key esc", "wait 2000", "key esc", "wait 2000", "shot 04-back-on-map", "expect noquit", "key esc", "expect quit"], gps=True)
 
 # ---------------------------------------------------------------------------------------------------- the menu
-# the Map menu (0.6.0): Places, Tracks, Record track, BLE GPS waypoints, Add here, Add at map centre, Import GPX, Export places, GPS status, Follow me;
-# Add here and the rows under it may be scrolled out of the sheet on the short screens
-MENU_ROWS = T("Places (47)", "BLE GPS waypoints", "Esc closes") + WIF("Add here", "Add at map centre", "Import GPX", "Export places", "GPS status", "Follow me")
+# the Map menu (0.7.0): Places, Tracks, Record track, Routes, BLE GPS waypoints, Add here, Add at map centre, Import GPX, Export places, GPS status,
+# Follow me; BLE GPS waypoints and the rows under it may be scrolled out of the sheet on the short screens
+MENU_ROWS = T("Places (47)", "Routes (0)", "Esc closes") + WIF("BLE GPS waypoints", "Add here", "Add at map centre", "Import GPX", "Export places", "GPS status", "Follow me")
 scene("menu", "Map menu opened by the Menu button (touch: no key letters)", {"DECKATLAS_PLACES": "n47"},
       FIRST + ["tap \"Menu\"", "wait 600", "shot 01-menu"] + MENU_ROWS + ["key esc", "wait 400", "shot 02-closed", "expect notext \"Esc closes\""], gps=True)
 scene("menu-kb", "Map menu opened by Ctrl+O (keyboard: the keys are shown), and the 3 s hold sheet", {"DECKATLAS_PLACES": "n47"},
       FIRST + ["keyboards 1", "key ctrl+o", "wait 600", "shot 01-menu-keys"] + MENU_ROWS + ["key esc", "wait 300", "key ctrl+alt+h", "wait 600", "shot 02-hold-sheet"] +
       T("Add place here", "Add at my position", "Esc closes") + WIF("Places (47)") + TP("This point:"), gps=True)
 scene("menu-nogps", "Map menu with the GPS off: no GPS status, no Follow me", {"DECKATLAS_PLACES": "sample"},
-      ["wait 1500", "keyboards 1", "key ctrl+o", "wait 600", "shot 01-menu-no-gps"] + T("Places (9)", "BLE GPS waypoints") + WIF("Add here", "Add at map centre", "Import GPX", "Export places") +
+      ["wait 1500", "keyboards 1", "key ctrl+o", "wait 600", "shot 01-menu-no-gps"] + T("Places (9)", "Routes (0)") + WIF("BLE GPS waypoints", "Add here", "Add at map centre", "Import GPX", "Export places") +
       ["expect notext \"GPS status\"", "expect notext \"Follow me\""])
 
 # ---------------------------------------------------------------------------------------------------- the list
@@ -204,10 +204,10 @@ scene("edit-position-touch", "Edit position without a keyboard: the fills with t
       ["expect notext \"Cancel\"", "expect notext \"Save\""], gps=True, feed="follow")
 
 # ---------------------------------------------------------------------------------------------------- import
-# Menu rows without a GPS and without places: Places (0), Tracks, Record track (0.6.0), BLE GPS waypoints (0.5.0), Add here, Add at map centre,
-# Import GPX: six down, Enter (Import GPX and Export places have no key letter; the rows above them are always there)
-MENU_TO_IMPORT = 6
-MENU_TO_EXPORT = 7     # Export places comes right after Import GPX when there are places
+# Menu rows without a GPS and without places: Places (0), Tracks, Record track (0.6.0), Routes (0.7.0), BLE GPS waypoints (0.5.0), Add here,
+# Add at map centre, Import GPX: seven down, Enter (Import GPX and Export places have no key letter; the rows above them are always there)
+MENU_TO_IMPORT = 7
+MENU_TO_EXPORT = 8     # Export places comes right after Import GPX when there are places
 PICKER = ["keyboards 1", "key ctrl+o", "wait 500"] + [DOWN] * MENU_TO_IMPORT + ["key enter", "wait 800"]
 # sample.gpx (tests/fixtures/places) holds one track besides its places: since 0.6.0 Import reads tracks too, so its preview is the one of places and
 # tracks ("10 places, 1 track", Import 10 + 1; the PLACES and TRACKS groups below the Import row may be scrolled out)
@@ -231,7 +231,7 @@ scene("import-full", "Import GPX into a full list: no place can be added (Over t
 
 # ---------------------------------------------------------------------------------------------------- export
 EXPORT_ROWS = W("What", "Where", "File", "Save file")
-# the menu with 9 places and no GPS: Places (9), Tracks, Record track, BLE GPS waypoints, Add here, Add at map centre, Import GPX, Export places: seven down
+# the menu with 9 places and no GPS: Places (9), Tracks, Record track, Routes, BLE GPS waypoints, Add here, Add at map centre, Import GPX, Export places: eight down
 OPEN_EXPORT = ["wait 1500", "keyboards 1", "key ctrl+o", "wait 500"] + [DOWN] * MENU_TO_EXPORT + ["key enter", "wait 800"]
 scene("export-home", "Export all places to the home folder (no stick)", {"DECKATLAS_PLACES": "sample"},
       OPEN_EXPORT + ["shot 01-export"] + EXPORT_ROWS + TP("A GPX 1.1 file with name, position") + TP("All places (9)") +

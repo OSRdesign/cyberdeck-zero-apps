@@ -9,7 +9,15 @@
  * 0.10 device (features 0x5F: WP_PUT2 and WP_LIST2 answer UNKNOWN_TYPE). Faults are knobs: replies dropped, delayed (deferred),
  * corrupted, duplicated, split into pieces, preceded by noise or replaced by raw bytes; BUSY answers; a link that goes down before
  * a request is stored, or after it is stored but before its answer goes out. It records the type of every request it received, so
- * a test can prove that nothing but the five messages of navlink_codec.hpp ever arrives.
+ * a test can prove that nothing but the messages of navlink_codec.hpp ever arrives.
+ *
+ * Routes (0.7.0): the firmware's route store and its one staging (lib/navlink/navlink.cpp rtBegin .. rtGet): RT_BEGIN checks the header
+ * and the room (max_rt, max_pts, and when route_capacity is set the bytes, 21 per point and 40 per route) and opens the staging (a new
+ * RT_BEGIN restarts it); RT_POINTS appends from next_expected (a chunk it holds is acknowledged again, its CRC counted once), answers
+ * BAD_STATE with next_expected for a chunk beyond it; RT_END checks the count, the zlib CRC-32 and the 200 km legs, then commits (a
+ * route with the same id is replaced) and answers length and store_rev; RT_ABORT drops the staging only; RT_LIST and RT_GET page what
+ * fits 235 bytes. Faults: BUSY (another client staging), a wrong CRC, a forced status, a lost request or a lost answer by type, a
+ * next_expected that lies once, a link that goes down after the N-th RT_POINTS (which drops the staging, as a disconnect does).
  */
 #pragma once
 
@@ -17,8 +25,10 @@
 #include "navlink_client.hpp"
 
 #include <atomic>
+#include <cmath>
 #include <deque>
 #include <functional>
+#include <map>
 #include <mutex>
 
 namespace fake {
@@ -46,6 +56,19 @@ public:
     int proto_ver = 1;
     std::uint32_t features_override = 0;   /* nonzero: HELLO says this */
 
+    /* routes */
+    struct StoredRoute {
+        RouteHeader h;                 /* length_m: the device's own */
+        std::vector<RoutePointRec> pts;
+    };
+    std::vector<StoredRoute> routes;
+    int max_rt = 16, max_pts = 1000;
+    std::uint32_t route_capacity = 0;  /* 0: no byte check; else stored points x 21 + 40 per route must stay within it */
+    bool staging = false;
+    RouteHeader staged;
+    std::vector<RoutePointRec> staged_pts;
+    std::uint32_t staged_crc = 0;
+
     /* faults */
     std::atomic<bool> link{true};
     int fragment = 0;                  /* >0: replies arrive in pieces of this many bytes */
@@ -66,12 +89,21 @@ public:
     bool list_drift = false;           /* every list answer's total is different (a list that never settles) */
     bool list_empty_pages = false;     /* answer pages with no records but a total (no progress) */
     Bytes raw_next_reply;              /* replaces the next reply with these bytes */
+    bool other_client_staging = false; /* another client holds the staging: route writes are answered BUSY */
+    int busy_rt_begins = 0;            /* the next N RT_BEGIN are answered BUSY */
+    int bad_crc_ends = 0;              /* the next N RT_END compare against a wrong CRC (CRC_MISMATCH, the staging is dropped) */
+    std::map<std::uint8_t, int> force_status;   /* type -> status: the next request of that type gets it, nothing done */
+    std::map<std::uint8_t, int> lose_request;   /* type -> N: the next N requests of that type never arrive */
+    std::map<std::uint8_t, int> lose_answer;    /* type -> N: the next N of that type are done but their answer is lost */
+    int lie_next_by = 0;               /* the next RT_POINTS answer says next_expected this much lower (once) */
+    int down_after_rt_points = -1;     /* after the N-th RT_POINTS was answered the link goes down (and the staging with it) */
     std::uint32_t put_time_now = 0;    /* unused by the device: the host's time is stored */
 
     /* spy */
     std::vector<std::uint8_t> types;   /* the type of every valid request, in order */
     std::vector<Bytes> payloads;
     int puts = 0;
+    int rt_points_seen = 0, rt_aborts = 0;
     std::size_t bytes_in = 0;
     std::size_t max_write = 0;         /* the longest single write received */
 
@@ -125,6 +157,26 @@ public:
             if (w.id == id) return &w;
         return nullptr;
     }
+    StoredRoute *find_route(std::uint32_t id)
+    {
+        for (StoredRoute &r : routes)
+            if (r.h.id == id) return &r;
+        return nullptr;
+    }
+    /* the link closes: the device drops a staged route (lib/navlink/navlink.cpp channelClosed) */
+    void link_down()
+    {
+        link = false;
+        staging = false;
+    }
+    /* the firmware's haversine (lib/navcore/nav.cpp distanceM) */
+    static double leg_m(const RoutePointRec &a, const RoutePointRec &b)
+    {
+        const double kRad = 3.14159265358979323846 / 180.0;
+        const double p1 = a.lat / 1e7 * kRad, p2 = b.lat / 1e7 * kRad, dp = p2 - p1, dl = (b.lon / 1e7 - a.lon / 1e7) * kRad;
+        const double h = std::sin(dp / 2) * std::sin(dp / 2) + std::cos(p1) * std::cos(p2) * std::sin(dl / 2) * std::sin(dl / 2);
+        return 2.0 * 6371008.8 * std::atan2(std::sqrt(h), std::sqrt(std::fmax(0.0, 1.0 - h)));
+    }
 
 private:
     static void u16(Bytes &o, std::uint32_t v) { o.push_back(static_cast<std::uint8_t>(v)); o.push_back(static_cast<std::uint8_t>(v >> 8)); }
@@ -132,6 +184,11 @@ private:
 
     void reply(std::uint8_t type, std::uint8_t seq, std::uint8_t status, const Bytes &body = Bytes())
     {
+        auto lost = lose_answer.find(type);
+        if (lost != lose_answer.end() && lost->second > 0) {
+            --lost->second;
+            return;
+        }
         Bytes payload;
         payload.push_back(status);
         payload.insert(payload.end(), body.begin(), body.end());
@@ -160,16 +217,305 @@ private:
 
     void request(const Frame &f)
     {
+        auto lost = lose_request.find(f.type);
+        if (lost != lose_request.end() && lost->second > 0) {
+            --lost->second;
+            return;
+        }
         types.push_back(f.type);
         payloads.push_back(f.payload);
+        auto forced = force_status.find(f.type);
+        if (forced != force_status.end() && forced->second >= 0) {
+            const int st = forced->second;
+            force_status.erase(forced);
+            reply(f.type, f.seq, static_cast<std::uint8_t>(st));
+            return;
+        }
         switch (f.type) {
         case kHello: hello(f); break;
         case kWpPut: put(f, false); break;
         case kWpPut2: put(f, true); break;
         case kWpList: list(f, false); break;
         case kWpList2: list(f, true); break;
+        case kRtBegin: rt_begin(f); break;
+        case kRtPoints: rt_points(f); break;
+        case kRtEnd: rt_end(f); break;
+        case kRtAbort: rt_abort(f); break;
+        case kRtList: rt_list(f); break;
+        case kRtGet: rt_get(f); break;
         default: reply(f.type, f.seq, static_cast<std::uint8_t>(Status::UnknownType)); break;
         }
+    }
+
+    /* ---- routes, as lib/navlink/navlink.cpp ---- */
+
+    struct Rd {   /* a bounded reader */
+        const Bytes &b;
+        std::size_t i = 0;
+        bool ok = true;
+        std::uint32_t u(int n)
+        {
+            if (i + static_cast<std::size_t>(n) > b.size()) {
+                ok = false;
+                return 0;
+            }
+            std::uint32_t v = 0;
+            for (int k = 0; k < n; ++k) v |= static_cast<std::uint32_t>(b[i + static_cast<std::size_t>(k)]) << (8 * k);
+            i += static_cast<std::size_t>(n);
+            return v;
+        }
+        /* false: too long or past the end (MALFORMED) */
+        bool str(std::string &out, std::size_t max)
+        {
+            const std::size_t n = u(1);
+            if (!ok || n > max || i + n > b.size()) {
+                ok = false;
+                return false;
+            }
+            out.assign(reinterpret_cast<const char *>(b.data() + i), n);
+            i += n;
+            return true;
+        }
+    };
+
+    std::uint64_t route_bytes() const
+    {
+        std::uint64_t n = 0;
+        for (const StoredRoute &r : routes) n += r.pts.size() * 21u + 40u;
+        return n;
+    }
+
+    void rt_begin(const Frame &f)
+    {
+        if (other_client_staging || busy_rt_begins > 0) {
+            if (busy_rt_begins > 0) --busy_rt_begins;
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::Busy));
+            return;
+        }
+        Rd r{f.payload};
+        RouteHeader h;
+        h.id = r.u(4);
+        h.flags = static_cast<std::uint8_t>(r.u(1));
+        h.corridor = static_cast<std::uint16_t>(r.u(2));
+        h.npoints = static_cast<std::uint16_t>(r.u(2));
+        r.u(4);   /* the host's length: ignored */
+        r.str(h.name, kRtNameMax);
+        if (!r.ok) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::Malformed));
+            return;
+        }
+        if (!route_header_valid(h)) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::BadParam));
+            return;
+        }
+        const StoredRoute *old = find_route(h.id);
+        if (h.npoints > max_pts || (!old && static_cast<int>(routes.size()) >= max_rt)) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::Full));
+            return;
+        }
+        if (route_capacity) {
+            const std::uint64_t gain = h.npoints * 21u + 40u, loss = old ? old->pts.size() * 21u + 40u : 0;
+            if (route_bytes() + gain - loss > route_capacity) {
+                reply(f.type, f.seq, static_cast<std::uint8_t>(Status::Full));
+                return;
+            }
+        }
+        staging = true;   /* a new RT_BEGIN of the same client restarts the staging */
+        staged = h;
+        staged_pts.clear();
+        staged_crc = 0;
+        reply(f.type, f.seq, 0);
+    }
+
+    void rt_points(const Frame &f)
+    {
+        if (!staging) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::BadState));
+            return;
+        }
+        if (other_client_staging) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::Busy));
+            return;
+        }
+        ++rt_points_seen;
+        Rd r{f.payload};
+        const std::uint32_t start = r.u(2), count = r.u(1);
+        if (!r.ok || count == 0 || count > kRtChunkMax) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::Malformed));
+            return;
+        }
+        std::vector<RoutePointRec> in;
+        std::vector<std::size_t> off;
+        for (std::uint32_t k = 0; k < count; ++k) {
+            off.push_back(r.i);
+            RoutePointRec p;
+            p.lat = static_cast<std::int32_t>(r.u(4));
+            p.lon = static_cast<std::int32_t>(r.u(4));
+            p.flags = static_cast<std::uint8_t>(r.u(1));
+            r.str(p.label, kRtLabelMax);
+            if (!r.ok) {
+                reply(f.type, f.seq, static_cast<std::uint8_t>(Status::Malformed));
+                return;
+            }
+            if (!route_point_rec_valid(p)) {
+                reply(f.type, f.seq, static_cast<std::uint8_t>(Status::BadParam));
+                return;
+            }
+            in.push_back(p);
+        }
+        off.push_back(r.i);
+        std::uint32_t next = static_cast<std::uint32_t>(staged_pts.size());
+        auto body_of = [](std::uint32_t n) { return Bytes{static_cast<std::uint8_t>(n & 0xFF), static_cast<std::uint8_t>(n >> 8)}; };
+        if (start + count > staged.npoints) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::BadParam), body_of(next));
+            return;
+        }
+        if (start > next) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::BadState), body_of(next));
+            return;
+        }
+        const std::uint32_t skip = next - start;   /* points of this chunk already held */
+        if (skip < count) {
+            staged_crc = crc32(f.payload.data() + off[skip], off[count] - off[skip], staged_crc);
+            for (std::uint32_t k = skip; k < count; ++k) staged_pts.push_back(in[k]);
+            next = static_cast<std::uint32_t>(staged_pts.size());
+        }
+        std::uint32_t told = next;
+        if (lie_next_by > 0) {
+            told = next > static_cast<std::uint32_t>(lie_next_by) ? next - static_cast<std::uint32_t>(lie_next_by) : 0;
+            lie_next_by = 0;
+        }
+        reply(f.type, f.seq, 0, body_of(told));
+        if (down_after_rt_points == rt_points_seen) link_down();
+    }
+
+    void rt_end(const Frame &f)
+    {
+        if (!staging) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::BadState));
+            return;
+        }
+        if (other_client_staging) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::Busy));
+            return;
+        }
+        Rd r{f.payload};
+        std::uint32_t crc = r.u(4);
+        if (!r.ok) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::Malformed));
+            return;
+        }
+        if (staged_pts.size() != staged.npoints) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::BadState));
+            return;
+        }
+        if (bad_crc_ends > 0) {
+            --bad_crc_ends;
+            crc ^= 0x1u;
+        }
+        if (crc != staged_crc) {
+            staging = false;
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::CrcMismatch));
+            return;
+        }
+        double total = 0;
+        for (std::size_t k = 1; k < staged_pts.size(); ++k) {
+            const double d = leg_m(staged_pts[k - 1], staged_pts[k]);
+            if (d > 200000.0) {
+                staging = false;
+                reply(f.type, f.seq, static_cast<std::uint8_t>(Status::BadParam));
+                return;
+            }
+            total += d;
+        }
+        if ((staged.flags & 1) && staged_pts.size() > 1) total += leg_m(staged_pts.back(), staged_pts.front());
+        staged.length_m = static_cast<std::uint32_t>(total + 0.5);
+        staging = false;
+        if (StoredRoute *old = find_route(staged.id)) *old = StoredRoute{staged, staged_pts};   /* "adds or replaces" */
+        else routes.push_back(StoredRoute{staged, staged_pts});
+        ++store_rev;
+        Bytes b;
+        u32(b, staged.length_m);
+        u32(b, store_rev);
+        reply(f.type, f.seq, 0, b);
+    }
+
+    void rt_abort(const Frame &f)
+    {
+        if (other_client_staging) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::Busy));
+            return;
+        }
+        ++rt_aborts;
+        staging = false;   /* the staging only: the stored routes are not touched */
+        reply(f.type, f.seq, 0);
+    }
+
+    static void route_entry(Bytes &o, const RouteHeader &h)
+    {
+        u32(o, h.id);
+        o.push_back(h.flags);
+        u16(o, h.corridor);
+        u16(o, h.npoints);
+        u32(o, h.length_m);
+        o.push_back(static_cast<std::uint8_t>(h.name.size()));
+        o.insert(o.end(), h.name.begin(), h.name.end());
+    }
+
+    void rt_list(const Frame &f)
+    {
+        Rd r{f.payload};
+        const std::uint32_t start = r.u(2);
+        std::uint32_t limit = r.u(1);
+        if (!r.ok) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::Malformed));
+            return;
+        }
+        if (!limit) limit = 255;
+        Bytes b;
+        u16(b, static_cast<std::uint32_t>(routes.size()));
+        b.push_back(0);
+        std::uint8_t n = 0;
+        for (std::size_t i = start; i < routes.size() && n < limit; ++i) {
+            Bytes e;
+            route_entry(e, routes[i].h);
+            if (b.size() + e.size() > kMaxPayload - 1) break;
+            b.insert(b.end(), e.begin(), e.end());
+            ++n;
+        }
+        b[2] = n;
+        reply(f.type, f.seq, 0, b);
+    }
+
+    void rt_get(const Frame &f)
+    {
+        Rd r{f.payload};
+        const std::uint32_t id = r.u(4), start = r.u(2);
+        std::uint32_t limit = r.u(1);
+        if (!r.ok) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::Malformed));
+            return;
+        }
+        const StoredRoute *rt = find_route(id);
+        if (!rt) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::NotFound));
+            return;
+        }
+        if (!limit) limit = 255;
+        Bytes b;
+        u16(b, rt->h.npoints);
+        u16(b, start);
+        b.push_back(0);
+        std::uint8_t n = 0;
+        for (std::size_t i = start; i < rt->pts.size() && n < limit; ++i) {
+            Bytes e;
+            encode_route_point(rt->pts[i], e);
+            if (b.size() + e.size() > kMaxPayload - 1) break;
+            b.insert(b.end(), e.begin(), e.end());
+            ++n;
+        }
+        b[4] = n;
+        reply(f.type, f.seq, 0, b);
     }
 
     void hello(const Frame &f)
@@ -179,10 +525,10 @@ private:
         u16(b, static_cast<std::uint32_t>(max_frame));
         u32(b, features_override ? features_override : (v11 ? 0x35Fu : 0x5Fu));
         u16(b, static_cast<std::uint32_t>(max_wp));
-        u16(b, 16);
-        u16(b, 1000);
+        u16(b, static_cast<std::uint32_t>(max_rt));
+        u16(b, static_cast<std::uint32_t>(max_pts));
         u16(b, static_cast<std::uint32_t>(store.size()));
-        u16(b, 0);
+        u16(b, static_cast<std::uint32_t>(routes.size()));
         u32(b, store_rev);
         u32(b, free_bytes);
         for (int i = 0; i < 8; ++i) b.push_back(static_cast<std::uint8_t>(0xA0 + i));   /* a made-up identity */
@@ -478,7 +824,7 @@ public:
         std::lock_guard<std::mutex> l(mu_);
         connected = false;
         nav_open_ = false;
-        t114.link = false;
+        t114.link_down();
         atlas::ble::BleEvent e;
         e.kind = atlas::ble::BleEvent::Kind::ConnectionChanged;
         e.address = address;

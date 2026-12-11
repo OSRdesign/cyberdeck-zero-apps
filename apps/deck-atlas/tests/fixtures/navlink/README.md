@@ -7,7 +7,10 @@ and WP_LIST2, and the error statuses, each with the fields the reference Python 
 
 `tests/test_navlink_codec.cpp` replays every entry against `src/core/navlink_codec.*`: the request and response frames are
 re-encoded and parsed byte for byte (whole, one byte at a time, and in odd pieces), the decoded fields are compared, and the
-request payloads of the five messages Atlas speaks are rebuilt from their decoded records. The route, track, navigation and
+request payloads of the five waypoint messages are rebuilt from their decoded records. Since 0.7.0 `tests/test_navlink_routes.cpp`
+does the same for the route entries (`rt_begin`, `rt_points`, `rt_end`, `rt_list`, `rt_get`, `err_not_found`): the requests are
+rebuilt from their records (the CRC-32 of `rt_end` included), the answers are parsed and compared with the decoded fields, and the
+scripted device of `tests/fake_t114.hpp` answers the six requests with the vectors' own bytes. The track, navigation and
 store-digest entries are only checked at frame level (Atlas has no use for their bodies and does not send those messages).
 
 The vectors were made by the firmware's host simulator, not captured from a physical device (the T114 repository says so, section

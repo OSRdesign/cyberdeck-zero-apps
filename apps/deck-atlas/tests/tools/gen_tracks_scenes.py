@@ -250,7 +250,7 @@ scene("import-do", "Import both: the places and the tracks are added in one go, 
       TP("6 places and 3 tracks added, 2 skipped") + TP("9 of 200 tracks"), tracks="sample+import", gps=True)
 scene("import-tracks-only", "A file with tracks only: no Import row, the tracks' counts", to_files() + tap_file("tracks-only.gpx") + ["shot 01-preview"] + TP("3 tracks") + T("Import 3", "Cancel"), tracks="sample+import", gps=True)
 scene("import-places-only", "A file with places only is the Places import as in 0.5.0: no tracks in the preview", to_files() + tap_file("places-2026-11.gpx") + ["shot 01-preview"] + TP("6 places") + T("Import 6", "Cancel") + TP("Only places are read."), tracks="sample+import", gps=True)
-scene("import-routes", "A file with routes only: Nothing to import, the words say what Atlas reads", to_files() + tap_file("routes-only.gpx") + ["shot 01-dialog"] + T("Nothing to import", "OK") + TP("It has routes only. Atlas reads places and tracks.") + ["key enter", "wait 600"],
+scene("import-routes", "A file with routes only: Nothing to import, the words say what Atlas reads", to_files() + tap_file("routes-only.gpx") + ["shot 01-dialog"] + T("Nothing to import", "OK") + TP("It has routes only. Import it from the Routes list.") + ["key enter", "wait 600"],
       tracks="sample+import", gps=True)
 scene("import-damaged", "A damaged file: Cannot read this file, nothing changed", to_files() + tap_file("damaged.gpx") + ["shot 01-dialog"] + T("Cannot read this file", "OK") + TP("Nothing was changed.") + ["key enter", "wait 600"], tracks="sample+import", gps=True)
 scene("import-touch", "Import by touch: the row options by a hold, Import GPX, the folder, the file, the Import row's choice, then the button", [FIX] + open_list_touch(6) + ['hold "' + MK_ON + 'Morning walk" 3400', "wait 600", 'dragon "Rename" -0.3', "wait 400", 'tap "Import GPX"', "wait 400", 'tap "Import GPX"', "wait 900"] +
@@ -258,7 +258,7 @@ scene("import-touch", "Import by touch: the row options by a hold, Import GPX, t
       ["wait 600", "shot 02-choice"] +
       T("Import what?") + ['tap "Tracks only"', "wait 400", 'tap "Tracks only"', "wait 800", "shot 03-tracks-only"] + T("Import 3") + ['tap "Import 3"', "wait 2500", "shot 04-done"] + TP("3 tracks added"),
       tracks="sample+import", gps=True)
-scene("import-menu", "The Map menu's Import GPX reads tracks too (the title says Places there, as before)", [FIX, "keyboards 1", "key ctrl+o", "wait 500", DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, "key enter", "wait 900"] + TP("WHERE IS YOUR GPX FILE?") +
+scene("import-menu", "The Map menu's Import GPX reads tracks too (the title says Places there, as before)", [FIX, "keyboards 1", "key ctrl+o", "wait 500"] + [DOWN] * 7 + ["key enter", "wait 900"] + TP("WHERE IS YOUR GPX FILE?") +
       ["key enter", "wait 1200"] + tap_file("walks-2026-11.gpx") + ["shot 01-preview"] + T("Import 6 + 3") + ["key esc", "wait 800", "key esc", "wait 800", "key esc", "wait 800", "shot 02-map"], tracks="sample+import", gps=True)
 
 # ---------------------------------------------------------------------------------------------------- export

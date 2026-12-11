@@ -1,0 +1,28 @@
+# Deck Atlas, Routes (0.7.0): Send route preview: a leg is longer than 200 km: the reason, the leg. Synthetic only: routes and places made up round the demonstration GPS's point (src/ui/atlas_routes_demo.cpp, src/core/places_demo.cpp) and the scripted BLE GPS of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_routes_scenes.py.
+title Routes: Send route preview: a leg is longer than 200 km: the reason, the leg
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_ROUTES farleg
+env DECKATLAS_PLACES sample
+env DECKATLAS_T114 ok
+env DECKATLAS_BLE_DEVICE T114-GPS
+
+wait 2400
+keyboards 1
+key u
+wait 800
+key down
+key enter
+wait 800
+key ctrl+s
+wait 2600
+wait 1200
+shot 01-farleg
+expect text "A leg is longer than 200 km"

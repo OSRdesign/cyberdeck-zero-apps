@@ -1,0 +1,45 @@
+# Deck Atlas, Routes (0.7.0): A row's options with a keyboard (Ctrl+O): the keys are shown; Hide all routes hides every route. Synthetic only: routes and places made up round the demonstration GPS's point (src/ui/atlas_routes_demo.cpp, src/core/places_demo.cpp) and the scripted BLE GPS of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_routes_scenes.py.
+title Routes: A row's options with a keyboard (Ctrl+O): the keys are shown; Hide all routes hides every route
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_ROUTES sample
+env DECKATLAS_PLACES sample
+
+wait 2400
+keyboards 1
+key u
+wait 800
+key down
+key ctrl+o
+wait 600
+shot 01-sheet
+expect text "Harbour loop"
+expect text "Hide from map"
+expect text "Rename"
+expect text "Export this route"
+expect text "Hide all routes"
+key down
+key down
+key down
+key down
+key down
+key down
+wait 500
+shot 02-sheet-end
+expect text "Import GPX"
+expect text "Export all routes"
+expect text "Delete"
+key esc
+wait 400
+key h
+wait 600
+shot 03-all-hidden
+expect textpart "○ Harbour"
+expect text "○ Old town"

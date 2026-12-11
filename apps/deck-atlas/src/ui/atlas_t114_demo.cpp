@@ -108,6 +108,40 @@ public:
         if (has_token(scenario, "readlost")) drop_after_writes_ = 2;
         if (has_token(scenario, "fullreply")) fullreply_ = true;
         if (has_token(scenario, "full") || has_token(scenario, "fullstore")) t114.free_bytes = 1300;
+        /* routes (the Routes scenes, P5a): what the device already keeps and its room */
+        auto stored = [&](std::uint32_t id, const std::string &nm, int n, double bearing) {
+            fake::FakeT114::StoredRoute r;
+            r.h.id = id;
+            r.h.name = nm;
+            r.h.npoints = static_cast<std::uint16_t>(n);
+            for (int k = 0; k < n; ++k) {
+                double la = 0, lo = 0;
+                offset_point(lat, lon, bearing, 400.0 + 300.0 * k, la, lo);
+                navlink::RoutePointRec p;
+                p.lat = navlink::to_e7(la);
+                p.lon = navlink::to_e7(lo);
+                r.pts.push_back(p);
+            }
+            r.h.length_m = static_cast<std::uint32_t>(300 * (n - 1));
+            t114.routes.push_back(r);
+        };
+        if (has_token(scenario, "rtsame")) {   /* a route of the same name is there already: the amber notice, a second copy */
+            stored(0x3001, "Ridge walk", 7, 20);
+            stored(0x3002, "Harbour loop", 12, 225);
+            stored(0x3003, "Ferry pier", 4, 300);
+        } else if (has_token(scenario, "rtfull")) {   /* every route slot taken: No free route */
+            for (int k = 0; k < t114.max_rt; ++k) stored(0x3100u + static_cast<std::uint32_t>(k), "Walk " + std::to_string(k + 1), 3, 10.0 * k);
+        } else if (!has_token(scenario, "rtnone")) {
+            stored(0x3001, "Ridge walk", 7, 20);
+        }
+        if (has_token(scenario, "rtnone")) {   /* a firmware that keeps no routes: HELLO without the routes feature */
+            t114.fw = "0.10.0";
+            t114.features_override = (t114.v11 ? 0x35Fu : 0x5Fu) & ~navlink::kFeatRoutes;
+            t114.routes.clear();
+        }
+        if (has_token(scenario, "rtspace")) t114.free_bytes = 100;   /* Not enough space */
+        if (has_token(scenario, "rtlost")) rt_lost_ = true;   /* the link goes after the first points */
+        if (has_token(scenario, "rtbusy")) t114.other_client_staging = true;
     }
 
     void connect(const std::string &a) override
@@ -131,6 +165,12 @@ public:
         ++writes_;
         if (fullreply_ && t114.puts == 1) t114.force_put_status = static_cast<int>(atlas::navlink::Status::Full);   /* the second put is answered FULL */
         if (slow_ms_ > 0) next_reply_ = std::max(next_reply_, now_ms() + slow_ms_);
+        if (rt_lost_ && t114.rt_points_seen >= 1) {
+            rt_lost_ = false;
+            slow_ms_ = 0;
+            drop_link();
+            return;
+        }
         if ((drop_after_puts_ > 0 && t114.puts >= drop_after_puts_) || (drop_after_writes_ > 0 && writes_ >= drop_after_writes_)) {
             drop_after_puts_ = drop_after_writes_ = 0;
             slow_ms_ = 0;
@@ -139,7 +179,7 @@ public:
     }
 
 private:
-    bool never_connect_ = false, fullreply_ = false;
+    bool never_connect_ = false, fullreply_ = false, rt_lost_ = false;
     int slow_ms_ = 0, drop_after_puts_ = 0, drop_after_writes_ = 0, writes_ = 0;
     std::int64_t next_reply_ = 0;
 };

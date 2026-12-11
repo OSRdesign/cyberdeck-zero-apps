@@ -71,6 +71,11 @@ Three tabs: **Map**, **Sources**, **Settings**.
 | In the Tracks list: show or hide, options, rename, hide all, record | Space, Ctrl+O, Ctrl+R, H, Ctrl+N | a tap on the mark; a hold of 3 s on a row; the Record button |
 | On the Recording page: pause or resume, stop, map | Space, S, M (Esc: back, the recording goes on) | the buttons Pause / Resume, Stop, Map |
 | On the track page: show or hide, zoom to the track, rename, export | Space, G, Ctrl+R, Ctrl+E | the rows |
+| Routes list (draft 0.7.0, Map menu, under Record track) | U | the Menu button > Routes |
+| In the Routes list: show or hide, options, new route, rename, send, hide all | Space, Ctrl+O, Ctrl+N, Ctrl+R, Ctrl+S, H | a tap on the mark; a hold of 3 s on a row; the New route and Import GPX buttons |
+| On the route page: show or hide, zoom to the route, rename, export, send to the BLE GPS | Space, G, Ctrl+R, Ctrl+E, Ctrl+S (Ctrl+O: Rename, Export GPX, Delete) | the rows; a hold of 3 s: Rename, Export GPX, Delete |
+| In the route editor: add at the crosshair, add a place, the points, undo, done | Enter on the map, P, L, Backspace or Ctrl+Z, Esc (Done); arrows pan, Tab walks the map and the buttons | the buttons Add here, Add place, Points, Undo, Done; drag pans |
+| In the route's points: move up, move down, remove | Ctrl+O on a point | a hold of 3 s on a point |
 | In a dialog of two or three buttons (Stop, Leave, Return) | Tab, Right, Down / Left, Up, Shift+Tab move the ring; Enter presses the ring; Esc is the safe button | a tap on a button |
 | BLE GPS waypoints page (Map menu, row 4) | T | the Menu button > BLE GPS waypoints |
 | On the BLE GPS page: Send, Receive, Back up | Ctrl+S, Ctrl+R, Ctrl+B (or Up / Down and Enter on the rows) | a tap on the row (dimmed rows say why the BLE GPS cannot be used now) |
@@ -103,7 +108,7 @@ None (no X-Background); a send in progress is cancelled when you leave Atlas. A 
 
 ## Known limits
 
-* Raster tiles only; one source on the map at a time; no area download yet. Tracks (0.6.0): recorded only while Atlas is in front, 200 tracks of 100,000 points, no route following, no editing, no elevation chart. Places: GPX waypoints only (routes are not read), 2000 at most, no symbols (every place is a pin), no undo for a delete (one backup file). BLE GPS waypoints: send, receive and back up only; no delete and no Go to on the device, no routes; one BLE GPS at a time, the one chosen for the GPS.
+* Raster tiles only; one source on the map at a time; no area download yet. Tracks (0.6.0): recorded only while Atlas is in front, 200 tracks of 100,000 points, no route following, no editing, no elevation chart. Places: GPX waypoints only (routes are not read), 2000 at most, no symbols (every place is a pin), no undo for a delete (one backup file). BLE GPS waypoints: send, receive and back up only; no delete and no Go to on the device; one BLE GPS at a time, the one chosen for the GPS. Routes (making, editing and sending one route to the BLE GPS) are in the 0.7.0 draft, not released yet.
 * Street labels are small on the 640x480 deck; keep the display scale on Auto.
 * The GPS and `position.state` work only while the app is in front.
 * You are responsible for the terms of the maps you import and of the online sources.

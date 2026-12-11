@@ -14,7 +14,8 @@ key enter
 wait 800
 key enter
 wait 800
-# the fixtures folder holds navlink (0.5.0) and places before tiles: two down to tiles
+# the fixtures folder holds navlink (0.5.0), places and routes (0.7.0) before tiles: three down to tiles
+key down
 key down
 key down
 key enter

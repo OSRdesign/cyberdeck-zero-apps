@@ -1,0 +1,48 @@
+# Deck Atlas, Routes (0.7.0): The launcher hides Atlas while a new route is edited: the route is written then (back in front, the plate has its automatic name); Done adds no second copy. Synthetic only: routes and places made up round the demonstration GPS's point (src/ui/atlas_routes_demo.cpp, src/core/places_demo.cpp) and the scripted BLE GPS of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_routes_scenes.py.
+title Routes: The launcher hides Atlas while a new route is edited: the route is written then (back in front, the plate has its automatic name); Done adds no second copy
+sizes 320x480
+ppmm 630
+lifecycle
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_ROUTES sample
+env DECKATLAS_PLACES sample
+
+wait 2400
+keyboards 1
+key u
+wait 800
+key ctrl+n
+wait 900
+key enter
+wait 500
+key left
+key left
+key left
+key up
+key up
+wait 600
+key enter
+wait 600
+shot 01-two
+hide
+expect hidden
+wait 800
+show
+expect visible
+wait 800
+shot 02-after-show
+@640x480,800x480,720x720 expect textpart "Route 2026-12-0"
+expect text "Add here"
+key esc
+wait 1000
+shot 03-page
+key esc
+wait 900
+shot 04-list
+expect text "4 of 100 routes"

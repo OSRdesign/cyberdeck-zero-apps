@@ -22,6 +22,9 @@
  *   ble_hint=1              the first-use hint of the Bluetooth GPS page was shown
  *   tracks_on=<id>,<id>     saved tracks the user chose to show on the map (a track is shown by default only when it is the newest)
  *   tracks_off=<id>,<id>    saved tracks the user chose to hide (the newest included)
+ *   routes_on=<id>,<id>     saved routes shown on the map (a route is hidden unless the user showed it; a route made in the editor is shown)
+ *   routes_sent=<id>:<yyyymmdd>:<shape>,...   the last send of a route from this deck to the BLE GPS (the day, UTC, and the positions'
+ *                           hash then: the route page says "sent 2026-12-10" or "changed since"); a record, nothing is asked of the device
  * API keys are never in this file: the engine keeps them in its store, mode 0600.
  *
  * The folder is $DECKATLAS_CONFIG_DIR when set (tests), else $XDG_CONFIG_HOME/deck-atlas, else ~/.config/deck-atlas.
@@ -44,6 +47,13 @@ struct View {
     int zoom = 0;
 };
 
+/* The record of a route's last send from this deck (Routes, 0.7.0). */
+struct RouteSent {
+    std::string id;
+    std::string date;                   /* "20261210" (UTC) */
+    std::uint64_t shape = 0;            /* RouteInfo::shape when it was sent */
+};
+
 struct Settings {
     Units units = Units::Km;
     float scale = 0.0f;                 /* 0 = Auto, else 1, 1.5 or 2 */
@@ -60,6 +70,8 @@ struct Settings {
     std::string gps_ble_name;           /* "" unknown */
     bool ble_hint = false;              /* the first-use hint was shown */
     std::vector<std::string> tracks_on, tracks_off;   /* the user's show / hide choices of the saved tracks (ids, sorted, unique, disjoint) */
+    std::vector<std::string> routes_on;               /* the saved routes shown on the map (ids, sorted, unique) */
+    std::vector<RouteSent> routes_sent;               /* sorted by id, unique */
 };
 
 std::string serialize_settings(const Settings &s);
@@ -96,6 +108,16 @@ void set_track_shown(Settings &s, const std::string &id, bool shown);   /* an ex
 /* Forgets the choices of tracks that are not in `ids` (deleted or gone); true when something was dropped. */
 bool prune_track_choices(Settings &s, const std::vector<std::string> &ids);
 constexpr std::size_t kTrackChoicesMax = 400;
+
+/* Saved routes on the map: shown only when the user said so (Routes, 0.7.0). */
+bool route_shown(const Settings &s, const std::string &id);
+void set_route_shown(Settings &s, const std::string &id, bool shown);
+/* The last send of a route from this deck: nullptr when there was none. date: "YYYYMMDD". */
+const RouteSent *route_sent(const Settings &s, const std::string &id);
+void note_route_sent(Settings &s, const std::string &id, const std::string &date, std::uint64_t shape);
+/* Forgets the shown choices and send records of routes that are not in `ids`; true when something was dropped. */
+bool prune_route_choices(Settings &s, const std::vector<std::string> &ids);
+constexpr std::size_t kRouteChoicesMax = 200;
 
 /* A source / archive id as the engine spells them: [a-z0-9._-], 1..63 characters. */
 bool valid_id(const std::string &id);

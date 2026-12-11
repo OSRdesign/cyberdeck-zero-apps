@@ -1,0 +1,46 @@
+# Deck Atlas, Routes (0.7.0): Routes list: one-line rows (mark, name, length, chevron), the highlighted row's details under the list, the count and Import GPX, New route. Synthetic only: routes and places made up round the demonstration GPS's point (src/ui/atlas_routes_demo.cpp, src/core/places_demo.cpp) and the scripted BLE GPS of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_routes_scenes.py.
+title Routes: Routes list: one-line rows (mark, name, length, chevron), the highlighted row's details under the list, the count and Import GPX, New route
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_ROUTES sample
+env DECKATLAS_PLACES sample
+
+wait 2400
+keyboards 1
+key u
+wait 800
+shot 01-list
+expect textpart ": options"
+expect textpart "○ Dune"
+expect textpart "● Harbour"
+expect whole "3 of 100 routes"
+expect whole "Import GPX"
+expect whole "New route"
+key down
+wait 300
+shot 02-second
+expect wholeif "12 points · 4.2 km · made 2026-12-04 · on the BLE GPS: not sent" "12 points · 4.2 km · not sent"
+key space
+wait 500
+shot 03-hidden
+expect textpart "○ Harbour"
+key space
+wait 500
+expect textpart "● Harbour"
+key down
+wait 400
+expect text "● Old town"
+key tab
+wait 300
+shot 04-buttons
+key esc
+wait 700
+shot 05-map
+expect noquit

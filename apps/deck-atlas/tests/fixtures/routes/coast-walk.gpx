@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Sample maker" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>Not a route name</name></metadata>
+  <wpt lat="12.3" lon="65.4"><name>A waypoint, not a route</name></wpt>
+  <rte>
+    <name>Coast walk</name>
+    <desc>Dropped on reading</desc>
+    <extensions><rte><name>Not a route either</name><rtept lat="1" lon="1"/></rte></extensions>
+    <rtept lat="12.300000" lon="65.400000"><ele>5</ele><time>2026-12-01T09:00:00Z</time><name>Start</name><sym>Flag</sym></rtept>
+    <rtept lat="12.301000" lon="65.400000"></rtept>
+    <rtept lat="12.302000" lon="65.400000"><name>Old harbour gate</name><desc>dropped</desc></rtept>
+    <rtept lat="12.303000" lon="65.400000"><ele>not a number</ele><time>yesterday</time><name>End</name></rtept>
+  </rte>
+  <trk><name>A track, not a route</name><trkseg><trkpt lat="12.3" lon="65.4"/></trkseg></trk>
+</gpx>
