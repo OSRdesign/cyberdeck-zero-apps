@@ -69,7 +69,7 @@ namespace atlasui {
 /* = X-MinSize / X-Portrait of root/usr/share/APPLaunch/applications/deck-atlas.desktop (tests/test_package.cpp) */
 constexpr int kMinW = 480, kMinH = 320;
 constexpr int kPortraitW = 320, kPortraitH = 480;
-constexpr const char *kVersion = "0.6.0";
+constexpr const char *kVersion = "0.6.1";
 
 enum class Tab { Map = 0, Sources, Settings };
 enum class Sub { None, FileDetail, Browser, Import, Key, Shown, About, GpsStatus, PositionSource, BleChoose,
@@ -735,6 +735,8 @@ private:
     lv_obj_t *places_count_ = nullptr, *places_hint_ = nullptr, *places_add_ = nullptr, *places_note_ = nullptr;
     lv_obj_t *place_dist_ = nullptr;
     bool hold_latched_ = false;                 /* the finger that held is still down */
+    lv_indev_t *hold_indev_ = nullptr;          /* the pointer that is pressed (the one a hold follows until it lifts) */
+    lv_indev_t *decoy_pointer_ = nullptr;       /* scenes (DECKATLAS_DECOY_POINTER): a second pointer that never presses, as the launcher's */
     double hold_lat_ = 0, hold_lon_ = 0;        /* the point the hold sheet is about */
     bool cross_on_ = false;                     /* the crosshair of an Add dialog */
     double cross_lat_ = 0, cross_lon_ = 0;

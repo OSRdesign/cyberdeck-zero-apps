@@ -17,7 +17,7 @@ launcher). Each app page gives its screen size, features, keys, limits and test 
 | | App | Version | Category | What it does |
 | --- | --- | --- | --- | --- |
 | <img src="apps/cassette/icon.png" width="32" alt=""> | [**Cassette**](apps/cassette/README.md) | 0.4.3 | Tools | Tape-deck sound recorder and player (WAV, FLAC, Opus) |
-| <img src="apps/deck-atlas/icon.png" width="32" alt=""> | [**Deck Atlas**](apps/deck-atlas/README.md) | 0.6.0 | Tools | Offline map viewer, with Places (GPX, send to a BLE GPS), GPX tracks, optional online sources and a USB or Bluetooth GPS |
+| <img src="apps/deck-atlas/icon.png" width="32" alt=""> | [**Deck Atlas**](apps/deck-atlas/README.md) | 0.6.1 | Tools | Offline map viewer, with Places (GPX, send to a BLE GPS), GPX tracks, optional online sources and a USB or Bluetooth GPS |
 | <img src="apps/home-assistant/icon.png" width="32" alt=""> | [**Home Assistant**](apps/home-assistant/README.md) | 0.3.1 | Home | Client of your own Home Assistant server |
 | <img src="apps/klondike-solitaire/icon.png" width="32" alt=""> | [**Klondike Solitaire**](apps/klondike-solitaire/README.md) | 0.1.2 | Games | The classic patience game |
 | <img src="apps/markdown-notes/icon.png" width="32" alt=""> | [**Markdown Notes**](apps/markdown-notes/README.md) | 0.2.1 | Productivity | Plain Markdown notes in a folder you can sync |

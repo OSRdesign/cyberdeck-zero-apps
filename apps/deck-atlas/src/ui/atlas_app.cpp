@@ -153,6 +153,19 @@ AtlasApp::AtlasApp(lv_obj_t *screen) : screen_(screen)
              store_ ? "" : " (not open)", static_cast<int>(archives_.size()),
              demo_ ? "off (demo)" : settings_.offline ? "off (offline mode)" : "on");
     timer_ = lv_timer_create(timer_cb, 100, this);
+    /* the scenes of the 3 s hold (DECKATLAS_DECOY_POINTER=1): a second pointer made after the harness's own, so LVGL lists
+     * it first, that never presses: the launcher toolkit's compatibility-window pointer on a board, for a full-screen app */
+    if (const char *dp = std::getenv("DECKATLAS_DECOY_POINTER"); demo_ && dp && std::strcmp(dp, "1") == 0) {
+        decoy_pointer_ = lv_indev_create();
+        lv_indev_set_type(decoy_pointer_, LV_INDEV_TYPE_POINTER);
+        lv_indev_set_read_cb(decoy_pointer_, [](lv_indev_t *, lv_indev_data_t *data) {
+            data->point.x = 0;
+            data->point.y = 0;
+            data->state = LV_INDEV_STATE_RELEASED;
+        });
+        lv_indev_set_display(decoy_pointer_, lv_display_get_default());
+        log_line("decoy pointer: a second pointer that never presses, listed first");
+    }
 }
 
 AtlasApp::~AtlasApp()
@@ -169,6 +182,8 @@ AtlasApp::~AtlasApp()
     if (worker_) worker_->shutdown();
     if (timer_) lv_timer_delete(timer_);
     timer_ = nullptr;
+    if (decoy_pointer_) lv_indev_delete(decoy_pointer_);
+    decoy_pointer_ = nullptr;
     gps_stop(); /* the port closed, position.state removed */
     lv_async_call_cancel(posted_cb, this);
     if (map_ && store_) save_settings();
