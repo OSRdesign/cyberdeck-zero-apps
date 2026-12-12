@@ -245,7 +245,7 @@ void AtlasApp::gps_layout()
             py = above;
         } else {
             px = col_x - gap - plate;
-            py = top_out;
+            py = std::min(top_out, limit - plate);   /* above the credit's row when the zoom-out button reaches it (a short view: the route editor) */
             side = true;
         }
     }
@@ -282,7 +282,7 @@ void AtlasApp::gps_show_overlays()
         if (gps_layer_) lv_obj_invalidate(gps_layer_);
         return;
     }
-    if (gps_chip_state_.level == atlas::ChipLevel::Hidden) {
+    if (gps_chip_state_.level == atlas::ChipLevel::Hidden || sub_ == Sub::RouteEdit) {   /* the route editor's plate takes the chip's row */
         lv_obj_add_flag(gps_chip_, LV_OBJ_FLAG_HIDDEN);
     } else {
         gps_layout_chip();
@@ -413,7 +413,9 @@ void AtlasApp::gps_layer_cb(lv_event_t *e)
     auto *self = static_cast<AtlasApp *>(lv_event_get_user_data(e));
     lv_area_t a;
     lv_obj_get_coords(self->gps_layer_, &a);
+    self->draw_routes(lv_event_get_layer(e), a);   /* the shown routes, magenta, under the tracks; the editor's route and crosshair (atlas_routes_map.cpp) */
     self->draw_tracks(lv_event_get_layer(e), a);   /* the lines of the tracks under the dot (atlas_tracks_map.cpp) */
+    self->draw_route_edit(lv_event_get_layer(e), a);   /* the route being edited, its pins and the crosshair, over the tracks */
     self->draw_gps(lv_event_get_layer(e), a);
     self->draw_marker_extras(lv_event_get_layer(e), a);   /* the bubble, the hold ring, the crosshair (atlas_markers.cpp) */
 }

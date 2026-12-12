@@ -109,9 +109,11 @@ on Connected `client.hello()`, then `client.list_all()` (the listing is complete
 presses the preview's last button `confirm(plan)` and `client.send(*confirmed, progress, done)`. Receive is `list_all()` then `plan_receive(...)` and `places_to_add(plan)`.
 
 **Safety rules** (pinned by `tests/test_package.cpp` and the client tests):
-1. **Writes only after a confirmed preview.** `send()` takes a `ConfirmedSend`; only `confirm()` makes one; there is no other write path (one `t.write(` in the client, one `"WriteValue"` in the backend).
-2. **Never delete.** The codec builds five request types (HELLO, WP_PUT, WP_LIST, WP_PUT2, WP_LIST2) and refuses any other, so no delete, route, navigation, configuration, track or stream message exists.
-   A put on an id that the device holds overwrites that waypoint, so ids avoid every listed id (the id rule is in `navlink_plan.hpp` and `decisions.md`) and a plan is valid only against a complete listing.
+1. **Writes only after a confirmed preview.** `send()` takes a `ConfirmedSend` and `send_route()` a `ConfirmedRouteSend`; only `confirm()` makes them; there is no other write path (one `t.write(` in the client, one `"WriteValue"` in the backend).
+2. **Never delete.** The codec builds eleven request types (HELLO, WP_PUT, WP_LIST, WP_PUT2, WP_LIST2, and since 0.7.0 RT_BEGIN, RT_POINTS, RT_END, RT_ABORT, RT_LIST, RT_GET) and refuses any other, so no delete (of a waypoint or a route),
+   navigation, configuration, track or stream message exists. One write path per kind: the client writes a put only while `send()` runs and a route request only while `send_route()` runs.
+   A put on an id that the device holds overwrites that waypoint, and an RT_END on a held id replaces that route, so ids avoid every listed id (the id rules are in `navlink_plan.hpp`, `navlink_route_plan.hpp` and `decisions.md`) and a plan is valid only against a complete listing.
+   RT_ABORT drops only this client's unfinished upload (see "Routes (P5a, phase A)").
 3. **Never pair, trust, remove, scan or power the adapter.** `IBleGps` has no such call. A device that is not paired, or whose characteristics refuse the link, is NotPaired; pairing is the launcher's.
 4. **One link.** The T114 talks to one central, this deck's BlueZ; the GPS (LNS) and NavLink are two clients of it. `NavlinkBt` uses a link that is already up as it is, lets go of a link it opened only
    (and not with `keep_link`), switches its notifications off at the end.
@@ -208,6 +210,52 @@ The points of a shown saved track are read on the worker with a reader of its ow
 **Keys that are not letters of your choice.** On the deck W E R T are Up, Down, Right, Left (the raw evdev codes are the LVGL keys) and F X Z C are Up, Down, Left, Right (the navigation aliases): none of them is a command of the Tracks pages except R on the map (its echo pans the map an eighth to the right, as T does for the T114 page).
 
 **Scenes.** `python3 -I tests/tools/gen_tracks_scenes.py` (see `decisions.md` for the environment). Run them as the others: `build.sh host`; `OMP_NUM_THREADS=2` for two jobs. A scene's runtime folder keeps `settings.conf`: a re-run into the same output folder starts with the choices of the last run (the build script clears the output first).
+
+## Routes (P5a, phase A)
+
+0.7.0~draft.1 (the owner's decisions, the limits with their sources, every choice and the open questions: `decisions.md`, "Routes, P5a, phase A"). The core of making, storing, importing, exporting and sending routes, and its tests; **no page, no scene,
+nothing on the screen** yet (phase B). All files are MIT and pure (no LVGL, no engine); the routes core has no Bluetooth or NavLink code, and the NavLink route code has no file access.
+
+| Layer | Files | Role |
+| --- | --- | --- |
+| Model | `src/core/routes_model.*` | `RoutePoint`, `Route`, **every limit in one block** (Atlas: 100 routes, 2 to 5000 points, undo 50, fit floor 1 m; the device: 24-byte names, 12-byte labels, 16 routes and 1000 points when HELLO says 0, 200 km legs, 21 bytes a point + 40), lengths, box, `check_route`, `auto_route_name`, `device_route_name` / `device_point_label`, the edits and `RouteEditor` (undo) |
+| Words | `src/core/routes_text.hpp` | the core's words ("BLE GPS", never the board's name); proposals until phase B's design |
+| GPX | `src/core/routes_gpx.*` | `parse_routes_gpx` (top-level `rte` / `rtept`, `name`, `ele`, `time`; 16 MB; CannotRead, TooBig, NoRoutes) and the writer; the Places reader is unchanged and ignores routes |
+| Store | `src/core/routes_store.*` | `RoutesStore`: the Routes folder (`routes_dir()`, `DECKATLAS_ROUTES_DIR` for tests), one `route-YYYYMMDD-HHMMSS.gpx` per route, list (by name), load, add, update, rename, delete with `last-deleted.gpx.bak`, export, import plan and apply; the disk through `TrackFileIo` |
+| Fit | `src/core/routes_fit.*` | `fit_route(route, max_points)`: RDP, most important point first, first / last / named points kept, no leg over 200 km made |
+| NavLink | `src/core/navlink_codec.*`, `navlink_route_plan.*`, `navlink_client.*` | the route messages and records, the zlib CRC-32; `plan_route_send()`, `confirm()`, `ConfirmedRouteSend`, the id rule; `Client::send_route()`, `list_routes()`, `get_route()` |
+
+**How phase B will send:** HELLO, `list_routes()` read to its end, `plan_route_send(route, items, route_device_info(hello), complete)` for the preview (the cut name and labels, the points dropped by the fit, the room, the problems), and only on the preview's last button
+`confirm(plan)` and `send_route(*confirmed, progress, done)`. The upload is RT_BEGIN, the chunks (as many records as fit the frame, at most 24), RT_END with the CRC-32 of the records; a cancel or a failure before the commit sends RT_ABORT; a lost RT_END answer is checked with RT_LIST.
+RT_LIST and RT_GET are read-only and no page uses them yet.
+
+**Tests.** `tests/test_routes_model.cpp`, `test_routes_gpx.cpp`, `test_routes_store.cpp`, `test_routes_fit.cpp`, `test_navlink_routes.cpp` and the fixtures in `tests/fixtures/routes` (made up: the open sea). `tests/fake_t114.hpp` has the firmware's route store and staging with the faults (BUSY, FULL, a wrong CRC,
+forced statuses, lost requests and answers by type, a lying `next_expected`, the link down after a chunk). Run plain, with ASan + UBSan and with TSan (the same unit binary; `build.sh host` runs the plain one). `tests/test_package.cpp` pins the eleven types, the route names only in the NavLink files, the write gate,
+the private constructor and the routes core's banned tokens (phase B replaced the pin "no file of `src/ui` names a route operation" with the pins below).
+
+## Routes (P5a, phase B)
+
+0.7.0~draft.1, the pages on top of phase A (the canvas, the owner's rulings, my choices and the departures: `decisions.md`, "Routes, P5a, phase B"). Map menu > **Routes (n)** (key U): the list, the route page, the editor on the map, Points, Add place, Import GPX, Export, Send to BLE GPS.
+
+| Layer | Files | Role |
+| --- | --- | --- |
+| Words | `src/core/routes_page.*`, `src/core/routes_text.hpp` | pure: the list rows and the detail line, the card, the plate, the points, delete, import and export words |
+| Send preview | `src/core/route_send_model.*` | pure: `rsend::preview(plan, device, listing, units)` (rows, amber notes, the blocking problem), `rsend::outcome(result, ...)`, `name_on_device` |
+| Settings | `src/core/settings.*` | `routes_on` (shown on the map), `routes_sent` (id, day, shape of the last send from this deck) |
+| Pages | `src/ui/atlas_routes.cpp`, `atlas_route_edit.cpp`, `atlas_routes_io.cpp` | the list, the route page, the editor (crosshair, plate, the bar in the strip under the map), Points, Add place, import, export, keys |
+| Map | `src/ui/atlas_routes_map.cpp` | magenta 5 px with a white edge in the GPS layer, under the tracks; the editor's route, pins and crosshair over them |
+| Send | `src/ui/atlas_route_send.cpp` | **the only file that lists, plans and sends**: the BLE GPS page's session, `list_routes()`, `plan_route_send()`, the preview, `confirm()` and `send_route()` from the preview's Send alone |
+| Scenes | `src/ui/atlas_routes_demo.*`, `tests/tools/gen_routes_scenes.py` | made-up routes (`DECKATLAS_ROUTES`: `sample`, `sent`, `none`, `cjk`, `long`, `farleg`, `many`, `full`, and the tokens added to one of them: `rofail` (the routes folder cannot be written), `unreadable` (Old town's file is spoiled after the list read it); harness build only); the scripted BLE GPS's route scenarios in `DECKATLAS_T114` (`rtsame`, `rtfull`, `rtnone`, `rtspace`, `rtlost`, `rtbusy`) |
+
+**Keys.** List: Enter opens, Space shows or hides, H hides all, Ctrl+N New route, Ctrl+R Rename, Ctrl+S Send, Ctrl+O options. Route page: Space, G (zoom), Ctrl+R, Ctrl+E, Ctrl+S, Ctrl+O. Editor: Enter on the map adds at the crosshair, P Add place, L Points, Backspace or Ctrl+Z Undo, Esc Done, arrows pan, Tab walks the map and the buttons. Points: Ctrl+O or a 3 s hold.
+
+**Package pins** (`tests/test_package.cpp`): the routes words and preview are pure (no LVGL, no transport, no `confirm(`); `plan_route_send(`, `list_routes(`, `send_route(` and `rte_.conf =` only in `atlas_route_send.cpp`; exactly one `rte_.conf = atlas::navlink::confirm(rte_.plan);`, one `client->send_route(`, one `client->list_routes(`, and one call of `route_do_send();` (the preview's Send); `ConfirmedRouteSend` only in `atlas_app.hpp` and the send file; no route message name, `get_route(`, `NAV_` or `CFG_` in any page; the Routes pages have no Bluetooth, socket, process or transport; their log lines hold no name, path or position; the demo only under `CDK_APP_DIR`; the line's colour and width.
+
+**Scenes.** `python3 -I tests/tools/gen_routes_scenes.py` (44 scenes in each of the three groups). Run them as the others: `build.sh host`.
+
+**Totals of the phase B fix round** (`build.sh host`, plain): 132,641 unit checks, 0 failed (Routes 20,223, NavLink 19,850, Tracks 56,981, T114 model 310, the rest of the core 35,277; plus the 144 of the shared test-common), the plain host build (`build.sh host`; ASan + UBSan and TSan not run for this round); 848 scene files, 2,254 renders, all PASS (Routes 132 files and 352 renders: 44 scenes at the six QA sizes, at 480x320 and at 320x480). **Not tested on a board:** everything (BOARD-TESTS.md T13).
+
+**Totals of the phase B run** (`build.sh host`, plain): 132,628 unit checks, 0 failed (Routes 20,213, NavLink 19,850, Tracks 56,981, T114 model 310, the rest of the core 35,274 with the new package pins; plus the 144 of the shared test-common), the plain host build (`build.sh host`; ASan + UBSan and TSan not run for this phase); 821 scene files, 2,184 renders, all PASS (Routes 105 files and 280 renders: 35 scenes at the six QA sizes, at 480x320 and at 320x480).
 
 ## Roadmap
 

@@ -5,12 +5,12 @@ Back to the [app page](../README.md).
 ## Install
 
 Settings > Apps > Available > Deck Atlas (category Tools), or by hand:
-`sudo dpkg -i deck-atlas_0.6.1_arm64.deb` (`_amd64` on an x86-64 PC), then `sudo apt-get -f install` if a dependency is
+`sudo dpkg -i deck-atlas_0.7.0_arm64.deb` (`_amd64` on an x86-64 PC), then `sudo apt-get -f install` if a dependency is
 missing. Remove with `sudo dpkg -r deck-atlas` (your maps and settings stay).
 
 ## What it does
 
-Three tabs, switched by the strip at the bottom (or Tab / Shift+Tab); the Map tab also has the Menu button (Places: see [Places](#places-040)):
+Three tabs, switched by the strip at the bottom (or Tab / Shift+Tab); the Map tab also has the Menu button (Places: see [Places](#places-040); tracks: [GPX tracks](#gpx-tracks-060); routes: [Routes](#routes-070)):
 
 - **Map.** The engine's map widget over the whole area. Drag to pan (or the arrow keys: an eighth of the view, a half
   with Shift); zoom with the + / - buttons at the right edge, the + and - keys, Page Up / Page Down, or a double tap.
@@ -295,7 +295,7 @@ note says so. Receiving again offers only the places you unticked the first time
 
 **If you leave Atlas while a send is going (Alt+Tab, or the launcher closes it), the send is cancelled cleanly: what the device confirmed stays, nothing is half-written, and the result says Cancelled when you come back.
 
-**What Atlas does not do.** It does not delete a waypoint on the device (a full device is emptied with its own buttons), does not send routes, has no "Go to" on the device, does not pair, does not switch Bluetooth on, and does not scan. If the link is lost while sending or reading it stops and says so; nothing is half-written on your side, and what the device already has stays there.
+**What Atlas does not do.** It does not delete a waypoint on the device (a full device is emptied with its own buttons), has no "Go to" on the device, does not pair, does not switch Bluetooth on, and does not scan. If the link is lost while sending or reading it stops and says so; nothing is half-written on your side, and what the device already has stays there. Sending a route to the BLE GPS is on the route page (0.7.0, see [Routes](#routes-070)).
 
 ## GPX tracks (0.6.0)
 
@@ -352,6 +352,32 @@ is a file that could not be read at the start (a notice names it; Atlas never de
 
 **Limits.** No route following (no "follow this track", no off-track alert), no editing of points, no elevation chart, no recording in the background, no recording interval setting (5 s or 10 m), no totals across tracks, no tracks on the BLE GPS. Times are UTC. A fix without altitude gives points without height (no climb); a receiver without a date uses the deck's clock.
 
+## Routes (0.7.0)
+
+A **route** is a plan: an ordered list of points, each taken from one of your saved places or from the map's crosshair, joined by great-circle legs. Atlas makes and edits routes on the map, shows them, lists them with their length, reads and writes GPX routes (`rte`), and **sends one route to a BLE GPS** that keeps routes.
+Atlas does not navigate: no route following, no turn instructions, no off-route alert.
+
+**What was tried on a board.** seveninch (Pi 4B, 800x480): making a route, editing it, Rename, Export, Delete; the 3 s hold on every surface (injected touches); one real send to the BLE GPS: Sent, the device's free routes went from 13 to 12 of 16; the notice for a route of the same name. **Not tested on a board:** the BLE GPS switched off during a send (Link lost), Esc to cancel in the middle of a send, a real finger on the route rows, the portrait boards. The steps are in [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md), T13.
+
+**The Routes list.** Map menu > **Routes (n)** (key **U**, under Record track). Each row is a mark, the name, the length and a chevron; the mark shows or hides the route on the map (a tap on it, or **Space**). The line under the list tells the highlighted route's details; the count says "3 of 100 routes". The buttons are **New route** (Ctrl+N) and **Import GPX**; an empty list says "No routes yet".
+**Options of a row** (Ctrl+O, or a hold of 3 s): Show or Hide, Rename (Ctrl+R), Export this route, Hide all routes (H), Import GPX, Export all routes, Delete (it asks; one backup, `last-deleted.gpx.bak`). Enter, or a tap on the row, opens the **route page**.
+
+**The route page.** The header says Route and the card shows the name, **Length**, **Points**, **Legs** and **On BLE GPS** (Atlas's record of the last send from this deck: "sent <date>", "changed since" after an edit). Then **Show on map** (Space), **Zoom to route** (G), **Edit points** and **Send to BLE GPS** (Ctrl+S); Rename, Export GPX and Delete are in its options (Ctrl+O, or a hold of 3 s).
+
+**The editor.** New route, or Edit points: the map with a **crosshair** at the centre and a plate with the name, the points and the length. **Add here** (Enter) adds the point under the crosshair; **Add place** (P) offers your saved places, the nearest to the crosshair first; **Points** (L) lists the points with the distance so far (Move up, Move down, Remove point: Ctrl+O or a hold of 3 s on a point); **Undo** (Backspace or Ctrl+Z); **Done** (Esc). Drag or the arrows pan. A route needs two points: with fewer, Done asks Keep editing or Discard. The name is "Route YYYY-MM-DD HH:MM" until you rename it. A route being edited is written when Atlas is hidden or closed.
+
+**On the map.** The routes you show are drawn in **magenta, 5 px with a white edge**, under the tracks; the route in the editor is drawn over them with numbered pins.
+
+**Send to BLE GPS.** Before you start: the BLE GPS paired in the launcher and chosen in Settings > GPS receiver > Device, as for the [waypoints](#ble-gps-waypoints-050); the device's firmware must keep routes. Send to BLE GPS opens the BLE GPS link card; when the device is connected, Atlas **reads the device's routes** (read only) and shows the **preview**: the route, **Points sent** ("n of m"), the **free routes** on the device, **Added as** "a new route" or "a second copy", and amber notes (nothing on the device is changed or removed; the name cut to the 24 bytes the device keeps; the fit of a long route to the points the device keeps, the first, last and named points always kept; point labels cut to 12 bytes), or the reason it cannot be sent. **Cancel** has the focus; only **Send 1 route** writes.
+The progress has Cancel ("after this part"); the result is **Sent**, **Cancelled**, **Link lost**, **No room on the BLE GPS**, **BLE GPS in use**, **Firmware too old for routes** or **Send stopped**, with Send again where it helps. A route whose name the device already has is sent as a second copy, with an amber notice. A send that is cancelled or fails drops only its own unfinished upload on the device; leaving Atlas cancels a send.
+
+**What Atlas does not do with the device.** It never replaces or deletes a route on the device, never starts navigation and changes no setting; it sends one route at a time.
+
+**Import and export.** **Import GPX** in the Routes list opens the file browser; the preview counts **New**, **Already here**, **No points**, **Too long** and **Over the limit** and lists the routes of the file; **Import** writes the new ones (they are not shown on the map until you say so); the file is never changed. A file of more than 16 MB is refused. The Places and Tracks imports leave routes out (a routes-only file there says to import it from the Routes list).
+**Export** (one route, or all) is the Export page of Places and Tracks: What, Where (a USB stick that is really mounted, else the home folder), File, Save file.
+
+**Where the routes are kept.** `~/.local/share/cyberdeckzero/routes/`: one GPX file per route, `route-20261210-143207.gpx` (the UTC time it was made; the display name is inside the file). `last-deleted.gpx.bak` is the one backup; `<file>.gpx.damaged` a file that could not be read. At most **100 routes** of 2 to **5000 points**.
+
 ## Map files: where they come from
 
 - **MBTiles** (SQLite, raster PNG or JPEG tiles, 256 or 512 px): QGIS (*Generate XYZ tiles (MBTiles)*), `gdal_translate`
@@ -401,6 +427,7 @@ import page and the record of each file say so. Deck Atlas never downloads areas
 | `$APPLAUNCH_STATE_DIR/position.state` | the deck's position for other apps, while the GPS is on (above); removed at exit |
 | `~/.local/share/cyberdeckzero/places/places.gpx` | your places, a GPX 1.1 file (the whole store); `places.gpx.bak` is the file before your last change, `places.gpx.damaged` a copy of an unreadable one; written atomically, only by a change you make |
 | `~/.local/share/cyberdeckzero/tracks/` | your tracks: one GPX file per track (`track-20261208-143207.gpx`, the whole store; any GPX viewer opens it); `last-deleted.gpx.bak` the one backup of a delete or a discard; `<file>.gpx.damaged` a copy of a file that could not be read; `<id>.gpx.rec` the autosave of a recording that is going (removed when it is saved); written atomically, only by a recording, a rename, a delete or an import you make |
+| `~/.local/share/cyberdeckzero/routes/` | your routes: one GPX file per route (`route-20261210-143207.gpx`); `last-deleted.gpx.bak` the one backup of a delete; `<file>.gpx.damaged` a copy of a file that could not be read; written atomically, only by a change you make |
 | `~/.local/share/cyberdeckzero/maps/` | the shared map store of the engine (any app may read it; Mesh Hop will): `archives/` (imported files and their records), `tiles/` (the saved online tiles, one MBTiles per source, within the cache cap), `sources/` (your switches and keys), `state/` (daily counts and pauses) |
 
 Reset: delete `~/.config/deck-atlas` (settings) and `~/.local/share/cyberdeckzero/maps` (every map, key and saved tile). Your places are in `~/.local/share/cyberdeckzero/places` and your tracks in `~/.local/share/cyberdeckzero/tracks`: keep a copy of `places.gpx` and of the track files before you delete those folders.
@@ -423,7 +450,7 @@ if the launcher closes it, the track is saved up to then (see [GPX tracks](#gpx-
   length, and 2x is the engine's largest scale (the one over-zoom level magnifies further, blurred). Keep Auto; zoom
   15 is the first level with street names, 16-17 for house numbers. Sharper text on the deck needs 512 px ("@2x")
   tiles in the imported file (the engine draws them 1:1 at 2x) or the vector rendering of a later phase.
-- No area download (the engine's phase 0.2, Geoapify only). **Tracks (0.6.0):** recorded only while Atlas is in front; at most 200 tracks of 100,000 points; no route following, no point editing, no elevation chart, no interval setting, UTC times; the lines on the map are 3 px (saved) and 5 px (recording) whatever the screen; a file of more than 16 MB is refused. **Places:** GPX waypoints only (routes and every other tag are left out of an import and not kept), at most 2000, a file of at most 16 MB; every place is a pin (the GPX symbol text is kept and exported, not drawn); no undo for a delete (the one backup is the file before the last change); names compare ignoring ASCII case only; the 3 s hold needs a still finger (a trembling one cancels it: the Menu button does the same); search only with a physical keyboard. **BLE GPS waypoints (0.5.0):** Atlas sends, receives and backs up waypoints and nothing else: it never deletes a waypoint on the device, never pairs it, has no Go to and no routes; it talks to one BLE GPS, the one chosen for the GPS, and the device talks to one device at a time.
+- No area download (the engine's phase 0.2, Geoapify only). **Tracks (0.6.0):** recorded only while Atlas is in front; at most 200 tracks of 100,000 points; no route following, no point editing, no elevation chart, no interval setting, UTC times; the lines on the map are 3 px (saved) and 5 px (recording) whatever the screen; a file of more than 16 MB is refused. **Places:** GPX waypoints only (routes and every other tag are left out of an import and not kept), at most 2000, a file of at most 16 MB; every place is a pin (the GPX symbol text is kept and exported, not drawn); no undo for a delete (the one backup is the file before the last change); names compare ignoring ASCII case only; the 3 s hold needs a still finger (a trembling one cancels it: the Menu button does the same); search only with a physical keyboard. **BLE GPS waypoints (0.5.0):** Atlas sends, receives and backs up waypoints and nothing else: it never deletes a waypoint on the device, never pairs it, has no Go to (a route is sent from the route page, see Routes below); it talks to one BLE GPS, the one chosen for the GPS, and the device talks to one device at a time. **Routes (0.7.0):** at most 100 routes of 5000 points; no navigation or route following; one route sent at a time; Atlas never deletes or replaces a route on the device; the device keeps 24 bytes of a route name and 12 of a point label.
 - One source on the map at a time (all files, one file, or one online source); no overlay of an online source over a
   file.
 - Vector tiles (pbf), WebP and brotli / zstd PMTiles directories are refused (raster first).

@@ -14,6 +14,7 @@
 #include "keyboard_input.h"
 #include "places_text.hpp"
 #include "t114_text.hpp"
+#include "routes_text.hpp"
 #include "tracks_text.hpp"
 
 #include "cp0_map_widget.h"
@@ -140,6 +141,7 @@ AtlasApp::AtlasApp(lv_obj_t *screen) : screen_(screen)
     worker_ = std::make_unique<Worker>();
     places_start();
     tracks_start();
+    routes_start();
 
     first_view();
     /* after the first view: the callback's first call would only repeat it */
@@ -177,6 +179,7 @@ AtlasApp::~AtlasApp()
         const atlas::StopResult r = trk_.rec->stop(atlas::StopAction::Save, rec_now());
         log_line("recording: Atlas closed, %s", r.ok ? "saved" : "kept as an autosave file");
     }
+    if (rte_.editor) route_edit_autosave("closed");   /* the launcher closes Atlas while a route is being edited: the route is written (two points or more) */
     t114_end();
     if (map_) cp0_map_on_view_change(map_, nullptr, nullptr);
     if (worker_) worker_->shutdown();
@@ -467,12 +470,17 @@ void AtlasApp::set_title()
     case Sub::GpxBrowser:
     case Sub::ImportPreview:
     case Sub::ImportReading:
-        path = {"Deck Atlas", io_origin_ == Origin::Tracks || io_origin_ == Origin::TrackPage ? atlas::txt::kTitleTracks : atlas::txt::kTitlePlaces, atlas::txt::kTitleImport};
+        path = {"Deck Atlas", io_origin_ == Origin::Tracks || io_origin_ == Origin::TrackPage ? atlas::txt::kTitleTracks
+                              : io_origin_ == Origin::Routes || io_origin_ == Origin::RoutePage ? atlas::txt::kTitleRoutes : atlas::txt::kTitlePlaces,
+                atlas::txt::kTitleImport};
         break;
-    case Sub::Export: path = {"Deck Atlas", trk_.exporting ? atlas::txt::kTitleTracks : atlas::txt::kTitlePlaces, atlas::txt::kTitleExport}; break;
+    case Sub::Export:
+        path = {"Deck Atlas", trk_.exporting ? atlas::txt::kTitleTracks : rte_.exporting ? atlas::txt::kTitleRoutes : atlas::txt::kTitlePlaces, atlas::txt::kTitleExport};
+        break;
     case Sub::FolderBrowser:
         if (export_for_t114_) path = {"Deck Atlas", atlas::txt::kTitleT114, atlas::txt::kTitleBackupT114, atlas::txt::kTitleFolder};
-        else path = {"Deck Atlas", trk_.exporting ? atlas::txt::kTitleTracks : atlas::txt::kTitlePlaces, atlas::txt::kTitleExport, atlas::txt::kTitleFolder};
+        else path = {"Deck Atlas", trk_.exporting ? atlas::txt::kTitleTracks : rte_.exporting ? atlas::txt::kTitleRoutes : atlas::txt::kTitlePlaces, atlas::txt::kTitleExport,
+                     atlas::txt::kTitleFolder};
         break;
     case Sub::Tracks: path = {"Deck Atlas", atlas::txt::kTitleTracks}; break;
     case Sub::Track: path = {"Deck Atlas", atlas::txt::kTitleTracks, atlas::txt::kTitleTrack}; break;
@@ -482,11 +490,21 @@ void AtlasApp::set_title()
     case Sub::T114Pick: path = {"Deck Atlas", atlas::txt::kTitleT114, atlas::txt::kTitleSendT114, atlas::txt::kTitlePickPlaces}; break;
     case Sub::T114Preview:
     case Sub::T114Run:
+        if (t114_.goal == T114Goal::Route) {   /* Routes > Send route: the BLE GPS pages of a route's send */
+            path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleSendRoute};
+            break;
+        }
         path = {"Deck Atlas", atlas::txt::kTitleT114, t114_.goal == T114Goal::Send ? atlas::txt::kTitleSendT114
                                                        : t114_.goal == T114Goal::Receive ? atlas::txt::kTitleReceiveT114 : atlas::txt::kTitleBackupT114};
         break;
     case Sub::T114Recv: path = {"Deck Atlas", atlas::txt::kTitleT114, atlas::txt::kTitleReceiveT114}; break;
     case Sub::T114Backup: path = {"Deck Atlas", atlas::txt::kTitleT114, atlas::txt::kTitleBackupT114}; break;
+    case Sub::RouteList: path = {"Deck Atlas", atlas::txt::kTitleRoutes}; break;
+    case Sub::Route: path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleRoute}; break;   /* the name is in the card (the header's font has no glyphs for every script) */
+    case Sub::RouteEdit: path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleEditRoute}; break;
+    case Sub::RoutePoints: path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleEditRoute, atlas::txt::kTitleRoutePoints}; break;
+    case Sub::RoutePlace: path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleEditRoute, atlas::txt::kTitleAddPlace}; break;
+    case Sub::RoutePreview: path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleSendRoute}; break;
     case Sub::GpsStatus:
         path = {"Deck Atlas", kTab[status_nav_.origin() == atlas::StatusOrigin::Settings ? 2 : 0], "GPS status"};
         break;
@@ -516,6 +534,10 @@ void AtlasApp::clear_page_objects()
     trk_.rp_value.clear();
     trk_.rp_unit.clear();
     trk_.rp_detail.clear();
+    for (lv_obj_t *o : {rte_.detail, rte_.more})   /* the Routes pages' lines outside the page box */
+        if (o) lv_obj_delete(o);
+    rte_.detail = rte_.more = rte_.count = nullptr;
+    if (rte_.plate || rte_.edit_shrink) route_edit_leave();   /* the editor's plate and its smaller view */
     list_.reset();
     field_.reset();
     text_.reset();
@@ -635,6 +657,12 @@ void AtlasApp::close_sub()
     case Sub::T114Run: t114_cancel(); return;
     case Sub::T114Recv:
     case Sub::T114Backup: t114_open_page(); return;
+    case Sub::RouteList: set_tab(Tab::Map); return;
+    case Sub::Route: open_routes(true); return;
+    case Sub::RouteEdit: route_edit_done(); return;
+    case Sub::RoutePoints:
+    case Sub::RoutePlace: open_route_editor(); return;
+    case Sub::RoutePreview: t114_leave(); return;
     default: break;
     }
     if (was == Sub::GpsStatus) { /* Esc: back to where the page was opened from (Settings or the map) */
@@ -745,6 +773,7 @@ void AtlasApp::tick()
     if (credit_pending_) update_attribution();
     gps_tick(now);
     rec_tick(now);
+    routes_tick();
     pointer_poll(now);
     osk_cover();
     if (read_count_ && sub_ == Sub::ImportReading) {
@@ -872,7 +901,8 @@ void AtlasApp::view_cb(void *user, double lat, double lon, int zoom)
     self->settings_.view.lon = lon;
     self->settings_.view.zoom = zoom;
     if (self->follow_.on_view_change(lat, lon, zoom, cp0_map_get_scale(self->map_))) self->on_follow_off();
-    if (self->gps_layer_ && (self->settings_.gps || !self->trk_.shown.empty() || (self->trk_.rec && self->trk_.rec->active())))
+    if (self->gps_layer_ && (self->settings_.gps || !self->trk_.shown.empty() || (self->trk_.rec && self->trk_.rec->active()) || !self->rte_.shown.empty() ||
+                             self->sub_ == Sub::RouteEdit))
         lv_obj_invalidate(self->gps_layer_); /* the dot and the lines of the tracks move with the map */
     if (self->credit_) lv_obj_invalidate(self->credit_); /* the scale bar follows the zoom and the latitude */
     self->update_chip();

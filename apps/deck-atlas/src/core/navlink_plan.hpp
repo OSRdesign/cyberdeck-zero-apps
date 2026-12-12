@@ -65,7 +65,7 @@ std::int16_t alt_from_ele(bool has_ele, double metres);          /* rounded; -32
 std::uint8_t symbol_for(const std::string &gpx_sym);             /* the 16 registered names and common Garmin / OsmAnd names, case and edge blanks ignored; 0 unknown */
 std::string sym_text(std::uint8_t symbol);                       /* "Flag", "Home", ...; "" for 0 and unregistered values */
 std::uint32_t time_for(const Place &p);                          /* UTC seconds, 0 when unknown or not in 1..2^32-1 */
-std::uint32_t crc32(const std::uint8_t *d, std::size_t n);       /* zlib's */
+/* crc32(): zlib's, navlink_codec.hpp */
 std::uint32_t base_id(const std::string &cut_name, double lat, double lon);
 /* The first free id from base on (see the id rule); taken is a sorted-or-not list of ids to avoid. */
 std::uint32_t free_id(std::uint32_t base, const std::vector<std::uint32_t> &taken);

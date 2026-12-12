@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Sample maker" xmlns="http://www.topografix.com/GPX/1/1">
+  <rte><name>海辺の散歩道と灯台</name>
+    <rtept lat="12.310000" lon="65.400000"><name>灯台</name></rtept>
+    <rtept lat="12.310000" lon="65.401000"/>
+  </rte>
+  <rte><name>One point only</name><rtept lat="12.32" lon="65.4"/></rte>
+  <rte><name>With a bad point</name>
+    <rtept lat="12.330000" lon="65.400000"/>
+    <rtept lat="95.000000" lon="65.400000"/>
+    <rtept lon="65.400000"/>
+    <rtept lat="12.331000" lon="65.400000"/>
+  </rte>
+  <rte><rtept lat="12.34" lon="65.4"/><rtept lat="12.341" lon="65.4"/></rte>
+  <rte><name>Empty</name></rte>
+</gpx>

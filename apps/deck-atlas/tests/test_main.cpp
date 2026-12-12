@@ -103,6 +103,14 @@ int main()
     test_tracks_overlay();
     test_tracks_page();
     std::printf("deck-atlas tracks tests: %d checks\n", g_pass - before_tracks);
+    const int before_routes = g_pass;
+    test_routes_model();
+    test_routes_gpx();
+    test_routes_store();
+    test_routes_fit();
+    test_navlink_routes();
+    test_routes_page();
+    std::printf("deck-atlas routes tests: %d checks\n", g_pass - before_routes);
     test_package();
     std::printf("deck-atlas core tests: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;

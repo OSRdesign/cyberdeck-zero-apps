@@ -1,0 +1,39 @@
+# Deck Atlas, Routes (0.7.0): New route (Ctrl+N): Add here twice with the map moved between; Done saves it with an automatic name and opens its page. Synthetic only: routes and places made up round the demonstration GPS's point (src/ui/atlas_routes_demo.cpp, src/core/places_demo.cpp) and the scripted BLE GPS of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_routes_scenes.py.
+title Routes: New route (Ctrl+N): Add here twice with the map moved between; Done saves it with an automatic name and opens its page
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_ROUTES sample
+env DECKATLAS_PLACES sample
+
+wait 2400
+keyboards 1
+key u
+wait 800
+key ctrl+n
+wait 900
+shot 01-new
+expect textpart "New route"
+key enter
+wait 500
+key left
+key left
+key left
+key up
+key up
+wait 600
+key enter
+wait 600
+shot 02-two
+expect textpart "2 points"
+key esc
+wait 1000
+shot 03-saved
+expect text "Zoom to route"
+expect textpart "Route saved"

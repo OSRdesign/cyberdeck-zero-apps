@@ -103,21 +103,7 @@ std::uint32_t time_for(const Place &p)
     return static_cast<std::uint32_t>(p.time);
 }
 
-std::uint32_t crc32(const std::uint8_t *d, std::size_t n)
-{
-    static const std::vector<std::uint32_t> table = [] {
-        std::vector<std::uint32_t> t(256);
-        for (std::uint32_t i = 0; i < 256; ++i) {
-            std::uint32_t c = i;
-            for (int k = 0; k < 8; ++k) c = (c & 1) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
-            t[i] = c;
-        }
-        return t;
-    }();
-    std::uint32_t c = 0xFFFFFFFFu;
-    for (std::size_t i = 0; i < n; ++i) c = table[(c ^ d[i]) & 0xFF] ^ (c >> 8);
-    return c ^ 0xFFFFFFFFu;
-}
+/* crc32: zlib's, in navlink_codec.cpp (the route upload carries it too) */
 
 std::uint32_t base_id(const std::string &cut_name, double lat, double lon)
 {

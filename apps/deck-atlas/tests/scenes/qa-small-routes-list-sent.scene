@@ -1,0 +1,23 @@
+# Deck Atlas, Routes (0.7.0): Routes list: the details say a route is on the BLE GPS (a send recorded on this deck). Synthetic only: routes and places made up round the demonstration GPS's point (src/ui/atlas_routes_demo.cpp, src/core/places_demo.cpp) and the scripted BLE GPS of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_routes_scenes.py.
+title Routes: Routes list: the details say a route is on the BLE GPS (a send recorded on this deck)
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_ROUTES sample+sent
+env DECKATLAS_PLACES sample
+
+wait 2400
+keyboards 1
+key u
+wait 800
+key down
+wait 300
+shot 01-sent
+expect textpart "sent 2026-12-05"
+expect wholeif "12 points · 4.2 km · made 2026-12-04 · on the BLE GPS: sent 2026-12-05" "12 points · 4.2 km · sent 2026-12-05"

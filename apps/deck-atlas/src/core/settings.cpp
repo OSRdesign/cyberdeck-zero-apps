@@ -67,6 +67,31 @@ std::vector<std::string> split(const std::string &s, char sep)
     return out;
 }
 
+/* "YYYYMMDD": eight digits */
+bool valid_sent_date(const std::string &d)
+{
+    if (d.size() != 8) return false;
+    for (char c : d)
+        if (c < '0' || c > '9') return false;
+    return true;
+}
+
+bool parse_hex64(const std::string &s, std::uint64_t &out)
+{
+    if (s.empty() || s.size() > 16) return false;
+    std::uint64_t v = 0;
+    for (char c : s) {
+        int d = -1;
+        if (c >= '0' && c <= '9') d = c - '0';
+        else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
+        else if (c >= 'A' && c <= 'F') d = c - 'A' + 10;
+        if (d < 0) return false;
+        v = (v << 4) | static_cast<std::uint64_t>(d);
+    }
+    out = v;
+    return true;
+}
+
 std::string scale_name(float s)
 {
     if (s <= 0.0f) return "auto";
@@ -128,6 +153,17 @@ std::string serialize_settings(const Settings &s)
     };
     id_list("tracks_on", s.tracks_on);
     id_list("tracks_off", s.tracks_off);
+    id_list("routes_on", s.routes_on);
+    {
+        std::string v;
+        for (const RouteSent &r : s.routes_sent) {
+            if (!valid_id(r.id) || !valid_sent_date(r.date)) continue;
+            char hex[24];
+            std::snprintf(hex, sizeof hex, "%llx", static_cast<unsigned long long>(r.shape));
+            v += (v.empty() ? "" : ",") + r.id + ":" + r.date + ":" + hex;
+        }
+        if (!v.empty()) out += "routes_sent=" + v + "\n";
+    }
     if (!s.terms.empty()) {
         out += "terms=";
         for (std::size_t i = 0; i < s.terms.size(); ++i) out += (i ? "," : "") + s.terms[i];
@@ -192,6 +228,19 @@ Settings parse_settings(const std::string &text)
             dst.clear();
             for (const std::string &id : split(value, ','))
                 if (valid_id(id) && dst.size() < kTrackChoicesMax && !std::binary_search(dst.begin(), dst.end(), id)) dst.insert(std::upper_bound(dst.begin(), dst.end(), id), id);
+        } else if (key == "routes_on") {
+            s.routes_on.clear();
+            for (const std::string &id : split(value, ','))
+                if (valid_id(id) && s.routes_on.size() < kRouteChoicesMax && !std::binary_search(s.routes_on.begin(), s.routes_on.end(), id))
+                    s.routes_on.insert(std::upper_bound(s.routes_on.begin(), s.routes_on.end(), id), id);
+        } else if (key == "routes_sent") {
+            s.routes_sent.clear();
+            for (const std::string &item : split(value, ',')) {
+                const std::vector<std::string> p = split(item, ':');
+                std::uint64_t shape = 0;
+                if (p.size() == 3 && valid_id(p[0]) && valid_sent_date(p[1]) && parse_hex64(p[2], shape) && s.routes_sent.size() < kRouteChoicesMax)
+                    note_route_sent(s, p[0], p[1], shape);
+            }
         } else if (key == "terms") {
             s.terms.clear();
             for (const std::string &id : split(value, ','))
@@ -235,6 +284,58 @@ bool prune_track_choices(Settings &s, const std::vector<std::string> &ids)
             } else {
                 ++i;
             }
+        }
+    }
+    return dropped;
+}
+
+bool route_shown(const Settings &s, const std::string &id) { return std::binary_search(s.routes_on.begin(), s.routes_on.end(), id); }
+
+void set_route_shown(Settings &s, const std::string &id, bool shown)
+{
+    if (!valid_id(id)) return;
+    const auto at = std::lower_bound(s.routes_on.begin(), s.routes_on.end(), id);
+    const bool there = at != s.routes_on.end() && *at == id;
+    if (shown && !there && s.routes_on.size() < kRouteChoicesMax) s.routes_on.insert(at, id);
+    if (!shown && there) s.routes_on.erase(at);
+}
+
+const RouteSent *route_sent(const Settings &s, const std::string &id)
+{
+    const auto at = std::lower_bound(s.routes_sent.begin(), s.routes_sent.end(), id, [](const RouteSent &r, const std::string &k) { return r.id < k; });
+    return at != s.routes_sent.end() && at->id == id ? &*at : nullptr;
+}
+
+void note_route_sent(Settings &s, const std::string &id, const std::string &date, std::uint64_t shape)
+{
+    if (!valid_id(id) || !valid_sent_date(date)) return;
+    const auto at = std::lower_bound(s.routes_sent.begin(), s.routes_sent.end(), id, [](const RouteSent &r, const std::string &k) { return r.id < k; });
+    if (at != s.routes_sent.end() && at->id == id) {
+        at->date = date;
+        at->shape = shape;
+        return;
+    }
+    if (s.routes_sent.size() >= kRouteChoicesMax) return;
+    s.routes_sent.insert(at, RouteSent{id, date, shape});
+}
+
+bool prune_route_choices(Settings &s, const std::vector<std::string> &ids)
+{
+    bool dropped = false;
+    for (std::size_t i = 0; i < s.routes_on.size();) {
+        if (std::find(ids.begin(), ids.end(), s.routes_on[i]) == ids.end()) {
+            s.routes_on.erase(s.routes_on.begin() + static_cast<std::ptrdiff_t>(i));
+            dropped = true;
+        } else {
+            ++i;
+        }
+    }
+    for (std::size_t i = 0; i < s.routes_sent.size();) {
+        if (std::find(ids.begin(), ids.end(), s.routes_sent[i].id) == ids.end()) {
+            s.routes_sent.erase(s.routes_sent.begin() + static_cast<std::ptrdiff_t>(i));
+            dropped = true;
+        } else {
+            ++i;
         }
     }
     return dropped;

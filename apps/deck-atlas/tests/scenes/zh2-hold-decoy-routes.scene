@@ -1,0 +1,35 @@
+# The 3 s hold with a second pointer listed first that never presses (DECKATLAS_DECOY_POINTER=1), as zh1, on the
+# Routes list; its release does not act as a tap (the page does not open). Synthetic only: routes and places made up round the demonstration GPS's point
+# (src/ui/atlas_routes_demo.cpp, src/core/places_demo.cpp).
+title Hold 3 s with a decoy pointer: Routes list
+sizes 320x480
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_DECOY_POINTER 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_ROUTES sample
+env DECKATLAS_PLACES sample
+
+wait 2400
+tap "Menu"
+wait 600
+tap "Routes (3)"
+wait 400
+tap "Routes (3)"
+wait 800
+dragon "● Harbour loop" -0.3
+wait 700
+hold "● Old town" 3400
+wait 600
+shot 01-sheet
+expect text "Rename"
+expect text "Export this route"
+key esc
+wait 400
+shot 02-list-again
+expect textpart "Hold 3 s: options"
+expect notext "Zoom to route"

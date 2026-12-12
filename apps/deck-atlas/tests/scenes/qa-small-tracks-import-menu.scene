@@ -21,6 +21,7 @@ key down
 key down
 key down
 key down
+key down
 key enter
 wait 900
 expect textpart "WHERE IS YOUR GPX FILE?"

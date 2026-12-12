@@ -1,0 +1,37 @@
+# Deck Atlas, Routes (0.7.0): Routes list by touch: a tap on a row's mark shows or hides the route, a tap on the highlighted row opens its page. Synthetic only: routes and places made up round the demonstration GPS's point (src/ui/atlas_routes_demo.cpp, src/core/places_demo.cpp) and the scripted BLE GPS of the harness (src/ui/atlas_t114_demo.hpp).
+# Written by tests/tools/gen_routes_scenes.py.
+title Routes: Routes list by touch: a tap on a row's mark shows or hides the route, a tap on the highlighted row opens its page
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_ROUTES sample
+env DECKATLAS_PLACES sample
+
+wait 2400
+tap "Menu"
+wait 600
+tap "Routes (3)"
+wait 400
+tap "Routes (3)"
+wait 800
+shot 01-list
+expect textpart "Hold 3 s: options"
+expect notext "Ctrl+O: options"
+dragon "● Harbour loop" -0.3
+wait 700
+tap "● Old town"
+wait 400
+shot 02-highlighted
+expect textpart "6 points"
+tap "● Old town"
+wait 800
+shot 03-page
+expect text "Zoom to route"
+expect text "Edit points"
+expect textpart "n map"
+expect wholeif "Send to BLE GPS"

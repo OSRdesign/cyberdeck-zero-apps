@@ -32,6 +32,6 @@ wait 1800
 shot 01-dialog
 expect text "Nothing to import"
 expect text "OK"
-expect textpart "It has routes only. Atlas reads places and tracks."
+expect textpart "It has routes only. Import it from the Routes list."
 key enter
 wait 600

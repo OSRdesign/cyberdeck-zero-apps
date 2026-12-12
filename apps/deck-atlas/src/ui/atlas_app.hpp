@@ -37,6 +37,8 @@
 #include "atlas_navlink_bt.hpp"
 #include "navlink_client.hpp"
 #include "t114_model.hpp"
+#include "navlink_route_plan.hpp"   /* the route plan's types only: plan_route_send and confirm are called in atlas_route_send.cpp alone */
+#include "routes_store.hpp"
 #include "tracks_overlay.hpp"
 #include "tracks_page.hpp"
 #include "tracks_recorder.hpp"
@@ -69,19 +71,21 @@ namespace atlasui {
 /* = X-MinSize / X-Portrait of root/usr/share/APPLaunch/applications/deck-atlas.desktop (tests/test_package.cpp) */
 constexpr int kMinW = 480, kMinH = 320;
 constexpr int kPortraitW = 320, kPortraitH = 480;
-constexpr const char *kVersion = "0.6.1";
+constexpr const char *kVersion = "0.7.0";
 
 enum class Tab { Map = 0, Sources, Settings };
 enum class Sub { None, FileDetail, Browser, Import, Key, Shown, About, GpsStatus, PositionSource, BleChoose,
                  Places, Place, EditPos, GpxBrowser, ImportPreview, ImportReading, Export, FolderBrowser,
                  T114, T114Choose, T114Pick, T114Preview, T114Run, T114Recv, T114Backup,
-                 Tracks, Track, Recording };
-/* where the Places pages that can start from several places (Import, Export) return to; Tracks and TrackPage: the Tracks list and a track's page */
-enum class Origin { Map, List, Place, Tracks, TrackPage };
+                 Tracks, Track, Recording,
+                 RouteList, Route, RouteEdit, RoutePoints, RoutePlace, RoutePreview };
+/* where the Places pages that can start from several places (Import, Export) return to; Tracks and TrackPage: the Tracks list and a track's page;
+ * Routes and RoutePage: the Routes list and a route's page */
+enum class Origin { Map, List, Place, Tracks, TrackPage, Routes, RoutePage };
 
 /* Where a send came from and where Esc on its preview goes back to (T114 waypoints, atlas_t114.cpp). */
 enum class T114Back { Choose, Pick, Origin };
-enum class T114Goal { Send, Receive, Backup };
+enum class T114Goal { Send, Receive, Backup, Route };   /* Route: a route's Send to BLE GPS (atlas_route_send.cpp) uses the link card and the run page */
 
 /* Everything the T114 pages keep: the Bluetooth session and the NavLink client (made when a T114 page opens, gone when the pages are left), what
  * the pages show and the plans. */
@@ -107,6 +111,7 @@ struct T114Ui {
     atlas::navlink::RecvPlan rplan;
     std::vector<atlas::navlink::Waypoint> dev;
     bool running = false, stopping = false;
+    bool writing = false;                         /* a route send is writing (the run page says Sending; atlas_route_send.cpp) */
     std::size_t done = 0, total = 0;
     std::string current;
     lv_obj_t *bar = nullptr, *count = nullptr, *head = nullptr, *hint = nullptr, *cur = nullptr, *cap = nullptr, *bar_box = nullptr, *line = nullptr;
@@ -192,6 +197,52 @@ struct TracksUi {
     /* export */
     bool exporting = false, export_all = false;
     std::string export_id;
+};
+
+/* Everything the Routes pages keep (atlas_routes*.cpp, atlas_route_edit.cpp, atlas_route_send.cpp; docs/decisions.md "Routes, P5a, phase B"). */
+struct DemoRoutes;   /* harness only (atlas_routes_demo.hpp) */
+struct RoutesUi {
+    std::unique_ptr<atlas::TrackFileIo> io;
+    std::unique_ptr<atlas::RoutesStore> store;
+    std::string dir;
+    bool ready = false;                    /* the first read of the folder is done */
+    bool busy = false;                     /* a worker job holds the store (an import, an export) */
+    atlas::RoutesLoadReport report;
+    /* the list page */
+    std::vector<std::string> row_ids, row_detail, row_detail_short;
+    lv_obj_t *detail = nullptr, *count = nullptr, *more = nullptr;
+    int press_row = -1, press_x = 0;       /* a press on this list row, at x inside the row */
+    std::int64_t press_ms = 0;
+    std::string list_sel_id, page_id, last_sheet_id;
+    /* the map layer: the points of the shown routes (read on the worker), as a one-segment track the overlay draws */
+    std::map<std::string, ShownTrack> shown;
+    /* the editor */
+    std::unique_ptr<atlas::RouteEditor> editor;
+    std::string edit_id;                   /* "" a new route */
+    std::string edit_name;
+    lv_obj_t *plate = nullptr;
+    std::shared_ptr<atlas::Track> edit_track;
+    std::string edit_key;
+    atlas::OverlayResult edit_ov;
+    int edit_ver = 0;                      /* counts the edits: the line is made again when it changes */
+    int edit_shrink = 0;                   /* the view's height given up to a second row of buttons */
+    int points_sel = 0;
+    bool away_saved = false;               /* the editor's route was written when Atlas left the front (once until it is back) */
+    std::vector<std::uint32_t> pick_ids;   /* the place picker's rows */
+    /* the send (the link and the run page are the T114 pages'; atlas_route_send.cpp) */
+    std::string send_id;
+    atlas::Route send_route;
+    atlas::navlink::RoutePlan plan;
+    atlas::navlink::RouteDeviceInfo dev_info;
+    std::optional<atlas::navlink::ConfirmedRouteSend> conf;
+    std::vector<atlas::navlink::RouteEntry> dev;
+    /* import and export */
+    bool importing = false;                /* the Import pages read routes (the Routes list's Import GPX) */
+    atlas::RoutesGpxResult file;
+    atlas::RoutesImportPlan iplan;
+    bool exporting = false, export_all = false;
+    std::string export_id;
+    std::shared_ptr<DemoRoutes> demo;
 };
 
 /* One imported archive as the pages show it (the engine's listing). */
@@ -387,6 +438,7 @@ private:
     void ask_text_dialog(const std::string &title, const std::vector<std::string> &lines, const std::string &text, bool select_all,
                          const std::string &hint, const std::string &primary, std::function<std::string(const std::string &)> submit);
     void close_text_dialog();
+    void text_dialog_message(const std::string &text, bool error, bool note = false);   /* the line under the field: wrapped (one line while the keyboard is up) */
     void ask_rename(std::uint32_t id);
     void ask_add(const std::vector<std::string> &lines, double lat, double lon, bool has_ele, double ele);
     void begin_add(bool here);                             /* Add here / Add at map centre, with the gates (limit, fix) */
@@ -575,6 +627,78 @@ private:
     void prepare_export_target();                          /* the Where choice of Export, shared by Back up the T114 */
     void export_return();                                  /* the Where browser is done: back to the page it came from */
 
+    /* ---- Routes (atlas_routes.cpp, atlas_route_edit.cpp, atlas_routes_map.cpp, atlas_route_send.cpp, atlas_routes_io.cpp; docs/decisions.md "Routes, P5a, phase B") */
+    void routes_start();                                   /* the store's folder, the read on the worker */
+    void routes_loaded(atlas::RoutesLoadReport report);
+    void routes_changed();                                 /* the list changed (saved, renamed, deleted, imported): pages, layer */
+    bool routes_ok() const { return rte_.ready && rte_.store; }
+    void routes_tick();
+    void open_routes(bool keep_state);                     /* the list page (Map menu > Routes, key U) */
+    void build_routes_list();
+    void refill_routes_list(bool reset);
+    void routes_activate(std::intptr_t id);
+    void routes_selected(int index);
+    void routes_detail();
+    void routes_bind_taps();
+    std::string route_on_gps_text(const std::string &id) const;
+    bool route_is_shown(const std::string &id) const;
+    void set_route_shown(const std::string &id, bool shown);
+    void toggle_route_shown(const std::string &id);
+    void hide_all_routes();
+    void open_routes_sheet(const std::string &id);         /* a row's options (id "": the list's own) */
+    void open_route(const std::string &id);                /* the route page */
+    void build_route_page();
+    void route_activate(std::intptr_t id);
+    void open_route_page_sheet();
+    void zoom_to_route(const std::string &id);
+    void ask_route_rename(const std::string &id);
+    void confirm_route_delete(const std::string &id);
+    void delete_route(const std::string &id);
+    bool routes_key(const key_item &item);
+    void routes_hold(int x, int y);                        /* the 3 s hold on a Routes page's list */
+    void route_footer(const std::string &left, const std::vector<std::string> &labels, int primary, std::vector<std::function<void()>> acts);   /* a null act: the button is dimmed */
+    void route_view_shrink(int px);                        /* the map's view gives up px at its bottom (the editor's second row of buttons); 0 restores it */
+    lv_obj_t *route_bar_button(lv_obj_t *parent, const std::string &label, std::size_t index, bool on, bool grow);   /* a button of t114_.buttons (acts by index) */
+    int route_footer_height(const std::string &left, const std::vector<std::string> &labels) const;   /* the footer's height, its count line included when it needs one */
+    void route_ring(bool forward);                         /* Tab: the list (when there is one) and the footer's buttons */
+    /* the editor (atlas_route_edit.cpp) */
+    void route_new();
+    void route_edit(const std::string &id);
+    void open_route_editor();                              /* the editor on the map (crosshair, plate, button bar) */
+    void route_edit_layout();
+    void route_edit_leave();                               /* the view and the map's controls as they were */
+    void route_edit_plate();
+    void route_add_here();
+    void route_undo();
+    void route_edit_done();
+    bool route_edit_autosave(const char *why);             /* the app closed or sent away while editing: the route written, the editor stays */
+    void route_edit_changed();
+    void open_route_points();
+    void refill_route_points(int sel);
+    void open_route_point_sheet(int index);
+    void open_route_place();
+    void route_place_activate(std::intptr_t id);
+    /* the map layer (atlas_routes_map.cpp) */
+    void sync_shown_routes();
+    void load_shown_route(const std::string &id);
+    void draw_routes(lv_layer_t *layer, const lv_area_t &area);
+    void draw_route_edit(lv_layer_t *layer, const lv_area_t &area);
+    /* the send (atlas_route_send.cpp: the only file that reads the device's routes and writes one) */
+    void route_send(const std::string &id);                /* Send to BLE GPS: the link card, the device's list, then the preview */
+    void route_read();
+    void route_read_done(const atlas::navlink::RouteListResult &r);
+    void show_route_preview();
+    void route_do_send();
+    void route_send_done(const atlas::navlink::RouteSendResult &r);
+    /* import and export (atlas_routes_io.cpp) */
+    void open_routes_import();
+    void start_routes_read(const std::string &path);
+    void show_routes_import_preview();
+    void do_import_routes();
+    void open_export_routes(Origin from, const std::string &id, bool all);
+    void build_export_routes_page();
+    void export_routes_save();
+
     /* ---- Settings tab (atlas_settings.cpp) */
     void build_settings();
     std::vector<cp0::ui::ListRow> settings_rows() const;
@@ -608,6 +732,8 @@ private:
     int credit_top_ = -1;        /* y of the top of the credit's plate in the view (the buttons stay above it), -1 none */
     int credit_y_ = 0, credit_h_ = 0;      /* the drawing object's place in the view */
     int map_h_ = 0, reserve_ = 0;          /* the widget's height = view_h_ + reserve_ (the extra lies below the view, clipped) */
+    int map_top_ = 0;                      /* the route editor's short view: the widget (and the overlay layer) also reach this far above the view, clipped, so
+                                              the engine's zoom buttons (centred in the widget) come up into the view; 0 elsewhere. map_h_ includes it */
 
     /* GPS: the reader (a fake port in demonstration mode), position.state, follow mode, what the overlays show now */
     std::unique_ptr<atlas::GpsPortSys> gps_ports_;
@@ -772,6 +898,7 @@ private:
     double pos_orig_ele_ = 0, pos_fill_ele_ = 0;
     int places_saved_ctx_ = 0;
     bool pos_err_ = false, pos_caption_ = false, tcompact_ = false, tdlg_plain_ = false;   /* tdlg_plain_: a text dialog with no word of the T114 (a track's name) */
+    bool tdlg_tones_ = false;   /* the Routes rename: the hint grey and the BLE GPS note amber (the toolkit's line is green) */
     lv_obj_t *pos_act_ = nullptr, *pos_cancel_ = nullptr, *pos_save_ = nullptr;
     bool pos_user_scroll_ = false;
     int pos_pad_[3] = {-1, -1, -1};   /* the page body's own top, bottom and row padding, kept while the on-screen keyboard squeezes the page */
@@ -803,6 +930,7 @@ private:
     bool export_for_t114_ = false;              /* the Export pages' Where choice is for Back up the T114 */
     T114Ui t114_;
     TracksUi trk_;
+    RoutesUi rte_;
     /* the export */
     std::string export_dir_, export_file_;
     atlas::ExportTarget export_default_;

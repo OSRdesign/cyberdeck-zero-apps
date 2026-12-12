@@ -657,3 +657,156 @@ noele, notime, near, import, damaged, recover, recover2, none; rec, rec-paused, 
 ## Wording: BLE GPS, not T114 (0.6.0~draft.2, 2026-12-09)
 
 The owner's decision: the Bluetooth GPS can be any capable device, the T114 is just one, so the screens name the device and the feature **BLE GPS**. Changed (all in `src/core/t114_text.hpp`, `places_text.hpp`, `places_model.cpp`, `t114_model.cpp`, `src/ui/atlas_t114.cpp`): the Map menu row **BLE GPS waypoints** (key T stays), the header titles **BLE GPS**, **Send places** and **GPS backup** (the shortest honest words: "Send to BLE GPS" and "BLE GPS backup" do not fit before the Esc at 640x480 and 480x480; "Receive" is unchanged), the rows Send places to BLE GPS, Receive from BLE GPS, Back up the BLE GPS to a file, Send to BLE GPS, the link card's states and help ("No BLE GPS chosen", "Pair the BLE GPS in Settings > Bluetooth..."), the dialogs ("BLE GPS in use", "No room on the BLE GPS", "Cannot read the BLE GPS"), the preview and receive words ("of 8 on the BLE GPS", "Marks made on the BLE GPS"), the 24-byte note and the delete text, and the device-name fallback. The longer words take more room: the BLE GPS page's rows fall back to their shorter words ("Send places", "Back up to a file", and the new "Receive" for "Receive from BLE GPS", which was cut with dots at 480x480) at more sizes than before, by the same rule (`t114_label`: the longest words that fit with the row's value). Kept as **T114**, because they mean the Heltec T114 and its firmware: "This T114 has firmware 0.9.2. Atlas needs 0.10.0 or newer to send places.", "T114 firmware 0.10.0 keeps no time..." (send and receive), "Update the T114." (the versions are the T114 firmware's). Kept unchanged: the code names (files, namespaces, `t114_*`, `kRowT114`, `Sub::T114`), the NavLink protocol names, the setting keys, the demo device name "T114-GPS" (what the real one advertises), and the history above and in the older CHANGELOG entries. The backup file name changed: `gps-<date>.gpx`, was `t114-<date>.gpx` (owner's decision, 2026-12-09: "change prefix to gps"; the name collision rule, -2 for a name that exists, is unchanged).
+
+## Routes, P5a, phase A: the core (0.7.0~draft.1, 2026-12-10)
+
+Make a route in Atlas, keep it as a GPX file, and send it to the BLE GPS (P5a). **Phase A is the core and its tests only: no page, no scene, no map drawing, nothing visible.** Phase B is the UI.
+Nothing in the launcher, `cp0_lvgl` unchanged, nothing in the registry or `packages/` (`app.json` keeps `"draft": true`).
+
+### Owner decisions for P5a (given with the brief), applied
+
+- **A route** is an ordered list of points taken from saved Places or from taps on the map, joined by great-circle legs (`leg_length_m`, the haversine of `places_geo`).
+- **Upload only through a previewed, confirmed Send:** `Client::send_route()` takes a `ConfirmedRouteSend`, which only `navlink::confirm(const RoutePlan &)` makes (its constructor is private). One write path, as for waypoints.
+- **No delete on the device and no navigation start:** the route delete (0x24), NAV_GOTO and every other navigation, configuration, track and stream message are not in the codec; `encode_request()` refuses them; `tests/test_package.cpp` pins the type list.
+- **RT_LIST and RT_GET are read-only in the core** and no page calls them (pinned: no file of `src/ui` names a route operation, the route plan or a routes header).
+- **Wording: "BLE GPS", never "T114"** in every new text (`src/core/routes_text.hpp`, pinned).
+- **Atlas holds 100 routes** (`kRoutesMax`).
+- **Every limit in one place,** with its source: the block at the top of `src/core/routes_model.hpp` (the wire sizes stay in `navlink_codec.hpp` and are tied to that block by `static_assert`).
+
+### The limits and why (all in `routes_model.hpp`)
+
+The spec is `docs/NAVLINK.md` of the T114 firmware repository (firmware 0.11.0); the quotes are verbatim.
+
+| Limit | Value | Source |
+| --- | --- | --- |
+| Routes in Atlas | 100 | the owner's decision |
+| Points of one route in Atlas | 5000 | NAVLINK.md 6.3, table "Storage": "Points per route" 1000 on the T114, 5000 on the ESP32 plan; the largest per-route number the spec names, so an Atlas route fits every device the spec describes once the fit cuts it to that device's HELLO `max_pts` |
+| Points of a route, at least | 2 | the firmware answers BAD_PARAM to an RT_BEGIN of fewer (`lib/navlink/navlink.cpp` rtBegin); 6.5 says "a route needs at least two points" of its NMEA routes |
+| Route name on the device | 24 bytes | 5.4: "name `str` at most 24 bytes" (cut at a character boundary, trailing blanks dropped, a notice in the plan) |
+| Point label on the device | 12 bytes | 5.4: "label \| str \| at most 12 bytes" (the same cut) |
+| Device routes, points, when HELLO says 0 | 16, 1000 | 6.3 (the T114 column) |
+| Longest leg | 200 km | 5.5: "refuses a route with a leg over 200 km (`BAD_PARAM`)", 6.1: "Legs longer than 200 km are rejected at upload"; measured as the device does (haversine, atan2 form, R = 6 371 008.8 m, 6.1) |
+| Device bytes of a route | 21 per point + 40 | 6.3: "routes are fixed 21 byte point records"; the 40 is the firmware's worst-case route header in its free-space check (`routeFits`); the spec only says "Free-space checks before `RT_BEGIN`" (6.4) |
+| Points per RT_POINTS | 24, and what fits 236 bytes | the firmware answers MALFORMED above 24 (`rtPoints`; the reference tool's chunk is 24; 5.3 only says `count:u8`) and the frame (`kMaxPayload`): 23 points without labels, fewer with |
+| Undo steps of the editor | 50 | mine: an undo step is one inverse edit (a few dozen bytes), 50 covers a long editing session; no spec |
+| Fit floor | 1 m | mine: once every dropped point is within 1 m of the kept line no more points are kept (a GPS fix is good to a few metres) |
+| Routes read from one GPX file | 1000 | as the tracks reader (`kRoutesParseKeep`); the rest are counted as "over the limit" |
+
+### What Phase A built (all in `apps/deck-atlas`)
+
+- `src/core/routes_model.*`: `RoutePoint`, `Route`, the limits, lengths (Atlas' great circle and the device's own leg formula), the box, `check_route`, the auto name "Route YYYY-MM-DD HH:MM" (as tracks), the device cuts (`device_route_name`, `device_point_label`), the edits (add, insert, remove, move up and down) and `RouteEditor` with its undo.
+- `src/core/routes_text.hpp`: the core's words. Proposed only; no page shows them yet, and Phase B's design may change them.
+- `src/core/routes_gpx.*`: a third tokenizer next to the Places and Tracks ones (the same helpers of `gpx_xml.hpp`; the Places reader is not touched and still ignores routes, tested on every fixture): top-level `rte` / `rtept` with `name`, `ele`, `time`; waypoints, tracks and `extensions` are counted or skipped; the writer writes `name`, `ele`, `time` only.
+- `src/core/routes_store.*`: the Routes folder (`~/.local/share/cyberdeckzero/routes`, `DECKATLAS_ROUTES_DIR` for tests), one GPX file per route (`route-YYYYMMDD-HHMMSS.gpx`), the tracks store's rules (atomic writes, damaged files renamed, one delete backup, export of one or all in parts under 15 MB, import with the preview counts). It reuses `TrackFileIo`.
+- `src/core/routes_fit.*`: the fit to a device's points (below).
+- `src/core/navlink_codec.*`: the route records and messages (RT_BEGIN 0x20, RT_POINTS 0x21, RT_END 0x22, RT_ABORT 0x23, RT_LIST 0x25, RT_GET 0x26), `kFeatRoutes`, the zlib CRC-32 (moved here from `navlink_plan.cpp`, which used it for the waypoint ids; the same function, the same results). 0x24 is missing on purpose.
+- `src/core/navlink_route_plan.*`: `plan_route_send()`, `RoutePlan`, `ConfirmedRouteSend`, `confirm()`, the id rule.
+- `src/core/navlink_client.*`: `send_route()`, `list_routes()`, `get_route()`, the outcomes NotFound and CrcMismatch.
+
+### Decisions of this phase (mine, for the owner's review)
+
+| Subject | Decision | Why |
+| --- | --- | --- |
+| **Route id on the device** | `crc32("atlas-route:" + device name + ":" + points + ":" + round(lat0 * 1e5) + ":" + round(lon0 * 1e5)) & 0x7FFFFFFF` (0 becomes 1), then, while the device lists that id, + 1 (31 bits, skipping 0). A plan needs a complete RT_LIST; `confirm()` refuses any other. | An RT_END on an id the device holds REPLACES that route (5.5, and the firmware), which would delete the old one: the owner allows no delete. **Conflict with the spec:** 8.1 says "Ids must be stable so a re-upload replaces instead of duplicating". Atlas follows the owner: sending a route twice makes a second copy (`RoutePlan::same_on_device` lets the preview say so). |
+| **Repeats** | Consecutive points at the same position at the wire's precision (1e-7 degree) are merged before anything else; a name moves to the point kept. | 8.1: "consecutive duplicate points removed"; a zero-length leg helps nobody. |
+| **Fit** | Ramer-Douglas-Peucker on the local plane of the reference `tools/navlink/gpx.py` (x = lon cos(lat0) R, y = lat R), in its "most important point first" form: the first, last and named points always kept; then the farthest dropped point, until the device's `max_pts` or the 1 m floor; a kept segment over 200 km is split first, at the point nearest its middle. More named points than `max_pts` is an error ("Too many named points"), never a silent drop. | 8.1 simplifies GPX tracks with RDP and "the first and last point are always kept"; a named point is one the user chose. The progressive form gives the best route of at most N points in one pass instead of trying tolerances. |
+| **Point flags** | Announce (bit 0) on a named point between the first and the last; never "must reach" (bit 1). Route flags 0 (no loop), corridor 0 (the device's default), `length_m` 0 (the device computes it, 5.4). | As the reference tool (`tools/navlink/navlink_cli.py`, `route_records`). |
+| **Room** | Free routes = HELLO `max_rt` minus the larger of HELLO `rt_count` and the routes listed; bytes = 21 x points + 40 against HELLO `free_bytes`. The device answers FULL if it still disagrees. | The spec says to refuse "an upload that cannot fit (and says so) instead of discovering it half way" (8.1). |
+| **Chunks** | As many whole point records as fit the frame, at most 24 (`ClientConfig::route_chunk`). RT_POINTS must answer `next_expected` = start + count; any other value (or BAD_STATE with a body) sends the client from there, at most 4 times an upload. | 5.5: "the response still carries `next_expected`, so the host resumes from there". |
+| **A lost answer** | The same bytes go again (the device acknowledges a chunk it holds, 5.5). A resent RT_END that finds nothing staged (the first one was committed, its answer lost) is checked with RT_LIST: the id with the same points and name means stored (`verified_by_list`). | Never report a stored route as failed, nor the other way round. |
+| **RT_ABORT** (justified as asked) | Sent once when an upload that RT_BEGIN opened ends without a commit (cancel, an error status, no answer) and the link is still up; never when nothing is staged, never on a reading. The result keeps the reason (`abort_sent`, `abort_ok`). | RT_ABORT clears this channel's staging and nothing else (`lib/navlink/navlink.cpp`: it touches no stored route; BUSY when another client stages). It is not a delete: the route was never visible (5.5: "Nothing is visible until `RT_END` succeeds"). Without it a cancelled upload keeps the staging until the link drops, and the staging blocks every other client's RT_BEGIN with BUSY; Atlas often keeps the link (the GPS shares it). A cancel after RT_END went out is too late and the route is stored whole (the commit is atomic). |
+| **The write gate** | The client writes a route request (RT_BEGIN, RT_POINTS, RT_END, RT_ABORT) only while `send_route()` runs, and a waypoint put only while `send()` runs; a firmware without the route feature gets nothing (FirmwareOld). | One write path per kind (pinned). |
+| **Store list order** | By name (case folded), then id. | A route list is looked up by name; tracks are by date because they are records of a time. |
+| **Import "already here"** | The same name (case folded), the same number of points and the same shape (a hash of the positions at 1e-6 degree). A route without a name gets the auto name of the import's time. | A route has no start time to compare, unlike a track. |
+| **Version** | `0.7.0~draft.1` in `app.json` (`"draft": true`), `kVersion`, the package test, the changelog. | The drafts' rule. |
+
+### Tests (all unit tests, no board, no new scene)
+
+`tests/test_routes_model.cpp` (numbers, checks, names cut at every prefix of a UTF-8 text, edits, undo), `test_routes_gpx.cpp` (`tests/fixtures/routes`, file answers, limits, every truncation of both fixtures and of the writer's text, hostile text, 3000 mutations, the golden text, the Places reader still ignoring routes),
+`test_routes_store.cpp` (add, list, the 100 limit, foreign and damaged files, edit, rename, delete, export, import counts, a real folder and a load on a thread), `test_routes_fit.cpp` (whole routes, 10,000 points on a line and in a random walk, a corner, a loop, too many named points, long legs, the antimeridian),
+`test_navlink_routes.cpp` (the codec, every truncation of the answers, the firmware's route vectors rebuilt byte for byte and answered by the scripted device with the vectors' own bytes, the plan and `confirm()`, the client against `tests/fake_t114.hpp`: an upload, small frames, FULL, BUSY, NOT_PERMITTED, a wrong CRC, every RT_END error, lost requests and answers of every step, a lying `next_expected`, no answer, a link lost, cancel at three moments, the readings, NOT_FOUND, firmware without routes, the write discipline, the whole stack through BLE notifications of 20 bytes (MTU 23) to 244, and once behind the real BLE worker thread). The scripted device (`fake_t114.hpp`) now has the firmware's route store and staging.
+Plain, ASan + UBSan and TSan: 0 failed. No scene is new and no screen changed; the scene scripts `c-import` and `d-import-progress` take one more Down key in the fixtures folder (`c-import` at both of its visits), because the fixtures folder they browse now holds `routes` before `tiles`.
+
+### Not verified, and open questions for the owner
+
+- **Nothing ran on a board** or against a real BLE GPS; the route behaviour of the scripted device is read from `lib/navlink/navlink.cpp` and the vectors (the vectors were made by the firmware's simulator).
+- **The spec 8.1 conflict** above: is a second copy on the device the right answer to "send it again", or should Phase B's preview refuse (or warn) when `same_on_device`? The device holds 16 routes and Atlas cannot delete one.
+- **Free bytes:** whether HELLO's `free_bytes` is the same budget the firmware's `routeFits` checks is not stated by the spec; Atlas checks both HELLO's numbers and the device answers FULL in the end.
+- **The announce flag** raises an event on the device at each named point; whether the owner wants that for every named point (the reference tool's rule) is a Phase B question.
+- **The proposed words** in `routes_text.hpp` ("Too many named points", "No free route on the BLE GPS", ...) are not shown anywhere yet; Phase B's design decides them.
+- **Phase B calls, in order:** `RoutesStore::load()`; for a send: HELLO, `list_routes()` to its end, `plan_route_send(route, items, route_device_info(hello), complete)` for the preview, and only on the preview's last button `confirm(plan)` and `send_route(*confirmed, progress, done)`.
+
+## Routes, P5a, phase B: the pages, the line on the map, the send (0.7.0~draft.1, 2026-12-10)
+
+The UI on top of phase A (which is kept as reviewed). The design is the accepted canvas "Deck Atlas P5a 'Routes'" (seven artboards at 640x480: the Map menu, the Routes list, the empty list, the editor on the map, the points with their options, the route page, the Send preview). Nothing in the launcher, `cp0_lvgl` unchanged, nothing in the registry or `packages/`; `app.json` keeps `0.7.0~draft.1` and `"draft": true`.
+
+### Owner rulings, applied
+
+- **Same name on the device:** allowed. The preview reads RT_LIST first; when the device lists a route of the same name (as the device will store it, 24 bytes), the amber notice says so and "Added as" says **a second copy**; nothing on the device is changed or removed (`rsend::name_on_device`, `rsend::preview`).
+- **RT_ABORT** of Atlas's own unfinished upload is accepted: Cancel, Esc, leaving the page and the app being hidden or closed cancel through the client, which aborts only its own staging (phase A).
+- **Announce flag:** kept as phase A sets it (named points between the first and the last).
+- **One write:** only the Send preview's last button calls `route_do_send()`, which makes the `ConfirmedRouteSend` with `confirm(plan)` and hands it to `Client::send_route()`; pinned in `tests/test_package.cpp` (one confirm, one `send_route(`, one `list_routes(`, all in `src/ui/atlas_route_send.cpp`; `route_do_send();` called once; the preview's focus starts on Cancel).
+- **Not built:** receiving or backing up the device's routes, a delete on the device, navigation start, configuration messages.
+
+### What was built (all in `apps/deck-atlas`)
+
+- `src/core/routes_page.*` (pure, unit tested): the words of the list rows and their detail line, the route page's card, the editor's plate, the points' labels and distances so far, the delete dialog, import and export words.
+- `src/core/route_send_model.*` (pure, unit tested): the Send preview (rows, the amber notes, the blocking problem and its words) from the plan, HELLO and RT_LIST, and the words of every send outcome.
+- `src/core/settings.*`: `routes_on` (the routes shown on the map) and `routes_sent` (a local record of the last send of a route: id, day and the route's shape, for "On BLE GPS: sent 2026-12-10" and "changed since").
+- `src/ui/atlas_routes.cpp` (the list, the empty state, the options, the route page, rename, delete, the keys), `atlas_route_edit.cpp` (the editor, Points, Add place), `atlas_routes_map.cpp` (the lines and the editor's pins and crosshair), `atlas_route_send.cpp` (the only file that lists, plans and sends), `atlas_routes_io.cpp` (Import GPX and Export, the Tracks pattern), `atlas_routes_demo.*` (the scenes' made-up routes, harness build only).
+- Hooks: Map menu **Routes (n)** (key U, under Record track), U on the map, the titles, Esc, the 3 s hold, the GPS layer (the routes under the tracks, the editor over them), the BLE GPS session pages (the preview is one of them), the scripted BLE GPS's route scenarios (`rtsame`, `rtfull`, `rtnone`, `rtspace`, `rtlost`, `rtbusy`).
+- `tests/tools/gen_routes_scenes.py`: 35 scenes in each of the three groups (105 files). `gen_places_scenes.py` (Add here, Import GPX, Export places) and `gen_tracks_scenes.py` (`import-menu`) take one more Down in the Map menu for the new row; `gen_tracks_scenes.py` also has the new words of a routes-only file.
+
+### Decisions of this phase (mine, for the owner's review)
+
+| Subject | Decision | Why |
+| --- | --- | --- |
+| **Send goes through the BLE GPS page** | Send to BLE GPS opens the BLE GPS link card (its session, its states); when the link is up and HELLO answered, the device's routes are listed and the preview opens; Esc there returns to the route page. | The same session and words as Send places; a page that waits for the link says why (not connected, not paired, firmware). |
+| **Editor keys** | Enter on the map: Add here; P: Add place; L: Points; Backspace or Ctrl+Z: Undo; Esc: Done (asks when fewer than two points). Arrow keys pan the map. Tab walks the map and the buttons. | Esc on every other page saves nothing or goes back; here Done is what "back" means and fewer than two points asks (Keep editing has the focus). |
+| **List keys** | Space shows or hides, H hides all, Ctrl+N New route, Ctrl+R Rename, Ctrl+S Send, Ctrl+O the options; route page: Space, G (zoom), Ctrl+R, Ctrl+E, Ctrl+S. | The Tracks list's keys; G because Z is the deck's Left key. |
+| **On BLE GPS** | From a record on this deck of the last send (day and the route's shape): "not sent", "sent 2026-12-10", "sent 2026-12-10, changed since". | Atlas cannot ask the device which route is which (it does not read the device's routes back). |
+| **A new route is shown** | A route made in the editor is shown on the map; an imported one is hidden. | As tracks: what you made you see; a file of many routes would fill the map. |
+| **Line** | Magenta `#D946EF`, 5 px, with a white edge (9 px under it), under the tracks; the editor's route over them with numbered pins (r = target/5, 15 px at 640x480), only the first and the last when more than 60 are in view. | The canvas; magenta differs from the blue tracks and the red recording. |
+
+### Departures from the design canvas, and why
+
+- **The primary buttons are not filled blue** (New route, Add here, Done, Send 1 route): Atlas's buttons are the toolkit's `make_button` everywhere (the Tracks and BLE GPS pages too); the focus ring is the blue. The Send preview's focus starts on Cancel, as the canvas shows.
+- **The editor's buttons sit in the strip under the map** (where the tabs are on the main screen), not over the map's bottom edge: the map's credit, scale bar and zoom buttons stay visible. Where the five do not fit one row (narrow screens) they take two (Add here, Add place / Points, Undo, Done) and the view gives up the second row's height.
+- **"Show on map" has the action dot** (it toggles), not the chevron of the canvas: the row affordance rule (chevron = opens).
+- **The footer text goes above the buttons** when the count or "Nothing is written before Send" and the buttons do not fit one line (the canvas has them side by side at 640x480 with smaller type).
+- **The detail line uses a shorter form** ("12 points · 4.2 km · not sent") when the long one does not fit whole; it is left out when even that does not fit.
+- **List order is by name** (the store's rule from phase A), so the canvas's order (Harbour loop first) is not the scenes' order.
+- **The plate** is where the Menu button is (hidden while editing); the GPS chip is hidden while editing (its row would be under the plate).
+- **The empty state's text** says "spots you pick on the map" (the canvas said "tap"): a point is added with **Add here** at the crosshair, and a tap on the map pans it, as everywhere in Atlas (fix round).
+- **Routes only file in the Tracks import**: "It has routes only. Import it from the Routes list." (was "Atlas reads places and tracks").
+- **Big type (480x480):** the names in the list are cut with an ellipsis, the route page's fourth row (Send to BLE GPS) is below the edge until the list is scrolled (the list shows half of it: the cue, fix round), and the editor's two rows of buttons leave a short view; the follow button keeps above the map credit's row (`gps_layout`: one `std::min`, only when the credit would be covered). The zoom-out button that was cut there is whole since the fix round.
+
+### Tests
+
+The final run (`build.sh host`, plain): 132,628 unit checks, 0 failed (Routes 20,213, NavLink 19,850, Tracks 56,981, T114 model 310, the rest of the core 35,274 with the new package pins; plus the 144 of the shared test-common); 821 scene files, 2,184 renders, all PASS (Routes 105 files and 280 renders: 35 scenes at the six QA sizes, at 480x320 and at 320x480). New unit file `tests/test_routes_page.cpp` (the words, the settings round trip, the preview with the same name, the cuts, the fit, every blocking problem, every outcome). The package pins of phase A ("the UI does not name a route operation") are replaced by the pins above.
+
+### Not tested without a board, and the open questions
+
+- **Nothing ran on a board** or against a real BLE GPS (BOARD-TESTS.md T13).
+- ~~**Tap to add a point**~~: settled in the fix round: a tap pans; the empty-state text says "pick".
+- **Esc in the editor = Done** (saves when there are two points or more). Should Esc ask instead when there are changes?
+- **Filled primary buttons:** a toolkit question for every app, not a Routes one.
+
+### Fix round after the review and the design QA (2026-12-11, the same draft)
+
+| Item | What changed |
+| --- | --- |
+| Empty list | "spots you pick on the map" (a tap pans the map). |
+| Route page title | Owner's design decision: the header says **Route** at every size; the route's name is the card's head in the app's fonts (every script, one line, dots when long). The header's font has no CJK glyphs, and the portrait header has no title. |
+| Shown / Hidden | The state stays on "Show on map" at every size. Where the long words and the wider state do not fit (480x480) the row says **On map** (my choice, as "Map point" below: a shorter label where the long one does not fit, the same in both states). |
+| Below the fold | The Send preview's notes are shorter (the same-name note, the cut name, the note under the card) and the preview has the list's scrollbar (always shown while it scrolls; Up / Down scroll). The route page's list ends in half a row, cut through its words, when Send to BLE GPS is below (with the list's scrollbar flash). |
+| Clipping | The text dialog's line under the field wraps (Rename: the 24-byte note is read whole; Places keeps its green and its words); the card rows give a long value the room left and end it with dots (Route in the preview); "Map point" where "Point on the map" and its distance do not fit; "Only .gpx files" where the long line does not fit (the import browser); the editor's zoom-out button is whole on short views (the map widget reaches above the view, clipped, so the engine's centred buttons sit higher; `cp0_lvgl` unchanged); the editor's fit keeps the route inside the free part (under the plate, a pin's radius from the edges, left of the buttons, above the credit). |
+| Routes list hint | The Tracks list's line: "Space: show or hide  Ctrl+O: options" with a keyboard, "Tap the mark: show or hide  Hold 3 s: options" without (shorter forms where it does not fit). |
+| Edits saved on leave | A route in the editor with two points or more is written when the launcher hides Atlas or tells it to close (`route_edit_autosave`, once per leave; a new route takes its automatic name) and when Atlas ends (the destructor, as an active recording); Done afterwards adds no second copy. Scenes `editor-away`, `editor-close`. |
+| Colours | Plain counts and distances in the new route rows are grey (the list's lengths, Edit points, the points' distances); the rename note is amber. The import preview's counts stay green (the Tracks convention). |
+| Docs | README Keys and touch: the Routes rows; README, USER-GUIDE: routes are in the 0.7.0 draft, not released. |
+| Scenes | `cjk-sheet`, `cjk-delete`, `cjk-editor`, `cjk-send` (preview, progress, result), `page-rename-osk`, `editor-save-fail` (a read-only routes folder: `DECKATLAS_ROUTES=sample+rofail`), `unreadable` (a listed route file spoiled: `+unreadable`), `editor-away`, `editor-close`. The touch scenes drag the list once before they tap Old town (on big type the hint line leaves room for two rows). |
+
+Left as they are (the coordinator's ruling): Esc in the editor saves like Done; short notices over buttons. At 480x480 the scenes' fixture map stops at zoom 13, so the long sample route cannot be fitted whole there (its zoom-out button is dimmed): the fit itself is right where the zoom allows it.
+
+Tests of the round (`build.sh host`, plain): 132,641 unit checks, 0 failed; 848 scene files, 2,254 renders, all PASS (Routes 132 files and 352 renders). After the hold fix: 852 scene files, 2,258 renders, all PASS (the four hold scenes zh1 to zh4 added).

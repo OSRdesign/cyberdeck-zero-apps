@@ -17,8 +17,11 @@ tap "Menu"
 wait 600
 shot 01-menu
 expect text "Places (47)"
-expect text "BLE GPS waypoints"
-tap "BLE GPS waypoints"
+expect wholeif "BLE GPS waypoints"
+key down
+key down
+key down
+key down
 wait 400
 tap "BLE GPS waypoints"
 wait 2600

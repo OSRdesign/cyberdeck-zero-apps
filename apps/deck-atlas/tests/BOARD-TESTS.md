@@ -320,6 +320,25 @@ holds no name, path or position, only counts). Before: the GPS is on (Settings >
 
 **Owner to-dos, not tested without a board:** all of the above; the figures to bring back: the real distance against another device, the time to open 200 tracks on the Zero 2 W, which of the two things the launcher does at Alt+Tab, the line widths.
 
+## T13. Routes (0.7.0; 20 minutes, the deck or seveninch first with the real T114-GPS on a firmware with routes, then one touch board; owner and Controller)
+
+The PC tests cover the route model, the GPX files, the store, the fit, the NavLink upload against a scripted device (faults, cancel, link lost) and the pages at eight sizes. What the PC cannot tell, and this test is for: **the upload to a real device**, **how the magenta line and the pins read on the glass**, and **touch on a real panel**. The upload only adds a route; nothing on the device is changed or removed. Before: copy `tests/fixtures/routes/coast-walk.gpx` to a stick or the home folder (made-up points in the open sea); a few places saved.
+
+1. **Make one.** Map menu > **Routes (0)** (key U): "No routes yet". New route: the map with a crosshair, the plate, Add here / Add place / Points / Undo / Done. Pan, Add here three times, Add place once (nearest place first), Undo once, Done: the route page opens (header "Route", its name "Route <date> <time>" at the top of the card), shown on the map in magenta with a white edge. `ls ~/.local/share/cyberdeckzero/routes/` has one `route-*.gpx`.
+2. **Edit.** Edit points: Points (L): the numbers and the distance so far; hold (or Ctrl+O) on a point: Move up, Move down, Remove point; Done; Done: the page shows the new numbers. Rename (Ctrl+R) to a name of more than 24 bytes (the amber note under the field is read whole). Edit points again, add a point and leave Atlas (Alt+Tab) before Done; back in Atlas, Done: the page has the new point and the list no second copy.
+3. **Send.** With the BLE GPS connected: Send to BLE GPS (Ctrl+S): the link card, then the preview with the real numbers (points sent, free routes "n of m" as the device says, the amber note, and the note that the BLE GPS keeps 24 bytes of the long name). Cancel has the focus; Send 1 route: the progress, then **Sent**. On the device: the route is there with its points; the waypoints and the other routes are unchanged. The route page says On BLE GPS "sent <date>".
+4. **Same name, cancel, link.** Send it again: the amber notice says the device has a route of that name already, Added as "a second copy"; send: the device keeps both. Send a third time and press Esc during the progress: **Cancelled**, the device has no half route. Switch the device off during a send: **Link lost**, Send again works when it is back.
+5. **Import, export, delete.** Import GPX > coast-walk.gpx: the preview, Import; Export GPX of a route to the stick; Delete asks (Cancel has the focus), leaves `last-deleted.gpx.bak`, and the copy on the device stays.
+6. **Glass and touch.** On the deck and the touch board: is the magenta line readable over the blue tracks and on light and dark tiles; are the numbered pins readable; a tap on a row's mark shows or hides a route; a 3 s hold opens the options; the editor's buttons by finger. **Write down what you would change.**
+
+**Owner to-dos, not tested without a board:** all of the above; the figures to bring back: what the device shows after the send (name, points, length), and how long a send of a route of 500 points takes.
+
+## T13 record (0.7.0~draft.1, the code of 0.7.0)
+
+seveninch (Pi 4B, 800x480), 2026-12-12: Routes make, edit, Rename, Export and Delete PASS; the 3 s hold on every surface (the map, the Routes list, the route page, Points, Places, Tracks) PASS with injected touches (the owner confirmed a real finger hold on 0.6.1, the same hold code); one real
+route send to the BLE GPS PASS: 3 points, 0.4 km, about 1 s; the device's routes went from 3 to 4, its free routes from 13 to 12 of 16; a second preview showed the same-name notice; the waypoints unchanged (7 of 128). **Not tested:** the BLE GPS switched off during a send (step 4, Link lost), Esc to cancel in the middle of a send (step 4),
+the portrait boards, a real finger's long press on the route rows.
+
 ## T8 record (0.3.0~draft.2 and the owner's outdoor tests; the 0.3.0 package is a rebuild of the draft.3 code)
 
 seveninch, Pi 4B 800x480, T114-GPS firmware 0.10.0: installed OK; step 1 (choose) PASS; step 2/3 link, battery, updates PASS (no fix indoors in

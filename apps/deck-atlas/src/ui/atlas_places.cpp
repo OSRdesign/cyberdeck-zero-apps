@@ -15,6 +15,7 @@
 #include "osk_policy.hpp"
 #include "places_demo.hpp"
 #include "places_text.hpp"
+#include "routes_text.hpp"
 #include "t114_text.hpp"
 
 #include "app.hpp"
@@ -45,7 +46,7 @@ constexpr std::intptr_t kSortRow = -2;
 constexpr std::intptr_t kInfoRow = -3;
 
 enum : std::intptr_t { kPlShow = 1, kPlRename, kPlEditPos, kPlDelete, kPlExportOne, kPlExportAll, kPlImport, kPlSend };
-enum : std::intptr_t { kMnPlaces = 1, kMnAddHere, kMnAddCentre, kMnImport, kMnExport, kMnStatus, kMnFollow, kHoldAdd, kHoldMine, kMnT114, kMnTracks, kMnRecord };
+enum : std::intptr_t { kMnPlaces = 1, kMnAddHere, kMnAddCentre, kMnImport, kMnExport, kMnStatus, kMnFollow, kHoldAdd, kHoldMine, kMnT114, kMnTracks, kMnRecord, kMnRoutes };
 
 std::int64_t wall_now() { return static_cast<std::int64_t>(std::time(nullptr)); }
 
@@ -178,9 +179,8 @@ void AtlasApp::osk_cover()
                 if (up) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
                 else lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
             }
-            if (up) tdlg_->set_message(atlas::txt::kEnterSaves, false);
-            else tdlg_->set_message(thint_, false);
-            tdlg_->relayout();
+            if (up) text_dialog_message(atlas::txt::kEnterSaves, false);
+            else text_dialog_message(thint_, false);
             buttons(up);
         } else if (up) {
             buttons(true);
@@ -857,7 +857,7 @@ void AtlasApp::ask_text_dialog(const std::string &title, const std::vector<std::
                                     if (!tdlg_ || !tfield_ || !tsubmit_) return;
                                     const std::string err = tsubmit_(tfield_->text());
                                     if (err.empty()) close_text_dialog();
-                                    else tdlg_->set_message(err, true);
+                                    else text_dialog_message(err, true);
                                 });
                             }});
     tdlg_ = std::make_unique<cp0::ui::Dialog>(page_->root(), layout_, std::move(spec));
@@ -876,7 +876,7 @@ void AtlasApp::ask_text_dialog(const std::string &title, const std::vector<std::
             if (!tdlg_) return;
             if (tcompact_) return;   /* the caption stays while the keyboard is up */
             const std::string note = tdlg_plain_ ? std::string() : atlas::t114_note(atlas::clean_name(t));
-            tdlg_->set_message(note.empty() ? hint : note, false);
+            text_dialog_message(note.empty() ? hint : note, false, !note.empty());
         });
     };
     fe.submit = [this](const std::string &t) {
@@ -884,7 +884,7 @@ void AtlasApp::ask_text_dialog(const std::string &title, const std::vector<std::
             if (!tdlg_ || !tsubmit_) return;
             const std::string err = tsubmit_(t);
             if (err.empty()) close_text_dialog();
-            else tdlg_->set_message(err, true);
+            else text_dialog_message(err, true);
         });
     };
     fe.escape = [this] { post([this] { close_text_dialog(); }); };
@@ -893,15 +893,36 @@ void AtlasApp::ask_text_dialog(const std::string &title, const std::vector<std::
     if (lv_obj_t *label = lv_obj_get_child(tfield_->row(), 0)) lv_obj_add_flag(label, LV_OBJ_FLAG_HIDDEN);
     {
         const std::string first_note = tdlg_plain_ ? std::string() : atlas::t114_note(atlas::clean_name(text));
-        tdlg_->set_message(first_note.empty() ? hint : first_note, false);
+        text_dialog_message(first_note.empty() ? hint : first_note, false, !first_note.empty());
     }
-    tdlg_->relayout();
     if (lv_group_t *g = cdk::input_group()) {
         lv_group_add_obj(g, tfield_->focus_object());
         lv_group_focus_obj(tfield_->focus_object());
     }
     tfield_->begin_edit();   /* the on-screen keyboard shows by itself when no physical keyboard is connected */
     if (select_all) tfield_->select_all();
+}
+
+/* The line under the field (the toolkit's status line, the last child of the body): wrapped, so a long note (what the BLE GPS keeps of a name) is read whole;
+ * one line with dots while the keyboard is up (the dialog is short then). The Routes rename has its own tones: the hint grey, the note amber. */
+void AtlasApp::text_dialog_message(const std::string &text, bool error, bool note)
+{
+    if (!tdlg_) return;
+    tdlg_->set_message(text, error);
+    lv_obj_t *body = tdlg_->body();
+    lv_obj_t *m = body ? lv_obj_get_child(body, -1) : nullptr;
+    if (m && lv_obj_check_type(m, &lv_label_class)) {
+        if (tcompact_) {
+            lv_label_set_long_mode(m, LV_LABEL_LONG_MODE_DOTS);
+            const lv_font_t *f = lv_obj_get_style_text_font(m, LV_PART_MAIN);
+            lv_obj_set_height(m, f ? lv_font_get_line_height(f) : LV_SIZE_CONTENT);
+        } else {
+            lv_label_set_long_mode(m, LV_LABEL_LONG_MODE_WRAP);
+            lv_obj_set_height(m, LV_SIZE_CONTENT);
+        }
+        if (tdlg_tones_ && !error) lv_obj_set_style_text_color(m, lv_color_hex(note ? pal::kWarn : pal::kMuted), 0);
+    }
+    tdlg_->relayout();
 }
 
 void AtlasApp::close_text_dialog()
@@ -917,6 +938,7 @@ void AtlasApp::close_text_dialog()
     tinfo_.clear();
     tcompact_ = false;
     tdlg_plain_ = false;
+    tdlg_tones_ = false;
     cross_on_ = false;
     request_markers_redraw();
     refocus();
@@ -1299,6 +1321,8 @@ void AtlasApp::open_map_menu()
         rows.push_back(ListRow::item(atlas::rec_menu_label(trk_.rec->elapsed_ms(rec_now())), key("R"), ValueTone::Muted, kMnRecord, RowAffordance::Open));
     else
         rows.push_back(ListRow::item(atlas::txt::kRowRecord, key("R"), ValueTone::Muted, kMnRecord, RowAffordance::Action));
+    rows.push_back(ListRow::item(routes_ok() ? std::string(atlas::txt::kRowRoutes) + " (" + std::to_string(rte_.store->size()) + ")" : std::string(atlas::txt::kRowRoutes),
+                                 key("U"), ValueTone::Muted, kMnRoutes, RowAffordance::Open));
     rows.push_back(ListRow::item(atlas::txt::kRowT114, key("T"), ValueTone::Muted, kMnT114, RowAffordance::Open));
     rows.push_back(ListRow::item(atlas::txt::kRowAddHere, key("N"), ValueTone::Muted, kMnAddHere, RowAffordance::Action));
     rows.push_back(ListRow::item(atlas::txt::kRowAddCentre, key("Shift+N"), ValueTone::Muted, kMnAddCentre, RowAffordance::Action));
@@ -1313,6 +1337,7 @@ void AtlasApp::open_map_menu()
         case kMnPlaces: open_places(false); break;
         case kMnT114: open_t114(Origin::Map); break;
         case kMnTracks: open_tracks(false); break;
+        case kMnRoutes: open_routes(false); break;
         case kMnRecord:
             if (trk_.rec && trk_.rec->active()) open_recording();
             else rec_begin();
@@ -1421,6 +1446,7 @@ bool AtlasApp::places_key(const key_item &item)
     }
     if (tracks_key(item)) return true;   /* the Tracks pages and the dialogs with a ring (atlas_tracks.cpp) */
     if (dialog_ || tdlg_) return false;
+    if (!sheet_ && routes_key(item)) return true;   /* the Routes pages and U on the map (atlas_routes.cpp) */
     if (!sheet_ && t114_key(item)) return true;   /* the T114 pages (atlas_t114.cpp) */
     if (demo_ && ctrl && alt && item.key_code == KEY_H && sub_ == Sub::None && tab_ == Tab::Map && map_) {
         /* the scenes' stand-in for a 3 s hold at the map's centre (the harness has no press at a point) */
@@ -1560,7 +1586,9 @@ bool AtlasApp::places_key(const key_item &item)
 void AtlasApp::pointer_poll(std::int64_t now)
 {
     const bool on_map = sub_ == Sub::None && tab_ == Tab::Map && map_ && !sheet_ && !dialog_ && !tdlg_;
-    const bool on_list = ((sub_ == Sub::Places && places_ready_) || (sub_ == Sub::Tracks && trk_.ready)) && list_ && !sheet_ && !dialog_ && !tdlg_;
+    const bool on_list = ((sub_ == Sub::Places && places_ready_) || (sub_ == Sub::Tracks && trk_.ready) ||
+                          ((sub_ == Sub::RouteList || sub_ == Sub::Route || sub_ == Sub::RoutePoints) && rte_.ready)) &&
+                         list_ && !sheet_ && !dialog_ && !tdlg_;
     /* every pointer, not the first one listed: LVGL lists the newest first, and on a board that is the launcher
      * toolkit's own pointer (its compatibility window), which never presses for a full-screen app. The pressed one is
      * used, and the one a press started on is kept while it stays down, so the point always comes from that finger. */
@@ -1638,6 +1666,10 @@ void AtlasApp::hold_fired_at(int x, int y)
             list_->select(row, false);
         }
         open_tracks_sheet(id.empty() && row >= 0 && row < static_cast<int>(trk_.row_ids.size()) && list_->row(row).id > 0 ? std::string("*") : id);
+        return;
+    }
+    if ((sub_ == Sub::RouteList || sub_ == Sub::Route || sub_ == Sub::RoutePoints) && list_) {
+        routes_hold(x, y);
         return;
     }
     if (sub_ == Sub::Places && list_) {

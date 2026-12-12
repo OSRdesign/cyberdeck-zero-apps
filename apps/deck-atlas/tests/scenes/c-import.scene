@@ -23,7 +23,8 @@ shot browse-folder
 # (480x320 shows three rows of the fixtures folder: broken.mbtiles is below the fold since places was added; at 640x480 since tracks (0.6.0) was added)
 @480x800 expect text "broken.mbtiles"
 expect notext "README.md"
-# the fixtures folder now holds navlink (0.5.0) and places (0.4.0) before tiles: two down to tiles
+# the fixtures folder now holds navlink (0.5.0), places (0.4.0) and routes (0.7.0) before tiles: three down to tiles
+key down
 key down
 key down
 key enter
@@ -55,7 +56,8 @@ key enter
 wait 800
 key enter
 wait 800
-# the fixtures folder holds navlink, places, tiles and tracks (0.6.0) before broken.mbtiles: four down
+# the fixtures folder holds navlink, places, routes (0.7.0), tiles and tracks (0.6.0) before broken.mbtiles: five down
+key down
 key down
 key down
 key down

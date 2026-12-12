@@ -19,6 +19,7 @@
 #include "keyboard_input.h"
 #include "places_gpx.hpp"
 #include "places_model.hpp"
+#include "routes_text.hpp"
 #include "t114_model.hpp"
 
 #include "cp0_ui_metrics_lvgl.h"
@@ -105,6 +106,7 @@ bool AtlasApp::t114_family() const
     case Sub::T114Run:
     case Sub::T114Recv:
     case Sub::T114Backup: return true;
+    case Sub::RoutePreview: return true;   /* a route's Send preview: the session stays (atlas_route_send.cpp) */
     case Sub::Recording: return true;   /* the Recording page has a button bar and its ring too (atlas_rec.cpp) */
     case Sub::FolderBrowser: return export_for_t114_;
     default: return false;
@@ -176,6 +178,7 @@ void AtlasApp::t114_end()
     t114_.session.reset();
     t114_.hello_ok = t114_.hello_busy = false;
     t114_.running = t114_.stopping = false;
+    t114_.writing = false;
     t114_.pending = false;
     t114_.sig.clear();
     if (had) log_line("t114: session closed");
@@ -232,7 +235,9 @@ void AtlasApp::t114_tick()
     if (t114_.pending && sub_ == Sub::T114 && t114_ready() && !t114_.client->busy() && !dialog_) {
         t114_.pending = false;
         post([this] {
-            if (t114_.session && sub_ == Sub::T114 && t114_ready()) t114_read(T114Goal::Send);
+            if (!t114_.session || sub_ != Sub::T114 || !t114_ready()) return;
+            if (t114_.goal == T114Goal::Route) route_read();   /* a route's send: the device's routes, then its preview (atlas_route_send.cpp) */
+            else t114_read(T114Goal::Send);
         });
         return;
     }
@@ -285,9 +290,11 @@ lv_obj_t *AtlasApp::t114_card(lv_obj_t *parent, const std::string &head, const s
         lv_obj_set_width(t114_.head, lv_pct(100));
     }
     lv_label_set_text(t114_.head, head.c_str());
+    if (head.empty() && !compact) lv_obj_add_flag(t114_.head, LV_OBJ_FLAG_HIDDEN);   /* no headline (the route page: its name is the title) */
     lv_obj_t *s = make_label(top, caption_px_ + 2, sub_rgb, false);
     lv_obj_set_width(s, compact ? LV_SIZE_CONTENT : lv_pct(100));
     lv_label_set_text(s, sub.c_str());
+    if (sub.empty() && !compact) lv_obj_add_flag(s, LV_OBJ_FLAG_HIDDEN);   /* no line under the headline (the Routes cards) */
     if (!rows.empty()) {
         /* two columns when every line fits half the card (name and value side by side); else one */
         auto width = [&](const std::string &t, int px) {
@@ -324,15 +331,29 @@ lv_obj_t *AtlasApp::t114_card(lv_obj_t *parent, const std::string &head, const s
             lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
             lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
             lv_obj_set_style_pad_column(row, space_s_, 0);
+            /* a value too long for its row (a route's name on the Send preview) ends with dots; the row's name stays whole */
+            const bool long_value = width(rows[i].name, caption_px_) + width(rows[i].value, body_px_) + space_s_ + 4 > (cols == 2 ? half : inner);
             lv_obj_t *n = make_label(row, caption_px_, pal::kMuted, false);
             lv_label_set_long_mode(n, LV_LABEL_LONG_MODE_CLIP);
-            lv_obj_set_flex_grow(n, 1);
-            lv_obj_set_width(n, 0);
+            if (long_value) {
+                lv_obj_set_width(n, LV_SIZE_CONTENT);
+            } else {
+                lv_obj_set_flex_grow(n, 1);
+                lv_obj_set_width(n, 0);
+            }
             lv_obj_set_height(n, lv_font_get_line_height(fonts_ ? fonts_->label(caption_px_) : cp0_ui_font_px(caption_px_)));
             lv_label_set_text(n, rows[i].name.c_str());
             lv_obj_t *v = make_label(row, body_px_, rows[i].zero ? pal::kMuted : pal::kText, false);
-            lv_label_set_long_mode(v, LV_LABEL_LONG_MODE_CLIP);
-            lv_obj_set_width(v, LV_SIZE_CONTENT);
+            if (long_value) {
+                lv_label_set_long_mode(v, LV_LABEL_LONG_MODE_DOTS);
+                lv_obj_set_flex_grow(v, 1);
+                lv_obj_set_width(v, 0);
+                lv_obj_set_height(v, lv_font_get_line_height(fonts_ ? fonts_->label(body_px_) : cp0_ui_font_px(body_px_)));
+                lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_RIGHT, 0);
+            } else {
+                lv_label_set_long_mode(v, LV_LABEL_LONG_MODE_CLIP);
+                lv_obj_set_width(v, LV_SIZE_CONTENT);
+            }
             lv_label_set_text(v, rows[i].value.c_str());
         }
     }
@@ -542,6 +563,8 @@ void AtlasApp::t114_leave()
     switch (o) {
     case Origin::List: open_places(true); break;
     case Origin::Place: open_place(place_id_, place_from_map_); break;
+    case Origin::RoutePage: open_route(rte_.page_id); break;
+    case Origin::Routes: open_routes(true); break;
     default: set_tab(Tab::Map); break;
     }
 }
@@ -1001,10 +1024,10 @@ void AtlasApp::t114_progress(const atlas::navlink::Progress &p)
     if (sub_ != Sub::T114Run) return;
     if (t114_.bar) lv_bar_set_value(t114_.bar, t114_.total ? static_cast<int32_t>(1000 * t114_.done / t114_.total) : 0, LV_ANIM_OFF);
     if (t114_.count) lv_label_set_text(t114_.count, t114::count_of(t114_.done, t114_.total).c_str());
-    if (t114_.hint) lv_label_set_text(t114_.hint, t114_.stopping ? atlas::txt::kAfterThis : atlas::txt::kEscCancels);
+    if (t114_.hint) lv_label_set_text(t114_.hint, !t114_.stopping ? atlas::txt::kEscCancels : t114_.goal == T114Goal::Route ? atlas::txt::kRtAfterThis : atlas::txt::kAfterThis);
     if (t114_.cur) lv_label_set_text(t114_.cur, t114_.current.c_str());
     if (t114_.head) lv_label_set_text(t114_.head, t114_.stopping ? atlas::txt::kStopping
-                                                  : t114_.goal == T114Goal::Send && t114_.conf ? atlas::txt::kSendingHead : atlas::txt::kReadingHead);
+                                                  : (t114_.goal == T114Goal::Send && t114_.conf) || t114_.writing ? atlas::txt::kSendingHead : atlas::txt::kReadingHead);
     if (t114_.cap) {
         if (t114_.stopping) {
             lv_obj_add_flag(t114_.cap, LV_OBJ_FLAG_HIDDEN);
@@ -1042,6 +1065,7 @@ void AtlasApp::t114_read(T114Goal goal)
     t114_.goal = goal;
     t114_.dev.clear();
     t114_.conf.reset();
+    t114_.writing = false;
     t114_.running = true;
     t114_.stopping = false;
     t114_.done = 0;
@@ -1587,6 +1611,8 @@ bool AtlasApp::t114_key(const key_item &item)
         if (k == KEY_UP || k == KEY_DOWN) {
             if (sub_ == Sub::T114Preview && list_) {   /* the preview's list is read only: the arrows scroll it */
                 lv_obj_scroll_by(list_->focus_object(), 0, k == KEY_UP ? list_->layout().row_h : -list_->layout().row_h, LV_ANIM_OFF);
+            } else if (sub_ == Sub::RoutePreview && page_box_) {   /* a route's preview: the arrows scroll a long notice */
+                lv_obj_scroll_by_bounded(page_box_, 0, k == KEY_UP ? row_ : -row_, LV_ANIM_OFF);
             } else if (k == KEY_UP && list_ && (sub_ == Sub::T114Pick || sub_ == Sub::T114Recv)) {
                 lv_group_focus_obj(list_->focus_object());
             }

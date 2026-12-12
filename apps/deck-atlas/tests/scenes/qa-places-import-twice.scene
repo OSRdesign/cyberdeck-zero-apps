@@ -16,6 +16,7 @@ key down
 key down
 key down
 key down
+key down
 key enter
 wait 800
 key enter
@@ -27,6 +28,7 @@ key enter
 wait 1200
 key ctrl+o
 wait 500
+key down
 key down
 key down
 key down

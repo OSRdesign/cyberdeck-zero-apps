@@ -17,9 +17,9 @@ key ctrl+o
 wait 600
 shot 01-menu-keys
 expect text "Places (47)"
-expect text "BLE GPS waypoints"
+expect text "Routes (0)"
 expect text "Esc closes"
-expect wholeif "Add here" "Add at map centre" "Import GPX" "Export places" "GPS status" "Follow me"
+expect wholeif "BLE GPS waypoints" "Add here" "Add at map centre" "Import GPX" "Export places" "GPS status" "Follow me"
 key esc
 wait 300
 key ctrl+alt+h

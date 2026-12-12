@@ -1,7 +1,8 @@
 /*
  * SPDX-License-Identifier: MIT
  *
- * Deck Atlas, T114 waypoints (0.5.0, phase A): the NavLink session. See navlink_client.hpp for the rules.
+ * Deck Atlas, T114 waypoints (0.5.0, phase A) and Routes (0.7.0, P5a phase A): the NavLink session. See navlink_client.hpp for the
+ * rules.
  */
 #include "navlink_client.hpp"
 
@@ -28,6 +29,8 @@ const char *outcome_name(Outcome o)
     case Outcome::Malformed: return "malformed answer";
     case Outcome::Changed: return "list changed";
     case Outcome::Short: return "stored fewer";
+    case Outcome::NotFound: return "not found";
+    case Outcome::CrcMismatch: return "crc mismatch";
     }
     return "?";
 }
@@ -41,16 +44,20 @@ Outcome outcome_for_status(std::uint8_t s)
     case Status::Busy: return Outcome::Busy;
     case Status::NotPermitted: return Outcome::NotPermitted;
     case Status::UnknownType: return Outcome::Unsupported;
+    case Status::NotFound: return Outcome::NotFound;
+    case Status::CrcMismatch: return Outcome::CrcMismatch;
     default: return Outcome::DeviceError;
     }
 }
 
 constexpr int kMaxListed = 4096;   /* a list longer than any device holds: the answers make no sense */
+constexpr int kMaxResync = 4;      /* times an upload may be sent elsewhere by next_expected before it is given up */
 
 } // namespace
 
 struct Client::Impl {
-    enum class Op { None, Hello, List, Send };
+    enum class Op { None, Hello, List, Send, ListRoutes, GetRoute, SendRoute };
+    enum class RtStep { Begin, Points, End, Verify, Abort };
 
     Transport &t;
     ClientConfig cfg;
@@ -88,6 +95,35 @@ struct Client::Impl {
     ProgressFn send_progress;
     std::function<void(const SendResult &)> send_done;
 
+    /* list_routes */
+    RouteListResult rlist;
+    std::size_t rlist_start = 0;
+    int rlist_restarts = 0;
+    bool rlist_first = true;
+    ProgressFn rlist_progress;
+    std::function<void(const RouteListResult &)> rlist_done;
+
+    /* get_route */
+    RouteGetResult rget;
+    bool rget_first = true;
+    ProgressFn rget_progress;
+    std::function<void(const RouteGetResult &)> rget_done;
+
+    /* send_route */
+    RouteHeader rt_header;
+    std::vector<RoutePointRec> rt_pts;
+    std::uint32_t rt_crc = 0;
+    RtStep rt_step = RtStep::Begin;
+    std::size_t rt_next = 0, rt_chunk = 0;
+    bool rt_staged = false;            /* an RT_BEGIN of this upload went out and nothing since says the staging is gone */
+    Outcome rt_final = Outcome::Ok;    /* what the upload ends with once its RT_ABORT is answered */
+    std::uint8_t rt_final_status = 0;
+    RouteSendResult rt_res;
+    std::vector<RouteEntry> rt_seen;   /* Verify: the listing read so far */
+    std::uint16_t rt_seen_total = 0;
+    ProgressFn rt_progress;
+    std::function<void(const RouteSendResult &)> rt_done;
+
     Impl(Transport &tr, ClientConfig c) : t(tr), cfg(std::move(c))
     {
         if (!cfg.now)
@@ -99,6 +135,9 @@ struct Client::Impl {
         if (cfg.send_batch > 255) cfg.send_batch = 255;
         if (cfg.list_page < 1) cfg.list_page = 1;
         if (cfg.list_page > 255) cfg.list_page = 255;
+        cfg.route_chunk = std::max(1, std::min(cfg.route_chunk, static_cast<int>(kRtChunkMax)));
+        cfg.route_list_page = std::max(1, std::min(cfg.route_list_page, 255));
+        cfg.route_get_page = std::max(1, std::min(cfg.route_get_page, 255));
         if (cfg.retries < 0) cfg.retries = 0;
         t.set_on_data([this](const std::uint8_t *d, std::size_t n) { on_data(d, n); });
     }
@@ -106,11 +145,13 @@ struct Client::Impl {
 
     /* ---------------------------------------------------------------- the wire */
 
-    /* The only place a byte is written. A put is refused unless a send runs. */
+    /* The only place a byte is written. A put is refused unless a send runs, a route write unless a send_route runs. */
     bool write_frame()
     {
         const bool put = ptype == kWpPut || ptype == kWpPut2;
         if (put && op != Op::Send) return false;
+        const bool route_write = ptype == kRtBegin || ptype == kRtPoints || ptype == kRtEnd || ptype == kRtAbort;
+        if (route_write && op != Op::SendRoute) return false;
         if (!request_allowed(ptype)) return false;
         ++written[ptype];
         sent_at = cfg.now();
@@ -155,8 +196,30 @@ struct Client::Impl {
         op = Op::None;
     }
 
+    /* A route upload that ends other than Ok while its staging may exist and the link is up sends RT_ABORT first, then ends. */
+    bool route_abort_first(Outcome o, std::uint8_t status)
+    {
+        if (op != Op::SendRoute || rt_step == RtStep::Abort) return false;
+        if (o == Outcome::Ok || !rt_staged || !t.connected()) return false;
+        rt_final = o;
+        rt_final_status = status;
+        rt_step = RtStep::Abort;
+        rt_res.abort_sent = true;
+        pending = false;
+        busy_wait = false;
+        begin_request(kRtAbort, Bytes());
+        return true;
+    }
+
     void finish(Outcome o, std::uint8_t status)
     {
+        if (route_abort_first(o, status)) return;
+        if (op == Op::SendRoute && rt_step == RtStep::Abort) {   /* the abort ended: report why the upload stopped */
+            rt_res.abort_ok = o == Outcome::Ok;
+            if (rt_res.abort_ok) rt_staged = false;
+            o = rt_final;
+            status = rt_final_status;
+        }
         const Op which = op;
         const std::size_t lost = (o == Outcome::LinkLost || o == Outcome::NoAnswer) ? inflight : 0;
         reset_op();
@@ -200,6 +263,44 @@ struct Client::Impl {
             if (cb) cb(r);
             break;
         }
+        case Op::ListRoutes: {
+            RouteListResult r = std::move(rlist);
+            r.outcome = o;
+            r.status = status;
+            rlist = RouteListResult();
+            auto cb = std::move(rlist_done);
+            rlist_done = nullptr;
+            rlist_progress = nullptr;
+            if (cb) cb(r);
+            break;
+        }
+        case Op::GetRoute: {
+            RouteGetResult r = std::move(rget);
+            r.outcome = o;
+            r.status = status;
+            rget = RouteGetResult();
+            auto cb = std::move(rget_done);
+            rget_done = nullptr;
+            rget_progress = nullptr;
+            if (cb) cb(r);
+            break;
+        }
+        case Op::SendRoute: {
+            RouteSendResult r = rt_res;
+            r.outcome = o;
+            r.status = status;
+            r.total = rt_pts.size();
+            r.id = rt_header.id;
+            rt_res = RouteSendResult();
+            rt_pts.clear();
+            rt_seen.clear();
+            rt_staged = false;
+            auto cb = std::move(rt_done);
+            rt_done = nullptr;
+            rt_progress = nullptr;
+            if (cb) cb(r);
+            break;
+        }
         case Op::None: break;
         }
     }
@@ -212,14 +313,21 @@ struct Client::Impl {
         const std::uint8_t status = f.payload[0];
         const std::uint8_t *body = f.payload.data() + 1;
         const std::size_t n = f.payload.size() - 1;
-        if (status == static_cast<std::uint8_t>(Status::Busy)) {
+        const bool aborting = op == Op::SendRoute && rt_step == RtStep::Abort;   /* BUSY to RT_ABORT: another client stages, ours is gone */
+        if (status == static_cast<std::uint8_t>(Status::Busy) && !aborting) {
             if (busy_n < cfg.busy_retries) {
                 ++busy_n;
                 busy_wait = true;
                 busy_until = cfg.now() + cfg.busy_wait_ms;
                 return;
             }
+            if (op == Op::SendRoute && rt_step == RtStep::Begin) rt_staged = false;   /* refused: nothing of ours is staged */
             finish(Outcome::Busy, status);
+            return;
+        }
+        if (op == Op::SendRoute) {
+            pending = false;
+            on_route(status, body, n);
             return;
         }
         if (status != static_cast<std::uint8_t>(Status::Ok)) {
@@ -231,6 +339,9 @@ struct Client::Impl {
         case Op::Hello: on_hello(body, n); break;
         case Op::List: on_list(body, n); break;
         case Op::Send: on_put(body, n); break;
+        case Op::ListRoutes: on_rlist(body, n); break;
+        case Op::GetRoute: on_rget(body, n); break;
+        case Op::SendRoute:
         case Op::None: break;
         }
     }
@@ -360,6 +471,264 @@ struct Client::Impl {
         send_request();
     }
 
+    /* ---------------------------------------------------------------- routes: list and get (read only) */
+
+    void rlist_request()
+    {
+        begin_request(kRtList, rt_list_payload(static_cast<std::uint16_t>(rlist_start), static_cast<std::uint8_t>(cfg.route_list_page)));
+    }
+
+    void on_rlist(const std::uint8_t *b, std::size_t n)
+    {
+        std::vector<RouteEntry> page;
+        std::uint16_t total = 0;
+        if (!parse_rt_list(b, n, total, page)) {
+            finish(Outcome::Malformed, 0);
+            return;
+        }
+        if (!rlist_first && total != rlist.total) {   /* the device's list changed under us: read it again, once */
+            if (++rlist_restarts > 1) {
+                finish(Outcome::Changed, 0);
+                return;
+            }
+            rlist.items.clear();
+            rlist_start = 0;
+            rlist_first = true;
+            rlist.total = total;
+            rlist_request();
+            return;
+        }
+        rlist_first = false;
+        rlist.total = total;
+        for (RouteEntry &e : page) rlist.items.push_back(std::move(e));
+        rlist_start = rlist.items.size();
+        if (rlist.items.size() > static_cast<std::size_t>(kMaxListed)) {
+            finish(Outcome::Malformed, 0);
+            return;
+        }
+        if (rlist_progress) {
+            Progress p;
+            p.done = rlist.items.size();
+            p.total = total;
+            p.current = rlist.items.empty() ? std::string() : rlist.items.back().name;
+            rlist_progress(p);
+            if (op != Op::ListRoutes) return;
+        }
+        if (rlist.items.size() >= total) {
+            finish(Outcome::Ok, 0);
+            return;
+        }
+        if (page.empty()) {
+            finish(Outcome::Malformed, 0);
+            return;
+        }
+        if (cancel_flag) {
+            finish(Outcome::Cancelled, 0);
+            return;
+        }
+        rlist_request();
+    }
+
+    void rget_request()
+    {
+        begin_request(kRtGet, rt_get_payload(rget.id, static_cast<std::uint16_t>(rget.points.size()), static_cast<std::uint8_t>(cfg.route_get_page)));
+    }
+
+    void on_rget(const std::uint8_t *b, std::size_t n)
+    {
+        std::vector<RoutePointRec> page;
+        std::uint16_t npoints = 0, start = 0;
+        if (!parse_rt_get(b, n, npoints, start, page) || start != rget.points.size()) {
+            finish(Outcome::Malformed, 0);
+            return;
+        }
+        if (!rget_first && npoints != rget.npoints) {   /* the route was replaced while it was read */
+            finish(Outcome::Changed, 0);
+            return;
+        }
+        rget_first = false;
+        rget.npoints = npoints;
+        for (RoutePointRec &p : page) rget.points.push_back(std::move(p));
+        if (rget_progress) {
+            Progress p;
+            p.done = rget.points.size();
+            p.total = npoints;
+            p.current = rget.points.empty() ? std::string() : rget.points.back().label;
+            rget_progress(p);
+            if (op != Op::GetRoute) return;
+        }
+        if (rget.points.size() >= npoints) {
+            if (rget.points.size() > npoints) rget.points.resize(npoints);
+            finish(Outcome::Ok, 0);
+            return;
+        }
+        if (page.empty()) {
+            finish(Outcome::Malformed, 0);
+            return;
+        }
+        if (cancel_flag) {
+            finish(Outcome::Cancelled, 0);
+            return;
+        }
+        rget_request();
+    }
+
+    /* ---------------------------------------------------------------- routes: the upload */
+
+    void rt_points_request()
+    {
+        const std::size_t n = rt_points_fit(rt_pts, rt_next, max_payload, static_cast<std::size_t>(cfg.route_chunk));
+        Bytes payload;
+        if (n == 0 || !rt_points_payload(rt_pts, rt_next, n, payload)) {
+            finish(Outcome::Malformed, 0);
+            return;
+        }
+        rt_chunk = n;
+        begin_request(kRtPoints, payload);
+    }
+
+    void rt_verify_request()
+    {
+        begin_request(kRtList, rt_list_payload(static_cast<std::uint16_t>(rt_seen.size()), static_cast<std::uint8_t>(cfg.route_list_page)));
+    }
+
+    /* next_expected sends the upload elsewhere: resume there (a few times at most) */
+    bool rt_resync(std::uint16_t next)
+    {
+        if (next > rt_pts.size() || ++rt_res.resyncs > kMaxResync) return false;
+        rt_next = next;
+        rt_res.acked = next;
+        return true;
+    }
+
+    void rt_after_points()
+    {
+        if (rt_progress) {
+            Progress p;
+            p.done = rt_res.acked;
+            p.total = rt_pts.size();
+            p.current = rt_res.acked > 0 ? rt_pts[rt_res.acked - 1].label : std::string();
+            rt_progress(p);
+            if (op != Op::SendRoute) return;
+        }
+        if (cancel_flag) {
+            finish(Outcome::Cancelled, 0);
+            return;
+        }
+        if (rt_next >= rt_pts.size()) {
+            rt_step = RtStep::End;
+            begin_request(kRtEnd, rt_end_payload(rt_crc));
+            return;
+        }
+        rt_points_request();
+    }
+
+    void on_route(std::uint8_t status, const std::uint8_t *b, std::size_t n)
+    {
+        const bool ok = status == static_cast<std::uint8_t>(Status::Ok);
+        switch (rt_step) {
+        case RtStep::Begin:
+            if (!ok) {
+                rt_staged = false;   /* refused: nothing was staged */
+                finish(outcome_for_status(status), status);
+                return;
+            }
+            if (cancel_flag) {
+                finish(Outcome::Cancelled, 0);
+                return;
+            }
+            rt_step = RtStep::Points;
+            rt_next = 0;
+            rt_points_request();
+            return;
+        case RtStep::Points: {
+            std::uint16_t next = 0;
+            const bool has_next = parse_rt_points(b, n, next);
+            if (ok) {
+                if (!has_next) {
+                    finish(Outcome::Malformed, 0);
+                    return;
+                }
+                if (next == rt_next + rt_chunk) {
+                    rt_next = next;
+                    rt_res.acked = next;
+                    ++rt_res.chunks;
+                } else if (!rt_resync(next)) {
+                    finish(Outcome::Malformed, 0);
+                    return;
+                }
+            } else if (status == static_cast<std::uint8_t>(Status::BadState) && has_next) {
+                if (!rt_resync(next)) {   /* a chunk beyond next_expected: the answer says where to resume */
+                    finish(Outcome::Malformed, 0);
+                    return;
+                }
+            } else {
+                finish(outcome_for_status(status), status);
+                return;
+            }
+            rt_after_points();
+            return;
+        }
+        case RtStep::End:
+            if (ok) {
+                rt_staged = false;
+                rt_res.committed = true;
+                rt_res.acked = rt_pts.size();
+                if (!parse_rt_end(b, n, rt_res.length_m, rt_res.store_rev)) rt_res.length_m = rt_res.store_rev = 0;   /* stored all the same */
+                finish(Outcome::Ok, 0);
+                return;
+            }
+            if (status == static_cast<std::uint8_t>(Status::BadState) && tries > 1) {
+                /* a resent RT_END found nothing staged: the first one may have been committed and its answer lost. The listing tells. */
+                rt_staged = false;
+                rt_step = RtStep::Verify;
+                rt_seen.clear();
+                rt_seen_total = 0;
+                rt_verify_request();
+                return;
+            }
+            finish(outcome_for_status(status), status);   /* the staging may still be there: RT_ABORT follows */
+            return;
+        case RtStep::Verify: {
+            if (!ok) {
+                finish(outcome_for_status(status), status);
+                return;
+            }
+            std::vector<RouteEntry> page;
+            std::uint16_t total = 0;
+            if (!parse_rt_list(b, n, total, page)) {
+                finish(Outcome::Malformed, 0);
+                return;
+            }
+            rt_seen_total = total;
+            for (RouteEntry &e : page) {
+                if (e.id == rt_header.id) {
+                    if (e.npoints == rt_header.npoints && e.name == rt_header.name) {
+                        rt_res.committed = true;
+                        rt_res.verified_by_list = true;
+                        rt_res.acked = rt_pts.size();
+                        rt_res.length_m = e.length_m;
+                        finish(Outcome::Ok, 0);
+                    } else {
+                        finish(Outcome::DeviceError, static_cast<std::uint8_t>(Status::BadState));
+                    }
+                    return;
+                }
+                rt_seen.push_back(std::move(e));
+            }
+            if (rt_seen.size() >= total || page.empty() || rt_seen.size() > static_cast<std::size_t>(kMaxListed)) {
+                finish(Outcome::DeviceError, static_cast<std::uint8_t>(Status::BadState));   /* not stored */
+                return;
+            }
+            rt_verify_request();
+            return;
+        }
+        case RtStep::Abort:
+            finish(ok ? Outcome::Ok : outcome_for_status(status), status);
+            return;
+        }
+    }
+
     /* ---------------------------------------------------------------- time */
 
     void tick()
@@ -430,6 +799,79 @@ bool Client::list_all(ProgressFn progress, std::function<void(const ListResult &
     d.list_done = std::move(done);
     d.cancel_flag = false;
     d.list_request();
+    return true;
+}
+
+bool Client::list_routes(ProgressFn progress, std::function<void(const RouteListResult &)> done)
+{
+    Impl &d = *d_;
+    if (d.op != Impl::Op::None || !d.have_hello) return false;
+    d.op = Impl::Op::ListRoutes;
+    d.rlist = RouteListResult();
+    d.rlist_start = 0;
+    d.rlist_restarts = 0;
+    d.rlist_first = true;
+    d.rlist_progress = std::move(progress);
+    d.rlist_done = std::move(done);
+    d.cancel_flag = false;
+    if (!firmware_has_routes(d.hello_ok.hello)) {
+        d.finish(Outcome::FirmwareOld, 0);
+        return true;
+    }
+    d.rlist_request();
+    return true;
+}
+
+bool Client::get_route(std::uint32_t id, ProgressFn progress, std::function<void(const RouteGetResult &)> done)
+{
+    Impl &d = *d_;
+    if (d.op != Impl::Op::None || !d.have_hello) return false;
+    d.op = Impl::Op::GetRoute;
+    d.rget = RouteGetResult();
+    d.rget.id = id;
+    d.rget_first = true;
+    d.rget_progress = std::move(progress);
+    d.rget_done = std::move(done);
+    d.cancel_flag = false;
+    if (!firmware_has_routes(d.hello_ok.hello)) {
+        d.finish(Outcome::FirmwareOld, 0);
+        return true;
+    }
+    d.rget_request();
+    return true;
+}
+
+bool Client::send_route(const ConfirmedRouteSend &plan, ProgressFn progress, std::function<void(const RouteSendResult &)> done)
+{
+    Impl &d = *d_;
+    if (d.op != Impl::Op::None || !d.have_hello || plan.points().size() < 2 || plan.points().size() != plan.header().npoints) return false;
+    d.op = Impl::Op::SendRoute;
+    d.rt_header = plan.header();
+    d.rt_pts = plan.points();
+    d.rt_crc = plan.crc();
+    d.rt_step = Impl::RtStep::Begin;
+    d.rt_next = d.rt_chunk = 0;
+    d.rt_staged = false;
+    d.rt_final = Outcome::Ok;
+    d.rt_final_status = 0;
+    d.rt_res = RouteSendResult();
+    d.rt_seen.clear();
+    d.rt_progress = std::move(progress);
+    d.rt_done = std::move(done);
+    d.cancel_flag = false;
+    const std::size_t frame = std::min<std::size_t>(plan.max_frame(), d.hello_ok.info.max_frame);
+    d.max_payload = frame >= 4 ? std::min<std::size_t>(frame - 4, kMaxPayload) : 0;
+    if (!firmware_has_routes(d.hello_ok.hello)) {
+        d.finish(Outcome::FirmwareOld, 0);
+        return true;
+    }
+    Bytes payload;
+    if (!rt_begin_payload(d.rt_header, payload)) {
+        d.finish(Outcome::Malformed, 0);
+        return true;
+    }
+    d.rt_staged = true;   /* from here on the device may hold a staging of this upload until RT_END or RT_ABORT */
+    d.begin_request(kRtBegin, payload);
     return true;
 }
 
