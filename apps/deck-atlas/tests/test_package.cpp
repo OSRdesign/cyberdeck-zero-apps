@@ -34,7 +34,7 @@ void test_package()
     const std::string hpp = test_read_file(app + "/src/ui/atlas_app.hpp");
     CHECK(has(hpp, "kMinW = 480, kMinH = 320"));
     CHECK(has(hpp, "kPortraitW = 320, kPortraitH = 480"));
-    CHECK(has(hpp, "kVersion = \"0.7.0~draft.1\""));
+    CHECK(has(hpp, "kVersion = \"0.7.0\""));
     const std::string icon = test_read_file(app + "/root/usr/share/APPLaunch/share/images/deck-atlas.png");
     CHECK(!icon.empty());
     CHECK(icon == test_read_file(app + "/icon.png"));
@@ -44,12 +44,12 @@ void test_package()
     const std::string manifest = test_read_file(app + "/app.json");
     CHECK(has(manifest, "\"share_code\": \"deck-atlas\""));
     CHECK(has(manifest, "\"package\": \"deck-atlas\""));
-    CHECK(has(manifest, "\"version\": \"0.7.0~draft.1\""));
+    CHECK(has(manifest, "\"version\": \"0.7.0\""));
     CHECK(has(manifest, "\"title\": \"Deck Atlas\""));
     CHECK(has(manifest, "\"license\": \"MIT\""));
     CHECK(has(manifest, "\"arch\": [\"arm64\", \"amd64\"]"));
-    CHECK(has(manifest, "\"draft\": true"));   /* 0.7.0~draft.1 (Routes, P5a: the core and its pages, not board-tested yet) is a draft */
-    CHECK(has(manifest, "\"version\": \"0.7.0~draft.1\""));
+    CHECK(!has(manifest, "\"draft\""));   /* 0.7.0 is a release: no draft flag */
+    CHECK(has(manifest, "\"version\": \"0.7.0\""));
     CHECK(has(manifest, "\"recommends\": \"bluez\""));
     CHECK(has(manifest, "libsqlite3-0"));
     CHECK(has(manifest, "libcurl4t64"));
@@ -446,7 +446,7 @@ void test_package()
     /* the track fixtures are made up: the open sea (12.3 N, 65.4 E), every file has content */
     for (const char *f : {"walk-basic.gpx", "three-segments.gpx", "no-ele-no-time.gpx", "cjk-names.gpx", "preview.gpx", "routes-only.gpx", "damaged.gpx", "README.md"})
         CHECK(!test_read_file(app + "/tests/fixtures/tracks/" + f).empty());
-    /* Routes (0.7.0~draft.1, P5a phase A): the core reads and writes GPX files in the Routes folder and does arithmetic, nothing else: no Bluetooth, no
+    /* Routes (0.7.0, P5a phase A): the core reads and writes GPX files in the Routes folder and does arithmetic, nothing else: no Bluetooth, no
      * NavLink code (its device limits are numbers with their source in a comment), no socket, no network, no process, no LVGL. The user-visible words say
      * "BLE GPS", never the board's name. Phase B puts it on the screen: the pages' words and the Send preview are pure core (routes_page, route_send_model);
      * one file of the pages (atlas_route_send.cpp) lists the device's routes, plans and sends; the only write is Client::send_route with the

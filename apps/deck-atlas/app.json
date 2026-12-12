@@ -1,11 +1,10 @@
 {
   "share_code": "deck-atlas",
   "package": "deck-atlas",
-  "version": "0.7.0~draft.1",
-  "draft": true,
+  "version": "0.7.0",
   "title": "Deck Atlas",
   "summary": "Offline maps on the deck: your MBTiles, PMTiles and tile folders.",
-  "description": "Offline maps: import MBTiles, PMTiles or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, import and export GPX, send them to a BLE GPS. Tracks: record and show GPX tracks. A USB or Bluetooth GPS (off until switched on) shows your position and writes position.state. Online sources (OpenTopoMap, Thunderforest, Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode).",
+  "description": "Offline maps: import MBTiles, PMTiles or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, import and export GPX, send them to a BLE GPS. Tracks: record and show GPX tracks. Routes: plan one, send it to a BLE GPS. A USB or Bluetooth GPS (off until switched on) shows your position and writes position.state. Online sources (OpenTopoMap, Thunderforest, Geoapify) are opt-in. 480x320 and up (320x480 in PDA mode).",
   "categories": ["Tools"],
   "author": {"github": "OSRdesign", "display_name": "OSRdesign"},
   "license": "MIT",

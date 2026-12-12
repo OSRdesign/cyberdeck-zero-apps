@@ -320,7 +320,7 @@ holds no name, path or position, only counts). Before: the GPS is on (Settings >
 
 **Owner to-dos, not tested without a board:** all of the above; the figures to bring back: the real distance against another device, the time to open 200 tracks on the Zero 2 W, which of the two things the launcher does at Alt+Tab, the line widths.
 
-## T13. Routes (0.7.0~draft.1; 20 minutes, the deck or seveninch first with the real T114-GPS on a firmware with routes, then one touch board; owner and Controller)
+## T13. Routes (0.7.0; 20 minutes, the deck or seveninch first with the real T114-GPS on a firmware with routes, then one touch board; owner and Controller)
 
 The PC tests cover the route model, the GPX files, the store, the fit, the NavLink upload against a scripted device (faults, cancel, link lost) and the pages at eight sizes. What the PC cannot tell, and this test is for: **the upload to a real device**, **how the magenta line and the pins read on the glass**, and **touch on a real panel**. The upload only adds a route; nothing on the device is changed or removed. Before: copy `tests/fixtures/routes/coast-walk.gpx` to a stick or the home folder (made-up points in the open sea); a few places saved.
 
@@ -332,6 +332,12 @@ The PC tests cover the route model, the GPX files, the store, the fit, the NavLi
 6. **Glass and touch.** On the deck and the touch board: is the magenta line readable over the blue tracks and on light and dark tiles; are the numbered pins readable; a tap on a row's mark shows or hides a route; a 3 s hold opens the options; the editor's buttons by finger. **Write down what you would change.**
 
 **Owner to-dos, not tested without a board:** all of the above; the figures to bring back: what the device shows after the send (name, points, length), and how long a send of a route of 500 points takes.
+
+## T13 record (0.7.0~draft.1, the code of 0.7.0)
+
+seveninch (Pi 4B, 800x480), 2026-12-12: Routes make, edit, Rename, Export and Delete PASS; the 3 s hold on every surface (the map, the Routes list, the route page, Points, Places, Tracks) PASS with injected touches (the owner confirmed a real finger hold on 0.6.1, the same hold code); one real
+route send to the BLE GPS PASS: 3 points, 0.4 km, about 1 s; the device's routes went from 3 to 4, its free routes from 13 to 12 of 16; a second preview showed the same-name notice; the waypoints unchanged (7 of 128). **Not tested:** the BLE GPS switched off during a send (step 4, Link lost), Esc to cancel in the middle of a send (step 4),
+the portrait boards, a real finger's long press on the route rows.
 
 ## T8 record (0.3.0~draft.2 and the owner's outdoor tests; the 0.3.0 package is a rebuild of the draft.3 code)
 
