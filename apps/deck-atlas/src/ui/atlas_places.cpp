@@ -1561,13 +1561,24 @@ void AtlasApp::pointer_poll(std::int64_t now)
 {
     const bool on_map = sub_ == Sub::None && tab_ == Tab::Map && map_ && !sheet_ && !dialog_ && !tdlg_;
     const bool on_list = ((sub_ == Sub::Places && places_ready_) || (sub_ == Sub::Tracks && trk_.ready)) && list_ && !sheet_ && !dialog_ && !tdlg_;
+    /* every pointer, not the first one listed: LVGL lists the newest first, and on a board that is the launcher
+     * toolkit's own pointer (its compatibility window), which never presses for a full-screen app. The pressed one is
+     * used, and the one a press started on is kept while it stays down, so the point always comes from that finger. */
     lv_indev_t *ind = nullptr;
-    for (lv_indev_t *i = lv_indev_get_next(nullptr); i; i = lv_indev_get_next(i))
-        if (lv_indev_get_type(i) == LV_INDEV_TYPE_POINTER) {
+    for (lv_indev_t *i = lv_indev_get_next(nullptr); i; i = lv_indev_get_next(i)) {
+        if (lv_indev_get_type(i) != LV_INDEV_TYPE_POINTER || lv_indev_get_state(i) != LV_INDEV_STATE_PRESSED) continue;
+        if (i == hold_indev_) {
             ind = i;
             break;
         }
-    if (!ind || (!on_map && !on_list) || lv_indev_get_state(ind) != LV_INDEV_STATE_PRESSED) {
+        if (!ind) ind = i;
+    }
+    if (ind != hold_indev_) {   /* another pointer than the one a press started on: whatever it held is over */
+        hold_.release();
+        hold_latched_ = false;
+        hold_indev_ = ind;
+    }
+    if (!ind || (!on_map && !on_list)) {
         hold_.release();
         hold_latched_ = false;
         if (gps_layer_ && pressing_map_) lv_obj_invalidate(gps_layer_);
