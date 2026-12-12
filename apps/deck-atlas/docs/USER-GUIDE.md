@@ -5,7 +5,7 @@ Back to the [app page](../README.md).
 ## Install
 
 Settings > Apps > Available > Deck Atlas (category Tools), or by hand:
-`sudo dpkg -i deck-atlas_0.6.0_arm64.deb` (`_amd64` on an x86-64 PC), then `sudo apt-get -f install` if a dependency is
+`sudo dpkg -i deck-atlas_0.6.1_arm64.deb` (`_amd64` on an x86-64 PC), then `sudo apt-get -f install` if a dependency is
 missing. Remove with `sudo dpkg -r deck-atlas` (your maps and settings stay).
 
 ## What it does

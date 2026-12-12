@@ -1,6 +1,6 @@
 # Deck Atlas (`deck-atlas`)
 
-Version 0.6.0 (2026-12-10; **GPX tracks**: record a track, see it on the map, list, export and import tracks; the screens say BLE GPS where they said T114; 0.5.0 added the waypoints of a BLE GPS; see below), category Tools (arm64, amd64). An offline map viewer, by touch or keyboard: import your own maps and pan
+Version 0.6.1 (2026-12-11; **touch hold fix for boards**: the 3 s hold on the map and on the Places and Tracks rows never fired on a board in 0.4.0 to 0.6.0; 0.6.0 added **GPX tracks**: record a track, see it on the map, list, export and import tracks; the screens say BLE GPS where they said T114; 0.5.0 added the waypoints of a BLE GPS; see below), category Tools (arm64, amd64). An offline map viewer, by touch or keyboard: import your own maps and pan
 and zoom without a network, with **Places** (0.4.0: named spots on the map, a list, GPX import and export), optionally with online tile sources and a GPS: a USB receiver, or (new in 0.3.0; 0.3.1 redraws the GPS chip) a **Bluetooth
 GPS** that is paired in the launcher and offers the Location and Navigation service (the T114-GPS), listen-only. It needs a
 screen of at least **480x320** (portrait 320x480 in PDA mode); pasting an API key needs launcher **0.10.12 or later**.
