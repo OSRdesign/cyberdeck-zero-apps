@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-11T22:56:44+00:00",
+  "generated_at": "2026-12-12T12:56:00+00:00",
   "registry_id": "cyberdeck-zero-apps",
   "device_targets": [
     "CyberdeckZero"
@@ -102,19 +102,19 @@
       "share_code": "deck-atlas",
       "title": "Deck Atlas",
       "summary": "Offline maps on the deck: your MBTiles, PMTiles and tile folders.",
-      "description": "Offline maps: import MBTiles, PMTiles or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, import and export GPX, send them to a BLE GPS. Tracks: record and show GPX tracks. A USB or Bluetooth GPS (off until switched on) shows your position and writes position.state. Online sources (OpenTopoMap, Thunderforest, Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode).",
+      "description": "Offline maps: import MBTiles, PMTiles or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, import and export GPX, send them to a BLE GPS. Tracks: record and show GPX tracks. Routes: plan one, send it to a BLE GPS. A USB or Bluetooth GPS (off until switched on) shows your position and writes position.state. Online sources (OpenTopoMap, Thunderforest, Geoapify) are opt-in. 480x320 and up (320x480 in PDA mode).",
       "locales": {
         "en": {
           "title": "Deck Atlas",
           "summary": "Offline maps on the deck: your MBTiles, PMTiles and tile folders.",
-          "description": "Offline maps: import MBTiles, PMTiles or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, import and export GPX, send them to a BLE GPS. Tracks: record and show GPX tracks. A USB or Bluetooth GPS (off until switched on) shows your position and writes position.state. Online sources (OpenTopoMap, Thunderforest, Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode)."
+          "description": "Offline maps: import MBTiles, PMTiles or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, import and export GPX, send them to a BLE GPS. Tracks: record and show GPX tracks. Routes: plan one, send it to a BLE GPS. A USB or Bluetooth GPS (off until switched on) shows your position and writes position.state. Online sources (OpenTopoMap, Thunderforest, Geoapify) are opt-in. 480x320 and up (320x480 in PDA mode)."
         }
       },
       "i18n": {
         "en": {
           "title": "Deck Atlas",
           "summary": "Offline maps on the deck: your MBTiles, PMTiles and tile folders.",
-          "description": "Offline maps: import MBTiles, PMTiles or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, import and export GPX, send them to a BLE GPS. Tracks: record and show GPX tracks. A USB or Bluetooth GPS (off until switched on) shows your position and writes position.state. Online sources (OpenTopoMap, Thunderforest, Geoapify with your key) stay off until you accept their terms. 480x320 and up (320x480 in PDA mode)."
+          "description": "Offline maps: import MBTiles, PMTiles or a z/x/y tile folder, pan and zoom by touch or keys. Places: name spots, import and export GPX, send them to a BLE GPS. Tracks: record and show GPX tracks. Routes: plan one, send it to a BLE GPS. A USB or Bluetooth GPS (off until switched on) shows your position and writes position.state. Online sources (OpenTopoMap, Thunderforest, Geoapify) are opt-in. 480x320 and up (320x480 in PDA mode)."
         }
       },
       "categories": [
@@ -124,9 +124,9 @@
         "github": "OSRdesign",
         "display_name": "OSRdesign"
       },
-      "version": "0.6.1",
+      "version": "0.7.0",
       "published_at": "2026-11-07T16:14:35+00:00",
-      "updated_at": "2026-12-11T22:56:43+00:00",
+      "updated_at": "2026-12-12T12:55:59+00:00",
       "review": {
         "status": "approved"
       },
@@ -135,10 +135,10 @@
       "download": {
         "type": "deb",
         "package": "deck-atlas",
-        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/deck-atlas_0.6.1_amd64.deb",
-        "md5": "4e3af134c48965f18a28479fc70a5f46",
-        "sha256": "b5ffb83f98f3875fe98b3a273e7f89b24b95e74e2133fc3fef813f8837215e80",
-        "size": 2368416
+        "url": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/packages/deck-atlas_0.7.0_amd64.deb",
+        "md5": "f2fb429eedb361ed4ef161813639df79",
+        "sha256": "f9e4d4228de9cd01476f9daae3ee4ea0b14973710c09893ba2a93a46486b66ab",
+        "size": 2596802
       },
       "depends": "libfreetype6, libinput10, libxkbcommon0, libsqlite3-0, libcurl4t64, ca-certificates",
       "permissions": {
@@ -168,7 +168,10 @@
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/14-t114-page-640x480.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/15-t114-send-preview-640x480.png",
           "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/16-t114-receive-480x800.png",
-          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/17-t114-pick-480x320.png"
+          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/17-t114-pick-480x320.png",
+          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/18-routes-list-640x480.png",
+          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/19-routes-editor-640x480.png",
+          "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/20-routes-send-preview-640x480.png"
         ]
       },
       "icon": "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/icon.png",
@@ -188,7 +191,10 @@
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/14-t114-page-640x480.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/15-t114-send-preview-640x480.png",
         "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/16-t114-receive-480x800.png",
-        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/17-t114-pick-480x320.png"
+        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/17-t114-pick-480x320.png",
+        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/18-routes-list-640x480.png",
+        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/19-routes-editor-640x480.png",
+        "https://raw.githubusercontent.com/OSRdesign/cyberdeck-zero-apps/main/apps/deck-atlas/screenshots/20-routes-send-preview-640x480.png"
       ],
       "min_size": "480x320",
       "portrait_min_size": "320x480"
