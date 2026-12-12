@@ -355,7 +355,7 @@ is a file that could not be read at the start (a notice names it; Atlas never de
 ## Routes (0.7.0)
 
 A **route** is a plan: an ordered list of points, each taken from one of your saved places or from the map's crosshair, joined by great-circle legs. Atlas makes and edits routes on the map, shows them, lists them with their length, reads and writes GPX routes (`rte`), and **sends one route to a BLE GPS** that keeps routes.
-Atlas does not navigate: no route following, no turn instructions, no off-route alert.
+Atlas itself does not navigate: no turn instructions, no off-route alert on the deck. The 0.8.0 draft can have the BLE GPS follow a route it holds ([below](#follow-a-route-on-the-ble-gps-080-draft)).
 
 **What was tried on a board.** seveninch (Pi 4B, 800x480): making a route, editing it, Rename, Export, Delete; the 3 s hold on every surface (injected touches); one real send to the BLE GPS: Sent, the device's free routes went from 13 to 12 of 16; the notice for a route of the same name. **Not tested on a board:** the BLE GPS switched off during a send (Link lost), Esc to cancel in the middle of a send, a real finger on the route rows, the portrait boards. The steps are in [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md), T13.
 
@@ -377,6 +377,17 @@ The progress has Cancel ("after this part"); the result is **Sent**, **Cancelled
 **Export** (one route, or all) is the Export page of Places and Tracks: What, Where (a USB stick that is really mounted, else the home folder), File, Save file.
 
 **Where the routes are kept.** `~/.local/share/cyberdeckzero/routes/`: one GPX file per route, `route-20261210-143207.gpx` (the UTC time it was made; the display name is inside the file). `last-deleted.gpx.bak` is the one backup; `<file>.gpx.damaged` a file that could not be read. At most **100 routes** of 2 to **5000 points**.
+
+## Follow a route on the BLE GPS (0.8.0, draft)
+
+**A draft: not released, not tested on a board** (`tests/BOARD-TESTS.md` T14). The BLE GPS (a firmware with navigation) follows a route it already holds: one you sent with Send to BLE GPS. Atlas starts it and offers the device's controls; the device does the navigating (its NAVIGATE page). Nothing stored on the device is changed or removed, nothing is sent to it but the start and the controls, and nothing starts before you press **Follow**.
+
+**Follow on BLE GPS** (the route page's row under Send to BLE GPS). The BLE GPS page connects, then Atlas reads the device's routes and what it navigates now (read only; Cancel stops the reading) and shows the **preview**: the route, its copy on the BLE GPS ("n points, x km"), **Direction** (Forward or Reverse) and **Start at** (Nearest leg or First point; the first of each is chosen). An amber box says when Follow replaces what the device does now ("The BLE GPS follows ... now (point N of M). Follow replaces it."), when it has no GPS fix yet (it joins the route at its first fix) or when its state could not be read; where the page does not fit, its bar shows at the right and Down (or a drag) brings the rest into view. **Cancel** has the focus; **Follow** starts. Keys: Tab walks the choices and the buttons, Left and Right choose, Up and Down scroll, Esc goes back.
+When the device holds several copies of the route, **Which route?** lists them (the line under the list tells the highlighted one's length and where it came from); the preview of the copy you chose says which it is (**Copy** "2 of 2", its place in that list). Atlas never deletes a copy. When it cannot follow, the preview says why and Follow is dimmed: the route is not on the BLE GPS (send it first), the firmware is too old for navigation, the BLE GPS is busy (another app is connected), the link was lost, or not every route could be read (the last two: "Check the BLE GPS is on and connected, then try again.").
+
+**The result.** **Following**: the point the device starts at ("point N of M", as its NAVIGATE page counts), OK and **Controls**. If the answer does not come: **No answer**, "Unknown whether it was done: check the BLE GPS." Atlas never sends a start or a control a second time on its own.
+
+**Navigation controls** (the route page's options: Ctrl+O or a 3 s hold, the first row; or Controls after a start). The sheet reads what the device does ("Following <name> · point N of M · x km to go", "Paused on <name> · ...", going to a point, or "The BLE GPS is not navigating." with Back only; a line too long for the sheet breaks between its parts) and offers **Pause** or **Resume**, **Next point**, **Previous point**, **Reverse**, **Stop navigation** and **Back** (rows that do not apply now are dimmed; Stop asks nothing and is offered even when the state could not be read). The highlight starts on **Back** and stays where you move it while the device answers; where the rows do not all fit, the list shows its end (Stop navigation above Back) and its bar at the right. Each press sends one control, then the sheet reads the device again. Esc, Back or a tap outside closes it.
 
 ## Map files: where they come from
 

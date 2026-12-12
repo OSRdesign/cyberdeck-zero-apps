@@ -15,6 +15,7 @@
 #include "app.hpp"
 #include "format.hpp"
 #include "keyboard_input.h"
+#include "nav_text.hpp"
 #include "places_text.hpp"
 #include "routes_page.hpp"
 #include "t114_model.hpp"
@@ -39,8 +40,8 @@ using cp0::ui::ValueTone;
 
 constexpr std::intptr_t kInfoRow = -3;
 enum : std::intptr_t { kShTog = 1, kShRename, kShExportOne, kShHideAll, kShImport, kShExportAll, kShDelete };
-enum : std::intptr_t { kRpShow = 1, kRpZoom, kRpEdit, kRpSend };
-enum : std::intptr_t { kPsRename = 1, kPsExport, kPsDelete };
+enum : std::intptr_t { kRpShow = 1, kRpZoom, kRpEdit, kRpSend, kRpFollow };
+enum : std::intptr_t { kPsRename = 1, kPsExport, kPsDelete, kPsNav };
 
 int text_w(const lv_font_t *f, const std::string &s)
 {
@@ -602,6 +603,7 @@ void AtlasApp::build_route_page()
     rows.push_back(ListRow::item(txt::kActZoomRoute, "", ValueTone::Normal, kRpZoom, RowAffordance::Action));
     rows.push_back(ListRow::item(txt::kActEditPoints, count_label(static_cast<std::uint64_t>(std::max(0, r->points))), ValueTone::Muted, kRpEdit, RowAffordance::Open));
     rows.push_back(ListRow::item(txt::kActSendRoute, "", ValueTone::Normal, kRpSend, RowAffordance::Open));
+    rows.push_back(ListRow::item(txt::kActFollowGps, "", ValueTone::Normal, kRpFollow, RowAffordance::Open));   /* 0.8.0: Follow on BLE GPS (atlas_route_follow.cpp) */
     {   /* the actions: whole rows when all of them fit; else the list's last row is cut in half by its bottom edge, through its words (the cue of a
          * list that scrolls, design checklist D-18, with the list's scrollbar: Send to BLE GPS is below), never a row that looks whole */
         list_.reset();
@@ -651,6 +653,7 @@ void AtlasApp::route_activate(std::intptr_t id)
     case kRpZoom: zoom_to_route(rte_.page_id); break;
     case kRpEdit: route_edit(rte_.page_id); break;
     case kRpSend: route_send(rte_.page_id); break;
+    case kRpFollow: route_follow(rte_.page_id); break;
     default: break;
     }
 }
@@ -662,6 +665,7 @@ void AtlasApp::open_route_page_sheet()
     const bool kb = physical_keyboard();
     auto key = [kb](const char *k) { return kb ? std::string(k) : std::string(); };
     std::vector<ListRow> rows;
+    rows.push_back(ListRow::item(atlas::txt::kActNavControls, "", ValueTone::Muted, kPsNav, RowAffordance::Open));   /* the controls sheet (atlas_route_follow.cpp) */
     rows.push_back(ListRow::item(atlas::txt::kActRename, key("Ctrl+R"), ValueTone::Muted, kPsRename, RowAffordance::Open));
     rows.push_back(ListRow::item(atlas::txt::kActExportGpx, key("Ctrl+E"), ValueTone::Muted, kPsExport, RowAffordance::Open));
     rows.push_back(ListRow::item(atlas::txt::kActDelete, atlas::txt::kActAsks, ValueTone::Bad, kPsDelete, RowAffordance::Action));
@@ -671,6 +675,7 @@ void AtlasApp::open_route_page_sheet()
         case kPsRename: ask_route_rename(id); break;
         case kPsExport: open_export_routes(Origin::RoutePage, id, false); break;
         case kPsDelete: confirm_route_delete(id); break;
+        case kPsNav: open_nav_sheet(id); break;
         default: break;
         }
     });

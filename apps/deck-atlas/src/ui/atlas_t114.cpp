@@ -107,6 +107,10 @@ bool AtlasApp::t114_family() const
     case Sub::T114Recv:
     case Sub::T114Backup: return true;
     case Sub::RoutePreview: return true;   /* a route's Send preview: the session stays (atlas_route_send.cpp) */
+    case Sub::FollowWhich:
+    case Sub::FollowPreview:
+    case Sub::FollowRun: return true;      /* Follow on BLE GPS (atlas_route_follow.cpp) */
+    case Sub::Route: return follow_holds_session();   /* the controls sheet over the route page, or the dialog Follow ended with */
     case Sub::Recording: return true;   /* the Recording page has a button bar and its ring too (atlas_rec.cpp) */
     case Sub::FolderBrowser: return export_for_t114_;
     default: return false;
@@ -237,6 +241,7 @@ void AtlasApp::t114_tick()
         post([this] {
             if (!t114_.session || sub_ != Sub::T114 || !t114_ready()) return;
             if (t114_.goal == T114Goal::Route) route_read();   /* a route's send: the device's routes, then its preview (atlas_route_send.cpp) */
+            else if (t114_.goal == T114Goal::Follow) follow_read();   /* Follow on BLE GPS: the device's routes and state, then its preview */
             else t114_read(T114Goal::Send);
         });
         return;
@@ -253,6 +258,7 @@ void AtlasApp::t114_tick()
             if (list_ && sel > 0) list_->select(sel, false);
         }
     }
+    follow_tick();   /* the controls sheet follows the link (atlas_route_follow.cpp) */
 }
 
 /* ------------------------------------------------------------------------------------------------ pieces */
@@ -1024,7 +1030,8 @@ void AtlasApp::t114_progress(const atlas::navlink::Progress &p)
     if (sub_ != Sub::T114Run) return;
     if (t114_.bar) lv_bar_set_value(t114_.bar, t114_.total ? static_cast<int32_t>(1000 * t114_.done / t114_.total) : 0, LV_ANIM_OFF);
     if (t114_.count) lv_label_set_text(t114_.count, t114::count_of(t114_.done, t114_.total).c_str());
-    if (t114_.hint) lv_label_set_text(t114_.hint, !t114_.stopping ? atlas::txt::kEscCancels : t114_.goal == T114Goal::Route ? atlas::txt::kRtAfterThis : atlas::txt::kAfterThis);
+    if (t114_.hint) lv_label_set_text(t114_.hint, !t114_.stopping ? atlas::txt::kEscCancels
+                                                    : t114_.goal == T114Goal::Route || t114_.goal == T114Goal::Follow ? atlas::txt::kRtAfterThis : atlas::txt::kAfterThis);
     if (t114_.cur) lv_label_set_text(t114_.cur, t114_.current.c_str());
     if (t114_.head) lv_label_set_text(t114_.head, t114_.stopping ? atlas::txt::kStopping
                                                   : (t114_.goal == T114Goal::Send && t114_.conf) || t114_.writing ? atlas::txt::kSendingHead : atlas::txt::kReadingHead);

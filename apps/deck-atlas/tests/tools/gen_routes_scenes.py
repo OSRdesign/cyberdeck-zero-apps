@@ -111,7 +111,7 @@ CJK_LIST = LIST_KB + [DOWN, DOWN, DOWN, "wait 400"]                     # the li
 CJK_PAGE = CJK_LIST + ["key enter", "wait 800"]
 scene("cjk-sheet", "A row's options for a Japanese name: the sheet's title is the name", CJK_LIST + ["key ctrl+o", "wait 600", "shot 01-sheet"] + TP("海辺の") +
       T("Hide from map", "Rename") + ["key esc", "wait 400"], routes="cjk")
-scene("cjk-delete", "Delete a route with a Japanese name: the question names it, Cancel has the focus", CJK_PAGE + ["key ctrl+o", "wait 500", DOWN, DOWN, "key enter", "wait 700", "shot 01-delete"] +
+scene("cjk-delete", "Delete a route with a Japanese name: the question names it, Cancel has the focus", CJK_PAGE + ["key ctrl+o", "wait 500", DOWN, DOWN, DOWN, "key enter", "wait 700", "shot 01-delete"] +
       TP("海辺の散歩道") + T("Cancel") + TP("last-deleted.gpx.bak") + ["key esc", "wait 500"], routes="cjk")
 scene("cjk-editor", "The editor and the points of a route with a Japanese name: the plate, the named points", CJK_PAGE + [DOWN, DOWN, "key enter", "wait 1000", "shot 01-editor"] + TP("3 points") +
       ["key l", "wait 800", "shot 02-points"] + T("1  灯台", "2  展望台"), routes="cjk")
@@ -131,13 +131,13 @@ scene("page-kb", "Route page: the title Route, the name at the top of the card; 
       PAGE_KB + ["shot 01-page"] + T("Harbour loop", "Shown", "Length", "4.2 km", "Points", "Legs", "11", "On BLE GPS", "not sent", "Zoom to route", "Edit points") + SHOW_ROW + WIF("Shown", "Show on map", "On map", "Send to BLE GPS") +
       [DOWN, DOWN, DOWN, "wait 400", "shot 01b-send-row"] + T("Send to BLE GPS") + ["key up", "key up", "key up", "wait 300"] +
       ["key space", "wait 600", "shot 02-hidden"] + T("Hidden") + SHOW_ROW + WIF("Hidden", "Show on map", "On map") + ["key space", "wait 600", "key g", "wait 900", "shot 03-zoomed", "expect noquit"])
-scene("page-sheet", "Route page: Ctrl+O, the options Rename, Export GPX, Delete; Delete asks (Cancel has the focus, one backup)", PAGE_KB + ["key ctrl+o", "wait 600", "shot 01-sheet"] +
-      T("Rename", "Export GPX", "Delete") + ["key esc", "wait 400", "key ctrl+o", "wait 500", DOWN, DOWN, "key enter", "wait 700", "shot 02-delete"] + TP("Delete Harbour") + T("Cancel") +
+scene("page-sheet", "Route page: Ctrl+O, the options Navigation controls (0.8.0), Rename, Export GPX, Delete; Delete asks (Cancel has the focus, one backup)", PAGE_KB + ["key ctrl+o", "wait 600", "shot 01-sheet"] +
+      T("Navigation controls", "Rename", "Export GPX", "Delete") + ["key esc", "wait 400", "key ctrl+o", "wait 500", DOWN, DOWN, DOWN, "key enter", "wait 700", "shot 02-delete"] + TP("Delete Harbour") + T("Cancel") +
       TP("last-deleted.gpx.bak") + ["key tab", "key enter", "wait 900", "shot 03-deleted"] + T("2 of 100 routes") + NT(MK_ON + "Harbour loop"))
 scene("page-rename", "Route page: Rename (Ctrl+R); a name over 24 bytes says what the BLE GPS keeps (amber, wrapped: read whole); the new name is at the top of the card", PAGE_KB + ["key ctrl+r", "wait 700", "shot 01-rename"] + T("Rename route", "Up to 100 characters.") +
       ['type "Harbour evening loop by the pier"', "wait 500", "shot 02-long"] + TP("The BLE GPS keeps 24 bytes.") + TP("Atlas keeps the full name.") + ["key enter", "wait 900", "shot 03-renamed"] + T("Zoom to route") + TP("Harbour evening loop"))
 scene("page-rename-osk", "Rename without a keyboard: the on-screen keyboard shows by itself, the line under the field says Enter saves; the typed name is saved",
-      [FIX] + open_list_touch() + ['tap "' + MK_ON + 'Harbour loop"', "wait 400", 'tap "' + MK_ON + 'Harbour loop"', "wait 800", 'hold "Zoom to route" 3400', "wait 600", 'tap "Rename"', "wait 900",
+      [FIX] + open_list_touch() + ['tap "' + MK_ON + 'Harbour loop"', "wait 400", 'tap "' + MK_ON + 'Harbour loop"', "wait 800", 'hold "Zoom to route" 3400', "wait 600", 'tap "Rename"', "wait 400", 'tap "Rename"', "wait 900",   # Rename is the second row (0.8.0): a tap highlights, a second opens
                                    "shot 01-rename-osk", "expect osk on"] + T("Enter saves") + ['type "Pier walk"', "wait 400", "shot 02-typed", "key enter", "wait 900", "shot 03-renamed"] + TP("Pier walk"))
 scene("page-touch", "Route page by touch: a 3 s hold opens its options", [FIX] + open_list_touch() + REVEAL + ['tap "' + MK_ON + 'Old town"', "wait 400", 'tap "' + MK_ON + 'Old town"', "wait 800", "shot 01-page"] +
       ['hold "Zoom to route" 3400', "wait 600", "shot 02-sheet"] + T("Rename", "Export GPX", "Delete"))

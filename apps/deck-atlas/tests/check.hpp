@@ -99,4 +99,6 @@ void test_routes_store();
 void test_routes_fit();
 void test_navlink_routes();
 void test_routes_page();
+void test_navlink_follow();
+void test_route_follow();
 void test_package();

@@ -34,7 +34,7 @@ void test_package()
     const std::string hpp = test_read_file(app + "/src/ui/atlas_app.hpp");
     CHECK(has(hpp, "kMinW = 480, kMinH = 320"));
     CHECK(has(hpp, "kPortraitW = 320, kPortraitH = 480"));
-    CHECK(has(hpp, "kVersion = \"0.7.0\""));
+    CHECK(has(hpp, "kVersion = \"0.8.0~draft.1\""));
     const std::string icon = test_read_file(app + "/root/usr/share/APPLaunch/share/images/deck-atlas.png");
     CHECK(!icon.empty());
     CHECK(icon == test_read_file(app + "/icon.png"));
@@ -44,12 +44,12 @@ void test_package()
     const std::string manifest = test_read_file(app + "/app.json");
     CHECK(has(manifest, "\"share_code\": \"deck-atlas\""));
     CHECK(has(manifest, "\"package\": \"deck-atlas\""));
-    CHECK(has(manifest, "\"version\": \"0.7.0\""));
+    CHECK(has(manifest, "\"version\": \"0.8.0~draft.1\""));
     CHECK(has(manifest, "\"title\": \"Deck Atlas\""));
     CHECK(has(manifest, "\"license\": \"MIT\""));
     CHECK(has(manifest, "\"arch\": [\"arm64\", \"amd64\"]"));
-    CHECK(!has(manifest, "\"draft\""));   /* 0.7.0 is a release: no draft flag */
-    CHECK(has(manifest, "\"version\": \"0.7.0\""));
+    CHECK(has(manifest, "\"draft\": true"));   /* 0.8.0~draft.1 is a draft: no registry entry, no package in packages/ */
+    CHECK(has(manifest, "\"version\": \"0.8.0~draft.1\""));
     CHECK(has(manifest, "\"recommends\": \"bluez\""));
     CHECK(has(manifest, "libsqlite3-0"));
     CHECK(has(manifest, "libcurl4t64"));
@@ -130,19 +130,29 @@ void test_package()
         CHECK(has(backend, "constexpr const char *kNavTx = \"62d85b40-fb67-4348-9685-fee25e6a0003\""));
         CHECK(!has(backend, "\"ReadValue\", Op::NavPut"));
     }
-    /* NavLink (0.5.0, routes 0.7.0): only the eleven messages of the codec (five for waypoints, six for routes: the upload and the read-only
-     * listing); no delete, navigation, configuration or track message anywhere; the route messages only in the codec, the client and the route
-     * plan; the device's identity is never read into a field or logged; the client has one place that writes and nothing else calls the
-     * transport; no log line carries an address or a name; no network, no pairing */
+    /* NavLink (0.5.0, routes 0.7.0, navigation 0.8.0): only the fourteen messages of the codec (five for waypoints, six for routes: the upload
+     * and the read-only listing, three for navigation: follow a held route, the controls, the state read); no delete, go-to, configuration,
+     * track or stream message anywhere, nor the device's own navigation state frame; the route messages only in the codec, the client and the
+     * route plan; the navigation messages only in the codec, the client and the follow plan; the device's identity is never read into a field
+     * or logged; the client has one place that writes and nothing else calls the transport; no log line carries an address or a name; no
+     * network, no pairing */
     {
         const char *const nl_files[] = {"navlink_codec.hpp", "navlink_codec.cpp", "navlink_plan.hpp", "navlink_plan.cpp", "navlink_route_plan.hpp",
-                                        "navlink_route_plan.cpp", "navlink_client.hpp", "navlink_client.cpp", "navlink_bt.hpp", "navlink_bt.cpp",
-                                        "../ui/atlas_navlink_bt.hpp", "../ui/atlas_navlink_bt.cpp"};
-        const char *const nl_banned[] = {"WP_DEL", "RT_DEL", "kRtDel", "kWpDel", "NAV_GOTO", "NAV_ROUTE", "NAV_CTRL", "NAV_STATE", "CFG_SET", "CFG_GET", "TRK_",
-                                         "STREAM_SET", "device_id", "\"Pair\"", "RemoveDevice", "StartDiscovery", "\"Trusted\"", "RegisterAgent", "socket(",
-                                         "getaddrinfo", "curl_", "popen(", "system(", "fork(", "ofstream", "fopen("};
+                                        "navlink_route_plan.cpp", "navlink_follow_plan.hpp", "navlink_follow_plan.cpp", "navlink_client.hpp",
+                                        "navlink_client.cpp", "navlink_bt.hpp", "navlink_bt.cpp", "../ui/atlas_navlink_bt.hpp", "../ui/atlas_navlink_bt.cpp"};
+        /* 0.8.0: NAV_ROUTE, NAV_CTRL and NAV_STATE_GET left this list deliberately (Follow route); NAV_GOTO, STREAM_SET and the unsolicited
+         * NAV_STATE frame (the bare name, checked below) stay out */
+        const char *const nl_banned[] = {"WP_DEL", "RT_DEL", "kRtDel", "kWpDel", "NAV_GOTO", "kNavGoto", "CFG_SET", "CFG_GET", "CFG_", "TRK_", "STREAM_SET",
+                                         "kStreamSet", "kNavState =", "kNavStateEvent", "kEvent", "device_id", "\"Pair\"", "RemoveDevice", "StartDiscovery",
+                                         "\"Trusted\"", "RegisterAgent", "socket(", "getaddrinfo", "curl_", "popen(", "system(", "fork(", "ofstream", "fopen("};
         /* where the route messages may be named: the codec builds them, the client sends them, the route plan explains them */
         const char *const rt_names[] = {"RT_BEGIN", "RT_POINTS", "RT_END", "RT_ABORT", "RT_LIST", "RT_GET"};
+        /* the bare NAV_STATE (the frame the device sends on its own after STREAM_SET), as opposed to NAV_STATE_GET */
+        auto names_bare_nav_state = [](const std::string &text) {
+            for (std::size_t a = 0; (a = text.find("NAV_STATE", a)) != std::string::npos; a += 9)
+                if (text.compare(a, 13, "NAV_STATE_GET") != 0) return true;
+            return false;
+        };
         for (const char *f : nl_files) {
             const std::string text = test_read_file(app + "/src/core/" + f);
             CHECK(!text.empty());
@@ -151,6 +161,8 @@ void test_package()
                 if (found) std::fprintf(stderr, "navlink: %s contains %s\n", f, b);
                 CHECK(!found);
             }
+            if (names_bare_nav_state(text)) std::fprintf(stderr, "navlink: %s names the unsolicited NAV_STATE\n", f);
+            CHECK(!names_bare_nav_state(text));
             const std::string fs = f;
             const bool route_file = fs.rfind("navlink_codec.", 0) == 0 || fs.rfind("navlink_client.", 0) == 0 || fs.rfind("navlink_route_plan.", 0) == 0;
             if (route_file) continue;
@@ -160,7 +172,40 @@ void test_package()
                 CHECK(!found);
             }
         }
-        /* the codec's request types: exactly these eleven, in this order (a strict allowlist: 0x24, the route delete, is not one of them) */
+        /* the navigation messages (0.8.0) are named only in the codec, the client and the follow plan, in every source of the app (core and pages) */
+        {
+            const char *const nav_names[] = {"NAV_ROUTE", "NAV_CTRL", "NAV_STATE_GET", "kNavRoute", "kNavCtrl", "kNavStateGet"};
+            int files = 0;
+            for (const char *dir : {"/src/core", "/src/ui"}) {
+                DIR *d = ::opendir((app + dir).c_str());
+                CHECK(d != nullptr);
+                if (!d) continue;
+                while (struct dirent *e = ::readdir(d)) {
+                    const std::string n = e->d_name;
+                    if (n.size() < 5 || (n.compare(n.size() - 4, 4, ".cpp") != 0 && n.compare(n.size() - 4, 4, ".hpp") != 0)) continue;
+                    ++files;
+                    const bool nav_file = std::string(dir) == "/src/core" &&
+                                          (n.rfind("navlink_codec.", 0) == 0 || n.rfind("navlink_client.", 0) == 0 || n.rfind("navlink_follow_plan.", 0) == 0);
+                    const std::string text = test_read_file(app + dir + "/" + n);
+                    for (const char *b : {"NAV_GOTO", "STREAM_SET", "kNavGoto", "kStreamSet"}) {
+                        const bool found = has(text, b);
+                        if (found) std::fprintf(stderr, "navigation: %s%s names %s\n", dir, n.c_str(), b);
+                        CHECK(!found);
+                    }
+                    CHECK(!names_bare_nav_state(text));
+                    if (nav_file) continue;
+                    for (const char *b : nav_names) {
+                        const bool found = has(text, b);
+                        if (found) std::fprintf(stderr, "navigation: %s/%s names %s\n", dir, n.c_str(), b);
+                        CHECK(!found);
+                    }
+                }
+                ::closedir(d);
+            }
+            CHECK(files > 100);
+        }
+        /* the codec's request types: exactly these fourteen, in this order (a strict allowlist: 0x24, the route delete, and 0x30, the go-to, are
+         * not among them; 0.8.0 added the last three deliberately) */
         const std::string codec = test_read_file(app + "/src/core/navlink_codec.hpp");
         const std::size_t enum_at = codec.find("enum Type : std::uint8_t {");
         CHECK(enum_at != std::string::npos);
@@ -179,9 +224,18 @@ void test_package()
                              "    kRtAbort = 0x23,\n"
                              "    kRtList = 0x25,\n"
                              "    kRtGet = 0x26,\n"
+                             "    kNavRoute = 0x31,\n"
+                             "    kNavCtrl = 0x32,\n"
+                             "    kNavStateGet = 0x33,\n"
                              "};"));
         const std::string codec_cpp = test_read_file(app + "/src/core/navlink_codec.cpp");
-        CHECK(has(codec_cpp, "    case kRtGet: return true;\n    default: return false;"));
+        CHECK(has(codec_cpp, "    case kRtGet:\n    case kNavRoute:\n    case kNavCtrl:\n    case kNavStateGet: return true;\n    default: return false;"));
+        /* the navigation messages Atlas builds: NAV_ROUTE with start mode 0 or 1 and start index 0, the six controls (never op 5, the lap
+         * restart), NAV_STATE_GET empty */
+        CHECK(has(codec_cpp, "    put_u16(o, 0);   /* start_index: only start mode 2 (not offered) reads it */"));
+        CHECK(has(codec_cpp, "bool nav_op_valid(std::uint8_t op) { return op <= 4 || op == 6; }"));
+        CHECK(has(codec, "enum class NavStart : std::uint8_t {\n    FirstPoint = 0,"));
+        CHECK(!has(codec, "Restart"));
         /* the one write path of the client */
         const std::string client = test_read_file(app + "/src/core/navlink_client.cpp");
         std::size_t writes = 0;
@@ -205,9 +259,141 @@ void test_package()
         /* a route upload needs the ConfirmedRouteSend that only confirm(const RoutePlan &) makes */
         const std::string rplan = test_read_file(app + "/src/core/navlink_route_plan.hpp");
         CHECK(has(rplan, "private:\n    ConfirmedRouteSend() = default;\n    friend std::optional<ConfirmedRouteSend> confirm(const RoutePlan &plan);"));
-        CHECK(has(test_read_file(app + "/src/core/navlink_client.hpp"), "bool send_route(const ConfirmedRouteSend &plan, ProgressFn progress"));
+        const std::string client_hpp = test_read_file(app + "/src/core/navlink_client.hpp");
+        CHECK(has(client_hpp, "bool send_route(const ConfirmedRouteSend &plan, ProgressFn progress"));
+        /* Follow route (0.8.0): each navigation message goes out only while its own operation runs, from one place each; follow() and control()
+         * take only what confirm() and press_control() make */
+        CHECK(has(client, "if (ptype == kNavRoute && op != Op::Follow) return false;"));
+        CHECK(has(client, "if (ptype == kNavCtrl && op != Op::Control) return false;"));
+        CHECK(has(client, "if (ptype == kNavStateGet && op != Op::NavState) return false;"));
+        CHECK_EQ(count_of(client, "begin_request(kNavRoute"), 1u);
+        CHECK_EQ(count_of(client, "begin_request(kNavCtrl"), 1u);
+        CHECK_EQ(count_of(client, "begin_request(kNavStateGet"), 1u);
+        CHECK_EQ(count_of(client, "Op::Follow;"), 1u);                 /* set by follow() alone */
+        CHECK_EQ(count_of(client, "Op::Control;"), 1u);                /* set by control() alone */
+        CHECK_EQ(count_of(client, "d.op = Impl::Op::NavState;"), 1u);  /* set by nav_state() alone */
+        CHECK(has(client_hpp, "bool follow(const ConfirmedFollow &plan, std::function<void(const NavWriteResult &)> done);"));
+        CHECK(has(client_hpp, "bool control(const ConfirmedControl &ctl, std::function<void(const NavWriteResult &)> done);"));
+        /* the no-retry rule: a navigation write is never resent after a timeout (it may have been done), never written while the last one is
+         * unanswered, and its result says unknown when nothing answered it; only an answer BUSY (nothing done) lets it go out again */
+        CHECK(has(client, "static bool nav_write_type(std::uint8_t type) { return type == kNavRoute || type == kNavCtrl; }"));
+        CHECK(has(client, "if (nav_write || tries > cfg.retries) {\n            finish(Outcome::NoAnswer, 0);"));
+        CHECK(has(client, "if (nav_write && nav_unanswered) return false;"));
+        CHECK(has(client, "r.unknown = !r.done && nav_unknown;"));
+        CHECK(has(client, "if (nav_op && cancel_flag) {   /* refused BUSY, not sent again yet: nothing was done */"));
+        const std::string fplan = test_read_file(app + "/src/core/navlink_follow_plan.hpp");
+        CHECK(has(fplan, "private:\n    ConfirmedFollow() = default;\n    friend std::optional<ConfirmedFollow> confirm(const FollowPlan &plan);"));
+        CHECK(has(fplan, "private:\n    ConfirmedControl() = default;\n    friend std::optional<ConfirmedControl> press_control(NavOp op, const NavStateRead &nav);"));
+        {   /* Stop is always possible */
+            const std::string fcpp = test_read_file(app + "/src/core/navlink_follow_plan.cpp");
+            CHECK(has(fcpp, "    if (op == NavOp::Stop) return true;\n    if (!nav.known || !nav.state.active()) return false;"));
+            for (const char *b : {"lvgl", "lv_", "bluez", "BlueZ", "WriteValue", "Transport", "Client", "->send", ".write(", "socket(", "fopen(", "ofstream"}) {
+                CHECK(!has(fcpp, b));
+                CHECK(!has(fplan, b));
+            }
+        }
+        /* phase B: the pages follow from one file. atlas_route_follow.cpp alone includes the follow plan, plans a follow, confirms it, presses a control,
+         * starts a follow, sends a control and reads the navigation state; the confirm of a follow plan is made once (the Follow button's action), the
+         * press of a control once (nav_press), each client call once; the Follow button is the only caller of follow_do and a sheet row the only caller
+         * of nav_press. The pages' words, the follow model, are pure (no LVGL, no client, no confirm, no press). */
+        {
+            auto count_in = [](const std::string &hay, const std::string &needle) {
+                std::size_t n = 0;
+                for (std::size_t a = 0; (a = hay.find(needle, a)) != std::string::npos; a += needle.size()) ++n;
+                return n;
+            };
+            std::size_t ui_n = 0, confirms = 0, presses = 0, follows = 0, controls = 0, states = 0, do_calls = 0, press_calls = 0, plans = 0;
+            if (DIR *d = ::opendir((app + "/src/ui").c_str())) {
+                while (struct dirent *e = ::readdir(d)) {
+                    const std::string n = e->d_name;
+                    if (n.size() < 5 || (n.compare(n.size() - 4, 4, ".cpp") != 0 && n.compare(n.size() - 4, 4, ".hpp") != 0)) continue;
+                    ++ui_n;
+                    const std::string text = test_read_file(app + "/src/ui/" + n);
+                    const bool follow_file = n == "atlas_route_follow.cpp";
+                    if (!follow_file)
+                        for (const char *b : {"navlink_follow_plan", "plan_follow(", "press_control(", "ConfirmedFollow", "ConfirmedControl", "->follow(", "->control(",
+                                              "->nav_state(", "NavWriteResult", "NavStateResult", "FollowPlan", "rfollow::", "route_follow_model"}) {
+                            const bool found = has(text, b);
+                            if (found) std::fprintf(stderr, "follow (phase B): %s names %s outside atlas_route_follow.cpp\n", n.c_str(), b);
+                            CHECK(!found);
+                        }
+                    confirms += count_in(text, "f.conf = atlas::navlink::confirm(f.plan);");
+                    presses += count_in(text, "atlas::navlink::press_control(");
+                    follows += count_in(text, "t114_.client->follow(");
+                    controls += count_in(text, "t114_.client->control(");
+                    states += count_in(text, "t114_.client->nav_state(");
+                    plans += count_in(text, "atlas::navlink::plan_follow(");
+                    if (n != "atlas_app.hpp") do_calls += count_in(text, "follow_do();");
+                    press_calls += count_in(text, "nav_press(r.op);");
+                }
+                ::closedir(d);
+            }
+            CHECK(ui_n > 20u);
+            CHECK_EQ(confirms, 1u);      /* the one confirm of a follow plan */
+            CHECK_EQ(presses, 1u);       /* the one press of a control */
+            CHECK_EQ(follows, 1u);       /* the one start */
+            CHECK_EQ(controls, 1u);      /* the one control write */
+            CHECK_EQ(states, 1u);        /* the one read of the state */
+            CHECK_EQ(plans, 1u);         /* the one plan (replan) */
+            CHECK_EQ(do_calls, 1u);      /* follow_do() from the Follow button alone */
+            CHECK_EQ(press_calls, 1u);   /* nav_press() from a sheet row alone */
+            const std::string ff = test_read_file(app + "/src/ui/atlas_route_follow.cpp");
+            CHECK(has(ff, "if (v.can_follow) acts[1] = [this] { follow_do(); };   /* the only way to a start */"));
+            CHECK(has(ff, "void AtlasApp::follow_do()\n{\n    if (sub_ != Sub::FollowPreview || !fol_ || !fol_->plan.ok()) return;"));
+            /* the focus of the preview starts on Cancel: Enter alone never starts */
+            CHECK(has(ff, "if (!t114_.buttons.empty()) t114_focus_button(t114_.buttons[0]);   /* the focus starts on Cancel"));
+            /* the confirm, the start: in follow_do; the press and the control write: in nav_press, nowhere else */
+            {
+                const std::size_t a = ff.find("void AtlasApp::follow_do()"), b = ff.find("void AtlasApp::follow_cancel()");
+                CHECK(a != std::string::npos && b != std::string::npos && a < b);
+                if (a != std::string::npos && b != std::string::npos && a < b) {
+                    const std::string body = ff.substr(a, b - a);
+                    CHECK(has(body, "f.conf = atlas::navlink::confirm(f.plan);") && has(body, "t114_.client->follow(*f.conf,"));
+                }
+                const std::size_t c = ff.find("void AtlasApp::nav_press(atlas::navlink::NavOp op)"), e = ff.find("void AtlasApp::nav_press_done()");
+                CHECK(c != std::string::npos && e != std::string::npos && c < e);
+                if (c != std::string::npos && e != std::string::npos && c < e) {
+                    const std::string body = ff.substr(c, e - c);
+                    CHECK(has(body, "atlas::navlink::press_control(op, f.sheet_nav);") && has(body, "t114_.client->control(*ctl,"));
+                }
+            }
+            /* leaving the start page cancels only before the request went out; the sheet stays while a control waits for its answer */
+            CHECK(has(ff, "    if (t114_.client->write_unanswered()) return;"));
+            CHECK(has(ff, "if (!nav_sheet_open() || fol_->sending) return;   /* a control waits for its answer"));
+            /* a navigation write is never offered again */
+            for (const char *b : {"kBtnSendAgain", "kBtnTryAgain", "Try again", "retry"}) CHECK(!has(ff, b));
+            /* the pages' words: pure */
+            for (const char *f : {"route_follow_model.hpp", "route_follow_model.cpp"}) {
+                const std::string text = test_read_file(app + "/src/core/" + f);
+                CHECK(!text.empty());
+                for (const char *b : {"lvgl", "lv_", "confirm(", "press_control(", "Client", "->send", "->follow(", "->control(", "->nav_state(", "bluez", "socket(", "fopen(",
+                                      "ofstream", "T114\""}) {
+                    const bool found = has(text, b);
+                    if (found) std::fprintf(stderr, "follow model: %s contains %s\n", f, b);
+                    CHECK(!found);
+                }
+            }
+        }
+        /* the words: BLE GPS, never the board's name */
+        {
+            const std::string nt = test_read_file(app + "/src/core/nav_text.hpp");
+            CHECK(!nt.empty());
+            CHECK(!has(nt, "T114") && has(nt, "BLE GPS"));
+            CHECK(has(nt, "kActFollowGps = \"Follow on BLE GPS\""));
+            CHECK(has(nt, "kFollowNothingBefore = \"Nothing starts before Follow\""));
+            CHECK(has(nt, "kNavUnknownDone = \"unknown whether it was done: check the BLE GPS\""));
+            CHECK(has(nt, "kNavStop = \"Stop navigation\""));
+            for (const char *b : {"#include \"navlink", "lvgl", "lv_"}) CHECK(!has(nt, b));
+        }
+        /* settings.conf keeps the id a sent route got on the BLE GPS on a line of its own (0.7.0 reads routes_sent records of exactly three fields) */
+        {
+            const std::string st = test_read_file(app + "/src/core/settings.cpp");
+            CHECK(has(st, "out += \"routes_sent_gps=\" + v + \"\\n\";"));
+            CHECK(has(st, "v += (v.empty() ? \"\" : \",\") + r.id + \":\" + r.date + \":\" + hex;"));
+            CHECK(has(test_read_file(app + "/src/ui/atlas_route_send.cpp"), "atlas::note_route_sent(settings_, i->id, atlas::rsend::sent_day(clock_now(demo_)), i->shape, r.id);"));
+        }
         for (const char *f : {"navlink_codec.cpp", "navlink_plan.cpp", "navlink_client.hpp", "navlink_plan.hpp", "navlink_codec.hpp", "navlink_route_plan.hpp",
-                              "navlink_route_plan.cpp"}) {
+                              "navlink_route_plan.cpp", "navlink_follow_plan.hpp", "navlink_follow_plan.cpp"}) {
             const std::string text = test_read_file(app + "/src/core/" + f);
             CHECK(!has(text, ".write("));
             CHECK(!has(text, "navlink_put("));
@@ -511,9 +697,13 @@ void test_package()
                 if (found) std::fprintf(stderr, "routes pages: %s names %s\n", f.c_str(), b);
                 CHECK(!found);
             }
-            /* reading, planning and sending: in atlas_route_send.cpp only */
+            /* planning and sending: in atlas_route_send.cpp only; the device's routes are read there and in atlas_route_follow.cpp (0.8.0) */
+            if (!send_file && f != "atlas_route_follow.cpp" && has(text, "list_routes(")) {
+                std::fprintf(stderr, "routes pages: %s reads the device's routes\n", f.c_str());
+                CHECK(false);
+            }
             if (!send_file)
-                for (const char *b : {"plan_route_send(", "list_routes(", "send_route(", "rte_.conf ="}) {
+                for (const char *b : {"plan_route_send(", "send_route(", "rte_.conf ="}) {
                     const bool found = has(text, b);
                     if (found) std::fprintf(stderr, "routes pages: %s calls %s outside atlas_route_send.cpp\n", f.c_str(), b);
                     CHECK(!found);
@@ -527,7 +717,7 @@ void test_package()
         }
         CHECK_EQ(confirms, 1u);   /* the one confirm of a route plan */
         CHECK_EQ(sends, 1u);      /* the one route write */
-        CHECK_EQ(lists, 1u);      /* the one listing of the device's routes (read only) */
+        CHECK_EQ(lists, 2u);      /* the listings of the device's routes (read only): one for Send, one for Follow */
         CHECK_EQ(do_sends, 1u);   /* route_do_send() is called from the Send preview's Send button alone */
         const std::string rsend = test_read_file(app + "/src/ui/atlas_route_send.cpp");
         CHECK(has(rsend, "if (!v.blocked) acts[1] = [this] { route_do_send(); };   /* the only way to a write */"));
@@ -543,7 +733,7 @@ void test_package()
         }
         /* the Routes pages: no Bluetooth, no transport, no network, no process; the scenes' made-up routes exist only in the harness build */
         const char *const route_ui[] = {"atlas_routes.cpp", "atlas_route_edit.cpp", "atlas_routes_map.cpp", "atlas_route_send.cpp", "atlas_routes_io.cpp",
-                                        "atlas_routes_demo.hpp", "atlas_routes_demo.cpp"};
+                                        "atlas_routes_demo.hpp", "atlas_routes_demo.cpp", "atlas_route_follow.cpp"};
         for (const char *f : route_ui) {
             const std::string text = test_read_file(app + "/src/ui/" + f);
             CHECK(!text.empty());
@@ -552,7 +742,7 @@ void test_package()
                 if (found) std::fprintf(stderr, "routes pages: %s contains %s\n", f, b);
                 CHECK(!found);
             }
-            if (std::string(f) != "atlas_route_send.cpp") CHECK(!has(text, "client->"));
+            if (std::string(f) != "atlas_route_send.cpp" && std::string(f) != "atlas_route_follow.cpp") CHECK(!has(text, "client->"));
             /* no log line holds a name, a path or a position: counts only */
             std::size_t at = 0;
             while ((at = text.find("log_line(", at)) != std::string::npos) {

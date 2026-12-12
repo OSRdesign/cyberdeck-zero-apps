@@ -16,6 +16,7 @@
 #include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 
 namespace atlas {
 
@@ -164,6 +165,16 @@ std::string serialize_settings(const Settings &s)
         }
         if (!v.empty()) out += "routes_sent=" + v + "\n";
     }
+    {   /* 0.8.0: their ids on the BLE GPS, on a line of their own (0.7.0 ignores it: see settings.hpp) */
+        std::string v;
+        for (const RouteSent &r : s.routes_sent) {
+            if (!valid_id(r.id) || !valid_sent_date(r.date) || r.gps_id == 0) continue;
+            char hex[12];
+            std::snprintf(hex, sizeof hex, "%x", static_cast<unsigned>(r.gps_id));
+            v += (v.empty() ? "" : ",") + r.id + ":" + hex;
+        }
+        if (!v.empty()) out += "routes_sent_gps=" + v + "\n";
+    }
     if (!s.terms.empty()) {
         out += "terms=";
         for (std::size_t i = 0; i < s.terms.size(); ++i) out += (i ? "," : "") + s.terms[i];
@@ -175,6 +186,7 @@ std::string serialize_settings(const Settings &s)
 Settings parse_settings(const std::string &text)
 {
     Settings s;
+    std::vector<std::pair<std::string, std::uint32_t>> gps_ids;   /* routes_sent_gps: applied after every line is read (any key order) */
     std::istringstream in(text);
     std::string line;
     while (std::getline(in, line)) {
@@ -241,6 +253,14 @@ Settings parse_settings(const std::string &text)
                 if (p.size() == 3 && valid_id(p[0]) && valid_sent_date(p[1]) && parse_hex64(p[2], shape) && s.routes_sent.size() < kRouteChoicesMax)
                     note_route_sent(s, p[0], p[1], shape);
             }
+        } else if (key == "routes_sent_gps") {
+            gps_ids.clear();
+            for (const std::string &item : split(value, ',')) {
+                const std::vector<std::string> p = split(item, ':');
+                std::uint64_t gid = 0;
+                if (p.size() == 2 && valid_id(p[0]) && p[1].size() <= 8 && parse_hex64(p[1], gid) && gid != 0 && gps_ids.size() < kRouteChoicesMax)
+                    gps_ids.emplace_back(p[0], static_cast<std::uint32_t>(gid));
+            }
         } else if (key == "terms") {
             s.terms.clear();
             for (const std::string &id : split(value, ','))
@@ -252,6 +272,10 @@ Settings parse_settings(const std::string &text)
         for (const std::string &id : s.tracks_on)
             if (!std::binary_search(s.tracks_off.begin(), s.tracks_off.end(), id)) on.push_back(id);
         s.tracks_on.swap(on);
+    }
+    for (const auto &g : gps_ids) {   /* only for a route with a send record: an id without one is dropped */
+        const auto at = std::lower_bound(s.routes_sent.begin(), s.routes_sent.end(), g.first, [](const RouteSent &r, const std::string &k) { return r.id < k; });
+        if (at != s.routes_sent.end() && at->id == g.first) at->gps_id = g.second;
     }
     return s;
 }
@@ -306,17 +330,24 @@ const RouteSent *route_sent(const Settings &s, const std::string &id)
     return at != s.routes_sent.end() && at->id == id ? &*at : nullptr;
 }
 
-void note_route_sent(Settings &s, const std::string &id, const std::string &date, std::uint64_t shape)
+void note_route_sent(Settings &s, const std::string &id, const std::string &date, std::uint64_t shape, std::uint32_t gps_id)
 {
     if (!valid_id(id) || !valid_sent_date(date)) return;
     const auto at = std::lower_bound(s.routes_sent.begin(), s.routes_sent.end(), id, [](const RouteSent &r, const std::string &k) { return r.id < k; });
     if (at != s.routes_sent.end() && at->id == id) {
         at->date = date;
         at->shape = shape;
+        at->gps_id = gps_id;   /* this send's copy (0: not known); the earlier copy's id no longer names the last send */
         return;
     }
     if (s.routes_sent.size() >= kRouteChoicesMax) return;
-    s.routes_sent.insert(at, RouteSent{id, date, shape});
+    s.routes_sent.insert(at, RouteSent{id, date, shape, gps_id});
+}
+
+std::uint32_t sent_route_gps_id(const Settings &s, const std::string &id)
+{
+    const RouteSent *r = route_sent(s, id);
+    return r ? r->gps_id : 0;
 }
 
 bool prune_route_choices(Settings &s, const std::vector<std::string> &ids)

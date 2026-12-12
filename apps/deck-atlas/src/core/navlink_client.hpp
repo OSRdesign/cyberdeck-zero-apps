@@ -1,12 +1,12 @@
 /*
  * SPDX-License-Identifier: MIT
  *
- * Deck Atlas, T114 waypoints (0.5.0, phase A) and Routes (0.7.0, P5a phase A): the NavLink session, a state machine over an abstract
- * Transport. It knows frames, requests and answers; it does not know Bluetooth, LVGL or a clock of its own (the clock is a function in
- * the config, so the tests run on a manual one). Driven from one thread (the UI's timer): feed bytes in through the transport's
- * callback, call tick().
+ * Deck Atlas, T114 waypoints (0.5.0, phase A), Routes (0.7.0, P5a phase A) and Follow route (0.8.0, phase A): the NavLink session, a
+ * state machine over an abstract Transport. It knows frames, requests and answers; it does not know Bluetooth, LVGL or a clock of its
+ * own (the clock is a function in the config, so the tests run on a manual one). Driven from one thread (the UI's timer): feed bytes in
+ * through the transport's callback, call tick().
  *
- * One request at a time. Six operations, each reports once through its callback (which may run inside the call that started it,
+ * One request at a time. Nine operations, each reports once through its callback (which may run inside the call that started it,
  * when the link is already down or the firmware has no routes):
  *   hello()        HELLO: what the device is and can do (firmware, features, counts, limits).
  *   list_all()     the device's waypoints, page by page (WP_LIST2 when HELLO said bit 8, else WP_LIST); the result says whether the
@@ -19,12 +19,27 @@
  *                  after the route preview. The single route write path. On a cancel or a failure after RT_BEGIN, while the link is
  *                  up, it sends RT_ABORT: that drops this upload's staging and nothing else (lib/navlink/navlink.cpp: RT_ABORT clears
  *                  the staging flag only; stored routes are never touched), so nothing is ever left half staged.
- * write_frame() refuses a waypoint put unless send() runs and a route write (RT_BEGIN, RT_POINTS, RT_END, RT_ABORT) unless
- * send_route() runs. There is no delete, no navigation, no configuration, no track message in this file or in the codec.
+ *   follow()       has the device follow one of its routes (NAV_ROUTE) ONLY from a ConfirmedFollow, which only confirm() makes after
+ *                  the follow preview's Follow button. The single NAV_ROUTE write path.                                    (0.8.0)
+ *   control()      one navigation control (NAV_CTRL: stop, pause, resume, next point, previous point, reverse) ONLY from a
+ *                  ConfirmedControl, which only press_control() makes when the user presses it. The single NAV_CTRL write path.
+ *   nav_state()    what the device navigates now (NAV_STATE_GET, read only).
+ * write_frame() refuses a waypoint put unless send() runs, a route write (RT_BEGIN, RT_POINTS, RT_END, RT_ABORT) unless send_route()
+ * runs, NAV_ROUTE unless follow() runs, NAV_CTRL unless control() runs and NAV_STATE_GET unless nav_state() runs. There is no delete,
+ * no go-to, no configuration, no track and no stream message in this file or in the codec; the frames the device sends on its own
+ * (navigation state 0x40, events 0x41) are not answers and are ignored.
+ *
+ * NAVIGATION WRITES ARE NEVER SENT TWICE BLINDLY (docs/decisions.md, "Follow route, phase A"): a NAV_ROUTE or NAV_CTRL that went out
+ * and got no answer is NOT resent after the timeout (unlike every other request): it may have been done, and doing it again is not the
+ * same (a second NAV_ROUTE restarts the route from its start leg, a second "next point" skips two points, a second "reverse" undoes the
+ * first). The operation ends at once with NoAnswer, or LinkLost when the link drops, and the result says unknown: the user checks the
+ * BLE GPS. Only an answer BUSY (the device refused it: nothing was done) lets the same request go out again after busy_wait_ms, as for
+ * the other requests; cancel() then stops it before it goes out. A request in flight cannot be cancelled: its answer is waited for.
  *
  * Rules (docs/NAVLINK.md section 5.2 and 5.5, and the owner's rulings in docs/decisions.md):
  *   - an answer must carry the request's type | 0x80 and the same seq; anything else (events, a late answer) is ignored.
- *   - a request unanswered after response_timeout_ms (2 s) is sent again, the same bytes, up to retries more times, then NoAnswer.
+ *   - a request unanswered after response_timeout_ms (2 s) is sent again, the same bytes, up to retries more times, then NoAnswer
+ *     (a navigation write: never sent again, NoAnswer at once; NAV_STATE_GET is read only and is sent again like the lists).
  *     Resending is safe: a put of the same record stores the same record (the same id), a list is read only, a repeated RT_BEGIN
  *     restarts this upload's staging, a repeated RT_POINTS chunk is acknowledged again; a repeated RT_END that finds nothing staged
  *     (BAD_STATE: the first one was committed and its answer lost) is checked against RT_LIST before anything is reported.
@@ -32,7 +47,8 @@
  *     (the link is not authenticated, not bonded) ends it at once (NotPermitted). CRC_MISMATCH ends a route upload (CrcMismatch;
  *     sending again is safe), NOT_FOUND a get_route (NotFound). Any other status ends it (DeviceError). RT_POINTS answered with
  *     next_expected elsewhere (OK or BAD_STATE) resumes from there, a few times at most.
- *   - the route operations need HELLO's route feature (bit 1): without it they end at once with FirmwareOld, nothing written.
+ *   - the route operations need HELLO's route feature (bit 1): without it they end at once with FirmwareOld, nothing written. follow()
+ *     needs bits 1 and 2 (navigation), control() and nav_state() bit 2.
  *   - cancel() acts between requests only: the request in flight is waited for, so the count of stored waypoints stays exact; a route
  *     upload cancelled before RT_END is aborted (RT_ABORT), one cancelled after RT_END was sent is stored (the commit is atomic).
  *   - a link that goes down (Transport::connected() false) ends the operation (LinkLost) at the next tick or write (the device drops
@@ -43,6 +59,7 @@
 #pragma once
 
 #include "navlink_codec.hpp"
+#include "navlink_follow_plan.hpp"
 #include "navlink_plan.hpp"
 #include "navlink_route_plan.hpp"
 
@@ -150,6 +167,30 @@ struct RouteGetResult {
     bool complete() const { return outcome == Outcome::Ok && points.size() == npoints; }
 };
 
+/* follow() and control(). Exactly one of done and unknown is true when the request went out and nothing refused it before: done when
+ * the device answered OK, unknown when no answer came (NoAnswer, or LinkLost after the request went out). Neither when the device
+ * answered something else (NotFound, Busy after the waits, DeviceError with status BAD_STATE 9, BAD_PARAM 3 or INTERNAL 11, ...),
+ * when the request could not go out (LinkLost with sent false) or was cancelled during a BUSY wait. */
+struct NavWriteResult {
+    Outcome outcome = Outcome::Ok;
+    std::uint8_t status = 0;           /* the device's status byte when it answered other than OK */
+    bool done = false;                 /* answered OK: the device did it */
+    bool unknown = false;              /* went out, no answer: it may or may not have been done; never resent: check the BLE GPS */
+    bool sent = false;                 /* the request went out at least once (the transport took it) */
+    int busy_waits = 0;                /* answers BUSY before the last try */
+    bool follow = false;               /* follow(): true; control(): false */
+    std::uint32_t route_id = 0;        /* follow: the device route */
+    NavOp op = NavOp::Stop;            /* control: which */
+    std::uint16_t leg = 0;             /* follow, done: the leg the device starts with (0 based; a nearest-leg start picks it at the next fix) */
+    bool leg_known = false;
+};
+
+struct NavStateResult {
+    Outcome outcome = Outcome::Ok;
+    std::uint8_t status = 0;
+    NavState state;                    /* Ok only */
+};
+
 struct ClientConfig {
     std::function<std::int64_t()> now;           /* ms, monotonic; default: steady_clock */
     std::int64_t response_timeout_ms = 2000;
@@ -183,9 +224,17 @@ public:
     bool list_routes(ProgressFn progress, std::function<void(const RouteListResult &)> done);
     bool get_route(std::uint32_t id, ProgressFn progress, std::function<void(const RouteGetResult &)> done);
     bool send_route(const ConfirmedRouteSend &plan, ProgressFn progress, std::function<void(const RouteSendResult &)> done);
+    /* Navigation (0.8.0): false when an operation runs or no HELLO has succeeded; FirmwareOld (through done) without HELLO's route and
+     * navigation features (follow) or navigation feature (control, nav_state). One request each; see NAVIGATION WRITES above. */
+    bool follow(const ConfirmedFollow &plan, std::function<void(const NavWriteResult &)> done);
+    bool control(const ConfirmedControl &ctl, std::function<void(const NavWriteResult &)> done);
+    bool nav_state(std::function<void(const NavStateResult &)> done);
 
-    /* Between requests: the operation ends with Cancelled when the request in flight has been answered. */
+    /* Between requests: the operation ends with Cancelled when the request in flight has been answered. A navigation write: only during
+     * a BUSY wait, before the same request goes out again; the request in flight is never cancelled (its answer tells what happened). */
     void cancel();
+    /* A navigation write went out and its answer has not come: cancel() cannot stop it now. */
+    bool write_unanswered() const;
     void tick();
 
     /* Frames written, by type, since the client was made (a test and a log of what went on the wire: never a byte of content). */

@@ -18,11 +18,26 @@
  * route with the same id is replaced) and answers length and store_rev; RT_ABORT drops the staging only; RT_LIST and RT_GET page what
  * fits 235 bytes. Faults: BUSY (another client staging), a wrong CRC, a forced status, a lost request or a lost answer by type, a
  * next_expected that lies once, a link that goes down after the N-th RT_POINTS (which drops the staging, as a disconnect does).
+ *
+ * Navigation (0.8.0): the firmware's NAV_ROUTE, NAV_CTRL and NAV_STATE_GET (lib/navlink/navlink.cpp navRoute, navCtrl, navState and
+ * lib/navcore/nav.cpp): NAV_ROUTE checks the length (MALFORMED), the id (NOT_FOUND), reverse, start_mode and start_index (BAD_PARAM),
+ * starts the route (replacing what it navigated) and answers the leg; NAV_CTRL answers BAD_STATE to a control that does not apply now
+ * (pause or resume when idle, next at the last point, previous at the first, next / previous / reverse without a route), BAD_PARAM to
+ * an op above 6, and stop always OK; NAV_STATE_GET answers the 40 byte record (nav_state_extra bytes appended: a later firmware). The
+ * fix is a knob (has_fix, fix_lat, fix_lon): a nearest-leg start picks the point nearest the fix, without a fix the first leg until
+ * one comes. Faults: BUSY for the next N of a type (busy_for), done but the link goes down before the answer (done_then_down), and the
+ * shared knobs (force_status, lose_request, lose_answer). It counts the navigation requests it carried out (nav_routes_done,
+ * nav_ctrls_done), so a test proves none was done twice.
+ *
+ * Phase B (the scenes' BLE GPS, src/ui/atlas_t114_demo.cpp, which may not name a navigation message): store_copy() keeps the copy Atlas's
+ * Send would make of a route (as if it had been sent), nav_remaining_m is the state's distance to the end, and the faults have names
+ * (lose_follow_answers, lose_state_answers, refuse_controls, busy_route_lists, fail_route_lists).
  */
 #pragma once
 
 #include "ble_types.hpp"
 #include "navlink_client.hpp"
+#include "navlink_route_plan.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -68,6 +83,58 @@ public:
     RouteHeader staged;
     std::vector<RoutePointRec> staged_pts;
     std::uint32_t staged_crc = 0;
+
+    /* navigation (lib/navcore/nav.cpp, the parts NavLink shows) */
+    struct Nav {
+        bool active = false, paused = false, reversed = false, arrived = false;
+        std::uint8_t mode = kNavModeNone;
+        std::uint32_t route_id = 0;
+        std::uint16_t leg = 0, legs = 0;
+        std::int32_t goto_lat = 0, goto_lon = 0;
+    } nav;
+    bool has_fix = true;
+    std::int32_t fix_lat = 0, fix_lon = 0;   /* degrees x 1e7 */
+    int nav_state_extra = 0;           /* bytes appended to the nav state record (fields of a later firmware); negative: cut short */
+    int nav_routes_done = 0, nav_ctrls_done = 0;   /* NAV_ROUTE and NAV_CTRL carried out (answered OK or not) */
+    std::vector<std::uint8_t> ctrl_ops_done;       /* the ops of the NAV_CTRL that changed something or were answered OK */
+    std::map<std::uint8_t, int> busy_for;          /* type -> N: the next N requests of that type are answered BUSY, nothing done */
+    std::map<std::uint8_t, int> done_then_down;    /* type -> N: the next N are carried out, then the link goes down before the answer */
+    std::uint32_t nav_remaining_m = 0;             /* the state's distance to the end of the route it follows */
+    /* the scenes' navigation faults by name */
+    void lose_follow_answers(int n) { lose_answer[kNavRoute] = n; }
+    void lose_state_answers(int n) { lose_answer[kNavStateGet] = n; }
+    void refuse_controls(Status st) { force_status[kNavCtrl] = static_cast<int>(st); }
+    void busy_route_lists(int n) { busy_for[kRtList] = n; }
+    void fail_route_lists(Status st) { force_status[kRtList] = static_cast<int>(st); }
+    /* the copy Atlas's Send makes of a route (its name cut, its merge and fit), stored as if it had been sent: under id, or (0) the id Atlas's rule
+     * gives it; the device's own length. Returns the id. */
+    std::uint32_t store_copy(const atlas::Route &r, std::uint32_t id = 0)
+    {
+        Hello h;
+        h.features = kFeatWaypoints | kFeatRoutes | kFeatNav;
+        h.max_rt = static_cast<std::uint16_t>(max_rt);
+        h.max_pts = static_cast<std::uint16_t>(max_pts);
+        h.max_frame = static_cast<std::uint16_t>(max_frame);
+        const RoutePlan p = plan_route_send(r, {}, route_device_info(h), true);
+        StoredRoute s{p.header, p.points};
+        if (id) s.h.id = id;
+        double total = 0;
+        for (std::size_t k = 1; k < s.pts.size(); ++k) total += leg_m(s.pts[k - 1], s.pts[k]);
+        if ((s.h.flags & 1) && s.pts.size() > 1) total += leg_m(s.pts.back(), s.pts.front());
+        s.h.length_m = static_cast<std::uint32_t>(total + 0.5);
+        routes.push_back(s);
+        return s.h.id;
+    }
+    /* the device's own UI started a go-to (Atlas never does) */
+    void start_goto(std::int32_t lat, std::int32_t lon)
+    {
+        nav = Nav();
+        nav.active = true;
+        nav.mode = kNavModeGoto;
+        nav.legs = 1;
+        nav.goto_lat = lat;
+        nav.goto_lon = lon;
+    }
 
     /* faults */
     std::atomic<bool> link{true};
@@ -184,6 +251,7 @@ private:
 
     void reply(std::uint8_t type, std::uint8_t seq, std::uint8_t status, const Bytes &body = Bytes())
     {
+        if (silent_) return;
         auto lost = lose_answer.find(type);
         if (lost != lose_answer.end() && lost->second > 0) {
             --lost->second;
@@ -231,6 +299,26 @@ private:
             reply(f.type, f.seq, static_cast<std::uint8_t>(st));
             return;
         }
+        auto busy = busy_for.find(f.type);
+        if (busy != busy_for.end() && busy->second > 0) {
+            --busy->second;
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::Busy));
+            return;
+        }
+        auto down = done_then_down.find(f.type);
+        if (down != done_then_down.end() && down->second > 0) {
+            --down->second;
+            silent_ = true;   /* carried out; the answer never leaves: the link drops first */
+            dispatch(f);
+            silent_ = false;
+            link_down();
+            return;
+        }
+        dispatch(f);
+    }
+
+    void dispatch(const Frame &f)
+    {
         switch (f.type) {
         case kHello: hello(f); break;
         case kWpPut: put(f, false); break;
@@ -243,8 +331,141 @@ private:
         case kRtAbort: rt_abort(f); break;
         case kRtList: rt_list(f); break;
         case kRtGet: rt_get(f); break;
+        case kNavRoute: nav_route(f); break;
+        case kNavCtrl: nav_ctrl(f); break;
+        case kNavStateGet: nav_state_get(f); break;
         default: reply(f.type, f.seq, static_cast<std::uint8_t>(Status::UnknownType)); break;
         }
+    }
+
+    /* ---- navigation, as lib/navlink/navlink.cpp and lib/navcore/nav.cpp ---- */
+
+    std::uint16_t nearest_leg(const StoredRoute &r, bool reversed) const
+    {
+        if (!has_fix || r.pts.empty()) return 0;   /* the engine waits for a fix; the first leg until then */
+        RoutePointRec here;
+        here.lat = fix_lat;
+        here.lon = fix_lon;
+        std::uint16_t best = 0;
+        double bd = 1e18;
+        const std::size_t n = r.pts.size();
+        for (std::size_t j = 0; j < n; ++j) {
+            const RoutePointRec &p = r.pts[reversed ? n - 1 - j : j];
+            const double d = leg_m(here, p);
+            if (d < bd) {
+                bd = d;
+                best = static_cast<std::uint16_t>(j);
+            }
+        }
+        return best;
+    }
+
+    void nav_route(const Frame &f)
+    {
+        ++nav_routes_done;
+        Rd r{f.payload};
+        const std::uint32_t id = r.u(4), rev = r.u(1), mode = r.u(1), idx = r.u(2);
+        if (!r.ok) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::Malformed));
+            return;
+        }
+        const StoredRoute *rt = find_route(id);
+        if (!rt) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::NotFound));
+            return;
+        }
+        const std::uint16_t legs = static_cast<std::uint16_t>(rt->pts.size() + ((rt->h.flags & 1) ? 1 : 0));
+        if (rev > 1 || mode > 2 || (mode == 2 && idx >= legs)) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::BadParam));
+            return;
+        }
+        nav = Nav();
+        nav.active = true;
+        nav.mode = kNavModeRoute;
+        nav.route_id = id;
+        nav.reversed = rev != 0;
+        nav.legs = legs;
+        nav.leg = mode == 0 ? 0 : mode == 2 ? static_cast<std::uint16_t>(idx) : nearest_leg(*rt, nav.reversed);
+        Bytes b;
+        u16(b, nav.leg);
+        reply(f.type, f.seq, 0, b);
+    }
+
+    void nav_ctrl(const Frame &f)
+    {
+        ++nav_ctrls_done;
+        if (f.payload.size() < 1) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::Malformed));
+            return;
+        }
+        const std::uint8_t op = f.payload[0];
+        const bool route = nav.active && nav.mode == kNavModeRoute;
+        bool ok = true;
+        switch (op) {
+        case 0: nav = Nav(); break;                                    /* stop: always OK */
+        case 1: ok = nav.active; if (ok) nav.paused = true; break;    /* pause */
+        case 2: ok = nav.active; if (ok) nav.paused = false; break;   /* resume */
+        case 3: ok = route && nav.leg + 1 < nav.legs; if (ok) ++nav.leg; break;
+        case 4: ok = route && nav.leg > 0; if (ok) --nav.leg; break;
+        case 5: ok = route; if (ok) nav.leg = 0; break;               /* restart a lap: Atlas never sends it */
+        case 6:
+            ok = route;
+            if (ok) {
+                nav.reversed = !nav.reversed;
+                nav.leg = static_cast<std::uint16_t>(nav.legs - 1 - nav.leg);
+            }
+            break;
+        default:
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::BadParam));
+            return;
+        }
+        if (!ok) {
+            reply(f.type, f.seq, static_cast<std::uint8_t>(Status::BadState));
+            return;
+        }
+        ctrl_ops_done.push_back(op);
+        reply(f.type, f.seq, 0);
+    }
+
+    void nav_state_get(const Frame &f)
+    {
+        Bytes b;
+        std::uint8_t flags = 0;
+        if (nav.active) flags |= 0x01;
+        if (nav.paused) flags |= 0x02;
+        if (nav.active && has_fix) flags |= 0x04;
+        if (nav.arrived) flags |= 0x08;
+        b.push_back(flags);
+        b.push_back(nav.active ? nav.mode : 0);
+        u32(b, nav.active ? nav.route_id : 0);
+        u16(b, nav.active ? nav.leg : 0);
+        u16(b, nav.active ? nav.legs : 0);
+        std::int32_t lat = 0, lon = 0;
+        if (nav.active && nav.mode == kNavModeGoto) {
+            lat = nav.goto_lat;
+            lon = nav.goto_lon;
+        } else if (nav.active) {
+            if (const StoredRoute *rt = find_route(nav.route_id)) {
+                const std::size_t n = rt->pts.size(), at = std::min<std::size_t>(nav.leg, n ? n - 1 : 0);
+                if (n) {
+                    const RoutePointRec &p = rt->pts[nav.reversed ? n - 1 - at : at];
+                    lat = p.lat;
+                    lon = p.lon;
+                }
+            }
+        }
+        u32(b, static_cast<std::uint32_t>(lat));
+        u32(b, static_cast<std::uint32_t>(lon));
+        u16(b, 0);                                       /* bearing */
+        u16(b, kNavHeadingUnknown);                      /* heading */
+        u32(b, 0);                                       /* distance */
+        u32(b, 0);                                       /* xte */
+        u32(b, nav.active && nav.mode == kNavModeRoute ? nav_remaining_m : 0);   /* remaining */
+        u32(b, kNavEtaUnknown);                          /* eta */
+        u16(b, 0);                                       /* speed */
+        for (int i = 0; i < nav_state_extra; ++i) b.push_back(0xEE);
+        if (nav_state_extra < 0) b.resize(b.size() - std::min<std::size_t>(b.size(), static_cast<std::size_t>(-nav_state_extra)));
+        reply(f.type, f.seq, 0, b);
     }
 
     /* ---- routes, as lib/navlink/navlink.cpp ---- */
@@ -647,6 +868,7 @@ private:
     std::function<void(const std::uint8_t *, std::size_t)> on_data_;
     std::deque<Bytes> queue_;
     bool pumping_ = false;
+    bool silent_ = false;
     int list_answers_ = 0;
 };
 

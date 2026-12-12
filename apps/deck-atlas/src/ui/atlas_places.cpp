@@ -1210,6 +1210,7 @@ void AtlasApp::edit_pos_save()
 void AtlasApp::close_sheet(bool refocus_after)
 {
     if (!sheet_) return;
+    if (nav_sheet_open()) follow_sheet_closed();   /* the controls sheet (atlas_route_follow.cpp) */
     sheet_list_.reset();
     lv_obj_delete(sheet_);
     sheet_ = nullptr;
@@ -1446,6 +1447,7 @@ bool AtlasApp::places_key(const key_item &item)
     }
     if (tracks_key(item)) return true;   /* the Tracks pages and the dialogs with a ring (atlas_tracks.cpp) */
     if (dialog_ || tdlg_) return false;
+    if (!sheet_ && follow_key(item)) return true;   /* Follow on BLE GPS's pages (atlas_route_follow.cpp) */
     if (!sheet_ && routes_key(item)) return true;   /* the Routes pages and U on the map (atlas_routes.cpp) */
     if (!sheet_ && t114_key(item)) return true;   /* the T114 pages (atlas_t114.cpp) */
     if (demo_ && ctrl && alt && item.key_code == KEY_H && sub_ == Sub::None && tab_ == Tab::Map && map_) {

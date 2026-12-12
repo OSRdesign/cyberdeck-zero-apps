@@ -98,7 +98,7 @@ void test_list_and_page()
     CHECK_EQ(c[2].value, std::string("11"));
     CHECK_EQ(c[3].name, std::string("On BLE GPS"));
     CHECK_EQ(c[3].value, std::string("not sent"));
-    CHECK_EQ(route_more_variants(true).front(), std::string("More: Rename, Export GPX, Delete (Ctrl+O or a 3 s hold)"));
+    CHECK_EQ(route_more_variants(true).front(), std::string("More: Navigation controls, Rename, Export GPX, Delete (Ctrl+O or a 3 s hold)"));
     CHECK(!has(route_more_variants(false).front(), "Ctrl"));
     /* the list's hint line: the Tracks list's words; every form names the options */
     CHECK_EQ(route_hint_variants(true).back(), std::string("Ctrl+O: options"));

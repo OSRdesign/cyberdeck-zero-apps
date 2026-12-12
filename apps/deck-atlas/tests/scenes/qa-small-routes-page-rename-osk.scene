@@ -26,6 +26,8 @@ wait 800
 hold "Zoom to route" 3400
 wait 600
 tap "Rename"
+wait 400
+tap "Rename"
 wait 900
 shot 01-rename-osk
 expect osk on

@@ -1,8 +1,8 @@
 /*
  * SPDX-License-Identifier: MIT
  *
- * Deck Atlas, T114 waypoints (0.5.0, phase A) and Routes (0.7.0, P5a phase A): the NavLink session. See navlink_client.hpp for the
- * rules.
+ * Deck Atlas, T114 waypoints (0.5.0, phase A), Routes (0.7.0, P5a phase A) and Follow route (0.8.0, phase A): the NavLink session. See
+ * navlink_client.hpp for the rules.
  */
 #include "navlink_client.hpp"
 
@@ -56,7 +56,7 @@ constexpr int kMaxResync = 4;      /* times an upload may be sent elsewhere by n
 } // namespace
 
 struct Client::Impl {
-    enum class Op { None, Hello, List, Send, ListRoutes, GetRoute, SendRoute };
+    enum class Op { None, Hello, List, Send, ListRoutes, GetRoute, SendRoute, Follow, Control, NavState };
     enum class RtStep { Begin, Points, End, Verify, Abort };
 
     Transport &t;
@@ -124,6 +124,15 @@ struct Client::Impl {
     ProgressFn rt_progress;
     std::function<void(const RouteSendResult &)> rt_done;
 
+    /* follow and control: one navigation write; nav_state: one read */
+    bool nav_unanswered = false;       /* a navigation write went out and no answer to it has come */
+    NavWriteResult nav_res;
+    std::function<void(const NavWriteResult &)> nav_done;
+    NavStateResult nst_res;
+    std::function<void(const NavStateResult &)> nst_done;
+
+    static bool nav_write_type(std::uint8_t type) { return type == kNavRoute || type == kNavCtrl; }
+
     Impl(Transport &tr, ClientConfig c) : t(tr), cfg(std::move(c))
     {
         if (!cfg.now)
@@ -145,17 +154,34 @@ struct Client::Impl {
 
     /* ---------------------------------------------------------------- the wire */
 
-    /* The only place a byte is written. A put is refused unless a send runs, a route write unless a send_route runs. */
+    /* The only place a byte is written. A put is refused unless a send runs, a route write unless a send_route runs, each navigation
+     * message unless its own operation runs, and a navigation write while the last one is unanswered (it is never sent twice blindly). */
     bool write_frame()
     {
         const bool put = ptype == kWpPut || ptype == kWpPut2;
         if (put && op != Op::Send) return false;
         const bool route_write = ptype == kRtBegin || ptype == kRtPoints || ptype == kRtEnd || ptype == kRtAbort;
         if (route_write && op != Op::SendRoute) return false;
+        if (ptype == kNavRoute && op != Op::Follow) return false;
+        if (ptype == kNavCtrl && op != Op::Control) return false;
+        if (ptype == kNavStateGet && op != Op::NavState) return false;
+        const bool nav_write = nav_write_type(ptype);
+        if (nav_write && nav_unanswered) return false;
         if (!request_allowed(ptype)) return false;
         ++written[ptype];
         sent_at = cfg.now();
-        return t.write(pframe.data(), pframe.size());
+        /* marked before the write: the answer may arrive inside it (and end the operation) */
+        const bool was_sent = nav_res.sent;
+        if (nav_write) {
+            nav_unanswered = true;
+            nav_res.sent = true;
+        }
+        const bool ok = t.write(pframe.data(), pframe.size());
+        if (!ok && nav_write) {   /* the transport took nothing: nothing went out */
+            nav_unanswered = false;
+            nav_res.sent = was_sent;
+        }
+        return ok;
     }
 
     void begin_request(std::uint8_t type, const Bytes &payload)
@@ -193,6 +219,7 @@ struct Client::Impl {
         pending = false;
         busy_wait = false;
         cancel_flag = false;
+        nav_unanswered = false;
         op = Op::None;
     }
 
@@ -222,6 +249,7 @@ struct Client::Impl {
         }
         const Op which = op;
         const std::size_t lost = (o == Outcome::LinkLost || o == Outcome::NoAnswer) ? inflight : 0;
+        const bool nav_unknown = nav_unanswered;   /* a navigation write went out and nothing answered it */
         reset_op();
         switch (which) {
         case Op::Hello: {
@@ -301,6 +329,29 @@ struct Client::Impl {
             if (cb) cb(r);
             break;
         }
+        case Op::Follow:
+        case Op::Control: {
+            NavWriteResult r = nav_res;
+            r.outcome = o;
+            r.status = status;
+            r.done = o == Outcome::Ok;
+            r.unknown = !r.done && nav_unknown;
+            nav_res = NavWriteResult();
+            auto cb = std::move(nav_done);
+            nav_done = nullptr;
+            if (cb) cb(r);
+            break;
+        }
+        case Op::NavState: {
+            NavStateResult r = nst_res;
+            r.outcome = o;
+            r.status = status;
+            nst_res = NavStateResult();
+            auto cb = std::move(nst_done);
+            nst_done = nullptr;
+            if (cb) cb(r);
+            break;
+        }
         case Op::None: break;
         }
     }
@@ -310,6 +361,7 @@ struct Client::Impl {
     void handle(const Frame &f)
     {
         if (!pending || !is_reply_to(f, ptype, pseq)) return;   /* an event, a late answer to an older request: ignored */
+        nav_unanswered = false;   /* answered: whatever it says, the device has told what it did */
         const std::uint8_t status = f.payload[0];
         const std::uint8_t *body = f.payload.data() + 1;
         const std::size_t n = f.payload.size() - 1;
@@ -317,6 +369,7 @@ struct Client::Impl {
         if (status == static_cast<std::uint8_t>(Status::Busy) && !aborting) {
             if (busy_n < cfg.busy_retries) {
                 ++busy_n;
+                nav_res.busy_waits = busy_n;
                 busy_wait = true;
                 busy_until = cfg.now() + cfg.busy_wait_ms;
                 return;
@@ -341,6 +394,18 @@ struct Client::Impl {
         case Op::Send: on_put(body, n); break;
         case Op::ListRoutes: on_rlist(body, n); break;
         case Op::GetRoute: on_rget(body, n); break;
+        case Op::Follow:
+            nav_res.leg_known = parse_nav_route(body, n, nav_res.leg);   /* done all the same when the leg is missing */
+            finish(Outcome::Ok, 0);
+            break;
+        case Op::Control: finish(Outcome::Ok, 0); break;
+        case Op::NavState:
+            if (!parse_nav_state(body, n, nst_res.state)) {
+                finish(Outcome::Malformed, 0);
+                break;
+            }
+            finish(Outcome::Ok, 0);
+            break;
         case Op::SendRoute:
         case Op::None: break;
         }
@@ -740,7 +805,12 @@ struct Client::Impl {
         }
         if (!pending) return;
         const std::int64_t now = cfg.now();
+        const bool nav_op = op == Op::Follow || op == Op::Control || op == Op::NavState;
         if (busy_wait) {
+            if (nav_op && cancel_flag) {   /* refused BUSY, not sent again yet: nothing was done */
+                finish(Outcome::Cancelled, 0);
+                return;
+            }
             if (now >= busy_until) {
                 busy_wait = false;
                 const std::uint8_t mine = pseq;
@@ -749,7 +819,8 @@ struct Client::Impl {
             return;
         }
         if (now - sent_at < cfg.response_timeout_ms) return;
-        if (tries > cfg.retries) {
+        const bool nav_write = nav_write_type(ptype);   /* never resent after a timeout: it may have been done */
+        if (nav_write || tries > cfg.retries) {
             finish(Outcome::NoAnswer, 0);
             return;
         }
@@ -772,6 +843,7 @@ void Client::cancel()
 {
     if (d_->op != Impl::Op::None) d_->cancel_flag = true;
 }
+bool Client::write_unanswered() const { return d_->nav_unanswered; }
 void Client::tick() { d_->tick(); }
 
 bool Client::hello(std::function<void(const HelloResult &)> done)
@@ -872,6 +944,69 @@ bool Client::send_route(const ConfirmedRouteSend &plan, ProgressFn progress, std
     }
     d.rt_staged = true;   /* from here on the device may hold a staging of this upload until RT_END or RT_ABORT */
     d.begin_request(kRtBegin, payload);
+    return true;
+}
+
+bool Client::follow(const ConfirmedFollow &plan, std::function<void(const NavWriteResult &)> done)
+{
+    Impl &d = *d_;
+    if (d.op != Impl::Op::None || !d.have_hello) return false;
+    d.op = Impl::Op::Follow;
+    d.nav_res = NavWriteResult();
+    d.nav_res.follow = true;
+    d.nav_res.route_id = plan.request().id;
+    d.nav_done = std::move(done);
+    d.cancel_flag = false;
+    d.nav_unanswered = false;
+    if (!firmware_has_routes(d.hello_ok.hello) || !firmware_has_nav(d.hello_ok.hello)) {
+        d.finish(Outcome::FirmwareOld, 0);
+        return true;
+    }
+    const Bytes payload = nav_route_payload(plan.request());
+    if (payload.size() != kNavRoutePayload || payload != plan.payload()) {
+        d.finish(Outcome::Malformed, 0);
+        return true;
+    }
+    d.begin_request(kNavRoute, payload);
+    return true;
+}
+
+bool Client::control(const ConfirmedControl &ctl, std::function<void(const NavWriteResult &)> done)
+{
+    Impl &d = *d_;
+    if (d.op != Impl::Op::None || !d.have_hello) return false;
+    d.op = Impl::Op::Control;
+    d.nav_res = NavWriteResult();
+    d.nav_res.op = ctl.op();
+    d.nav_done = std::move(done);
+    d.cancel_flag = false;
+    d.nav_unanswered = false;
+    if (!firmware_has_nav(d.hello_ok.hello)) {
+        d.finish(Outcome::FirmwareOld, 0);
+        return true;
+    }
+    Bytes payload;
+    if (!nav_ctrl_payload(ctl.op(), payload)) {
+        d.finish(Outcome::Malformed, 0);
+        return true;
+    }
+    d.begin_request(kNavCtrl, payload);
+    return true;
+}
+
+bool Client::nav_state(std::function<void(const NavStateResult &)> done)
+{
+    Impl &d = *d_;
+    if (d.op != Impl::Op::None || !d.have_hello) return false;
+    d.op = Impl::Op::NavState;
+    d.nst_res = NavStateResult();
+    d.nst_done = std::move(done);
+    d.cancel_flag = false;
+    if (!firmware_has_nav(d.hello_ok.hello)) {
+        d.finish(Outcome::FirmwareOld, 0);
+        return true;
+    }
+    d.begin_request(kNavStateGet, Bytes());
     return true;
 }
 

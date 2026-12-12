@@ -810,3 +810,174 @@ The final run (`build.sh host`, plain): 132,628 unit checks, 0 failed (Routes 20
 Left as they are (the coordinator's ruling): Esc in the editor saves like Done; short notices over buttons. At 480x480 the scenes' fixture map stops at zoom 13, so the long sample route cannot be fitted whole there (its zoom-out button is dimmed): the fit itself is right where the zoom allows it.
 
 Tests of the round (`build.sh host`, plain): 132,641 unit checks, 0 failed; 848 scene files, 2,254 renders, all PASS (Routes 132 files and 352 renders). After the hold fix: 852 scene files, 2,258 renders, all PASS (the four hold scenes zh1 to zh4 added).
+
+## Follow route, phase A: navigation messages, the follow plan, the controls (0.8.0~draft.1, 2026-12-12)
+
+Phase A of "Follow a route on the BLE GPS": the core and its tests only. No page, no scene, nothing on the screen changes; one line of a page changed (the send record keeps the device id, below). The design canvas "Deck Atlas: Follow a route on the BLE GPS" (artboards B to F) gave the words; phase B draws the pages.
+
+### Owner rulings, applied
+
+- **Scope:** follow a route the BLE GPS already holds, plus the controls **Pause, Resume, Next point, Previous point, Reverse and Stop**. Sending a route stays Send to BLE GPS (0.7.0); following never uploads.
+- **No live status screen and no stream:** STREAM_SET is not built. The device's own state frame (0x40) and its events (0x41) are ignored as before.
+- **No Go to a Place:** NAV_GOTO (0x30) is not built.
+- **Always previewed and confirmed:** nothing starts before the final **Follow** button. `confirm(const FollowPlan &)` is the only maker of a `ConfirmedFollow`, and `follow()` takes nothing else (private constructor and friend, as `ConfirmedRouteSend`). A control needs a `ConfirmedControl`, which only `press_control()` makes, called from the press of that control.
+- **Options:** Direction Forward or Reverse (NAV_ROUTE's reverse byte); Start at **Nearest leg** (start mode 1, the default) or **First point** (start mode 0). Start mode 2 (an explicit leg) is not offered and cannot be built (its start index is always 0).
+- **Nothing stored on the device is ever changed or deleted:** WP_DEL, RT_DEL, CFG_*, TRK_* stay out of the codec. NAV_ROUTE and NAV_CTRL change what the device does, not what it keeps (`lib/navlink/navlink.cpp` navRoute and navCtrl touch the engine only; the firmware saves the navigation state so it survives a reboot, paused).
+
+### The limits of what Atlas sends
+
+| Message | What Atlas builds | Never built |
+| --- | --- | --- |
+| NAV_ROUTE 0x31 | `id` (a route the device lists, from the plan's match), `reverse` 0 or 1, `start_mode` 0 or 1, `start_index` 0: 8 bytes | start mode 2, any other byte value |
+| NAV_CTRL 0x32 | `op` 0 stop, 1 pause, 2 resume, 3 next, 4 previous, 6 reverse: 1 byte | 5 (restart a lap), 7 and above |
+| NAV_STATE_GET 0x33 | empty | |
+
+The codec's allowlist has 14 types (11 plus these 3, pinned in order); 0x30, 0x40 and 0x41 stay refused. The answer of NAV_ROUTE is the start leg (`leg:u16`); the nav state record is the 40 bytes of NAVLINK.md 5.4, and a longer record is read (5.7: fields may be appended).
+
+### No navigation write is sent twice blindly (the rule, and why)
+
+Every other request is resent after 2 s without an answer (a put of the same record, a list, an RT_POINTS chunk are all safe to repeat). A navigation write is not: a second NAV_ROUTE restarts the route from its start leg (the user may have walked on), a second "next point" skips two points, a second "previous point" goes back two, a second "reverse" undoes the first, a second "pause" or "stop" is harmless but the client does not tell them apart. And a write without an answer may have been done: the request may have arrived and only the answer been lost, or the link may have dropped after the device acted. So:
+
+- a NAV_ROUTE or NAV_CTRL that went out and got no answer within 2 s is **not resent**: the operation ends at once with **No answer**; a link that drops while it waits ends it with **Link lost**. Both say **unknown** in the result (`NavWriteResult::unknown`): "unknown whether it was done: check the BLE GPS". The user reads the device (the controls sheet reads its state when it opens) and decides.
+- the write function refuses a navigation write while the last one is unanswered (a second line of defence, pinned).
+- **BUSY** is an answer: the device refused, nothing was done. The same request goes out again after the wait, as for the other requests (3 times, then Busy); Cancel during that wait stops it before it goes out again (Cancelled, nothing done). The firmware never answers BUSY to these messages (navRoute and navCtrl have no BUSY path), so this is the shared transport rule, kept for a later firmware.
+- **Cancel** cannot stop a request in flight (`write_unanswered()` tells the page): its answer is waited for and tells what happened.
+- a request that could not be written at all (the link was down) is Link lost with unknown false: nothing went out.
+- NAV_STATE_GET is read only and is resent like the lists.
+
+### Which route on the device
+
+NAV_ROUTE names a device route by its id, and a device can hold several copies of one Atlas route (0.7.0 sends a second copy rather than replace, and other hosts send routes too). The plan matches:
+
+1. **the id saved when this deck sent the route** (new in 0.8.0, below), when the device lists it. If the route was changed in Atlas since, the match stands and `copy_differs` says so.
+2. else **every listed route with the name, the point count and the length** of the copy Atlas would send now (`plan_route_send` against no listed route: the same name cut, merge and fit), the length within **max(10 m, 1 %)** (the device's length is rounded to the metre; the spheres are the same). One: that one. Several: the plan lists them and **the user picks** ("Which route?"); `FollowOptions::chosen` carries the choice. They are ordered: the one sent from this deck, then those whose id follows Atlas's id rule (the base id or a few above it: sent by Atlas, earlier or from another deck), then the device's order. None: "not found".
+
+The route list must be complete (RT_LIST to its total): a partial list could miss the copy meant.
+
+**Blocking problems,** in this order: firmware without routes (HELLO bit 1), firmware without navigation (bit 2), the device busy (another app is connected: a read answered BUSY to the end), the route list incomplete, the route not on the device. **Warnings, not blocking:** the device navigates now (a route, named when it lists it, or a go-to), and Follow replaces that; it follows this very copy now; no GPS fix (the device joins the route at its first fix; with Nearest leg it takes the first leg until then). The fix comes from Atlas's position stream of the BLE GPS when the page has one, else from the nav state, whose fix bit the firmware sets only while it navigates.
+
+**The controls** offered from the state read when the sheet opens: Pause while navigating and not paused, Resume while paused, Next point while following a route and not at its last point, Previous point when not at its first, Reverse while following a route; **Stop always**, even when the state is unknown (an idle device answers it OK). The device still answers BAD_STATE when its state changed in between (DeviceError with status 9: nothing done).
+
+### The device id of a sent route (settings)
+
+`RouteSent::gps_id`, written on its own line `routes_sent_gps=<id>:<hex>,...` and read back after every line (any key order), only for a route with a `routes_sent` record. **Not a fourth field of `routes_sent`:** 0.7.0 keeps a record only when it has exactly three fields, so a fourth would make 0.7.0 drop every record. Checked with 0.7.0's own `settings.cpp` (published commit 4fedc55) on a file in 0.8.0's format: both records kept, units, routes_on and terms kept; on its next save 0.7.0 writes the file without the new line (the ids are lost, Follow then matches by name and size; nothing else is lost). `sent_route_gps_id(settings, route id)` resolves it (0 unknown). A new send replaces it; a send whose id is not known clears it; pruning a route forgets it.
+
+### What was built (all in `apps/deck-atlas`)
+
+- `src/core/navlink_codec.*`: `kNavRoute`, `kNavCtrl`, `kNavStateGet`, `kFeatNav`, `NavStart`, `NavRouteRequest` and `nav_route_payload()`, `parse_nav_route()`, `NavOp`, `nav_op_valid()`, `nav_op_route_only()`, `nav_ctrl_payload()`, `NavState` and `parse_nav_state()`.
+- `src/core/navlink_follow_plan.*` (new): `plan_follow()`, `FollowPlan`, `FollowProblem`, `FollowCandidate`, `FollowWarnings`, `FollowOptions`, `DeviceRouteList`, `NavStateRead`, `GpsFix`, `firmware_has_nav()`, `follow_length_matches()`, `ConfirmedFollow` and `confirm()`, `control_available()`, `ConfirmedControl` and `press_control()`.
+- `src/core/navlink_client.*`: `follow()`, `control()`, `nav_state()`, `write_unanswered()`, `NavWriteResult` (done, unknown, sent, busy_waits, leg), `NavStateResult`; the gates and the no-retry rule above.
+- `src/core/settings.*`: `RouteSent::gps_id`, the `routes_sent_gps` line, `note_route_sent(..., gps_id)`, `sent_route_gps_id()`.
+- `src/ui/atlas_route_send.cpp`: one line, the record of a committed send passes `RouteSendResult::id`.
+- `src/core/nav_text.hpp` (new): the canvas's words; the ones it did not draw are marked "added".
+- `tests/test_navlink_follow.cpp` (new), `tests/fake_t114.hpp` (navigation), `tests/fixtures/navlink/nav-vectors.json` (new), the package pins.
+
+### Decisions of this phase (mine, for the owner's review)
+
+| Subject | Decision | Why |
+| --- | --- | --- |
+| **Outcomes** | No new `Outcome` value: BAD_STATE, BAD_PARAM and INTERNAL are DeviceError with the status byte; NOT_FOUND is NotFound; "unknown" is a flag of the result. | The pages switch over `Outcome` already; the flag is the new fact. |
+| **Firmware check** | `follow()` needs HELLO bits 1 and 2; `control()` and `nav_state()` bit 2 (a go-to started on the device can be paused or stopped). | NAVLINK.md 5.1. |
+| **Stop** | Offered and sendable with the state unknown or idle. | The owner: Stop must always be possible; the firmware answers it OK when idle. |
+| **Length tolerance** | max(10 m, 1 %) | The device rounds to the metre and uses the same sphere; the margin allows a later firmware's rounding without matching another route. |
+| **The vectors** | 25 frames made with the firmware's own server and engine (`lib/navlink`, `lib/navcore` at 0.11.0, through `tools/test/navlink_sim.cpp`, built with g++ in WSL instead of zig) by a script of this work, outside the T114 repository (that repository was not changed); the simulator reproduced the committed `navlink-vectors.json` (31 vectors) before. | The T114 vectors have no NAV_ROUTE or NAV_CTRL entry. |
+| **Version** | `0.8.0~draft.1`, `"draft": true` | The drafts' rule. |
+
+### Tests
+
+`tests/test_navlink_follow.cpp`: the codec (the spec's NAV_ROUTE example `c0 05 31 07 34 12 01 01 02 01 01 03 55 bb 00`, both options, the starts and ops that cannot be built, every truncation of the record, a longer record, the 0x40 frame that is no answer at any seq), the firmware's vectors (rebuilt byte for byte, parsed, and the scripted device giving the same statuses and fields, byte for byte where the record has no measured value), the plan (every problem and its order, the match by saved id and by name, points and length, the tolerance, the candidates and the choice, each warning, `confirm()` against tampered plans), the controls, the client against the scripted device (each message OK, BUSY then OK, BUSY to the end, NOT_FOUND, INTERNAL, NOT_PERMITTED, UNKNOWN_TYPE, BAD_STATE, a lost answer, a lost request, the link lost after the device acted, the link down before, a cancel in a BUSY wait and one during the flight, no HELLO, an operation running, firmware without navigation or routes, the state read and its retry, a short record, the 0x40 and 0x41 frames, a callback that starts the next operation), and the settings line (round trip, a 0.7.0 file, the key order, bad values, 0.7.0's reading rule). Every no-answer case asserts one write and one execution on the device.
+135,202 unit checks, 0 failed (Follow 1,016), the unit binary alone (no scene run: nothing on the screen changed). Every page object compiled. Not tested on a board; sanitizer builds not run.
+
+### Open questions for the owner and for phase B
+
+- **Leg numbers:** the artboards say "leg 3 of 9"; the device's own screen says "point N of M" with N = leg + 1 and M = legs (the leg field is the index of the target point, 0 based; legs is the point count). Phase B must pick the numbers it shows (probably leg + 1 of legs) and the word.
+- **NAV_CTRL has no route id:** a control acts on whatever the device navigates at that moment. If another app or the device's own buttons changed it after the sheet read the state, the control applies to the new navigation (or is refused BAD_STATE). The sheet should read the state again after each result.
+- **0.7.0 and the ids:** if the owner downgrades to 0.7.0 and it saves settings, the saved device ids are gone; Follow then matches by name and size (and may ask which copy).
+- **"sent from this deck" in "Which route?"** marks only the copy whose id was saved; copies that follow Atlas's id rule but were not saved here (sent by 0.7.0 before this version, or from another deck) can only be called Atlas copies. The wording of that case is phase B's.
+- **Added words** in `nav_text.hpp` (a go-to being replaced, another route not listed, no fix, the state unknown, the list incomplete, the first-point start, idle, reading, a refused control) are proposals.
+
+## Follow route, phase B: the pages, the sheet, the scenes (0.8.0~draft.1, 2026-12-12)
+
+The UI on top of phase A (kept as reviewed). The design is the accepted canvas "Deck Atlas: Follow a route on the BLE GPS" (artboards A route page, B Follow preview, C Which copy, D Following result, E Navigation controls, F Follow blocked, at 640x480). Nothing in the launcher, `cp0_lvgl` unchanged, nothing in the registry or `packages/`; `app.json` keeps `0.8.0~draft.1` and `"draft": true`.
+
+### Owner decisions, applied
+
+- **Route page:** a new row **Follow on BLE GPS** (chevron) under Send to BLE GPS; where the rows do not all fit, the list ends in half a row (the cue) and the highlighted row is scrolled into view. The page's options get **Navigation controls** above Rename (and the hidden actions' line names it).
+- **Reading:** Follow goes through the BLE GPS link card, then "Reading the BLE GPS" with the bar and **Cancel** (the Send pattern): the device's routes (to the end) and its navigation state, both read only.
+- **Preview** (B): Direction **Forward** / Reverse and Start at **Nearest leg** / First point, the defaults first; the amber box when Follow replaces what the device does; the neutral line "Nothing stored on the device is changed or removed." when no amber box says it; "Nothing starts before Follow"; **Cancel** has the focus.
+- **Which route?** (C) when the device holds several copies; **blocked** (F): not on the device, firmware too old, busy, link lost, list incomplete; Follow dimmed, **Back** has the focus. **No fix is not blocking:** an amber line from Atlas's own position stream of the BLE GPS.
+- **One start:** only the Follow button's action calls `confirm()` and then `Client::follow()`. Result (D): **Following** with OK and **Controls**; no answer: "No answer", "Unknown whether it was done: check the BLE GPS.", OK and Controls, never again.
+- **Controls sheet** (E): reads NAV_STATE_GET when it opens; the line "Following <name> · point N of M · <distance> to go" (the device's numbering: leg + 1 of legs); rows Pause or Resume, Next point, Previous point, Reverse, Stop navigation. Each row calls `press_control()` then `Client::control()` (one place); after the answer the state is read again and shown, or the error. Not navigating: the message and Back only. State unknown: Stop navigation still offered. Esc leaves; Stop asks nothing.
+- **Not built:** a live status, a go-to, a stream. The screens say "BLE GPS", never the board's name.
+
+### What was built (all in `apps/deck-atlas`)
+
+- `src/core/route_follow_model.*` (new, pure, unit tested): the preview's card rows, the blocked texts, the warnings and the neutral line (`rfollow::preview`), "Which route?" (`rfollow::which`), the result's title and text (`rfollow::started`), the sheet's line and rows (`rfollow::sheet`, `status_line`), a control's answer (`control_said`), the fix from Atlas's position stream (`gps_fix`).
+- `src/ui/atlas_route_follow.cpp` (new): **the only file that plans a follow, starts one, reads the device's navigation and sends a control**: the reading, the preview, Which route?, the start page, the result, the controls sheet and their keys.
+- `src/core/nav_text.hpp`: the numbering ("point N of M") and the added words (marked "added").
+- Hooks: `atlas_routes.cpp` (the row, the options' first row), `atlas_t114.cpp` (the session pages, the goal Follow, the tick), `atlas_app.cpp` (titles, Esc), `atlas_places.cpp` (the sheet's close, the keys), `routes_text.hpp` (the hidden actions' line).
+- Scenes: `tests/tools/gen_follow_scenes.py` (new: 24 scenes in each of the three groups); `gen_routes_scenes.py`: Delete is one row lower in the route page's options (`page-sheet`, `cjk-delete`) and Rename is no longer its first row (`page-rename-osk` taps it twice: a tap highlights, the second opens). The scripted BLE GPS (`src/ui/atlas_t114_demo.cpp`, harness only) has the copies (`flhere`, `fltwo`, `flcjk`), what it navigates (`navother`, `navhere`, `navpaused`, `navlast`, `navcjk`, `navgoto`), `navold` (no navigation), and the faults `rtlbusy`, `rtlfail`, `flunknown`, `stunknown`, `ctlrefuse`, `nofix`; `tests/fake_t114.hpp` the helpers they use.
+
+### Decisions of this phase (mine, for the owner's review)
+
+| Subject | Decision | Why |
+| --- | --- | --- |
+| **Numbering** | "point N of M" (N = leg + 1, M = legs) everywhere: the amber box, the result, the sheet. | The device's own NAVIGATE page says "point N of M"; the canvas's "leg 3 of 9" would differ from it by one and in its word. |
+| **"sent from this deck"** | Not shown in Which route?: a copy with the id saved here is matched at once (never a choice). Copies whose id follows Atlas's rule say "sent by Atlas, earlier or from another deck"; others "copy, sent earlier or by another host". | The plan never lists the saved copy among several. |
+| **Which route? rows** | One line a row (the name, the points); the highlighted copy's line ("0.4 km · ...") under the list. | The toolkit's list has one line a row (the Routes list's detail line pattern). |
+| **Starting page** | "Starting on the BLE GPS", the name and how, no button; Esc cancels only while the device answered BUSY and the request waits (never a request in flight). | The answer takes well under a second; a Cancel that cannot cancel would mislead. |
+| **Not started** | A dialog "Not started" with the reason (the device refused, the route is gone, the link was down before it went out), OK only. | The canvas drew Following and the unknown case only. |
+| **The sheet's name** | The sheet reads the device's route list once a session (read only) to name the route it follows; a route it does not list is "another route", a list not read "a route". | NAV_STATE names the route by id only. |
+| **Rows that do not apply** | Dimmed, not hidden (Resume while not paused, Next point at the last point); Stop navigation always on; with the state unknown the focus starts on Stop navigation, the only control on (fix round 1: on Back). | The rows keep their places between reads; the device would answer BAD_STATE. |
+| **A refused control** | The reason in amber under the state line, then the state read again. | NAV_CTRL names no route: what it acted on is read back. |
+| **Preview card** | The canvas's two rows (Route, On the BLE GPS "n points, x km"); "not found" amber, "not read" grey when the list was not read. | |
+
+### Departures from the design canvas, and why
+
+- **Footer buttons are not filled blue** (Follow): Atlas's buttons are the toolkit's `make_button` everywhere (the Send preview too, `decisions.md` "Routes, P5a, phase B"); the focus ring is the blue.
+- **Segments** are buttons of the app with the canvas's colours (chosen `#4C8DFF`, other `#2A2A2A`); the focus ring is drawn outside them with a gap so it shows on the blue one. Where a label and its pair do not fit one line (big type, narrow screens) the label goes above its pair, which fills the width.
+- **The result** is a dialog over the route page (the session stays while it is open), not over the map; Controls opens the sheet there.
+- **The sheet** is the app's sheet at the top (the options' sheet) with the header "Navigation" in the title path; its line is two lines where it does not fit one.
+- **The preview scrolls** where it does not fit (big type, 480x320, 320x480): the page has the lists' scrollbar (the Send preview's).
+- **Which route?** keeps the header **Follow route**: the canvas's "Which route?" is cut with dots in the header at 640x480 (the Esc button's room); the question is the page's first line. Its rows' counts are grey (plain values, the Routes rule), not green; where a count does not fit beside the name it goes to the line under the list.
+- **The sheet's five rows** are the toolkit's rows (a finger's height, 79 px at 640x480; the canvas drew 70 px): on 640x480, 800x480 and 480x480 Stop navigation is below the half-row cue and comes into view with Down or a drag (480x320 and 320x480, with their smaller rows, show all five). (Fix round 1: six rows with Back, the list opens at its end.)
+- **The blocked preview** shows the reason in the amber box in amber, and a grey detail line under it where one helps (the firmware's version).
+
+### Tests
+
+`tests/test_route_follow.cpp` (the preview's rows, every warning and blocked text, Which route?, the result texts, the sheet's rows and their on flags, the status line, a control's answer, the fix); the package pins of phase A replaced by the strict ones (`DEVELOPMENT.md`, "Follow route (phase B)"). 136,214 unit checks, 0 failed (Follow 1,146, NavLink 19,852, Routes 20,223, Tracks 56,981, T114 model 310; plus the 144 of the shared test-common), the plain host build (`build.sh host`, run once after the last code change; no sanitizer build); 924 scene files, 2,450 renders: 2,449 PASS and 1 FAIL in that run, `qa-narrow-routes-page-rename-osk` (its script tapped Rename once, as when Rename was the options' first row; fixed during the run in `gen_routes_scenes.py` with a second tap: the qa and qa-small forms passed in the same run, the narrow one passed re-run alone on the same binary). Follow: 72 scene files, 192 renders, all PASS.
+
+### Not tested without a board, and the open questions
+
+- **Nothing ran on a board** (BOARD-TESTS.md T14; its steps 3 and 4 make the device navigate: owner's approval).
+- The added words in `nav_text.hpp` are proposals ("Not started", "No answer", the go-to line, "another route", "a route", the refused control).
+- With the state unknown the sheet's focus starts on **Stop navigation** (the only control on): Enter there stops. Should the focus start on Back instead? (Answered by the design QA: Back; see fix round 1.)
+
+## Follow route, fix round 1: after the design QA (0.8.0~draft.1, 2026-12-12)
+
+The design QA of phase B asked for eight changes; all are in, nothing else changed. Still a draft: `app.json` keeps `0.8.0~draft.1` and `"draft": true`; nothing on a board, in the registry or in `packages/`.
+
+### Accepted as they are (recorded at the QA's request)
+
+- **A blocked preview dims Follow** (artboard F, design checklist D-81: a control drawn but without an action now): the button stays in its place, dimmed, does nothing, and the reason is in the amber box.
+- **The sheet's rows that do not apply now are dimmed** (D-81), not hidden: Next point at the last point, Previous point at the first, the route rows during a go-to; a dimmed row takes the highlight and Enter there sends nothing (scene `controls-dimmed`).
+- **The chosen segment is filled `#4C8DFF`** (Forward / Reverse, Nearest leg / First point), the blue of the rest of the app.
+
+### The changes
+
+| QA item | Change |
+| --- | --- |
+| 1. The sheet's focus | The highlight starts on **Back**, also when the state is known (never on Pause, never on Stop when the state could not be read). An answer never moves it: the sheet is built again after each answer and puts the highlight back on the row the user moved it to (by its place: Pause and Resume share one), or on Back when the user has not moved it or that row is gone (`rfollow::sheet_focus()`). While the state is read again after a control the control rows stay in their places, dimmed. No control is pressed in the 400 ms after the sheet was built (`FollowUi::built_ms`, the preview's and footer's `bar_ms` guard): a key pressed as an answer arrives cannot land on a control. Back itself is not guarded. |
+| 1. (follows from it) **Back under the controls** | To start on Back while the device navigates, the sheet has a sixth row **Back** after Stop navigation (the canvas drew five rows and no Back there). The rows keep their order; Back is the last row in every state. |
+| 2. The state line | Built from parts ("Following Harbour loop", "point 4 of 12", "2.7 km to go") joined by " · "; where the line does not fit, the page breaks it **between parts only**, the break standing for the "·" (`fit_parts()`): "2.7 km", "to go" and "point 4 of 12" are never split, no line starts with "·" (320x480 too). A no-break space was not used: LVGL also breaks at the "." of "2.7", and the scenes match the label's text. Paused is shorter: "Paused on Harbour loop · point 4 of 12 · 2.7 km to go" (was "Paused · Following Harbour loop · ..."), one line at 640x480 and 800x480 like the moving line. A name longer than the line is wrapped inside its own part. |
+| 3. Stop reachable | The sheet's list keeps its bar at the right also at rest (`rest_scrollbar_cb`: LVGL's own bar geometry, drawn while the toolkit's list has hidden its bar). With the highlight on Back the list shows its end, so **Stop navigation is in view right above Back at every size** when the sheet opens; at 640x480 (rows of 79 px) Pause is then above the fold, behind the half-row cue and the bar. Rows not reordered. |
+| 3. New scenes | `controls-twoline` (paused on a route with a long name: two lines, then Reverse refused: the answer line; the highlight stays on Reverse with Stop navigation under it), `controls-dimmed` (the last point: Next point dimmed, Enter on it sends nothing), `long` (a Latin name of 44 characters: the preview's card, the amber line with the device's 24-byte name, the sheet's line). |
+| 4. The way forward | "Check the BLE GPS is on and connected, then try again." after **Link lost: nothing was started.** (preview and result), **Link lost: nothing was done.** (a control), **Could not read what the BLE GPS is doing now.** (the sheet) and **Could not read every route on the BLE GPS.** (the preview; it said "Try again."). The preview's non-blocking "Could not read what the BLE GPS is doing now. Following this route replaces any navigation in progress." keeps its words: Follow is the way forward there. |
+| 5. README | The keys table has rows for the Follow preview, Which route? and Navigation controls. |
+| 6. Which copy | After "Which route?" the preview's card has a third line **Copy** "2 of 2" (the chosen copy's place in that list; the device keeps no date for a route). |
+| 7. The replaces warning | Shorter: "The BLE GPS follows Ridge walk now (point 3 of 7). Follow replaces it. Nothing stored on the device is changed or removed." (was "is following" and "Following this route replaces it"; the go-to, other-route and same-copy forms alike). The page's bar shows at the right when the warning is below the fold; the scenes check that Down on Cancel brings the whole text into view (`expect whole`) at every size, 480x320, 480x480 and 640x480 among them. |
+| 8. This record | The three acceptances above. |
+
+### Tests
+
+136,257 unit checks, 0 failed (Follow 1,189, NavLink 19,852, Routes 20,223, Tracks 56,981, T114 model 310). Scenes: the Follow scenes only, as the QA asked (not the full `build.sh host` run): 81 scene files (27 in each of the three groups), 216 renders. In the first run 78 files passed; `qa-follow-long`, `qa-follow-preview-replaces` and `qa-follow-which` failed at 480x480 on their own scripts (words checked before the page was scrolled: the Copy line and the long name push the Start at pair and the amber box below the fold there); corrected in `gen_follow_scenes.py`, the nine files of those three scenes re-run: all PASS. No Routes scene changed. Not tested on a board.

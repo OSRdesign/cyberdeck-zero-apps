@@ -1,0 +1,59 @@
+# Deck Atlas, Follow route (0.8.0): A route with a long Latin name: the preview (the name whole in the card), the amber line with the device's name (its first 24 bytes), and the controls' line (broken only between its parts). Synthetic only: routes and places made up round the demonstration GPS's point (src/ui/atlas_routes_demo.cpp, src/core/places_demo.cpp) and the scripted BLE GPS of the harness (src/ui/atlas_t114_demo.cpp).
+# Written by tests/tools/gen_follow_scenes.py.
+title Follow: A route with a long Latin name: the preview (the name whole in the card), the amber line with the device's name (its first 24 bytes), and the controls' line (broken only between its parts)
+sizes 480x320
+ppmm 630
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_ROUTES sample+longname
+env DECKATLAS_PLACES sample
+env DECKATLAS_T114 ok+fllong+navlong
+env DECKATLAS_BLE_DEVICE T114-GPS
+
+wait 2400
+keyboards 1
+key u
+wait 800
+key down
+key down
+key enter
+wait 800
+key down
+key down
+key down
+key down
+wait 400
+key enter
+wait 2600
+wait 1500
+shot 01-preview
+expect text "Lighthouse and dune path via the old harbour"
+expect text "Route"
+expect text "On the BLE GPS"
+expect text "Cancel"
+expect text "Follow"
+key down
+key down
+key down
+key down
+key down
+wait 400
+shot 02-warning
+expect whole "The BLE GPS follows Lighthouse and dune path now (point 4 of 9). Follow starts it again with the choices above. Nothing stored on the device is changed or removed."
+key esc
+wait 900
+key ctrl+o
+wait 600
+key enter
+wait 2600
+wait 1500
+shot 03-controls
+expect textpart "Following Lighthouse and dune path"
+expect textpart "point 4 of 9"
+expect textpart "2.7 km to go"
+expect text "Stop navigation"
+expect text "Back"

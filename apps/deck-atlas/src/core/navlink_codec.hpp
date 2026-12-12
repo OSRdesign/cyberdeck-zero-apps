@@ -1,23 +1,27 @@
 /*
  * SPDX-License-Identifier: MIT
  *
- * Deck Atlas, T114 waypoints (0.5.0, phase A) and Routes (0.7.0, P5a phase A): the NavLink codec (frames, stream reassembly, the
- * waypoint and route records and the eleven messages Atlas speaks). A clean C++ port, for this app, of the reference codec
- * tools/navlink/navlink.py and of lib/navlink/navlink.cpp of the T114 firmware repository (MIT, OSRdesign; NavLink v1 and v1.1 of
- * docs/NAVLINK.md, firmware 0.11.0). Pure: no Bluetooth, no LVGL, no clock, no allocation surprises (every length is bounded before
- * it is used).
+ * Deck Atlas, T114 waypoints (0.5.0, phase A), Routes (0.7.0, P5a phase A) and Follow route (0.8.0, phase A): the NavLink codec (frames,
+ * stream reassembly, the waypoint, route and navigation state records and the fourteen messages Atlas speaks). A clean C++ port, for this
+ * app, of the reference codec tools/navlink/navlink.py and of lib/navlink/navlink.cpp of the T114 firmware repository (MIT, OSRdesign;
+ * NavLink v1 and v1.1 of docs/NAVLINK.md, firmware 0.11.0). Pure: no Bluetooth, no LVGL, no clock, no allocation surprises (every length
+ * is bounded before it is used).
  *
  *   frame  0xC0 | COBS( type seq payload crc16le ) | 0x00      crc16: CCITT-FALSE; at most 240 bytes between the markers
  *                                                                 once decoded (type to crc), so a frame is at most 243 bytes.
  *
- * What exists here, and what deliberately does not: Atlas reads the device's lists, puts waypoints on it and uploads routes to it.
- * This file has eleven request types and nothing else:
- *   waypoints  HELLO, WP_PUT, WP_LIST, WP_PUT2, WP_LIST2                       (0.5.0)
- *   routes     RT_BEGIN, RT_POINTS, RT_END, RT_ABORT (the upload of one route,  (0.7.0)
- *              RT_ABORT only to drop Atlas's own staged upload) and RT_LIST, RT_GET (read only)
- * No delete (of a waypoint or a route), no navigation, no configuration, no track, no stream message: encode_request() refuses any other
- * type, so a message that could remove something on the device or change what it does cannot be built, whoever calls it
- * (docs/decisions.md, "T114 waypoints" and "Routes, P5a, phase A").
+ * What exists here, and what deliberately does not: Atlas reads the device's lists, puts waypoints on it, uploads routes to it and has
+ * it follow one of its routes. This file has fourteen request types and nothing else:
+ *   waypoints   HELLO, WP_PUT, WP_LIST, WP_PUT2, WP_LIST2                       (0.5.0)
+ *   routes      RT_BEGIN, RT_POINTS, RT_END, RT_ABORT (the upload of one route,  (0.7.0)
+ *               RT_ABORT only to drop Atlas's own staged upload) and RT_LIST, RT_GET (read only)
+ *   navigation  NAV_ROUTE (follow a route the device holds), NAV_CTRL (stop,      (0.8.0)
+ *               pause, resume, next point, previous point, reverse; not the lap
+ *               restart) and NAV_STATE_GET (read only)
+ * No delete (of a waypoint or a route), no go-to (0x30), no configuration, no track, no stream message: encode_request() refuses any
+ * other type, so a message that could remove something on the device or change what it keeps cannot be built, whoever calls it
+ * (docs/decisions.md, "T114 waypoints", "Routes, P5a, phase A" and "Follow route, phase A"). The frames the device sends on its own
+ * (its navigation state, 0x40, and its events, 0x41) are not answers: the client ignores them, and nothing here asks for them.
  *
  * Privacy: a HELLO answer carries the device's 8 byte identity. It is checked for length and then dropped: Hello has no field
  * for it, and nothing here logs a byte of a frame.
@@ -44,7 +48,8 @@ constexpr std::size_t kWpNameMax = 24;                 /* bytes of a waypoint na
 constexpr std::size_t kWpFixed = 19;                   /* a v1 record is this plus the name text */
 constexpr int kAltUnknown = -32768;
 
-/* The request types Atlas may send. Responses carry type | 0x80. 0x24 (the route delete) is missing on purpose. */
+/* The request types Atlas may send. Responses carry type | 0x80. 0x24 (the route delete) and 0x30 (go to a waypoint or a point) are
+ * missing on purpose. */
 enum Type : std::uint8_t {
     kHello = 0x01,
     kWpPut = 0x10,
@@ -57,6 +62,9 @@ enum Type : std::uint8_t {
     kRtAbort = 0x23,
     kRtList = 0x25,
     kRtGet = 0x26,
+    kNavRoute = 0x31,
+    kNavCtrl = 0x32,
+    kNavStateGet = 0x33,
 };
 constexpr std::uint8_t kReplyBit = 0x80;
 
@@ -69,6 +77,7 @@ const char *status_name(std::uint8_t status);
 /* HELLO features bits */
 constexpr std::uint32_t kFeatWaypoints = 1u << 0;
 constexpr std::uint32_t kFeatRoutes = 1u << 1;         /* RT_BEGIN .. RT_GET (NAVLINK.md 5.1 HELLO features) */
+constexpr std::uint32_t kFeatNav = 1u << 2;            /* NAV_ROUTE, NAV_CTRL, NAV_STATE_GET (with routes: firmware 0.5 and later) */
 constexpr std::uint32_t kFeatWpTime = 1u << 8;         /* WP_PUT2 and WP_LIST2: waypoint records with time (v1.1) */
 constexpr std::uint32_t kFeatDigest = 1u << 9;         /* STORE_DIGEST (v1.1; Atlas does not use it in P2) */
 
@@ -227,6 +236,74 @@ bool parse_rt_get(const std::uint8_t *body, std::size_t n, std::uint16_t &npoint
 
 /* "0.11.0" -> 0, 11, 0 (leading numbers; false when the text does not start with a number). */
 bool parse_fw(const std::string &fw, int &major, int &minor, int &patch);
+
+/* ------------------------------------------------------------------------------------------------ navigation (0.8.0) */
+/* NAVLINK.md 5.3 (NAV_ROUTE 0x31, NAV_CTRL 0x32, NAV_STATE_GET 0x33), 5.4 (the nav state record) and 6.1 (the engine). Only what the
+ * owner's "Follow route" scope needs (docs/decisions.md, "Follow route, phase A"): follow a route the device holds, forward or reversed,
+ * from its nearest leg or its first point, and the six controls. Start mode 2 (an explicit leg) and the lap restart (op 5) are not
+ * offered and cannot be built. */
+
+/* NAV_ROUTE's start_mode, the two Atlas offers ("Start at"). */
+enum class NavStart : std::uint8_t {
+    FirstPoint = 0,                    /* the first leg */
+    NearestLeg = 1,                    /* the leg nearest the next fix (6.1 Start); the default */
+};
+
+struct NavRouteRequest {
+    std::uint32_t id = 0;              /* the device's route id (an RT_LIST entry) */
+    bool reverse = false;              /* walk the route from its end (6.1 Reverse) */
+    NavStart start = NavStart::NearestLeg;
+};
+/* id u32, reverse u8 (0 or 1), start_mode u8 (0 or 1), start_index u16 (always 0): 8 bytes. Empty for a start value that is not one of
+ * the two (a cast). */
+Bytes nav_route_payload(const NavRouteRequest &r);
+constexpr std::size_t kNavRoutePayload = 8;
+/* NAV_ROUTE's answer: the leg the device starts with (the index of the target point, 0 based, as in the nav state record). */
+bool parse_nav_route(const std::uint8_t *body, std::size_t n, std::uint16_t &leg);
+
+/* NAV_CTRL's op: the six controls Atlas offers. 5 (restart a lap) is not one of them. */
+enum class NavOp : std::uint8_t {
+    Stop = 0,
+    Pause = 1,
+    Resume = 2,
+    Next = 3,                          /* next point */
+    Previous = 4,                      /* previous point */
+    Reverse = 6,                       /* walk the route the other way (the leg to join is chosen from the next fix) */
+};
+bool nav_op_valid(std::uint8_t op);    /* 0, 1, 2, 3, 4 or 6 */
+bool nav_op_route_only(NavOp op);      /* Next, Previous, Reverse: the device answers BAD_STATE to them unless it follows a route */
+/* op u8: 1 byte. False (out empty) for any other value. */
+bool nav_ctrl_payload(NavOp op, Bytes &out);
+
+/* The nav state record (40 bytes; NAVLINK.md 5.4). A longer record is read and its extra bytes are ignored (5.7: fields may be
+ * appended). */
+constexpr std::size_t kNavStateLen = 40;
+constexpr std::uint8_t kNavModeNone = 0, kNavModeGoto = 1, kNavModeRoute = 2;
+constexpr std::uint16_t kNavHeadingUnknown = 0xFFFF;
+constexpr std::uint32_t kNavEtaUnknown = 0xFFFFFFFFu;
+struct NavState {
+    std::uint8_t flags = 0;            /* bit 0 active, 1 paused, 2 GPS fix ok, 3 arrived, 4 off route */
+    std::uint8_t mode = kNavModeNone;  /* 0 none, 1 a go-to target, 2 a route */
+    std::uint32_t route_id = 0;        /* 0 when not a route */
+    std::uint16_t leg = 0;             /* the index of the target point, 0 based */
+    std::uint16_t legs = 0;            /* the route's points (one more for a loop), 1 for a go-to */
+    std::int32_t target_lat = 0, target_lon = 0;   /* degrees x 1e7 */
+    std::uint16_t bearing = 0;         /* degrees x 100 */
+    std::uint16_t heading = kNavHeadingUnknown;    /* degrees x 100 */
+    std::uint32_t distance_dm = 0;     /* to the target, decimetres */
+    std::int32_t xte_cm = 0;           /* cross-track, centimetres, + right of the leg */
+    std::uint32_t remaining_m = 0;     /* to the end of the route */
+    std::uint32_t eta_s = kNavEtaUnknown;
+    std::uint16_t speed_cms = 0;
+    bool active() const { return (flags & 0x01) != 0; }
+    bool paused() const { return (flags & 0x02) != 0; }
+    /* the firmware's engine sets this bit only while it navigates (an idle device answers 0 whatever its fix): read it with active() */
+    bool gps_ok() const { return (flags & 0x04) != 0; }
+    bool arrived() const { return (flags & 0x08) != 0; }
+    bool off_route() const { return (flags & 0x10) != 0; }
+    bool following_route() const { return active() && mode == kNavModeRoute; }
+};
+bool parse_nav_state(const std::uint8_t *body, std::size_t n, NavState &out);
 
 } // namespace navlink
 } // namespace atlas

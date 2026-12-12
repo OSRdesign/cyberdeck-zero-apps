@@ -120,8 +120,11 @@ bool request_allowed(std::uint8_t type)
     case kRtEnd:
     case kRtAbort:
     case kRtList:
-    case kRtGet: return true;
-    default: return false;   /* the deletes, navigation, configuration, track, stream: never built */
+    case kRtGet:
+    case kNavRoute:
+    case kNavCtrl:
+    case kNavStateGet: return true;
+    default: return false;   /* the deletes, the go-to, configuration, track, stream: never built */
     }
 }
 
@@ -600,6 +603,63 @@ bool parse_fw(const std::string &fw, int &major, int &minor, int &patch)
     major = v[0];
     minor = v[1];
     patch = v[2];
+    return true;
+}
+
+/* ------------------------------------------------------------------------------------------------ navigation (0.8.0) */
+
+Bytes nav_route_payload(const NavRouteRequest &r)
+{
+    const auto start = static_cast<std::uint8_t>(r.start);
+    if (start != static_cast<std::uint8_t>(NavStart::FirstPoint) && start != static_cast<std::uint8_t>(NavStart::NearestLeg)) return Bytes();
+    Bytes o;
+    o.reserve(kNavRoutePayload);
+    put_u32(o, r.id);
+    o.push_back(r.reverse ? 1 : 0);
+    o.push_back(start);
+    put_u16(o, 0);   /* start_index: only start mode 2 (not offered) reads it */
+    return o;
+}
+
+bool parse_nav_route(const std::uint8_t *b, std::size_t n, std::uint16_t &leg)
+{
+    if (n < 2) return false;
+    leg = static_cast<std::uint16_t>(get_u16(b));
+    return true;
+}
+
+bool nav_op_valid(std::uint8_t op) { return op <= 4 || op == 6; }
+
+bool nav_op_route_only(NavOp op) { return op == NavOp::Next || op == NavOp::Previous || op == NavOp::Reverse; }
+
+bool nav_ctrl_payload(NavOp op, Bytes &out)
+{
+    out.clear();
+    const auto v = static_cast<std::uint8_t>(op);
+    if (!nav_op_valid(v)) return false;
+    out.push_back(v);
+    return true;
+}
+
+bool parse_nav_state(const std::uint8_t *b, std::size_t n, NavState &out)
+{
+    if (n < kNavStateLen) return false;
+    NavState s;
+    s.flags = b[0];
+    s.mode = b[1];
+    s.route_id = get_u32(b + 2);
+    s.leg = static_cast<std::uint16_t>(get_u16(b + 6));
+    s.legs = static_cast<std::uint16_t>(get_u16(b + 8));
+    s.target_lat = static_cast<std::int32_t>(get_u32(b + 10));
+    s.target_lon = static_cast<std::int32_t>(get_u32(b + 14));
+    s.bearing = static_cast<std::uint16_t>(get_u16(b + 18));
+    s.heading = static_cast<std::uint16_t>(get_u16(b + 20));
+    s.distance_dm = get_u32(b + 22);
+    s.xte_cm = static_cast<std::int32_t>(get_u32(b + 26));
+    s.remaining_m = get_u32(b + 30);
+    s.eta_s = get_u32(b + 34);
+    s.speed_cms = static_cast<std::uint16_t>(get_u16(b + 38));
+    out = s;
     return true;
 }
 
