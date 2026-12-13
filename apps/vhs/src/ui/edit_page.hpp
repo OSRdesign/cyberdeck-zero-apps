@@ -7,6 +7,10 @@
  * and the key hints. While the control is greyed (Auto on) the number, the buttons, the bar and Default are dimmed and do
  * nothing. The page is touch and keys: the app handles the keys (- + step, Up / Down big step, A the Auto switch, D Default,
  * Esc back). Every step applies at once; there is no Set button. LVGL thread only.
+ * Fix round 1 (owner decision of 2026-12-13): a key focus over the step buttons, the number (with its bar), Auto and Default, in that
+ * order: Tab / Shift+Tab move it; on the number Left / Right / Up / Down step as before, on the others the arrows move the focus and
+ * Enter / Space press the focused one. It starts on the number, not drawn; the first Tab (or an arrow off the number) draws the
+ * app's focus ring (2 px, the text colour), a tap hides it again.
  */
 #pragma once
 
@@ -29,6 +33,8 @@ struct EditView {
     std::vector<std::string> buttons;    /* "-500" ... */
     std::vector<bool> button_on;         /* a button at the end of the range does nothing (dimmed) */
     double frac = 0;                     /* the marker's place in the range, 0..1 */
+    bool long_range = false;             /* 0.6.0: the range line carries the camera default ("0 to 255, camera default 128"): it
+                                          * takes its own line under the name (edit_layout.hpp EditIn::long_range) */
 };
 
 struct EditActions {
@@ -53,10 +59,25 @@ public:
     const Rect &picture_rect() const { return lay_.show_pic ? lay_.pic : none_; }
     const EditLayout &layout() const { return lay_; }
     bool auto_on() const { return view_.auto_on; }
+    /* The key focus (see above): reset_focus() puts it on the number, not drawn (the page opens); focus_move(+1 / -1) goes to the
+     * next / previous control and draws the ring; focus_press() presses the focused control (false on the number: nothing to press). */
+    void reset_focus();
+    void focus_move(int dir);
+    bool focus_on_number() const;
+    bool focus_press();
+    void hide_focus();
 
 private:
     void relayout();
     void style_dim();
+    void paint_focus();
+    enum class FKind { Step, Number, Auto, Default };
+    struct FItem {
+        FKind kind;
+        int index; /* Step: the button */
+        lv_obj_t *obj;
+    };
+    std::vector<FItem> focus_items() const;
     static void btn_cb(lv_event_t *e);
     static void auto_cb(lv_event_t *e);
     static void def_cb(lv_event_t *e);
@@ -70,11 +91,13 @@ private:
     EditLayout lay_;
     EditView view_;
     bool shown_ = false, laid_ = false;
-    int shape_auto_ = -1, shape_btn_ = -1;
+    int shape_auto_ = -1, shape_btn_ = -1, shape_long_ = -1;
     lv_obj_t *panel_obj_ = nullptr, *name_ = nullptr, *range_ = nullptr, *auto_row_ = nullptr, *auto_label_ = nullptr, *sw_ = nullptr,
              *knob_ = nullptr, *value_ = nullptr, *btn_[4] = {}, *btn_lbl_[4] = {}, *track_ = nullptr, *fill_ = nullptr, *marker_ = nullptr,
              *minl_ = nullptr, *maxl_ = nullptr, *def_ = nullptr, *def_lbl_ = nullptr, *pic_box_ = nullptr, *img_ = nullptr,
              *caption_ = nullptr, *hints_ = nullptr;
+    int focus_ = 0;           /* index in focus_items() */
+    bool focus_shown_ = false;
     lv_obj_t *dbg_ = nullptr; /* the scenes only (VHS_FAKE and VHS_DEBUG_EDIT): "edit live|greyed buttons 1011": what the dimming says */
     std::string dbg_text_;
     lv_image_dsc_t dsc_{};

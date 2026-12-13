@@ -2,6 +2,31 @@
 
 Version history, newest first. [Back to the README](../README.md).
 
+- **0.6.0** (2026-12-13; P3b and P3c of report 062: time-lapse and more camera controls; design from the owner's canvas "VHS 0.6.0: time-lapse and camera controls",
+  boards A to J, and the owner's decisions of 2026-12-13; the board test of the draft.1 package passed on one Pi 4B, seveninch, 2026-12-13; see docs/decisions.md "P3b"):
+  **Time-lapse** is a third mode (Tab: Photo, Video, Time-lapse).
+  **Set up** (the button, S, or Settings > Time-lapse): Interval 1 s to 30 min (5 s), Stop after By hand, 10 min to 2 h, 100 to 1000 frames, Lock exposure and colour, Keep
+  the single pictures (the last two are switches: one tap). Space starts a run: the camera's JPEG every interval into a folder named like the movie (nothing decoded), the red button, "TIME-LAPSE 00:12:30" with
+  the frames, "Next shot in 3 s", **Shot now** for an extra frame; from 30 s the camera sleeps between shots ("Camera asleep", it wakes 1.5 s early). Any end (Space, R, the
+  stop, an unplug, the disk guard, VHS hidden or closed) copies the pictures into a 30 fps MJPEG MKV (split at 4 GiB), checks it, deletes the pictures (unless kept) and shows
+  "Time-lapse saved" (OK / Play); Esc during a run asks first ("Stop the time-lapse and save it?" Keep going / Stop and save; Stop and save quits VHS); Scenes marks it "TIME-LAPSE - N frames". A run killed in the middle is made into its movie at the next start. A run with a stop needs twice its
+  pictures free above the disk floor (else a red toast says what to do); by hand it warns under 100 MB. A YUYV-only camera cannot (needs MJPEG). Settings keys
+  `timelapse_interval_s`, `timelapse_stop`, `timelapse_lock`, `timelapse_keep` (written only when changed). The Square class's mode buttons are now Photo | Video over
+  Time-lapse.
+  **More camera controls** (P3c, boards I and J of the same canvas): Settings > Camera controls lists every other control the camera reports, between Zoom and
+  Power line, each only when the camera has it: Focus (its Auto is the camera's automatic focus), Brightness, Contrast, Saturation, Sharpness, Gain, Backlight
+  (backlight compensation), then the rest by a short name (Hue, Mirror, Colour effect and others; a control VHS has no word for shows the camera's own name), 24 rows at most.
+  A number opens the same page as Zoom (a minus and a plus of its step, Left / Right a step, Up / Down five, the range with the camera default, Auto where the
+  camera has the switch, Default); a menu opens a pick list like Power line; an on/off control is a switch in the list. The list shows its scrollbar at rest; every name
+  stays on one line beside its value (a long camera name is cut with dots, the value never); the stepper page has a key focus (Tab / Shift+Tab over the step buttons,
+  the number, Auto and Default; off the number the arrows move it, Enter or Space presses). A value the camera marks inactive is greyed
+  (Focus while automatic focus is on; Gain while an Exposure stop is on, because the stops set the gain). Saved per camera in `cameras.json` under `"extra"`
+  (only what you changed) and written at every open, like the four; a 0.4.0 file reads as before.
+  **Fixed after the board test** (tested on the PC): a greyed Gain shows the number the camera holds (it showed the stored 0 while an Exposure stop had set the
+  camera's gain to 255); the space a run needs is estimated at 160 KB a frame at 1280x960, scaled by the picture's pixels (120 KB at 1280x720), until a run has
+  measured its own rate (it was 100 KB at every size; the board's frames were 80 to 157 KB). **Known:** the mode (Photo, Video, Time-lapse) is not remembered
+  when VHS starts again (a follow-up).
+
 - **0.5.0** (2026-12-05; P3a of report 062: the convert queue; the packages are the draft.2 build, source unchanged apart from the version; board-tested on one Pi 4B, seveninch, by key):
   **Convert queue.** A movie's options sheet (and key **C** in Scenes) opens the **Convert** page: the targets the board offers (never larger than the scene), the size and time of each, **Speed**
   (Background or Fast) and **Original** (Keep both, or Replace original after a question); jobs run one at a time in the background, **Queue** page, pause, resume, cancel, pauses for a recording and for heat, saved in

@@ -207,6 +207,37 @@ Draft.1 ran once on a Pi 4B (2026-12-05); every other board is untested. Record 
 | B97 | **Draft.2.** With a job running (or waiting) go to the live view and press Esc, on a multitasking launcher | the question "A conversion is running." / "Keep it going in the background?" with Keep going focused; Enter (or Esc, or a tap) hides VHS to the home grid, the job goes on and its toast comes (see B93); Esc again, Right, Enter (Stop) quits VHS, the job is back "VHS was closed" at the next start |
 | B98 | **Draft.2.** The same on a board without multitasking (480x320 or 320x480) | "Leaving VHS pauses the conversion." with Stay focused; Esc or Enter stays; Leave quits and the job restarts at the next start; with no job, or only paused jobs, Esc quits at once |
 
+### 0.6.0 (P3b): time-lapse (owner; a Pi 4B with the UGREEN FineCam or the C270, by key first, then touch)
+
+Draft.1 has run on the PC only (fake camera). Keep it short: B99, B100 and B103 are the main path. Tab twice gives Time-lapse mode.
+
+| # | Step | Pass |
+|---|---|---|
+| B99 | Set up: Interval 5 s, Stop after 10 min. Space, then leave the deck alone for 10 minutes | the line counts frames and "Next shot in N s"; after 10 min the run ends by itself with "Time-lapse saved": 120 frames, a movie of 4 s; Play plays it (a smooth 4 s, the camera's colours); Scenes shows "TIME-LAPSE - 120 frames"; the folder `~/VHS/scene_NNN_.../` is gone; the journal says `"frames": 120` |
+| B100 | Interval 30 s, by hand; watch for 2 minutes, then Space | after each picture the picture dims under "Camera asleep / Wakes 1.5 s before the shot", the camera's LED (if any) goes off; it wakes about 1.5 s before each shot and every shot is taken (frames go up by one every 30 s); `[vhs] time-lapse: the camera wakes` lines; Space makes the movie |
+| B101 | Interval 1 s, by hand; after 30 s kill VHS (`pkill -9 vhs`, or pull the power); start VHS again | the toast "The last time-lapse was saved from its pictures."; the movie in Scenes has the frames that were on disk; the pictures' folder is gone |
+| B102 | Disk guard: fill the card to about 600 MB free; Stop after 1000 frames; Space | the red toast "Not enough space for this time-lapse: it needs about 240 MB. ..." (1000 frames at 1280x720, 120 KB a frame estimated; 320 MB at 1280x960) and nothing starts; By hand starts with "Little space left: ..." and stops itself with the red "Disk almost full: time-lapse stopped and saved." before the floor |
+| B103 | A run at 2 s: press **Shot now** three times between shots, then R | each tap adds a frame at once (the count goes up), the scheduled shots keep their pace; R ends the run and the movie has every frame |
+| B104 | A run at 5 s: press Super (VHS hidden) on a multitasking launcher, or unplug the camera in a second run | the run ends at once and its movie is made (VHS shown again: "Time-lapse saved"); unplugged: "Camera unplugged." and the movie of the frames taken |
+| B105 | Lock exposure and colour On, Keep the single pictures On (two switches: one tap each); a 2 minute run at 5 s while you move a lamp | the light does not pump after the first frame (note whether the camera jumped to another exposure when it locked); after the run the camera's automatic exposure works again (Photo mode); the pictures' folder stays beside the movie |
+| B112 | **Fix round 1.** A run at 5 s: press Esc; then Enter; then Esc, Right, Enter | the question "Stop the time-lapse and save it?" with Keep going focused; Enter (or Esc) closes it and the run goes on (frames keep coming); Stop and save ends the run and VHS quits; at the next start the movie is in Scenes with every frame |
+
+### 0.6.0 (P3c): the other camera controls (owner; a Pi 4B, the C270 and the UGREEN FineCam in turn, by key first, then touch)
+
+PC only so far (fake camera). The two cameras differ: compare the list with `v4l2-ctl -d /dev/videoN -l` first (run it while VHS is
+closed) and note what each shows. Expected: the **C270** adds Brightness, Contrast, Saturation, Sharpness, Gain and Backlight
+(backlight compensation; no focus, no zoom); the **FineCam** adds Focus (with Auto) and whatever else its firmware lists (zoom stays in its own
+row). B106 and B107 are the main path.
+
+| # | Step | Pass |
+|---|---|---|
+| B106 | Each camera: Settings > Camera controls; walk the list down to Reset and back | Exposure, White balance, Zoom (FineCam), the others, Power line, Reset; every control `v4l2-ctl -l` lists that is not inactive-only or read-only has a row with a plain name; no row for a control the camera lacks; the list scrolls; `[vhs] controls: more: ...` in the journal names the same controls |
+| B107 | C270: Brightness: `+5` three times, Right, Up, Default; then Contrast up 25 and Esc twice; quit VHS, replug the camera, start VHS and open the list | the picture brightens with each press and comes back at Default ("camera default 128" or the camera's own); after the replug Contrast still shows your value and the picture shows it; `cameras.json` has `"extra": {"contrast": ...}` and no brightness |
+| B108 | FineCam: Focus: the page opens with Auto on and the number greyed; tap Auto off, step `+` until a near object is sharp; Esc; aim the camera at a far object | the focus moves with each step and stays put (no hunting) while Auto is off; Auto on again: the camera refocuses by itself; the row says Auto |
+| B109 | Exposure `+1` in Photo mode, then Settings > Camera controls > Gain | Gain is greyed (dimmed row, does nothing) while the stop is on; back to Auto in Photo mode, Gain opens and steps; a gain you set comes back after a stop is cleared (`v4l2-ctl -C gain`) |
+| B110 | A choice and a switch, where the camera has them (FineCam firmwares may list a colour effect or a mirror; skip if none): pick another entry; flip the switch | one tap on the entry sets it and goes back, the picture changes; a tap on the switch row flips it at once |
+| B111 | Reset, then quit VHS | every control back to the camera default (`v4l2-ctl -l` values = default), the Settings row says Default; after quit the camera has the values it had when VHS opened it |
+
 ### 0.1.3 (published 2026-11-30): the text boxes and the clipboard (owner, about 4 minutes)
 
 **Result: OK, reported by the owner on 2026-11-29 (board not named per test); steps not reported one by one.**
@@ -255,6 +286,8 @@ The lines VHS writes, by test. A frame count, a duration or a sync check on the 
 | B28, B29 | `controls: exposure_auto_priority absent`, `was N, set 0`, `read-only (N)`, `inactive (was N)` or `was N, set failed`; `[vhs] recorder: the camera delivers N fps (under 27 for 5 s)` when the rate drops |
 | B30 | `[vhs] recording: refused, N MB free (the floor is N MB)` before REC; `[vhs] recorder: disk guard: ..., stopping`; the red toast "Disk almost full: recording stopped." |
 | B31 | `[vhs] repair at start: N open journal(s): N part(s) repaired, N damaged` |
+| B106 to B111 | `[vhs] controls: more: brightness 0..255, ... focus_absolute 0..250 inactive, focus_automatic_continuous (on)` at every open (and "N left out: the list holds 24 rows" past the cap); `[vhs] controls: saved ones written (N), refused (M)`; `[vhs] controls: given back as found (written N, refused M)` at the stop |
+| B99 to B105, B112 | `[vhs] Esc during a time-lapse: asking (stop and save?)`, `... Keep going` or `... Stop and save, the movie is made, then VHS quits`; `[vhs] time-lapse: start <stem>, every N s, stop ...`; `time-lapse: the camera wakes, the next shot in N ms`; `time-lapse: end of <stem> (<why>): N picture(s) saved ...`; `time-lapse: <stem>: N frames, P part(s), N bytes, N ms at 30 fps, checked; pictures deleted` (or `kept`); `time-lapse: refused, N MB free ...` |
 
 ## Findings so far
 
@@ -293,6 +326,13 @@ Only what was measured or seen on a board; the numbers are from the builds named
   stuck on a 16-step card, the "||" level key, White balance range 0 to 10000 K, white balance and power line left on the camera after
   quit, exposure hunting); the fixes went into 0.4.0 and **B75 to B79 are their retest**; the Pi 4B / C270 re-check of the final build passed (B79's exposure hunting is a known limit). **Not run on any board:** touch on all the new pages (Controls, the edit page, Microphone, Sound input, the recording meter, the Mic muted tag and the Sound on lamp), zoom and the FineCam, a Bluetooth headset (call mode, 16 and 8 kHz), real CJK glyphs in a card's name, the Pi 3A+ and Zero 2 W, the small panels (480x320, 320x480) on hardware, the Pi 5 and HackBerry paths.
 - **0.5.0 draft (P3a)**: unit tests (group `p3a`) and the scenes `convert-*`; **B82 to B95** are the protocol of draft.1 (run once on a Pi 4B, 2026-12-05: B82 and B83 gave the measured times), **B96 to B98** are draft.2's.
+- **0.6.0 (P3b)**: unit tests (group `p3b`) and the scenes `timelapse-*`; **B99 to B105** and **B112** (fix round 1: the Esc question) are the protocol. The board test
+  of the 0.6.0~draft.1 package passed on one Pi 4B (seveninch, 2026-12-13). Found there and fixed for 0.6.0 (PC-tested only): the space estimate before a first run
+  (100 KB a frame at every size; the board's frames were 80 to 157 KB at 1280x720 and 1280x960; now 160 KB at 1280x960 in proportion to the pixels). Not fixed: the mode
+  is not remembered when VHS starts again (a follow-up).
+- **0.6.0 (P3c)**: unit tests (group `p3c`) and the scenes `camera-controls-more*`; **B106 to B111** are the protocol; covered by the same board test of draft.1
+  (seveninch, 2026-12-13, PASS). Found there and fixed for 0.6.0 (PC-tested only): a greyed Gain showed the stored 0 while an Exposure stop had set the camera's gain
+  to 255; it shows the camera's number now.
 - Everything else: not run yet.
 
 ## Cleanup

@@ -110,8 +110,9 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     ctl_ = std::make_unique<Controller>(cc);
 
     CaptureActions act;
-    act.toggle = [this] { /* "Photo now" in its place while recording */
+    act.toggle = [this] { /* "Photo now" in its place while recording, "Shot now" while a time-lapse runs (0.6.0) */
         if (ctl_->recording()) ctl_->photo_now(now_ms());
+        else if (ctl_->timelapse_running()) ctl_->timelapse_shot_now(now_ms());
         else ctl_->toggle_capture_mode();
         on_status_timer();
     };
@@ -120,11 +121,13 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
         on_status_timer();
     };
     act.scenes = [this] {
-        if (!ctl_->recording()) open_scenes(); /* dimmed while recording */
+        if (!ctl_->recording() && !ctl_->timelapse_running()) open_scenes(); /* dimmed while recording (and during a time-lapse) */
     };
     act.settings = [this] {
-        if (!ctl_->recording()) open_settings(); /* dimmed while recording */
+        if (!ctl_->recording() && !ctl_->timelapse_running()) open_settings(); /* dimmed while recording */
     };
+    act.setup = [this] { open_tl_setup(false); }; /* 0.6.0: Set up (Time-lapse mode) */
+    act.mode = [this](CaptureMode m) { tl_set_mode(m); }; /* 0.6.0: the Square class's three mode buttons */
     act.cancel = [this] {
         ctl_->cancel_countdown();
         on_status_timer();
@@ -220,6 +223,14 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     power_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { power_choose(id); });
     sound_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { sound_choose(id); });
     mic_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { mic_activate(id); });
+    tl_setup_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { tl_setup_activate(id); }); /* 0.6.0 */
+    tl_pick_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { tl_pick_choose(id); });
+    /* fix round 1 (2026-12-13): the long lists show their scrollbar at rest (24 rows of Camera controls; the set-up page and the
+     * Interval list run past the panel on the smaller sizes) */
+    controls_->set_scrollbar_at_rest(true);
+    controls_->set_cut_names(true); /* a driver's name gets the dots, the value stays whole on its line */
+    tl_setup_->set_scrollbar_at_rest(true);
+    tl_pick_->set_scrollbar_at_rest(true);
     pick_ = std::make_unique<ConvertPage>(page_->root(), fgeo_, [this](const ConvertAct &a) { convert_act(a); });   /* 0.5.0 */
     queue_ = std::make_unique<ConvertPage>(page_->root(), fgeo_, [this](const ConvertAct &a) { queue_act(a); });
     mic_meter_ = std::make_unique<MeterView>(page_->root());
@@ -227,11 +238,15 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
         EditActions ea;
         ea.step = [this](int i) { edit_step_button(i); };
         ea.toggle_auto = [this] {
-            ctl_->controls_set_auto(!(ctl_->control_model() && ctl_->control_model()->auto_on(edit_id_)));
+            if (edit_cid_) /* 0.6.0: one of the other controls */
+                ctl_->controls_extra_auto(edit_cid_, !(ctl_->control_model() && ctl_->control_model()->extra_auto_on(edit_cid_)));
+            else
+                ctl_->controls_set_auto(!(ctl_->control_model() && ctl_->control_model()->auto_on(edit_id_)));
             on_status_timer();
         };
         ea.reset = [this] {
-            ctl_->controls_reset(edit_id_);
+            if (edit_cid_) ctl_->controls_extra_reset(edit_cid_);
+            else ctl_->controls_reset(edit_id_);
             on_status_timer();
         };
         edit_ = std::make_unique<EditPage>(page_->root(), fgeo_.panel, in.target, m->tok[CP0_TOK_ROW_H], geo_.u, ltxt_, ea);
@@ -242,6 +257,14 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     leave_ = std::make_unique<BehindDialog>(page_->root(), layout_.w, layout_.h, sgeo_.u, in.target, cdk::input_group(),
                                             [this] { leave_answer(false); }, [this] { leave_answer(true); },
                                             DialogTexts{kLeaveRunTitle, kLeaveRunText, kLeaveRunKeep, kLeaveRunStop});
+    /* 0.6.0 (board F): "Time-lapse saved", OK / Play */
+    tl_saved_ = std::make_unique<BehindDialog>(page_->root(), layout_.w, layout_.h, sgeo_.u, in.target, cdk::input_group(),
+                                               [this] { tl_saved_answer(false); }, [this] { tl_saved_answer(true); },
+                                               DialogTexts{kTlSavedTitle, "", kTlOk, kTlPlay});
+    /* fix round 1 (owner decision of 2026-12-13): Esc during a run asks first; Keep going is the Cancel role (focused, Esc) */
+    tl_leave_ = std::make_unique<BehindDialog>(page_->root(), layout_.w, layout_.h, sgeo_.u, in.target, cdk::input_group(),
+                                               [this] { tl_leave_answer(false); }, [this] { tl_leave_answer(true); },
+                                               DialogTexts{kTlLeaveTitle, "", kTlLeaveKeep, kTlLeaveStop});
 
     std::fprintf(stderr,
                  "[vhs] page %dx%d (%s), target %d, picture box %dx%d, %s, %s, refresh %d ms, camera %s, TurboJPEG %s\n",
@@ -281,12 +304,16 @@ VhsApp::~VhsApp()
     review_.reset();
     full_.reset();
     playback_.reset();
+    tl_saved_.reset();
+    tl_leave_.reset();
     leave_.reset();
     behind_.reset();
     edit_.reset();
     mic_meter_.reset();
     pick_.reset();
     queue_.reset();
+    tl_pick_.reset();
+    tl_setup_.reset();
     mic_.reset();
     sound_.reset();
     power_.reset();
@@ -438,9 +465,12 @@ void VhsApp::on_status_timer()
         mic_->update_rows(mic_rows());
         mic_->set_notice(s.notice);
     } else if (view_ == View::SoundPick) sound_->set_notice(s.notice);
+    else if (view_ == View::TlSetup) tl_setup_->set_notice(s.notice);
+    else if (view_ == View::TlPick) tl_pick_->set_notice(s.notice);
     else if (camera_view()) controls_update(s);
     else if (view_ == View::Capture) capture_->update(s);
     update_behind(s);
+    update_tl_saved(s); /* 0.6.0 */
 }
 
 /* ------------------------------------------------------------------------------------------------ falling behind */
@@ -701,7 +731,7 @@ std::string timer_text(int s)
 
 void VhsApp::open_settings()
 {
-    if (view_ != View::Capture || ctl_->recording()) return; /* brief 11: nothing changes while recording */
+    if (view_ != View::Capture || ctl_->recording() || ctl_->timelapse_running()) return; /* brief 11: nothing changes while recording */
     ctl_->stop();                                            /* the camera is open only while the Capture page shows */
     view_ = View::Settings;
     capture_->show_page(false);
@@ -769,6 +799,8 @@ std::vector<SettingsItem> VhsApp::settings_rows()
     /* 0.5.0 (P3a): the two queue rows (canvas board 5a); "Only while charging" only on a board with a battery */
     rows.push_back({"convert", "Convert to", ctl_->convert_value_text()});
     if (ctl_->convert_battery_board()) rows.push_back({"charging", "Only while charging", s.convert_only_charging ? "On" : "Off"});
+    /* 0.6.0 (P3b): the time-lapse's set-up page (last, as each version's rows came: the rows above keep their places) */
+    rows.push_back({"timelapse", kTlModeName, "Every " + tl_interval_text(tl_interval_nearest(s.timelapse_interval_s))});
     return rows;
 }
 
@@ -837,6 +869,9 @@ void VhsApp::settings_activate(const std::string &id)
             return;
         } else if (id == "mic") {
             open_mic();
+            return;
+        } else if (id == "timelapse") {
+            open_tl_setup(true); /* 0.6.0 */
             return;
         } else if (id == "convert") {
             head = "CONVERT TO";
@@ -1199,6 +1234,14 @@ void VhsApp::on_back()
         leave_answer(false);
         return;
     }
+    if (tl_saved_ && tl_saved_->shown()) { /* Esc is OK */
+        tl_saved_answer(false);
+        return;
+    }
+    if (tl_leave_ && tl_leave_->shown()) { /* Esc is Keep going */
+        tl_leave_answer(false);
+        return;
+    }
     if (text_dlg_) {
         close_text();
     } else if (dlg_) {
@@ -1216,6 +1259,10 @@ void VhsApp::on_back()
         later([this] { close_mic(); });
     } else if (view_ == View::SoundPick) {
         later([this] { close_sound(); });
+    } else if (view_ == View::TlPick) {
+        later([this] { close_tl_pick(); });
+    } else if (view_ == View::TlSetup) {
+        later([this] { close_tl_setup(); });
     } else if (view_ == View::ControlEdit) {
         later([this] { close_control_edit(); });
     } else if (view_ == View::PowerPick) {
@@ -1242,6 +1289,8 @@ void VhsApp::on_back()
         std::fprintf(stderr, "[vhs] Esc while recording: the scene is finished, then VHS quits\n");
         ctl_->finish_recording(RecStop::User);
         cdk::request_quit(0);
+    } else if (ctl_->timelapse_running()) {
+        ask_tl_leave(); /* fix round 1 (owner decision of 2026-12-13): "Stop the time-lapse and save it?" Keep going / Stop and save */
     } else if (const LeaveAsk ask = leave_question(ctl_->convert_view().any_active, cp0_app_lifecycle_lvgl_active() != 0); ask != LeaveAsk::None) {
         ask_leave(ask); /* a conversion runs or waits: ask before VHS ends */
     } else {
@@ -1310,6 +1359,18 @@ void VhsApp::on_key(const key_item &item)
         else if (code == KEY_ESC) leave_answer(false);
         return;
     }
+    if (tl_saved_ && tl_saved_->shown()) { /* 0.6.0: the saved dialog, the same way (Esc is OK) */
+        if (code == KEY_LEFT || code == KEY_RIGHT || code == KEY_TAB) tl_saved_->move(1);
+        else if (code == KEY_ENTER || code == KEY_KPENTER) tl_saved_->press();
+        else if (code == KEY_ESC) tl_saved_answer(false);
+        return;
+    }
+    if (tl_leave_ && tl_leave_->shown()) { /* the Esc question of a run, the same way (Esc is Keep going) */
+        if (code == KEY_LEFT || code == KEY_RIGHT || code == KEY_TAB) tl_leave_->move(1);
+        else if (code == KEY_ENTER || code == KEY_KPENTER) tl_leave_->press();
+        else if (code == KEY_ESC) tl_leave_answer(false);
+        return;
+    }
     if (dlg_) { /* the dialog takes Enter and Esc itself (its focus object); Y deletes */
         if (is(KEY_Y, 'y')) dialog_choose(true);
         else if (code == KEY_ESC) dialog_choose(false);
@@ -1341,6 +1402,14 @@ void VhsApp::on_key(const key_item &item)
         rows_key(*sound_, code, [this] { later([this] { close_sound(); }); });
         return;
     }
+    if (view_ == View::TlSetup) {
+        rows_key(*tl_setup_, code, [this] { later([this] { close_tl_setup(); }); });
+        return;
+    }
+    if (view_ == View::TlPick) {
+        rows_key(*tl_pick_, code, [this] { later([this] { close_tl_pick(); }); });
+        return;
+    }
     if (view_ == View::Mic) {
         mic_key(code);
         return;
@@ -1350,7 +1419,7 @@ void VhsApp::on_key(const key_item &item)
         return;
     }
     if (view_ == View::ControlEdit) {
-        edit_key(code, ch);
+        edit_key(code, ch, (item.mods & KBD_MOD_SHIFT) != 0);
         return;
     }
     if (view_ == View::Scenes) {
@@ -1405,7 +1474,9 @@ void VhsApp::on_key(const key_item &item)
         ctl_->next_camera(); /* 0.1.2: the next camera (with one camera it does nothing; recording: a toast says why) */
         on_status_timer();
     } else if (is(KEY_S, 's')) {
-        open_settings(); /* brief 12.3 */
+        /* brief 12.3; 0.6.0 (board A): in Time-lapse mode S sets the time-lapse up */
+        if (ctl_->capture_mode() == CaptureMode::Timelapse) open_tl_setup(false);
+        else open_settings();
     } else if (g && (code == KEY_UP || code == KEY_LEFT)) {
         lv_group_focus_prev(g);
     } else if (g && (code == KEY_DOWN || code == KEY_RIGHT)) {

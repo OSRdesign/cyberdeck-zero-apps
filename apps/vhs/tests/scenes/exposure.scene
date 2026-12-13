@@ -81,6 +81,8 @@ shot 07-video
 expect notext "Exposure +1"
 expect text "1280x720  30 fps  EV +1"
 key tab
+# 0.6.0: Tab cycles Photo, Video, Time-lapse: once more for Photo
+key tab
 wait 1500
 shot 08-photo-again
 expect text "Exposure +1"

@@ -1,0 +1,45 @@
+# VHS 0.6.0 fix round 1 (design QA D-66): a time-lapse runs in front only. Hidden by the launcher (X-Background=run) the run stops at once
+# and its movie is made from the pictures taken; shown again, "Time-lapse saved" says so (OK / Play). The launcher's close during a run
+# cannot ask: it stops and saves (the movie is made before VHS ends).
+title VHS 0.6.0 a time-lapse hidden (stopped and saved) and closed during a run
+sizes 800x480
+lifecycle
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720,timelapse_interval_s=1
+env VHS_FAKE_TIMELAPSE_SPEED 4
+env VHS_FAKE_FREE_MB 8000
+
+wait 1800
+key tab
+key tab
+wait 1500
+key space
+wait 3000
+shot 01-running
+expect textpart "TIME-LAPSE "
+expect text "Shot now"
+hide
+wait 1500
+expect hidden
+expect nowrite
+show
+wait 3000
+expect visible
+expect repaint
+shot 02-saved
+expect text "Time-lapse saved"
+expect textpart " frames in a movie of "
+key enter
+wait 900
+expect notext "Time-lapse saved"
+expect text "Set up"
+# a close during a run: no question (the launcher does not wait), the run is stopped and saved in the teardown
+key space
+wait 2500
+expect text "Shot now"
+close
+expect quit

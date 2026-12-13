@@ -7,6 +7,7 @@
 
 #include "scenes/atomic_file.hpp"
 #include "scenes/fileops.hpp"
+#include "timelapse/timelapse.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -23,7 +24,8 @@ bool Settings::operator==(const Settings &o) const
            camera_sizes == o.camera_sizes && sound_input == o.sound_input && format == o.format && format_hint == o.format_hint &&
            mic_gain_db == o.mic_gain_db && mic_mute == o.mic_mute && mic_low_cut == o.mic_low_cut && mic_limiter == o.mic_limiter &&
            mic_levels == o.mic_levels && convert_to == o.convert_to && convert_only_charging == o.convert_only_charging &&
-           convert_note_seen == o.convert_note_seen;
+           convert_note_seen == o.convert_note_seen && timelapse_interval_s == o.timelapse_interval_s &&
+           timelapse_stop == o.timelapse_stop && timelapse_lock == o.timelapse_lock && timelapse_keep == o.timelapse_keep;
 }
 
 const Settings::CameraSizes *Settings::sizes_of(const std::string &key) const
@@ -123,6 +125,10 @@ void apply_settings_overrides(Settings &s, const std::string &list)
             else if (k == "convert_to") s.convert_to = v;       /* 0.5.0: "h264:1280x720" (the scenes) */
             else if (k == "convert_only_charging") s.convert_only_charging = v == "true" || v == "1";
             else if (k == "convert_note_seen") s.convert_note_seen = v == "true" || v == "1";
+            else if (k == "timelapse_interval_s") s.timelapse_interval_s = tl_interval_nearest(std::atoi(v.c_str())); /* 0.6.0 */
+            else if (k == "timelapse_stop") s.timelapse_stop = tl_stop_valid(v) ? v : std::string(kTlStopHand);
+            else if (k == "timelapse_lock") s.timelapse_lock = v == "true" || v == "1";
+            else if (k == "timelapse_keep") s.timelapse_keep = v == "true" || v == "1";
             else if (k == "camera_id") s.camera_id = v;       /* 0.1.2 (the scenes: a camera that is not plugged in) */
             else if (k == "camera_name") s.camera_name = v;
         }
@@ -172,6 +178,15 @@ std::string settings_to_json(const Settings &s, const json::Value *keep)
     else v.erase("convert_only_charging");
     if (s.convert_note_seen) v.set("convert_note_seen", json::Value::boolean(true));
     else v.erase("convert_note_seen");
+    /* 0.6.0: the time-lapse keys, only when they differ from their default */
+    if (s.timelapse_interval_s != kTlDefaultIntervalS) v.set("timelapse_interval_s", json::Value::number(s.timelapse_interval_s));
+    else v.erase("timelapse_interval_s");
+    if (s.timelapse_stop != kTlStopHand) v.set("timelapse_stop", json::Value::string(s.timelapse_stop));
+    else v.erase("timelapse_stop");
+    if (s.timelapse_lock) v.set("timelapse_lock", json::Value::boolean(true));
+    else v.erase("timelapse_lock");
+    if (s.timelapse_keep) v.set("timelapse_keep", json::Value::boolean(true));
+    else v.erase("timelapse_keep");
     if (s.mic_gain_db != 0) v.set("mic_gain_db", json::Value::number(s.mic_gain_db));
     else v.erase("mic_gain_db");
     if (s.mic_mute) v.set("mic_mute", json::Value::boolean(true));
@@ -248,6 +263,12 @@ bool settings_from_json(const std::string &text, Settings &out, json::Value *raw
     if (str("convert_to", s)) out.convert_to = s; /* validated where it is used (convert/targets.hpp) */
     if (const json::Value *x = v.get("convert_only_charging"); x && x->type == json::Value::Bool) out.convert_only_charging = x->b;
     if (const json::Value *x = v.get("convert_note_seen"); x && x->type == json::Value::Bool) out.convert_note_seen = x->b;
+    /* 0.6.0: the time-lapse (a value off the list: the nearest interval; an unknown stop: By hand) */
+    if (const json::Value *x = v.get("timelapse_interval_s"); x && x->type == json::Value::Num && std::isfinite(x->n))
+        out.timelapse_interval_s = tl_interval_nearest(static_cast<int>(std::lround(std::min(1e6, std::max(0.0, x->n)))));
+    if (str("timelapse_stop", s)) out.timelapse_stop = tl_stop_valid(s) ? s : std::string(kTlStopHand);
+    if (const json::Value *x = v.get("timelapse_lock"); x && x->type == json::Value::Bool) out.timelapse_lock = x->b;
+    if (const json::Value *x = v.get("timelapse_keep"); x && x->type == json::Value::Bool) out.timelapse_keep = x->b;
     num("mic_gain_db", 0, 24, out.mic_gain_db);
     if (const json::Value *x = v.get("mic_mute"); x && x->type == json::Value::Bool) out.mic_mute = x->b;
     if (const json::Value *x = v.get("mic_low_cut"); x && x->type == json::Value::Bool) out.mic_low_cut = x->b;

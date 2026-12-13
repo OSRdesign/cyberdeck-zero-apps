@@ -56,6 +56,13 @@ public:
 
     void show(bool on);
     bool shown() const { return shown_; }
+    /* The scrollbar also at rest while the rows do not fit (a long list: the Camera controls list, the time-lapse's set-up page);
+     * by default it shows only while the list scrolls. */
+    void set_scrollbar_at_rest(bool on);
+    /* The Camera controls list (fix round 1, 2026-12-13): an item row's value stays whole on the label's line and a name that does
+     * not fit (a driver's own) is made smaller, then cut with dots. Off (every other list): such a label stays whole and the value
+     * goes under it (owner, 2026-12-04, "Stack buttons under label"). Set before set_rows(). */
+    void set_cut_names(bool on) { cut_names_ = on; }
     /* New rows (scrolled to the top, the first actable row selected, else the chosen radio row). header_h: the block above the
      * rows. */
     void set_rows(const std::vector<PageRow> &rows, int header_h = 0);
@@ -104,6 +111,7 @@ private:
     int footer_h_ = 0;
     int label_px_ = 18, value_px_ = 16, section_px_ = 13;
     bool shown_ = false;
+    bool cut_names_ = false;
     bool async_pending_ = false, step_pending_ = false;
     std::vector<std::string> pending_steps_;
     std::vector<std::string> footer_lines_;

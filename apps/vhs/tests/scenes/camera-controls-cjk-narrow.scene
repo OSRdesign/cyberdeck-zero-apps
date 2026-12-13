@@ -1,0 +1,78 @@
+# VHS 0.6.0 fix round 1 (design QA D-01, D-55): a driver's own menu control named in Japanese (画像モード, entries 標準, 鮮やか, 夜景モード)
+# and the known controls with long V4L2 names (white_balance_preset: "Lighting", wide_dynamic_range: "Dynamic range", backlight
+# compensation: "Backlight") in the Camera controls list: every name on one line beside its value (a name that does not fit is cut with
+# dots, the value never), the list's scrollbar at rest, the CJK menu's pick list (one tap sets it and goes back). The harness font draws
+# boxes for the CJK glyphs: the scene checks the layout, not the glyphs. A driver's own menu with a long English name ("Low Light
+# Compensation Mode", Automatic) shows the cut: the name gets the dots where it does not fit, the value stays whole.
+title VHS 0.6.0 Camera controls: a CJK driver menu and the long names at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE_CTLS exposure,wb,zoom,power,extras,mirror,effects,cjk,longnames
+env VHS_FAKE 1
+env VHS_DEBUG_EDIT 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1800
+tap "Settings"
+wait 800
+tap "Camera controls"
+wait 200
+tap "Camera controls"
+wait 900
+shot 01-controls
+expect text "SAVED FOR THIS CAMERA"
+expect text "switches Mirror off Dynamic range off - dimmed Gain"
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 300
+expect whole "Backlight"
+key down
+key down
+key down
+wait 300
+expect whole "Dynamic range"
+key down
+wait 300
+expect whole "Lighting"
+expect whole "Daylight"
+key down
+wait 300
+shot 02-cjk-row
+expect whole "画像モード"
+expect whole "鮮やか"
+key down
+wait 300
+shot 03-long-name
+expect textpart "Low Light"
+expect whole "Automatic"
+key up
+wait 300
+key enter
+wait 700
+shot 04-cjk-menu
+expect text "標準"
+expect text "鮮やか"
+expect text "夜景モード"
+expect whole "夜景モード"
+tap "夜景モード"
+wait 700
+shot 05-cjk-chosen
+expect whole "画像モード"
+expect whole "夜景モード"
+key esc
+wait 700
+key esc
+wait 1500
+key esc
+expect quit

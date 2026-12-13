@@ -72,7 +72,22 @@ public:
     VhsApp &operator=(const VhsApp &) = delete;
 
 private:
-    enum class View { Capture, Scenes, Review, Playback, Settings, Format, Controls, ControlEdit, PowerPick, SoundPick, Mic, Convert, Queue };
+    enum class View { Capture, Scenes, Review, Playback, Settings, Format, Controls, ControlEdit, PowerPick, SoundPick, Mic, Convert, Queue,
+                      TlSetup, TlPick };
+    /* 0.6.0 (P3b): the time-lapse's set-up page, its pick lists and the saved dialog (vhs_app_timelapse.cpp) */
+    enum class TlPickKind { Interval, Stop }; /* Lock and Keep are switches of the set-up list (fix round 1, 2026-12-13) */
+    void open_tl_setup(bool from_settings);
+    void close_tl_setup();
+    std::vector<PageRow> tl_setup_rows() const;
+    void tl_setup_activate(const std::string &id);
+    void open_tl_pick(TlPickKind kind);
+    void close_tl_pick();
+    void tl_pick_choose(const std::string &id);
+    void update_tl_saved(const Snapshot &s);
+    void tl_saved_answer(bool play);
+    void tl_set_mode(CaptureMode want);
+    void ask_tl_leave();
+    void tl_leave_answer(bool stop);
     /* 0.5.0 (P3a): the convert queue (vhs_app_convert.cpp) */
     void open_convert(const std::string &scene_name);
     void close_convert();
@@ -92,16 +107,17 @@ private:
     /* 0.4.0 (P2c): the Camera controls pages (vhs_app_controls.cpp) */
     void open_controls();
     void close_controls();
-    void open_control_edit(CtlId id);
+    void open_control_edit(CtlId id, std::uint32_t cid = 0); /* 0.6.0: cid != 0 is one of the other controls (its stepper page) */
     void close_control_edit();
-    void open_power_pick();
+    void open_power_pick(std::uint32_t cid = 0);              /* 0.6.0: cid != 0 is a menu control's pick list */
     void close_power_pick();
+    void controls_debug();                                    /* the scenes' line of the list's switches (VHS_DEBUG_EDIT) */
     std::vector<PageRow> controls_rows() const;
     EditView edit_view() const;
     void controls_activate(const std::string &id);
     void power_choose(const std::string &id);
     void edit_step_button(int index);
-    void edit_key(std::uint32_t code, char ch);
+    void edit_key(std::uint32_t code, char ch, bool shift = false);
     void rows_key(RowsPage &page, std::uint32_t code, std::function<void()> back);
     void controls_update(const Snapshot &s);
     /* 0.4.0 (P2d): the Sound input chooser and the Microphone page (vhs_app_mic.cpp) */
@@ -187,6 +203,13 @@ private:
     ListText ltxt_;     /* the text of every list row (core/layout/list_text.hpp) */
     std::unique_ptr<FormatPage> format_;
     std::unique_ptr<RowsPage> controls_, power_, sound_, mic_;
+    std::unique_ptr<RowsPage> tl_setup_, tl_pick_;  /* 0.6.0 */
+    TlPickKind tl_pick_kind_ = TlPickKind::Interval;
+    bool tl_from_settings_ = false;               /* the set-up page goes back to Settings (else to the Capture page) */
+    std::unique_ptr<BehindDialog> tl_saved_;      /* "Time-lapse saved": OK / Play (board F) */
+    std::unique_ptr<BehindDialog> tl_leave_;      /* Esc during a run: "Stop the time-lapse and save it?" Keep going / Stop and save */
+    std::uint64_t tl_saved_seen_ = 0;
+    std::string tl_saved_text_, tl_saved_file_;
     std::unique_ptr<ConvertPage> pick_, queue_;  /* 0.5.0: the Convert page and the Queue page */
     std::string pick_scene_;
     int pick_target_ = -1;
@@ -198,6 +221,10 @@ private:
     std::unique_ptr<MeterView> mic_meter_;
     std::unique_ptr<EditPage> edit_;
     CtlId edit_id_ = CtlId::WhiteBalance;
+    std::uint32_t edit_cid_ = 0;   /* 0.6.0: the stepper page shows one of the other controls (0: edit_id_) */
+    std::uint32_t pick_cid_ = 0;   /* 0.6.0: the pick list is a menu control's (0: Power line) */
+    lv_obj_t *ctl_dbg_ = nullptr;  /* the scenes only (VHS_FAKE and VHS_DEBUG_EDIT): "switches Mirror off" */
+    std::string ctl_dbg_text_;
     bool guard_ = false;           /* a page just opened or closed: the key still being delivered does nothing on it */
     std::unique_ptr<BehindDialog> behind_;
     std::unique_ptr<BehindDialog> leave_;         /* the same two-button question, worded "A conversion is running." */

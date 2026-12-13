@@ -1,0 +1,37 @@
+# VHS 0.6.0 P3b (owner's canvas "VHS 0.6.0: time-lapse and camera controls", board A): Time-lapse is the third mode (Tab: Photo, Video,
+# Time-lapse). Ready: the mode button says "Time-lapse", Set up joins the buttons, the TIME-LAPSE chip at the picture's bottom left, the mode
+# word "Time-lapse" and the ready line (every 5 s until you stop, about 120 KB a frame at 1280x720, the free space in hours or days).
+title VHS 0.6.0 P3b time-lapse ready (board A) at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_FREE_MB 8000
+
+wait 1800
+key tab
+wait 600
+@640x480,800x480,480x800,480x640,480x320,320x480 expect text "Photo | Video"
+key tab
+wait 1500
+shot 01-ready
+expect text "TIME-LAPSE"
+expect text "Set up"
+expect whole "Set up"
+expect whole "Scenes"
+expect whole "Settings"
+@640x480,800x480,480x800,480x640,480x320,320x480 expect text "Time-lapse"
+@640x480,800x480,480x800,480x640,480x320,320x480 expect textpart "Every 5 s until you stop. About 120 KB a frame: "
+@640x480,800x480,480x800,480x640,480x320,320x480 expect textpart "Space starts, Tab changes the mode, S sets up."
+@480x480,720x720 expect textpart "Time-lapse every 5 s"
+# Tab once more: back to Photo, Set up goes
+key tab
+wait 800
+expect notext "Set up"
+expect notext "TIME-LAPSE"
+key esc
+expect quit

@@ -41,17 +41,22 @@ std::string stem_of(const std::string &name)
     return dot == std::string::npos ? name : name.substr(0, dot);
 }
 
-/* the journals: part name -> (repaired, damaged) */
-std::map<std::string, std::pair<bool, bool>> journal_marks(FileOps &ops, const std::string &folder)
+/* the journals: part name -> its marks (repaired, damaged; 0.6.0: a time-lapse's frames) */
+struct Marks {
+    bool repaired = false, damaged = false;
+    int tl_frames = 0;
+};
+std::map<std::string, Marks> journal_marks(FileOps &ops, const std::string &folder)
 {
-    std::map<std::string, std::pair<bool, bool>> m;
+    std::map<std::string, Marks> m;
     std::vector<std::string> names;
     if (ops.list_dir(folder + "/.journal", names) != 0) return m;
     for (const std::string &n : names) {
         if (n.size() < 6 || n.compare(n.size() - 5, 5, ".json") != 0) continue;
         Journal j;
         if (!journal_read(ops, folder + "/.journal/" + n, j)) continue;
-        for (const std::string &p : j.parts) m[p] = std::make_pair(j.repaired, j.state == "damaged");
+        for (const std::string &p : j.parts)
+            m[p] = Marks{j.repaired, j.state == "damaged", j.timelapse() && j.state == "closed" ? std::max(1, j.frames) : 0};
     }
     return m;
 }
@@ -81,8 +86,9 @@ std::vector<SceneEntry> list_scenes(FileOps &ops, const std::string &folder)
         s.locked = locks.count(n) != 0;
         const auto it = marks.find(n);
         if (it != marks.end()) {
-            s.repaired = it->second.first;
-            s.damaged = it->second.second;
+            s.repaired = it->second.repaired;
+            s.damaged = it->second.damaged;
+            s.tl_frames = it->second.tl_frames;
         }
         out.push_back(std::move(s));
     }
@@ -166,7 +172,9 @@ std::string scene_meta_text(const SceneEntry &e, bool short_form, bool utc)
         if (e.meta.ok && e.meta.w > 0) s = std::to_string(e.meta.w) + "x" + std::to_string(e.meta.h) + " - ";
         s += bytes_text(e.size);
     } else {
-        s = (e.meta.ok ? duration_text(e.meta.duration_ms) : std::string("--:--")) + " - " + bytes_text(e.size);
+        /* 0.6.0 (board G): a time-lapse says so first, with its frames */
+        if (e.tl_frames > 0) s = "TIME-LAPSE - " + std::to_string(e.tl_frames) + (e.tl_frames == 1 ? " frame - " : " frames - ");
+        s += (e.meta.ok ? duration_text(e.meta.duration_ms) : std::string("--:--")) + " - " + bytes_text(e.size);
         if (e.meta.ok && e.meta.w > 0) {
             const std::string size = video_size_label(e.meta.w, e.meta.h);
             s += " - " + e.meta.codec + " " + size; /* 0.2.0: the format on the portrait rows too ("MJPEG 720p", "H.264 720p") */
@@ -462,7 +470,7 @@ int open_journal_count(FileOps &ops, const std::string &folder)
     for (const std::string &f : names) {
         if (f.size() < 6 || f.compare(f.size() - 5, 5, ".json") != 0) continue;
         Journal j;
-        if (journal_read(ops, folder + "/.journal/" + f, j) && j.state == "open") ++n;
+        if (journal_read(ops, folder + "/.journal/" + f, j) && j.state == "open" && !j.timelapse()) ++n; /* 0.6.0: a time-lapse is not repaired */
     }
     return n;
 }

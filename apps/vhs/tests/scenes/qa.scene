@@ -34,10 +34,12 @@ key tab
 wait 700
 shot 02-live-video
 expect text "Video"
-@800x480,480x800,480x640,640x480 expect text "UGREEN FineCam 1080P CM969, MJPEG. Space or R records, Tab switches to Photo."
+@800x480,480x800,480x640,640x480 expect text "UGREEN FineCam 1080P CM969, MJPEG. Space or R records, Tab switches to Time-lapse."
 @480x480,720x720 expect text "UGREEN FineCam 1080P CM969 - MJPEG"
 @480x480,720x720 expect text "Space - Tab - R"
 expect text "1280x720  30 fps"
+key tab
+# 0.6.0: Tab cycles Photo, Video, Time-lapse: once more for Photo
 key tab
 wait 2000
 shot 03-lost

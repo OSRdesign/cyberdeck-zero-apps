@@ -32,6 +32,13 @@
  *                 "h265:1920x1080", "av1:1280x720"; convert/targets.hpp); absent = the board's default
  *   convert_only_charging  0.5.0: Settings > Only while charging (battery boards only): conversions wait while on battery; absent = false
  *   convert_note_seen      0.5.0 (hidden): the picker's one-time line was shown
+ *   timelapse_interval_s   0.6.0 (P3b): Time-lapse > Interval in seconds (1, 2, 5, 10, 30, 60, 300, 600, 1800; another value: the
+ *                          nearest); absent = 5
+ *   timelapse_stop         0.6.0: Time-lapse > Stop after: "hand" | "10min" | "30min" | "60min" | "120min" | "100frames" |
+ *                          "500frames" | "1000frames"; absent or unknown = "hand"
+ *   timelapse_lock         0.6.0: Time-lapse > Lock exposure and colour (after the first frame); absent = false
+ *   timelapse_keep         0.6.0: Time-lapse > Keep the single pictures; absent = false
+ *   (the 0.6.0 keys are written only when they differ from their default, as the 0.4.0 and 0.5.0 ones)
  *
  * M1 reads every key and writes camera_id; the Settings page (M6) writes the others. LVGL-free.
  */
@@ -73,6 +80,10 @@ struct Settings {
     std::string convert_to;           /* 0.5.0 (P3a): Settings > Convert to, a target id ("h264:1280x720", "h265:1920x1080"); "" = the board's default */
     bool convert_only_charging = false; /* 0.5.0: Settings > Only while charging (boards with a battery) */
     bool convert_note_seen = false;   /* 0.5.0: the one-time line of the picker ("Conversions run only while VHS is open.") was shown */
+    int timelapse_interval_s = 5;     /* 0.6.0 (P3b): Time-lapse > Interval, seconds (timelapse/timelapse.hpp's list) */
+    std::string timelapse_stop = "hand"; /* 0.6.0: Time-lapse > Stop after ("hand", "10min" ... "1000frames") */
+    bool timelapse_lock = false;      /* 0.6.0: Time-lapse > Lock exposure and colour */
+    bool timelapse_keep = false;      /* 0.6.0: Time-lapse > Keep the single pictures */
     int mic_gain_db = 0;      /* 0.4.0 */
     bool mic_mute = false;
     bool mic_low_cut = false;

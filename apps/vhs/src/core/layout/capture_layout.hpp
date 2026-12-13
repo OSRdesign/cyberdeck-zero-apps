@@ -26,6 +26,10 @@
  * toast takes the place of the mode word and the note (Cassette: the notice replaces the info strip).
  * 0.1.2: the Exposure row sits over the picture's bottom, centred, at the camera chip's inset from the picture's edge: two
  * square buttons and the label between them, as high as the camera chip (TARGET at least).
+ * 0.6.0 (P3b, board A): Time-lapse mode before a run has a fourth button, "Set up" (the tl_* places): in the column under the mode
+ * button (the shutter gives way first where four buttons do not fit under it), in the portrait rows the Settings row split into Set up
+ * | Settings. The Square class keeps its row (provisional: no board draws the class): Photo | Video side by side over Time-lapse at
+ * the left, and in Time-lapse mode its Settings button split into Set up | Settings at the right.
  */
 #pragma once
 
@@ -83,6 +87,9 @@ struct CaptureLayout {
      * every part TARGET high at least (the label is a button too: a tap brings Auto back) */
     Rect exp_minus, exp_label, exp_plus;
     int exp_px = 13;
+    /* 0.6.0 (P3b): Time-lapse mode before a run (and while its movie is made): the buttons' places with "Set up"; tl_btn is the Square
+     * class's third mode button */
+    Rect tl_shutter, tl_toggle, tl_setup, tl_scenes, tl_settings, tl_btn;
 };
 
 /* The photo review page (canvas PhotoReview-480x320): the capture page's panel, picture and text places; Previous,

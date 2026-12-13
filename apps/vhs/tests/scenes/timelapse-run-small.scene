@@ -1,0 +1,60 @@
+# VHS 0.6.0 P3b (boards D, F, G): a run (every 1 s on a clock 4 times faster: VHS_FAKE_TIMELAPSE_SPEED): the red shutter, the tag
+# "TIME-LAPSE 00:00:05" with the frames beside it, "Shot now" in the mode button's place (a tap adds a picture), "Next shot in N s" and the
+# running note; R stops it (it asks nothing), the movie is made from the pictures (copied, nothing decoded) and "Time-lapse saved" says
+# the frames, the movie's length and size: OK / Play. Play opens the movie; the Scenes list marks it TIME-LAPSE with its frames.
+title VHS 0.6.0 P3b a time-lapse run, the saved dialog, the scenes row (boards D, F, G) at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720,timelapse_interval_s=1
+env VHS_FAKE_TIMELAPSE_SPEED 4
+env VHS_FAKE_FREE_MB 8000
+
+wait 1800
+key tab
+key tab
+wait 1500
+key space
+wait 3000
+shot 01-running
+expect textpart "TIME-LAPSE 00:00:"
+expect textpart " frames"
+expect text "Shot now"
+expect whole "Shot now"
+expect notext "Set up"
+@640x480,800x480,480x800,480x640,480x320,320x480 expect textpart "Next shot in "
+@640x480,800x480,480x800,480x640,480x320,320x480 expect textpart "1 s interval, until you stop."
+@640x480,800x480,480x800,480x640,480x320,320x480 expect textpart "Stop with R, Space or the red button; it saves the movie."
+tap "Shot now"
+wait 600
+# Tab does nothing while it runs; S does not open the set-up page
+key tab
+key s
+wait 400
+expect text "Shot now"
+key r
+wait 3500
+shot 02-saved
+expect text "Time-lapse saved"
+expect textpart " frames in a movie of "
+expect textpart "It is in Scenes."
+expect text "OK"
+expect text "Play"
+tap "Play"
+wait 2500
+shot 03-playing
+expect text "Scene"
+key esc
+wait 1500
+shot 04-scenes
+expect textpart "TIME-LAPSE - "
+expect textpart " frames"
+key esc
+wait 1500
+expect text "Set up"
+key esc
+expect quit

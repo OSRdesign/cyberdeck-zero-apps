@@ -105,6 +105,23 @@ RowsPage::~RowsPage()
     lv_async_call_cancel(step_async_cb, this);
 }
 
+void RowsPage::set_scrollbar_at_rest(bool on)
+{
+    /* LV_SCROLLBAR_MODE_AUTO and the toolkit's list scrollbar (width, inset, colour): the bar shows whenever the rows do not fit,
+     * as on the other apps' long lists (RSS Reader, Net Toolbox) */
+    lv_obj_set_scrollbar_mode(list_, on ? LV_SCROLLBAR_MODE_AUTO : LV_SCROLLBAR_MODE_ACTIVE);
+    if (!on) return;
+    cp0_ui_list_layout_t sl;
+    cp0_ui_list_layout(cp0_ui_metrics_get(), CP0_UI_LIST_COMFORTABLE, 0, 0, 100, 100, &sl);
+    lv_obj_set_style_width(list_, sl.scrollbar_w, LV_PART_SCROLLBAR);
+    lv_obj_set_style_pad_right(list_, sl.scrollbar_pad, LV_PART_SCROLLBAR);
+    lv_obj_set_style_pad_top(list_, sl.scrollbar_pad, LV_PART_SCROLLBAR);
+    lv_obj_set_style_pad_bottom(list_, sl.scrollbar_pad, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(list_, lv_color_hex(CP0_UI_LIST_SCROLLBAR_RGB), LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(list_, LV_OPA_COVER, LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(list_, LV_RADIUS_CIRCLE, LV_PART_SCROLLBAR);
+}
+
 void RowsPage::show(bool on)
 {
     shown_ = on;
@@ -263,18 +280,27 @@ void RowsPage::build()
         const bool stacked = f.kind == PageRow::Stepper && text_w(f.label, label_px_) + 2 > std::max(8, list_w - pad - step_trail);
         const int stack_label_h = line_h(label_px_) + std::max(4, one_h_ / 6);
         /* an Item row whose label does not fit whole beside its value even at the value size (a shrunk label is the shared fit's first
-         * answer) puts the value under the label, in the same grey (owner's 2026-12-04 "Stack buttons under label", the same idea) */
+         * answer) puts the value under the label, in the same grey (owner's 2026-12-04 "Stack buttons under label", the same idea).
+         * The Camera controls list (set_cut_names) keeps the value whole on the label's line instead and cuts the name with dots (fix
+         * round 1, 2026-12-13: a driver's name is cut, never the value; the value never wraps). */
         bool item_stacked = false;
-        if (f.kind == PageRow::Item && !f.value.empty()) {
+        if (!cut_names_ && f.kind == PageRow::Item && !f.value.empty()) {
             const int item_trail = pad + slot + text_w(f.value, value_px_) + 2 + lay.gap;
             const int room = std::max(8, list_w - pad - item_trail);
             item_stacked = text_w(f.label, fit_text_px(f.label, label_px_, geo_.txt.label_floor(), room)) + 2 > room;
         }
+        /* a Switch row's label (the app's own words: "Lock exposure and colour") that does not fit beside the switch even at the floor
+         * wraps onto a second line and the row grows, as a radio row's name does; it is never cut (fix round 1, 2026-12-13) */
+        WrapFit swf;
+        const int sw_h = std::max(16, one_h_ * 48 / 100), sw_w = sw_h * 185 / 100;
+        if (f.kind == PageRow::Switch) swf = fit_wrap(f.label, label_px_, geo_.txt.label_floor(), std::max(8, list_w - pad - (sw_w + pad)));
+        const int sw_extra = f.kind == PageRow::Switch && swf.lines > 1 ? swf.lines * line_h(swf.px) + 2 * std::max(4, one_h_ / 6) - one_h_ : 0;
         const int stack_value_h = line_h(value_px_) + std::max(2, one_h_ / 12);
         r.h = f.kind == PageRow::Section
                   ? sec_h_
                   : (stacked ? stack_label_h + one_h_
-                             : item_stacked ? stack_label_h + stack_value_h : (two_lines_row ? two_h_ : one_h_)) + extra_name + extra_detail + mark_extra;
+                             : item_stacked ? stack_label_h + stack_value_h : (two_lines_row ? two_h_ : one_h_)) + extra_name + extra_detail + mark_extra +
+                        std::max(0, sw_extra);
         y += r.h;
         r.row = lv_obj_create(list_);
         plain(r.row);
@@ -473,6 +499,13 @@ void RowsPage::build()
                 trail = item_stacked ? list_w - right_edge + lay.gap : list_w - vx + lay.gap;
             }
             const int lw = std::max(8, list_w - pad - trail);
+            if (f.kind == PageRow::Switch && swf.lines > 1) { /* the wrapped switch label (above) */
+                lv_obj_t *l = label(r.row, swf.px, col::kWhite);
+                lv_label_set_text(l, swf.wrapped.c_str());
+                lv_obj_set_size(l, lw, swf.lines * line_h(swf.px));
+                lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+                lv_obj_set_pos(l, pad, (r.h - swf.lines * line_h(swf.px)) / 2);
+            } else {
             /* a long label on a narrow row is made smaller only then, by the shared fit down to the value size, before it is cut; a stacked
              * Stepper row keeps the row kind's px */
             const int lpx = stacked ? label_px_ : fit_text_px(f.label, label_px_, geo_.txt.label_floor(), lw);
@@ -481,6 +514,7 @@ void RowsPage::build()
             lv_obj_set_size(l, std::min(text_w(f.label, lpx) + 2, lw), line_h(lpx));
             lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
             lv_obj_set_pos(l, pad, stacked || item_stacked ? std::max(2, (stack_label_h - line_h(lpx)) / 2) : (r.h - line_h(lpx)) / 2);
+            }
         }
         lv_obj_t *rule = lv_obj_create(r.row);
         plain(rule);

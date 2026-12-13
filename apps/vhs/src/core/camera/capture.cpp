@@ -210,6 +210,24 @@ void Capture::cancel_photo()
     if (photo_true_.exchange(false)) exp_dirty_ = true; /* the preview's shutter again */
 }
 
+void Capture::set_asleep(bool on)
+{
+    sleep_want_ = on;
+    {
+        std::lock_guard<std::mutex> lock(sleep_m_);
+    }
+    sleep_cv_.notify_all();
+}
+
+void Capture::set_lock(bool on)
+{
+    lock_want_ = on;
+    {
+        std::lock_guard<std::mutex> lock(sleep_m_);
+    }
+    sleep_cv_.notify_all();
+}
+
 void Capture::set_exposure(bool manual, int value, int gain, int photo_value)
 {
     {
@@ -345,6 +363,7 @@ bool Capture::sleep_ms(int ms)
     std::unique_lock<std::mutex> lock(sleep_m_);
     sleep_cv_.wait_for(lock, std::chrono::milliseconds(ms), [this] {
         if (stop_) return true;
+        if (asleep_ && !sleep_want_.load()) return true; /* 0.6.0: the time-lapse wakes the camera */
         std::lock_guard<std::mutex> l2(status_m_);
         return mode_change_;
     });
@@ -384,6 +403,16 @@ void Capture::run()
             close_device();
             pending_close_ms_ = static_cast<int>((mono_us() - t0) / 1000);
             continue; /* reopened at once with the new mode */
+        }
+        if (lock_want_.load() != lock_on_) apply_lock(lock_want_.load()); /* 0.6.0 */
+        if (sleep_want_.load()) { /* 0.6.0: the time-lapse's sleep between two shots */
+            if (!asleep_) go_to_sleep();
+            sleep_ms(cfg_.poll_ms);
+            continue;
+        }
+        if (asleep_) {
+            wake_up();
+            continue;
         }
         const int r = cfg_.api->poll_in(fd_, cfg_.poll_ms);
         if (r < 0) {
@@ -476,7 +505,7 @@ void Capture::absent()
 
 void Capture::lost(int err, const char *where)
 {
-    const bool was_streaming = streaming_;
+    const bool was_streaming = streaming_ || asleep_; /* 0.6.0: a camera unplugged while asleep is found at the wake */
     found_valid_ = false; /* a camera that went away forgot its controls: the next open finds them as they are */
     close_device();
     if (err == ENODEV || err == ENXIO || err == ENOENT || err == EIO || err == EBADF || err == EPIPE || err == ESHUTDOWN) {
@@ -535,8 +564,12 @@ bool Capture::open_device(const CameraRef &ref)
         if (cfg_.saved_controls(ref, sv)) {
             std::uint64_t n = 0, bad = 0;
             for (const CtlWrite &w : writes_for(sv, basic_)) {
-                if (write_control(api, fd_, w.cid, w.value)) ++n;
-                else ++bad;
+                if (write_control(api, fd_, w.cid, w.value)) {
+                    ++n;
+                    if (w.cid == kCidGain && exp_caps_.has_gain) exp_caps_.gain_was = w.value; /* 0.6.0: Auto exposure gives the user's gain back */
+                } else {
+                    ++bad;
+                }
             }
             if (n || bad) {
                 std::fprintf(stderr, "[vhs] controls: saved ones written (%llu), refused (%llu)\n", static_cast<unsigned long long>(n),
@@ -824,8 +857,14 @@ void Capture::apply_controls()
     if (fd_ < 0 || w.empty()) return; /* a camera that is not open forgets nothing it is told: the saved values come at its open */
     std::uint64_t n = 0, bad = 0;
     for (const CtlWrite &c : w) {
-        if (write_control(*cfg_.api, fd_, c.cid, c.value)) ++n;
-        else {
+        if (write_control(*cfg_.api, fd_, c.cid, c.value)) {
+            ++n;
+            if (c.cid == kCidGain && exp_caps_.has_gain && !exp_manual_) { /* 0.6.0: Auto exposure gives the user's gain back */
+                exp_caps_.gain_was = c.value;
+                std::lock_guard<std::mutex> lock(status_m_);
+                status_.exp_caps.gain_was = c.value;
+            }
+        } else {
             ++bad;
             std::fprintf(stderr, "[vhs] controls: writing %08x = %d failed (%s)\n", static_cast<unsigned>(c.cid), c.value, std::strerror(errno));
         }
@@ -863,6 +902,22 @@ void Capture::restore_found_controls()
             put(kCidWhiteBalanceTemperature, f.wb_temp.value);
         }
     }
+    /* 0.6.0 (P3c): the other controls as found, the automatic switches first; a value whose switch was on is the camera's own. The
+     * gain while an Exposure stop drives it is the stops' own (close_device's restore_auto_exposure gives it back). */
+    for (int pass = 0; pass < 2; ++pass) {
+        for (const ExtraCtl &fe : f.extra) {
+            if (extra_is_auto(fe.cid) != (pass == 0)) continue;
+            if (fe.cid == kCidGain && exp_manual_) continue;
+            const ExtraCtl *ne = now.find_extra(fe.cid);
+            if (!ne || ne->q.value == fe.q.value) continue;
+            if (pass == 1) {
+                const std::uint32_t a = extra_auto_of(fe.cid);
+                const ExtraCtl *fa = a ? f.find_extra(a) : nullptr;
+                if (fa && fa->q.value != 0) continue;
+            }
+            put(fe.cid, fe.q.value);
+        }
+    }
     if (n || bad)
         std::fprintf(stderr, "[vhs] controls: given back as found (written %llu, refused %llu)\n", static_cast<unsigned long long>(n),
                      static_cast<unsigned long long>(bad));
@@ -895,7 +950,24 @@ void Capture::apply_exposure()
                      std::strerror(err));
         if (r.manual) restore_auto_exposure(api, fd_, exp_caps_); /* half written: the camera is not left on Manual */
     }
+    /* 0.6.0 release (board test): the gain the stop (or Auto) left is read back, so the Camera controls list's greyed Gain shows the
+     * camera's number, not the one read before; not for a photo's own shutter (the preview's comes back right after it) */
+    bool gain_read = false;
+    if (!photo && exp_caps_.has_gain) {
+        v4l2_control g{};
+        g.id = kCidGain;
+        if (api.ioctl(fd_, VIDIOC_G_CTRL, &g) == 0)
+            for (ExtraCtl &e : basic_.extra)
+                if (e.cid == kCidGain && e.q.value != g.value) {
+                    e.q.value = g.value;
+                    gain_read = true;
+                }
+    }
     std::lock_guard<std::mutex> lock(status_m_);
+    if (gain_read) {
+        status_.basic = basic_;
+        ++status_.basic_gen;
+    }
     status_.exp_value = exp_manual_ ? clamp_exposure(r.value, exp_caps_) : -1;
     status_.exp_apply_n++;
     status_.exp_apply_gen = gen_;
@@ -951,10 +1023,96 @@ StreamTiming Capture::stream_timing() const
     return timing_;
 }
 
+void Capture::go_to_sleep()
+{
+    /* STREAMOFF and the buffers freed: the camera stops sending (a webcam streaming draws about 1 W); the device, its mode and
+     * its controls stay */
+    V4l2Api &api = *cfg_.api;
+    if (streaming_) {
+        int type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        api.ioctl(fd_, VIDIOC_STREAMOFF, &type);
+        streaming_ = false;
+    }
+    release_buffers();
+    asleep_ = true;
+    have_seq_ = false;
+    {
+        std::lock_guard<std::mutex> lock(status_m_);
+        status_.asleep = true;
+    }
+    std::fprintf(stderr, "[vhs] camera: asleep (the stream stops until the next shot)\n");
+}
+
+bool Capture::wake_up()
+{
+    std::vector<CamMode> listed;
+    {
+        std::lock_guard<std::mutex> lock(status_m_);
+        listed = status_.listed;
+    }
+    bool held = false;
+    const ModeReq mode = pick_mode(listed, cur_.id, nullptr, &held);
+    StreamTiming t;
+    t.in_place = true;
+    t.close_ms = 0;
+    t.open_ms = 0;
+    std::string why;
+    CamState bad = CamState::Failed;
+    if (mode.valid() && start_stream_held(listed, cur_.id, mode, held, false, t, why, bad)) {
+        asleep_ = false;
+        {
+            std::lock_guard<std::mutex> lock(status_m_);
+            status_.asleep = false;
+        }
+        std::fprintf(stderr, "[vhs] camera: awake, streaming %s again\n", mode_text(mode_).c_str());
+        return true;
+    }
+    const int e = errno;
+    std::fprintf(stderr, "[vhs] camera: the wake failed (%s)\n", why.empty() ? std::strerror(e) : why.c_str());
+    if (e == ENODEV || e == ENXIO || e == ENOENT || e == EIO || e == EBADF || e == ESHUTDOWN) {
+        lost(ENODEV, "wake"); /* unplugged while asleep: a loss, as when streaming */
+    } else {
+        close_device(); /* refused for another reason: opened again at once (asleep again if the run still wants it) */
+    }
+    return false;
+}
+
+void Capture::apply_lock(bool on)
+{
+    if (fd_ < 0) return; /* applied at the next open */
+    lock_on_ = on;
+    V4l2Api &api = *cfg_.api;
+    if (on) {
+        lock_exp_ = lock_wb_ = false;
+        /* automatic exposure on (not the Exposure row's manual value): Manual Mode keeps the shutter the camera uses */
+        if (exp_caps_.manual && !exp_manual_ && write_control(api, fd_, kCidExposureAuto, kExposureManualMode)) lock_exp_ = true;
+        const BasicControls b = query_basic_controls(api, fd_);
+        if (b.has_wb_auto() && b.wb_auto.value == 1 && write_control(api, fd_, kCidAutoWhiteBalance, 0)) lock_wb_ = true;
+    } else {
+        if (lock_exp_ && !exp_manual_) restore_auto_exposure(api, fd_, exp_caps_);
+        if (lock_wb_) write_control(api, fd_, kCidAutoWhiteBalance, 1);
+        lock_exp_ = lock_wb_ = false;
+    }
+    std::fprintf(stderr, "[vhs] camera: lock %s%s%s\n", on ? "on" : "off", lock_exp_ ? ", exposure held" : "",
+                 lock_wb_ ? ", white balance held" : "");
+    {
+        std::lock_guard<std::mutex> lock(status_m_);
+        status_.locked = lock_exp_ || lock_wb_;
+    }
+    publish_basic();
+}
+
 void Capture::close_device()
 {
     if (fd_ < 0) return;
     V4l2Api &api = *cfg_.api;
+    if (lock_on_) apply_lock(false); /* 0.6.0: never leave the automatics off */
+    lock_on_ = false;
+    if (asleep_) {
+        asleep_ = false;
+        std::lock_guard<std::mutex> lock(status_m_);
+        status_.asleep = false;
+    }
     restore_exposure_priority(api, fd_, exposure_);
     exposure_ = ExposurePriority();
     if (exp_manual_) restore_auto_exposure(api, fd_, exp_caps_); /* never leave a camera on Manual */

@@ -1,7 +1,7 @@
 # VHS (`vhs`)
 
 A camcorder for CyberdeckZero Launcher boards and USB cameras: live view of the whole frame, photos, movies with sound,
-playback and copy to a USB drive. Version **0.5.0** (the convert queue; 0.4.0 was camera and microphone controls, 0.3.0 full-screen playback), category
+playback and copy to a USB drive. Version **0.6.0** (time-lapse and more camera controls; 0.5.0 was the convert queue, 0.4.0 camera and microphone controls), category
 Tools, MIT, arm64 and amd64. Any
 screen size (portrait layout from 320x480); needs a UVC camera that sends MJPEG. Made for the UGREEN FineCam; the
 Logitech C270 is tested too. The board test of 0.1.3 was OK on the `ee524a5` build (owner, 2026-11-29); the published
@@ -47,7 +47,8 @@ Settings, portrait 480x640.
 - Self-timer (3, 5 or 10 s), camera chooser, sound input chooser (camera microphone, any capture card, a Bluetooth headset, or none),
   exposure steps on cameras with manual exposure.
 - **Camera controls (0.4.0)**: exposure, white balance, zoom (digital, where the camera has it) and power line, only the ones the
-  camera has, applied live and kept per camera. **Microphone (0.4.0)**: level meter, input level, soft gain, mute, low cut and
+  camera has, applied live and kept per camera; 0.6.0 adds every other control the camera reports (Focus, Brightness, Contrast,
+  Saturation, Sharpness, Gain, Backlight and the rest, 24 rows at most). **Microphone (0.4.0)**: level meter, input level, soft gain, mute, low cut and
   limiter, and a meter and a mute on the recording screen.
 - **Scenes**: list, play, review, rename, lock, convert, delete, copy to a USB drive.
 - **Convert queue (0.5.0)**: a movie scene becomes a smaller H.264 file (H.265 or AV1 on a Pi 5 class board) in the background, one job at a time, paused by a
@@ -55,11 +56,14 @@ Settings, portrait 480x640.
   per minute of video, measured), the Zero 2 W and Pi 3A+ also 640x480, the Pi 5 class 1080p and 720p plus H.265 and AV1 when FFmpeg has them; never larger than the scene. **Esc at the top page while a conversion goes asks first**
   ("A conversion is running. Keep it going in the background?": Keep going hides VHS like Super, Stop ends it; without multitasking "Leaving VHS pauses the conversion.": Stay / Leave). **To convert on a PC instead**, run
   `ffmpeg -i scene.mkv -c:v libx264 -crf 23 -c:a copy scene-h264.mp4` (tested on a scene of VHS; use the name and extension of your file).
+- **Time-lapse (0.6.0)**: a third mode beside Photo and Video. One camera JPEG every 1 s to 30 min, by hand or for a time
+  or a number of frames, copied into a 30 fps MJPEG movie (nothing decoded) that Scenes marks TIME-LAPSE; from a 30 s interval
+  the camera sleeps between shots. Needs a camera that sends MJPEG; VHS must stay in front (the screen stays on).
 - **Private**: no network code. The camera and microphone are open only while needed.
 
 ## Install
 
-Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.3.0_arm64.deb` (amd64: `vhs_0.3.0_amd64.deb`;
+Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.6.0_arm64.deb` (amd64: `vhs_0.6.0_amd64.deb`;
 apt installs the dependencies), `sudo dpkg -r vhs` to remove it. Your user needs the `video` group. Copy and paste need
 launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
 
@@ -69,12 +73,18 @@ launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
 |---|---|---|
 | Photo, or start / stop in Video mode | Space | the shutter |
 | Start / stop a recording | R | the red button |
-| Photo / Video | Tab | the toggle |
+| Photo / Video / Time-lapse (0.6.0) | Tab | the mode button (Square screens: Photo, Video, Time-lapse) |
+| Time-lapse: start / stop (0.6.0) | Space; R stops too (it asks nothing) | the shutter, the red button |
+| Time-lapse: an extra picture while it runs (it counts as a frame) | | Shot now |
+| Time-lapse: Interval, Stop after, Lock exposure and colour, Keep the single pictures | S in Time-lapse mode; Up / Down, Enter (flips a switch), Esc | Set up, or Settings > Time-lapse |
+| Time-lapse: leave during a run | Esc asks "Stop the time-lapse and save it?": Enter or Esc = Keep going, Right then Enter = Stop and save (VHS quits) | Keep going / Stop and save |
+| "Time-lapse saved": close, or play the movie | Enter or Esc = OK, Left / Right / Tab move the ring | OK / Play |
 | Next camera | C | the camera chip |
 | Exposure darker / brighter / Auto | `-` / `+` / 0 | the Exposure row |
 | Mute the microphone while recording (0.4.0) | M | a tap on the Sound on lamp or the meter |
 | Settings | S | Settings |
 | Camera controls (Settings > Camera controls): edit a control | Enter; `-` `+` a step, Up / Down a big step, A Auto, D Default | the row, the step buttons, **Default**, **Reset** |
+| Camera controls, the other controls (0.6.0) | Enter opens a number's page or a choice's list, flips a switch; on the page Left / Right a step, Up / Down five steps, A Auto, D Default | a tap on the row (a switch flips), the minus and plus buttons, **Auto**, **Default** |
 | Microphone (Settings > Microphone): level, gain, switches | Left / Right step, Enter flips a switch | the minus and plus buttons, the switch rows |
 | Scenes: options of a row | Ctrl+O | hold the row 1.5 s |
 | Scenes: convert the selected movie (0.5.0; Capture's C is the next camera) | C (or Convert in the options sheet) | Convert in the options sheet |
@@ -108,6 +118,11 @@ launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
   row "Camera controls" beside "Changed" is cut with dots at narrow sizes (accepted). Follow-ups that belong to the launcher's toolkit, not
   to this app: a two-line row, a label size per row, a trailing width on Info rows. [Board protocol](tests/BOARD-TESTS.md).
 - **The convert queue (0.5.0)**: board-tested on one Pi 4B (seveninch, 2026-12-05, hardware encoder, 720p and 1080p, by key: the times above are measured there). **Not tested on a board:** touch on the Convert and Queue pages; the Zero 2 W and Pi 3A+ (x264 and Fast, and their times, which are plan 5.2's estimates); the battery row "Only while charging"; H.265 and AV1 on a Pi 5 class board; real CJK glyphs in a scene name; the heat of a long conversion on a Zero 2 W; the disk floor. Toasts while VHS is hidden: VHS sends them, but the launcher shows nothing over its idle clock (a follow-up request for the launcher, "show a pending toast over the idle clock"; not in 0.5.0).
+- **Time-lapse and the other camera controls (0.6.0)**: the board test of the draft.1 package passed on one Pi 4B (seveninch, 2026-12-13;
+  protocol B99 to B112 in [BOARD-TESTS](tests/BOARD-TESTS.md)); the two fixes made after it (the number of a greyed Gain, the space estimate)
+  are tested on the PC. Lock exposure and colour turns the camera's automatics off after the first picture (a camera may jump to an older
+  value). A run goes on only while VHS is in front: hiding or closing VHS ends the run and makes the movie. The mode (Photo, Video,
+  Time-lapse) is not remembered when VHS starts again (a follow-up).
 - A camera that sends YUYV only gives a live view and nothing else. Raspberry Pi CSI cameras are not listed.
 - On the Pi 3A+ and Zero 2 W, moving the FineCam's switch needs a replug or a restart.
 - Several board tests have not been run ([status](docs/USER-GUIDE.md#requirements)).

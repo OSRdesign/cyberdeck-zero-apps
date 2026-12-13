@@ -45,6 +45,7 @@ struct SceneEntry {
     bool locked = false;
     bool repaired = false; /* its journal says so (brief 6.3) */
     bool damaged = false;
+    int tl_frames = 0;     /* 0.6.0: a time-lapse's movie (its journal): the pictures in it; 0 for every other scene */
     SceneMeta meta;
 };
 

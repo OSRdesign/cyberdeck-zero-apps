@@ -25,6 +25,11 @@
  * 0.1.2: in Photo mode, with a camera that can do manual exposure, an Exposure row ([-] "Exposure Auto" [+]) sits over the
  * picture's bottom while the live view runs (not while recording or counting down); the buttons move one stop, the label
  * brings Auto back; the format chip says "EV +1" while a stop is on, in either mode.
+ * 0.6.0 (P3b, boards A, D, E, F): Time-lapse mode. Before a run the mode button reads "Time-lapse", a "Set up" button joins the others
+ * (capture_layout.hpp's tl_* places), the "TIME-LAPSE" chip sits at the picture's bottom left, the mode word is "Time-lapse" and the
+ * note the ready line. A run looks like a recording: the red shutter, "TIME-LAPSE 00:12:30" in the REC tag's place with "150 frames"
+ * beside it, "Shot now" in the mode button's place, Scenes and Settings dimmed, "Next shot in 3 s" and the running note; while the
+ * camera sleeps the last picture is dimmed under "Camera asleep / Wakes 1.5 s before the shot". "Saving" while the movie is made.
  * A photo taken flashes the picture once (D30; brief 12.4 item 2: provisional, a white veil fading out in 0.25 s).
  * Settings does nothing yet (M6). LVGL thread only.
  */
@@ -56,6 +61,8 @@ struct CaptureActions {
     std::function<void()> cancel; /* the countdown's Cancel and a tap on the picture during it */
     std::function<void(int)> exposure; /* 0.1.2: the Exposure row: -1 darker, +1 brighter, 0 Auto (the label) */
     std::function<void()> mute;        /* 0.4.0: a tap on the lamp tag or the meter while recording: Mic muted, and back */
+    std::function<void()> setup;       /* 0.6.0: Set up (Time-lapse mode): the set-up page */
+    std::function<void(CaptureMode)> mode; /* 0.6.0: the Square class's mode buttons: that mode */
 };
 
 class CapturePage {
@@ -91,7 +98,11 @@ private:
     lv_obj_t *shutter_ = nullptr, *toggle_ = nullptr, *scenes_ = nullptr, *settings_ = nullptr, *scenes_sub_ = nullptr;
     lv_obj_t *title_ = nullptr, *note_ = nullptr;
     lv_obj_t *photo_btn_ = nullptr, *video_btn_ = nullptr, *status_r_ = nullptr; /* Square class */
-    bool photo_mode_ = true;
+    CaptureMode mode_ = CaptureMode::Photo;
+    /* 0.6.0 (P3b): Set up, the Square class's Time-lapse mode button, the TIME-LAPSE chip; the buttons in their Time-lapse places */
+    lv_obj_t *setup_ = nullptr, *tl_btn_ = nullptr, *tl_chip_ = nullptr;
+    bool tl_places_ = false;
+    void place_buttons(bool tl);
     std::string status_r_text_;
     lv_obj_t *nc_title_ = nullptr, *nc_text_ = nullptr, *nc_hint_ = nullptr, *nc_scenes_ = nullptr;
     lv_obj_t *cd_ring_ = nullptr, *cd_num_ = nullptr, *cancel_ = nullptr, *flash_ = nullptr;

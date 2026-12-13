@@ -26,6 +26,9 @@ struct EditIn {
     int buttons = 4;      /* the step buttons: 2 (Exposure), 4 */
     ListText txt;         /* 0.4.0 (owner, 2026-12-04): the app's one list text: the control's name and the Auto label text_px, the range
                            * and the small texts small_px (CAPTION, 14 px at least); the big number keeps its own size */
+    bool long_range = false; /* 0.6.0 (P3c): the range line carries the camera default ("0 to 255, camera default 128", about 30
+                              * characters): it takes its own line under the name at every size (the name is never cut for it) and the
+                              * number, the bar and the gaps give way first */
 };
 
 struct EditLayout {

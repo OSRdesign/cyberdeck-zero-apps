@@ -1,0 +1,108 @@
+# VHS 0.6.0 P3b (boards B, C, H): the set-up page (S in Time-lapse mode, the Set up button, the Settings row "Time-lapse"): Interval and
+# Stop after with their value and the chevron, Lock exposure and colour and Keep the single pictures as switches (owner decision of
+# 2026-12-13: one tap flips them), the note under them; the Interval
+# list (the grey line: the camera stays on, or sleeps between shots from 30 s) and the Stop after list: one tap or Enter sets it and goes
+# back. Esc goes back where the page came from.
+title VHS 0.6.0 P3b time-lapse set-up and its pick lists (boards B, C, H) at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_FREE_MB 8000
+
+wait 1800
+key tab
+key tab
+wait 1200
+key s
+wait 900
+shot 01-setup
+expect esc
+expect text "Interval"
+expect text "5 s"
+expect text "Stop after"
+expect text "By hand"
+@640x480,800x480,720x720,480x800,480x640,480x320,320x480 expect textpart "Lock exposure"
+@800x480,720x720,480x800,480x640,480x320,320x480 expect textpart "Keep the single"
+expect whole "Interval"
+expect whole "Stop after"
+expect textpart "720 frames an hour."
+expect textpart "One hour is a movie of 24 s and about 86 MB."
+key enter
+wait 700
+shot 02-interval
+expect text "1 s"
+expect text "2 s"
+expect text "camera stays on"
+expect whole "1 s"
+expect whole "5 s"
+key down
+key down
+wait 400
+expect text "30 s"
+expect text "camera sleeps between shots"
+expect whole "camera sleeps between shots"
+key enter
+wait 700
+shot 03-interval-30
+expect text "30 s"
+expect textpart "120 frames an hour."
+expect textpart "it sleeps between shots."
+key down
+wait 300
+key enter
+wait 700
+shot 04-stop-after
+expect text "By hand"
+expect text "10 min"
+expect text "1 h"
+expect whole "By hand"
+expect whole "10 min"
+tap "10 min"
+wait 700
+expect text "10 min"
+# Lock exposure and colour and Keep the single pictures are switches: Enter (or a tap) flips them in the list (fix round 1)
+key down
+wait 300
+key enter
+wait 700
+shot 05-lock
+expect textpart "Lock exposure"
+expect notext "Off"
+key down
+wait 300
+key enter
+wait 700
+shot 06-setup-changed
+expect textpart "Keep the single"
+# 480x480: the list has scrolled to Keep, Interval is above the panel
+@640x480,800x480,720x720,480x800,480x640,480x320,320x480 expect text "30 s"
+expect text "10 min"
+key esc
+wait 1500
+shot 07-ready-changed
+@640x480,800x480,480x800,480x640,480x320,320x480 expect textpart "Every 30 s for 10 min: 20 frames, a movie of under 1 s"
+# the Settings row "Time-lapse" (the last one) opens the same page, Esc goes back to Settings
+tap "Settings"
+wait 900
+key end
+wait 400
+shot 08-settings-row
+expect text "Time-lapse"
+expect text "Every 30 s"
+expect whole "Time-lapse"
+key enter
+wait 900
+expect text "Interval"
+expect text "30 s"
+key esc
+wait 900
+expect text "Every 30 s"
+key esc
+wait 1500
+key esc
+expect quit
