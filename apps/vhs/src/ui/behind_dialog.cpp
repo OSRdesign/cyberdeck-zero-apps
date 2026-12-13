@@ -5,6 +5,7 @@
  */
 #include "behind_dialog.hpp"
 
+#include "list_text.hpp"
 #include "theme.hpp"
 
 #include "cp0_ui_metrics_lvgl.h"
@@ -86,6 +87,7 @@ BehindDialog::BehindDialog(lv_obj_t *root, int w, int h, double u, int target, l
     lv_label_set_long_mode(text, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_style_pad_top(text, R(6), 0);
     lv_label_set_text(text, texts.text);
+    if (!texts.text || !*texts.text) lv_obj_add_flag(text, LV_OBJ_FLAG_HIDDEN); /* a question with a title only (the time-lapse's Esc question) */
     text_ = text;
 
     lv_obj_t *row = lv_obj_create(box_);
@@ -95,6 +97,12 @@ BehindDialog::BehindDialog(lv_obj_t *root, int w, int h, double u, int target, l
     lv_obj_set_style_margin_top(row, R(16), 0);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(row, gap, 0);
+    lv_obj_set_style_pad_row(row, gap, 0);
+    row_ = row;
+    btn_h_ = btn_h;
+    btn_px_ = btn_px;
+    inner_ = inner;
+    gap_ = gap;
     const char *names[2] = {texts.first, texts.second};
     for (int i = 0; i < 2; ++i) {
         btn_[i] = lv_obj_create(row);
@@ -113,9 +121,29 @@ BehindDialog::BehindDialog(lv_obj_t *root, int w, int h, double u, int target, l
         lv_obj_center(t);
         btn_label_[i] = t;
     }
+    lay_buttons(texts.first, texts.second);
     lv_obj_add_flag(dim_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_update_layout(box_);
     lv_obj_set_pos(box_, (w - lv_obj_get_width(box_)) / 2, std::max(0, (h - lv_obj_get_height(box_)) / 2));
+}
+
+/* Side by side, each by its words; where the two words do not fit side by side (320 px: "Keep going" / "Stop and save") the buttons go one
+ * under the other, the box's width each, the first (Cancel) on top: the words stay whole at their size (fix round 1, 2026-12-13). */
+void BehindDialog::lay_buttons(const char *first, const char *second)
+{
+    const int side = std::max(btn_h_ / 3, 8); /* the words keep off the pill's round ends */
+    const int need = text_width_px(first ? first : "", btn_px_) + text_width_px(second ? second : "", btn_px_) + 4 * side + gap_;
+    stacked_ = need > inner_;
+    lv_obj_set_flex_flow(row_, stacked_ ? LV_FLEX_FLOW_COLUMN : LV_FLEX_FLOW_ROW);
+    lv_obj_set_height(row_, stacked_ ? 2 * btn_h_ + gap_ : btn_h_);
+    for (int i = 0; i < 2; ++i) {
+        if (stacked_) {
+            lv_obj_set_flex_grow(btn_[i], 0);
+            lv_obj_set_width(btn_[i], inner_);
+        } else {
+            lv_obj_set_flex_grow(btn_[i], grow_of(i == 0 ? (first ? first : "") : (second ? second : "")));
+        }
+    }
 }
 
 BehindDialog::~BehindDialog()
@@ -129,10 +157,11 @@ void BehindDialog::set_texts(const DialogTexts &t)
 {
     lv_label_set_text(title_, t.title);
     lv_label_set_text(text_, t.text);
+    if (!t.text || !*t.text) lv_obj_add_flag(text_, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_remove_flag(text_, LV_OBJ_FLAG_HIDDEN);
     lv_label_set_text(btn_label_[0], t.first);
     lv_label_set_text(btn_label_[1], t.second);
-    lv_obj_set_flex_grow(btn_[0], grow_of(t.first));
-    lv_obj_set_flex_grow(btn_[1], grow_of(t.second));
+    lay_buttons(t.first, t.second);
     lv_obj_center(btn_label_[0]);
     lv_obj_center(btn_label_[1]);
     lv_obj_update_layout(box_);

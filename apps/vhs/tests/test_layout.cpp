@@ -73,6 +73,19 @@ void common(const CaptureLayout &l, int w, int h, int target, bool expect_target
     CHECK(l.title.y >= l.picture.bottom());
     CHECK(inside(l.toast, l.panel));
     CHECK(!overlap(l.toast, l.picture));
+    /* 0.6.0 (P3b): Time-lapse mode's places (with Set up): inside the panel, off the picture, apart, TARGET high where it fits */
+    {
+        const Rect tl[] = {l.tl_shutter, l.tl_toggle, l.tl_setup, l.tl_scenes, l.tl_settings};
+        for (std::size_t i = 0; i < 5; ++i) {
+            CHECK(inside(tl[i], l.panel));
+            CHECK(!overlap(tl[i], l.picture));
+            if (expect_target) CHECK(tl[i].h >= target);
+            for (std::size_t j = i + 1; j < 5; ++j) CHECK(!overlap(tl[i], tl[j]));
+        }
+        CHECK_EQ(l.tl_shutter.w, l.tl_shutter.h);
+        CHECK(l.tl_shutter.w >= target);
+        CHECK(l.title.y >= l.tl_settings.bottom() || l.column);
+    }
     if (l.column) {
         CHECK_EQ(l.toggle.w, 2 * target);
         CHECK(l.toggle.x >= l.picture.right());
@@ -146,7 +159,7 @@ void common_square(const CaptureLayout &l, int w, int h, int target)
     CHECK(inside(l.picture, l.panel));
     CHECK_EQ(l.picture.w, l.panel.w - 2 * std::max(1, static_cast<int>(8 * l.k + 0.5)));
     /* the row: Photo / Video stacked left, the shutter in the middle, Scenes / Settings stacked right */
-    const Rect row[] = {l.photo_btn, l.video_btn, l.shutter, l.scenes, l.settings};
+    const Rect row[] = {l.photo_btn, l.video_btn, l.shutter, l.scenes, l.settings, l.tl_btn};
     for (const Rect &r : row) {
         CHECK(inside(r, l.panel));
         CHECK(!overlap(r, l.picture));
@@ -155,12 +168,21 @@ void common_square(const CaptureLayout &l, int w, int h, int target)
         CHECK(r.w >= target);
         CHECK(!overlap(r, l.status));
     }
-    for (std::size_t i = 0; i < 5; ++i)
-        for (std::size_t j = i + 1; j < 5; ++j) CHECK(!overlap(row[i], row[j]));
+    for (std::size_t i = 0; i < 6; ++i)
+        for (std::size_t j = i + 1; j < 6; ++j) CHECK(!overlap(row[i], row[j]));
     CHECK_EQ(l.shutter.w, l.shutter.h);
-    CHECK(inside(l.photo_btn, l.toggle) && inside(l.video_btn, l.toggle)); /* "Photo now" takes the column while recording */
+    CHECK(inside(l.photo_btn, l.toggle) && inside(l.video_btn, l.toggle) && inside(l.tl_btn, l.toggle)); /* "Photo now" takes the column while recording */
     CHECK(!overlap(l.toggle, l.shutter) && !overlap(l.toggle, l.scenes) && !overlap(l.toggle, l.settings));
-    CHECK_EQ(l.photo_btn.w, l.scenes.w);
+    CHECK_EQ(l.tl_btn.w, l.scenes.w);
+    CHECK_EQ(l.photo_btn.x, l.tl_btn.x);
+    CHECK_EQ(l.video_btn.right(), l.tl_btn.right());
+    /* 0.6.0: Time-lapse mode: Scenes stays, Set up | Settings in Settings' place */
+    CHECK(l.tl_scenes == l.scenes && l.tl_shutter == l.shutter && l.tl_toggle == l.toggle);
+    for (const Rect &r : {l.tl_setup, l.tl_settings}) {
+        CHECK(inside(r, l.panel) && r.h >= target && r.w >= target && !overlap(r, l.scenes) && !overlap(r, l.shutter));
+        CHECK(r.y == l.settings.y && r.x >= l.settings.x && r.right() <= l.settings.right());
+    }
+    CHECK(!overlap(l.tl_setup, l.tl_settings));
     const int mid = l.shutter.x + l.shutter.w / 2;
     CHECK(mid >= l.panel.x + l.panel.w / 2 - 1 && mid <= l.panel.x + l.panel.w / 2 + 1);
     CHECK(l.toggle.h >= target);
@@ -265,8 +287,13 @@ void square()
     CHECK(b.panel == (Rect{8, 64, 704, 648}));
     CHECK(b.picture == (Rect{16, 72, 688, 440}));
     CHECK(b.shutter == (Rect{300, 520, 120, 120}));
-    CHECK(b.photo_btn == (Rect{16, 520, 270, 56}));
-    CHECK(b.video_btn == (Rect{16, 584, 270, 56}));
+    /* 0.6.0 (P3b): Photo | Video side by side over Time-lapse (the canvas stacked Photo over Video: two modes) */
+    CHECK(b.photo_btn == (Rect{16, 520, 131, 56}));
+    CHECK(b.video_btn == (Rect{155, 520, 131, 56}));
+    CHECK(b.tl_btn == (Rect{16, 584, 270, 56}));
+    CHECK(b.tl_scenes == b.scenes);
+    CHECK(b.tl_setup == (Rect{434, 584, 131, 56}));
+    CHECK(b.tl_settings == (Rect{573, 584, 131, 56}));
     CHECK(b.toggle == (Rect{16, 520, 270, 120}));
     CHECK(b.scenes == (Rect{434, 520, 270, 56}));
     CHECK(b.settings == (Rect{434, 584, 270, 56}));

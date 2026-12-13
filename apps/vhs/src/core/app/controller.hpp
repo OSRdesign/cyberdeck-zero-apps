@@ -68,6 +68,8 @@
 #include "scenes/photos.hpp"
 #include "scenes/worker.hpp"
 #include "settings/settings.hpp"
+#include "timelapse/series.hpp"
+#include "timelapse/timelapse.hpp"
 #include "timer/self_timer.hpp"
 
 #include <atomic>
@@ -81,7 +83,8 @@
 
 namespace vhs {
 
-enum class CaptureMode { Photo, Video };
+/* 0.6.0 (P3b): Time-lapse is the third mode (Tab cycles Photo, Video, Time-lapse; owner, 2026-12-13) */
+enum class CaptureMode { Photo, Video, Timelapse };
 
 struct ControllerConfig {
     bool fake = false;
@@ -130,6 +133,8 @@ struct ControllerConfig {
      * is "VHS was closed" meanwhile), seed=Hike:closed:45:1280x720|Sunset:wait|Clip:failed (jobs at start: name:state[:minutes[:WxH]],
      * state run, wait, closed, failed, paused) */
     std::string fake_convert;
+    int fake_tl_speed = 1;         /* 0.6.0: VHS_FAKE_TIMELAPSE_SPEED (the fake camera only): the time-lapse's clock runs this many times faster
+                                      (intervals, durations and the "Next shot" count; the camera's wake stays 1.5 s of real time) */
 };
 
 struct Snapshot {
@@ -182,6 +187,23 @@ struct Snapshot {
     int scenes_recorded = 0;   /* in this run */
     std::string last_scene;    /* its first part's name */
     int scene_count = -1;      /* the folder's movies and photos (the Scenes button; -1: not counted yet) */
+    /* 0.6.0 (P3b): the time-lapse (boards A, D, E, F) */
+    bool tl_running = false;   /* a run is on: the red shutter, "Shot now", Scenes and Settings dimmed */
+    bool tl_asleep = false;    /* the camera sleeps until the next shot (board E) */
+    bool tl_saving = false;    /* the movie is being made */
+    int tl_frames = 0;         /* pictures saved in this run */
+    std::int64_t tl_run_ms = 0;  /* the run's clock (the TIME-LAPSE tag) */
+    std::int64_t tl_next_ms = 0; /* to the next scheduled shot */
+    std::uint64_t tl_bytes = 0;  /* the run's pictures */
+    int tl_interval_s = 5;     /* the run's, else Settings' */
+    std::string tl_stop = "hand";
+    std::uint64_t tl_free = UINT64_MAX; /* the folder's free space (UINT64_MAX: unknown) */
+    std::uint64_t tl_floor = 0;         /* the disk floor (min_free_mb) */
+    std::uint64_t tl_frame_bytes = 0;   /* about a frame: the last run's rate, else 160 KB at 1280x960, scaled by the pixels */
+    std::uint64_t tl_saved_seq = 0;     /* +1 at every movie made at the end of a run (the dialog of board F) */
+    int tl_saved_frames = 0;
+    std::uint64_t tl_saved_bytes = 0;
+    std::string tl_saved_file;
 };
 
 /* The Microphone page (P2d, canvas boards 5a and 5b). */
@@ -323,6 +345,16 @@ public:
     bool recording() const { return rec_ != nullptr; }
     /* "Photo now" during a recording: the recording's current frame. */
     void photo_now(std::int64_t now_ms);
+    /* 0.6.0 (P3b, controller_timelapse.cpp): the time-lapse. The shutter (Space) starts a run in Time-lapse mode and stops it; R stops it
+     * too (it asks nothing). A start is refused (a toast says why) without MJPEG, FFmpeg or room for the chosen stop. A run ends by hand,
+     * at its stop, when the camera is unplugged, when the disk is nearly full, and at stop() (hidden, closed): the movie is made from the
+     * pictures on the scenes worker (after a close: before the worker is joined). shot_now(): an extra picture (it counts as a frame). */
+    void timelapse_start(std::int64_t now_ms);
+    void timelapse_stop();
+    void timelapse_shot_now(std::int64_t now_ms);
+    bool timelapse_running() const { return tl_ != nullptr; }
+    bool timelapse_busy() const { return tl_ != nullptr || tl_saving_; } /* a run, or its movie being made */
+    std::uint64_t timelapse_frame_bytes() const { return tl_frame_bytes(); } /* about a frame (the set-up page's note) */
     /* Stops a recording and waits until its file is finished (Esc at the root, hide, close, the destructor). */
     void finish_recording(RecStop why = RecStop::Released);
     /* The scene's status (tests). */
@@ -359,6 +391,12 @@ public:
         CtlId id = CtlId::Exposure;
         std::string label, value;
         bool inactive = false;
+        /* 0.6.0 (P3c): one of the other controls (cid != 0; id is then meaningless): a Number opens the stepper page, a Switch flips in
+         * the list, a Menu opens a pick list; `dimmed`: the row does nothing (the camera marks it inactive) */
+        std::uint32_t cid = 0;
+        ExtraKind kind = ExtraKind::Number;
+        bool dimmed = false;
+        bool on = false; /* Switch */
     };
     bool controls_available() const;   /* the camera has at least one of the four: the Settings row "Camera controls" shows */
     bool controls_changed() const;     /* the row's value: Changed, else Default */
@@ -370,6 +408,11 @@ public:
     void controls_set_power(int menu_value);
     void controls_reset(CtlId id);     /* Default on an edit page */
     void controls_reset_all();         /* Reset on the list: all of this camera's controls, with a notice, no question */
+    /* 0.6.0 (P3c): the other controls (ControlsModel's extra_*), applied and saved at once like the four */
+    void controls_extra_step(std::uint32_t cid, int delta);
+    void controls_extra_auto(std::uint32_t cid, bool on);
+    void controls_extra_set(std::uint32_t cid, int value); /* a switch (0 / 1) or a menu value */
+    void controls_extra_reset(std::uint32_t cid);          /* Default on its stepper page */
     CameraControlsStore &camera_store() { return cstore_; }
 
     /* 0.4.0 (P2d): the Sound input chooser and the Microphone page. sound_choices(): the rows (camera microphone first, the other
@@ -526,6 +569,34 @@ private:
     MicCard camera_mic_card(const CaptureStatus &cam) const;
     void adopt_camera_sizes(const std::string &key);
     void scan_cameras_step(std::int64_t now_ms, bool want);
+    /* 0.6.0 (P3b): the time-lapse */
+    enum class TlEnd { User, Done, CameraLost, DiskFull, Released };
+    struct TlRun {
+        TlSchedule sched;              /* the run's clock: run ms = (now - t0) * the fake speed */
+        std::string stem;              /* <prefix>_<NNN>_<when>: the movie's name and the pictures' folder */
+        std::string dir;
+        ModeReq mode;                  /* the stream it shoots (MJPEG at the Format's size) */
+        const AvLibs *av = nullptr;
+        std::int64_t t0_ms = 0;
+        std::uint64_t losses = 0;      /* the camera's losses at the start: one more ends the run */
+        std::uint64_t bytes = 0;       /* the pictures written */
+        int next_n = 1;                /* the next picture's number */
+        int saving = 0;                /* pictures on their way to the disk (the scenes worker) */
+        bool pending = false;          /* a picture asked for and not taken yet */
+        bool pending_extra = false;    /* ... a "Shot now" */
+        std::int64_t pending_ms = 0;
+        std::uint64_t photo_id = 0;
+        bool asleep = false;           /* the camera was told to sleep */
+        bool lock = false, locked = false; /* Lock exposure and colour (after the first picture) */
+        std::int64_t disk_at = 0;      /* the last look at the free space */
+    };
+    void tl_step(std::int64_t now_ms, const CaptureStatus &cam, Snapshot &s);
+    void tl_request(std::int64_t now_ms, bool extra);
+    void tl_end(TlEnd why);
+    void tl_built(const TlBuild &b, int w, int h); /* w x h: the run's picture size */
+    ModeReq tl_mode() const;
+    std::uint64_t tl_frame_bytes() const;
+    std::int64_t tl_speed() const;
 
     ControllerConfig cfg_;
     /* 0.4.0 (P2c): the controls of each camera seen (LVGL thread; the capture thread only reads cstore_) */
@@ -589,6 +660,18 @@ private:
     std::uint64_t interval_seen_ = 0;
     CaptureMode capture_mode_ = CaptureMode::Photo;
     std::atomic<bool> video_preview_{false}; /* the chooser's (capture thread) view of the mode */
+    std::atomic<bool> tl_preview_{false};    /* 0.6.0: Time-lapse mode streams the Format's size as MJPEG */
+    ModeReq tl_mode_;                        /* sel_m_: that mode for the camera open (invalid: no MJPEG) */
+    std::unique_ptr<TlRun> tl_;              /* 0.6.0: the run */
+    bool tl_saving_ = false;                 /* its movie is being made (the scenes worker) */
+    bool tl_ready_ = false;                  /* the start's look for leftovers is done (a run before it would race it) */
+    std::uint64_t tl_bytes_per_mpx_ = 0;     /* the last run's bytes a frame per million pixels (0: none, kTlFrameBytes) */
+    std::uint64_t tl_saved_seq_ = 0;
+    int tl_saved_frames_ = 0;
+    std::uint64_t tl_saved_bytes_ = 0;
+    std::string tl_saved_file_;
+    std::uint64_t tl_free_ = UINT64_MAX;     /* the folder's free space, looked at every 2 s in Time-lapse mode */
+    std::int64_t tl_free_at_ = 0;
     std::int64_t started_ms_ = 0;
     struct ScriptStep {
         std::int64_t at_ms;

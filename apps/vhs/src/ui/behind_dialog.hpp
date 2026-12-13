@@ -60,6 +60,7 @@ public:
 
 private:
     void paint();
+    void lay_buttons(const char *first, const char *second);
     static void button_cb(lv_event_t *e);
 
     lv_obj_t *dim_ = nullptr, *box_ = nullptr, *btn_[2] = {nullptr, nullptr}, *prev_focus_ = nullptr;
@@ -71,6 +72,9 @@ private:
     lv_timer_t *hide_timer_ = nullptr;
     bool shown_ = false, hiding_ = false;
     int ring_ = 3;
+    lv_obj_t *row_ = nullptr;
+    int btn_h_ = 44, btn_px_ = 17, inner_ = 200, gap_ = 12;
+    bool stacked_ = false;
 };
 
 } // namespace ui

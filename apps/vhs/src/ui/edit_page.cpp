@@ -12,6 +12,7 @@
 #include "lvgl/src/misc/cache/instance/lv_image_cache.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -164,6 +165,7 @@ void EditPage::relayout()
     in.txt = txt_;
     in.has_auto = view_.has_auto;
     in.buttons = static_cast<int>(view_.buttons.size());
+    in.long_range = view_.long_range;
     lay_ = edit_layout(in);
     const EditLayout &l = lay_;
     font(name_, l.name_px);
@@ -173,6 +175,7 @@ void EditPage::relayout()
     font(range_, l.range_px);
     box(range_, l.range);
     lv_obj_set_style_text_align(range_, l.range_inline ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
+    if (view_.long_range) lv_label_set_long_mode(range_, LV_LABEL_LONG_MODE_DOTS); /* 0.6.0: one line, never wrapped under the number */
     font(auto_label_, l.auto_px);
     if (view_.has_auto) {
         box(auto_row_, l.auto_row);
@@ -254,14 +257,28 @@ void EditPage::relayout()
     }
     shape_auto_ = view_.has_auto ? 1 : 0;
     shape_btn_ = nb;
+    shape_long_ = view_.long_range ? 1 : 0;
     laid_ = true;
+    {
+        /* fix round 1 (design QA, 2026-12-13): the small texts against the CAPTION token, in the log of every size */
+        std::string widest;
+        for (const std::string &t : view_.buttons)
+            if (t.size() > widest.size()) widest = t;
+        const int bpx = nb > 0 ? fit_text_px(widest, l.btn_px, txt_.small_px, l.btn[0].w - 2 * std::max(2, l.btn[0].w / 10) + 2) : 0;
+        std::fprintf(stderr, "[vhs] edit page: panel %dx%d, name %d px, range %d px, min / max and caption %d px, hints %d px%s, step labels %d px, "
+                             "Default %d px, Auto %d px; CAPTION %d px\n",
+                     panel_.w, panel_.h, l.name_px, l.range_px, l.small_px, l.hint_px, l.show_hints ? "" : " (not shown)", bpx, l.def_px,
+                     l.auto_px, txt_.small_px);
+    }
+    focus_ = std::max(0, std::min(focus_, static_cast<int>(focus_items().size()) - 1)); /* another shape: the focus stays in range */
+    paint_focus();
 }
 
 void EditPage::set(const EditView &v)
 {
     view_ = v;
     const int nb = static_cast<int>(v.buttons.size());
-    if (!laid_ || shape_auto_ != (v.has_auto ? 1 : 0) || shape_btn_ != nb) relayout();
+    if (!laid_ || shape_auto_ != (v.has_auto ? 1 : 0) || shape_btn_ != nb || shape_long_ != (v.long_range ? 1 : 0)) relayout();
     const EditLayout &l = lay_;
     lv_label_set_text(name_, v.title.c_str());
     lv_label_set_text(range_, v.range.c_str());
@@ -307,6 +324,84 @@ void EditPage::set(const EditView &v)
     style_dim();
 }
 
+std::vector<EditPage::FItem> EditPage::focus_items() const
+{
+    std::vector<FItem> v;
+    const int nb = std::min(4, static_cast<int>(view_.buttons.size()));
+    for (int i = 0; i < nb; ++i) v.push_back(FItem{FKind::Step, i, btn_[i]});
+    v.push_back(FItem{FKind::Number, 0, value_});
+    if (view_.has_auto) v.push_back(FItem{FKind::Auto, 0, auto_row_});
+    v.push_back(FItem{FKind::Default, 0, def_});
+    return v;
+}
+
+void EditPage::paint_focus()
+{
+    const std::vector<FItem> items = focus_items();
+    for (lv_obj_t *o : {btn_[0], btn_[1], btn_[2], btn_[3], value_, auto_row_, def_}) lv_obj_set_style_outline_width(o, 0, 0);
+    if (!focus_shown_ || focus_ < 0 || focus_ >= static_cast<int>(items.size())) return;
+    lv_obj_t *o = items[static_cast<std::size_t>(focus_)].obj;
+    /* the app's focus ring (the Capture page's buttons): 2 px in the text colour */
+    lv_obj_set_style_outline_color(o, lv_color_hex(col::kText), 0);
+    lv_obj_set_style_outline_width(o, 2, 0);
+    lv_obj_set_style_outline_pad(o, items[static_cast<std::size_t>(focus_)].kind == FKind::Number ? 2 : 0, 0);
+}
+
+void EditPage::reset_focus()
+{
+    const std::vector<FItem> items = focus_items();
+    focus_ = 0;
+    for (std::size_t i = 0; i < items.size(); ++i)
+        if (items[i].kind == FKind::Number) focus_ = static_cast<int>(i);
+    focus_shown_ = false;
+    paint_focus();
+}
+
+void EditPage::focus_move(int dir)
+{
+    const int n = static_cast<int>(focus_items().size());
+    if (n <= 0) return;
+    focus_ = ((std::max(0, std::min(n - 1, focus_)) + dir) % n + n) % n; /* the first Tab leaves the number for Auto / Default */
+    focus_shown_ = true;
+    paint_focus();
+}
+
+bool EditPage::focus_on_number() const
+{
+    const std::vector<FItem> items = focus_items();
+    return focus_ >= 0 && focus_ < static_cast<int>(items.size()) && items[static_cast<std::size_t>(focus_)].kind == FKind::Number;
+}
+
+bool EditPage::focus_press()
+{
+    const std::vector<FItem> items = focus_items();
+    if (focus_ < 0 || focus_ >= static_cast<int>(items.size())) return false;
+    const FItem &it = items[static_cast<std::size_t>(focus_)];
+    switch (it.kind) {
+    case FKind::Step: { /* the same rule as a tap: greyed, or at the end of the range, it does nothing */
+        const std::size_t i = static_cast<std::size_t>(it.index);
+        if (view_.enabled && act_.step && (i >= view_.button_on.size() || view_.button_on[i])) act_.step(it.index);
+        return true;
+    }
+    case FKind::Auto:
+        if (act_.toggle_auto) act_.toggle_auto();
+        return true;
+    case FKind::Default:
+        if (view_.enabled && act_.reset) act_.reset();
+        return true;
+    case FKind::Number:
+        break;
+    }
+    return false;
+}
+
+void EditPage::hide_focus()
+{
+    if (!focus_shown_) return;
+    focus_shown_ = false;
+    paint_focus();
+}
+
 void EditPage::style_dim()
 {
     const bool dim = !view_.enabled;
@@ -346,6 +441,7 @@ void EditPage::btn_cb(lv_event_t *e)
 {
     auto *self = static_cast<EditPage *>(lv_event_get_user_data(e));
     const int i = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_obj_get_user_data(static_cast<lv_obj_t *>(lv_event_get_current_target(e)))));
+    self->hide_focus(); /* a tap: the key ring goes */
     if (self->view_.enabled && self->act_.step && (i >= static_cast<int>(self->view_.button_on.size()) || self->view_.button_on[static_cast<std::size_t>(i)]))
         self->act_.step(i);
 }
@@ -353,12 +449,14 @@ void EditPage::btn_cb(lv_event_t *e)
 void EditPage::auto_cb(lv_event_t *e)
 {
     auto *self = static_cast<EditPage *>(lv_event_get_user_data(e));
+    self->hide_focus();
     if (self->act_.toggle_auto) self->act_.toggle_auto();
 }
 
 void EditPage::def_cb(lv_event_t *e)
 {
     auto *self = static_cast<EditPage *>(lv_event_get_user_data(e));
+    self->hide_focus();
     if (self->view_.enabled && self->act_.reset) self->act_.reset(); /* dimmed (Auto on): it is already the default */
 }
 

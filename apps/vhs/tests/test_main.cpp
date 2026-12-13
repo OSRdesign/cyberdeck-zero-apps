@@ -84,7 +84,8 @@ int main(int argc, char **argv)
                   {"scenes", test_scenes},       {"movie", test_movie},         {"playaudio", test_play_audio},
                   {"drives", test_drives},         {"choosers", test_choosers},   {"exposure", test_exposure},
                   {"formats", test_formats},     {"h264", test_h264},         {"p2a", test_p2a},
-                  {"fullscreen", test_fullscreen}, {"p2c", test_p2c}, {"p2d", test_p2d}, {"p3a", test_p3a}};
+                  {"fullscreen", test_fullscreen}, {"p2c", test_p2c}, {"p2d", test_p2d}, {"p3a", test_p3a},
+                  {"p3b", test_p3b}, {"p3c", test_p3c}};
     for (const Group &g : groups) {
         if (argc > 1) {
             bool wanted = false;

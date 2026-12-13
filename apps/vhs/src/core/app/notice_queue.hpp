@@ -45,6 +45,17 @@ constexpr const char *kNoticeCannotPlay = "This video cannot be played.";
  * or the app switched after the encoder failed; it shows 5 s. */
 constexpr const char *kNoticeFellBehind = "Fell behind: new scene now in full quality";
 constexpr int kNoticeFellBehindMs = 5000;
+/* 0.6.0 (P3b): the time-lapse. The refusal for a run with a stop is timelapse.hpp's tl_refuse_text (it names the space needed). */
+constexpr const char *kNoticeNoMjpegTimelapse = "Time-lapse needs a camera that sends MJPEG.";
+constexpr const char *kNoticeTlNoFfmpeg = "Time-lapse needs FFmpeg: its libraries are missing.";
+constexpr const char *kNoticeTlNoSpace = "Disk almost full: free some space for the time-lapse."; /* red: under the disk floor */
+constexpr const char *kNoticeTlLowSpace = "Little space left: the time-lapse stops when the disk is almost full.";
+constexpr const char *kNoticeTlDiskFull = "Disk almost full: time-lapse stopped and saved."; /* red */
+constexpr const char *kNoticeTlEmpty = "No picture was taken: nothing saved.";
+constexpr const char *kNoticeTlFailed = "Time-lapse movie not made, the pictures are kept: "; /* + the reason */
+constexpr const char *kNoticeTlRecovered = "The last time-lapse was saved from its pictures.";
+constexpr const char *kNoticeTlFolder = "Time-lapse not started: the folder cannot be written.";
+constexpr const char *kNoticeTlCamera = "Stop the time-lapse to change the camera.";
 
 struct Notice {
     std::string text; /* "" = none */

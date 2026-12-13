@@ -19,6 +19,10 @@ are kept when it writes the file again.
 | `convert_to` | Convert to (0.5.0) | a target id the board offers: `h264:640x480`, `h264:1280x720`, `h264:1920x1080`, `h265:1920x1080`, `av1:1280x720` (`core/convert/targets.hpp`); the Convert page starts with it (Replace original is never remembered) | the board's default (720p; 1080p on a Pi 5 class board), not written |
 | `convert_only_charging` | Only while charging (0.5.0; battery boards only) | `true`: conversions wait while the board runs on its battery | `false`, not written |
 | `convert_note_seen` | hidden | `true`: the one line "Conversions run only while VHS is open." of the Convert page was shown | not written |
+| `timelapse_interval_s` | Time-lapse > Interval (0.6.0) | `1`, `2`, `5`, `10`, `30`, `60`, `300`, `600`, `1800` seconds; another number moves to the nearest | `5`, not written |
+| `timelapse_stop` | Time-lapse > Stop after (0.6.0) | `hand` (By hand), `10min`, `30min`, `60min`, `120min`, `100frames`, `500frames`, `1000frames`; anything else is By hand | `hand`, not written |
+| `timelapse_lock` | Time-lapse > Lock exposure and colour (0.6.0) | `true`: after the first picture of a run the camera's automatic exposure and white balance are turned off until the run ends | `false`, not written |
+| `timelapse_keep` | Time-lapse > Keep the single pictures (0.6.0) | `true`: the pictures' folder stays beside the movie | `false`, not written |
 | `self_timer_s` | Self-timer | `0` (Off), `3`, `5`, `10`; other numbers move to the nearest | `0` |
 | `split` | Split long scenes | `true` (cut at `split_mib`), `false` (one file) | `true` |
 | `output` | Playback output | Vinyl's output target: `""` Automatic, `bt:<MAC>`, `pulse:<sink>`, `alsa:<device>` | `""` |
@@ -64,6 +68,7 @@ re-enumerates.
 | `zoom` | percent, 100..1000 | Zoom |
 | `power` | the camera's menu value: `0` Off, `1` 50 Hz, `2` 60 Hz, `3` Auto | Power line |
 | `exposure` | `-2`, `-1`, `1`, `2` stops (never 0: Auto) | Exposure (applied once the picture has a brightness to measure from) |
+| `extra` (0.6.0) | an object: `{"brightness": 140, "focus_automatic_continuous": 0, "focus_absolute": 30}` | The other controls: the key is v4l2-ctl's name of the control (`brightness`, `contrast`, `saturation`, `sharpness`, `gain`, `gain_automatic`, `backlight_compensation`, `focus_absolute`, `focus_automatic_continuous`, `hue`, `horizontal_flip`, `color_effects`, ...), or `cid_` and the control's id in 8 lower-case hex digits for one VHS has no name for (`cid_00981901`); the value is the camera's own (a number, `0` / `1` for a switch, the menu value for a choice). Only changed values are written; the switches are written before the values; a value whose automatic switch stays on is not written; a value is clamped to the camera's range at every open (a menu value the camera does not list is skipped); a key for a control this camera does not report is skipped (and dropped at the next save of this camera, like the four). Keys inside `extra` that VHS does not know are kept. |
 
 The key of the camera: `vendor:product:serial`; a camera without a serial is keyed by its by-id name (`by-id:usb-...`, the
 `/dev/v4l/by-id` link without `-video-indexN`), else by its stable id (`vid:pid@usb-path`, `sys:...`). A camera is looked up under all
@@ -98,7 +103,8 @@ outputs are kept (the oldest goes first).
 |---|---|---|
 | `<folder>/.counter` | the last scene number handed out (one counter for movies and photos) | atomically, at every new name |
 | `<folder>/.locked` | the locked file names, one per line | atomically, by Lock / Unlock |
-| `<folder>/.journal/<stem>.json` | a recording's journal (`open` while recording, `closed` after the trailer, `damaged` / `repaired` after the repair at start) | at every part, at the end |
+| `<folder>/.journal/<stem>.json` | a recording's journal (`open` while recording, `closed` after the trailer, `damaged` / `repaired` after the repair at start); 0.6.0: a time-lapse's journal has `"kind": "timelapse"`, `series` (the pictures' folder), `interval_s`, `keep` and, once the movie is made, `frames`; an open one is finished at the next start (the movie made from the pictures), a `damaged` one keeps its pictures | at every part, at the end; a time-lapse at its start and at its movie |
+| `<folder>/<stem>/frame_NNNNN.jpg` | 0.6.0: a time-lapse's pictures (the camera's JPEGs, the Huffman tables added when missing); the movie `<stem>.mkv` is written as `<folder>/.<stem>.build.mkv` first, checked, then renamed | at every shot; deleted after the movie unless `timelapse_keep` |
 | `~/.config/vhs/queue.json` | the convert queue: the jobs in order (the scene, its folder, the target, Fast, Replace original, the state waiting / running / failed, a pause by the user, the reason of a failure); written atomically when a job is added, started, paused, cancelled, failed or done, not for progress; a job that was running comes back waiting from zero | atomically |
 | `<folder>/.<result>.part.mp4` | the result of a running conversion; deleted at the next start, at a cancel and at a stop; renamed to the result's name when complete, checked and synced | while a job runs |
 | `~/.cache/vhs/index.json` | the scenes' metadata cache (duration, codec, size by name + size + mtime) | when the Scenes page found new files |

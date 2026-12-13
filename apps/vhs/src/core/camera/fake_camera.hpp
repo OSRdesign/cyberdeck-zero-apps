@@ -98,9 +98,32 @@ struct FakeOptions {
     bool wb_no_auto = false; /* a camera with the temperature but no automatic switch */
     int wb_min = 2300, wb_max = 6500; /* the temperature's range the camera reports (a C270 says 0..10000) */
     int wb_auto0 = 1, wb_temp0 = 4600; /* what the camera holds when it is opened the first time (a camera left manual at 9000 K by another program) */
+    /* 0.6.0 (P3c): the other controls, listed by QUERYCTRL's enumeration (V4L2_CTRL_FLAG_NEXT_CTRL, which the fake answers for every
+     * control it has). Tokens of VHS_FAKE_CTLS (C270-like values):
+     *   focus       focus_automatic_continuous (default on; the `autofocus` option) + focus_absolute 0..250 step 5 (default 0,
+     *               inactive and refused while the automatic focus is on)
+     *   brightness  0..255 (128)      contrast 0..255 (32)      saturation 0..255 (32)      sharpness 0..255 (24)
+     *   gain        a listed gain: the exposure option's own (0..128, 64, inactive in automatic exposure), else gain 0..255 (0)
+     *   autogain    gain_automatic (default on; the gain above is inactive and refused while it is on; without `exposure`)
+     *   backlight   backlight_compensation 0..1 (0)      hue  -180..180 (0)      mirror  horizontal_flip, a switch (off)
+     *   effects     color_effects, a menu: None, Black & White, Sepia, Negative (None)
+     *   unknown     a driver's own integer 0x00981901 named "  LED1   Frequency " (0..255, 0): the page shows "LED1 Frequency"
+     *   junk        what the page must not show: a button (pan_reset), read-only, disabled, write-only (zoom_relative), a string,
+     *               an integer without a range, a menu of one entry
+     *   many        30 driver integers "Extra 1" .. "Extra 30" (the cap of kMaxControlRows)
+     *   cjk         a driver's own menu 0x00981907 named in Japanese, "画像モード", entries 標準, 鮮やか, 夜景モード (鮮やか)
+     *   longnames   the long known names: white_balance_preset, a menu Auto, Daylight, Incandescent, Fluorescent (Daylight), and
+     *               wide_dynamic_range, a switch (off), and a driver's own menu 0x00981908 with a long name, "Low Light Compensation
+     *               Mode", entries Off, Automatic, Always on (Automatic): the name is cut with dots where it does not fit
+     *   extras      board I's set: focus,brightness,contrast,saturation,sharpness,gain,backlight
+     * Without `gain` the exposure option's gain is not listed (the 0.4.0 scenes keep their four rows); it still answers when asked by
+     * id, as before. A re-enumeration (replug, forget_controls) puts them back to their defaults. */
+    bool focus = false, brightness = false, contrast = false, saturation = false, sharpness = false, gain_listed = false, autogain = false,
+         backlight = false, hue = false, mirror = false, effects = false, unknown = false, junk = false, cjk = false, longnames = false;
+    int many = 0;
 };
 
-/* "exposure,wb,zoom,power,power_auto,wb_no_auto,none": sets the control options; false on an unknown word. */
+/* "exposure,wb,zoom,power,power_auto,wb_no_auto,none" and (0.6.0) the tokens above: sets the control options; false on an unknown word. */
 bool parse_fake_ctls(const std::string &list, FakeOptions &o);
 
 class FakeCamera final : public V4l2Api {
@@ -163,6 +186,8 @@ public:
     int power_value() const;
     std::vector<std::pair<std::uint32_t, int>> ctl_history() const;
     void forget_controls();            /* back to the camera's own defaults (what a re-enumeration does) */
+    int extra_value(std::uint32_t cid) const; /* 0.6.0: one of the other controls now (focus_automatic_continuous and the
+                                                * exposure option's gain included); -1 when the camera does not have it */
     int fps_now() const;               /* the pace frames come at (15 for a C270 left at priority 1) */
 
 private:
@@ -204,6 +229,21 @@ private:
     std::vector<int> abs_hist_, gain_hist_;
     int wb_auto_ = 1, wb_temp_ = 4600, zoom_ = 100, power_ = 1; /* 0.4.0 */
     std::vector<std::pair<std::uint32_t, int>> ctl_hist_;
+    /* 0.6.0: the other controls */
+    struct XCtl {
+        std::uint32_t type = 1;      /* V4L2_CTRL_TYPE_* */
+        std::string name;
+        int min = 0, max = 0, step = 1, def = 0;
+        std::uint32_t flags = 0;     /* V4L2_CTRL_FLAG_* */
+        std::uint32_t auto_id = 0;   /* inactive and refused while this switch is on */
+        std::vector<std::string> menu;
+    };
+    std::map<std::uint32_t, XCtl> xctl_;
+    std::map<std::uint32_t, int> xval_;
+    void build_extras();
+    void reset_extras();               /* under m_ */
+    std::vector<std::uint32_t> listed_ids() const; /* under m_: every control id it has, ascending */
+    bool x_inactive(const XCtl &x) const;
 
     int fd_ = -1;
     bool streaming_ = false;

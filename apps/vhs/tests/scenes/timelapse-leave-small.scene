@@ -1,0 +1,50 @@
+# VHS 0.6.0 fix round 1 (owner decision of 2026-12-13): Esc during a running time-lapse asks first: "Stop the time-lapse and save it?"
+# with Keep going focused (the Cancel role) and Stop and save. Esc (or Keep going) closes the question and the run goes on; Stop and
+# save ends the run, its movie is made from the pictures and VHS quits.
+title VHS 0.6.0 Esc during a time-lapse: the question at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720,timelapse_interval_s=1
+env VHS_FAKE_TIMELAPSE_SPEED 4
+env VHS_FAKE_FREE_MB 8000
+
+wait 1800
+key tab
+key tab
+wait 1500
+key space
+wait 2500
+expect textpart "TIME-LAPSE "
+key esc
+wait 600
+shot 01-ask
+expect text "Stop the time-lapse and save it?"
+expect text "Keep going"
+expect text "Stop and save"
+expect key "Keep going" target
+expect key "Stop and save" target
+# Esc again is Keep going: the question goes, the run goes on
+key esc
+wait 900
+expect notext "Stop the time-lapse and save it?"
+expect text "Shot now"
+expect textpart "TIME-LAPSE "
+# Enter on the focused Keep going, the same
+key esc
+wait 600
+key enter
+wait 900
+expect notext "Stop the time-lapse and save it?"
+expect text "Shot now"
+# Stop and save: the run ends, the movie is made, VHS quits
+key esc
+wait 600
+expect text "Stop and save"
+tap "Stop and save"
+wait 2500
+expect quit

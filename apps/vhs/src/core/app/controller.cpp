@@ -289,6 +289,7 @@ void Controller::stop()
 {
     cancel_countdown(); /* brief 13: a countdown ends when the camera is released */
     finish_recording(RecStop::Released); /* hide, close, the review, SIGTERM's teardown: the file is finished first */
+    tl_end(TlEnd::Released);             /* 0.6.0: a time-lapse too (foreground only): its movie is made on the scenes worker */
     pipe_->stop();
 }
 
@@ -347,6 +348,14 @@ ModeReq Controller::choose(const std::vector<CamMode> &listed, const CamIdentity
     std::vector<std::string> flog;
     const FormatPlan fp = plan_format(listed, stored_format, &flog);
     if (s.ok && !s.yuyv_only && fp.mode.valid()) s.video = fp.mode;
+    /* 0.6.0 (P3b): Time-lapse mode streams (and shoots) the Format's size as the camera's MJPEG (the pictures are its JPEGs) */
+    ModeReq tl;
+    if (s.ok && !s.yuyv_only && fp.fmt.valid()) {
+        RecFormat f = fp.fmt;
+        f.codec = VideoCodec::Mjpeg;
+        tl = format_mode(f, EncKind::Copy, listed);
+        if (tl.fourcc != kMJPG) tl = ModeReq();
+    }
     for (const std::string &l : flog) std::fprintf(stderr, "[vhs] format: %s\n", l.c_str());
     std::fprintf(stderr, "[vhs] format: %s (%s%s%s) records from %s%s%s\n", fp.fmt.label().c_str(), enc_kind_name(fp.enc),
                  fp.plan.ffname.empty() ? "" : ", ", fp.plan.ffname.c_str(), fp.mode.valid() ? mode_text(fp.mode).c_str() : "nothing",
@@ -360,6 +369,8 @@ ModeReq Controller::choose(const std::vector<CamMode> &listed, const CamIdentity
     for (const CamMode &m : listed)
         if (m.fourcc == kYUYV && m.has_fps(30)) cam_sizes_.yuyv.push_back(Size{m.w, m.h});
     listed_ = listed;
+    tl_mode_ = tl;
+    if (s.ok && tl_preview_.load() && tl.valid()) return tl;
     /* the owner's decision (2026-11-15): Video mode previews the Video size stream, Photo mode the Photo size (Instant)
      * or the Light stream; a camera without an MJPEG Video size keeps the preview */
     if (s.ok && video_preview_.load() && s.video.valid()) return s.video;
@@ -444,7 +455,7 @@ Snapshot Controller::step(std::int64_t now_ms)
             finder_->prefer(st.camera_id);
         }
     }
-    scan_cameras_step(now_ms, cam_open && !rec_ && !timer_.active());
+    scan_cameras_step(now_ms, cam_open && !rec_ && !timer_.active() && !tl_);
     s.cameras = static_cast<int>(cams_.size());
     s.camera_label = cam.key.empty() ? std::string() : camera_label_of(cam.key);
     /* notices */
@@ -465,6 +476,7 @@ Snapshot Controller::step(std::int64_t now_ms)
         }
     }
     rec_step(now_ms, cam, s);
+    tl_step(now_ms, cam, s); /* 0.6.0 */
     play_step();
     convert_pump(false); /* 0.5.0: the queue's toasts, and the scenes list's marks */
     s.notice = notices_.current(now_ms);
@@ -481,12 +493,16 @@ Snapshot Controller::step(std::int64_t now_ms)
 
 void Controller::toggle_capture_mode()
 {
-    if (timer_.active() || rec_) return; /* dimmed during the countdown; "Photo now" while recording */
-    capture_mode_ = capture_mode_ == CaptureMode::Photo ? CaptureMode::Video : CaptureMode::Photo;
+    if (timer_.active() || rec_ || timelapse_busy()) return; /* dimmed during the countdown; "Photo now" / "Shot now" while recording */
+    /* 0.6.0: Photo, Video, Time-lapse, Photo ... */
+    capture_mode_ = capture_mode_ == CaptureMode::Photo ? CaptureMode::Video
+                    : capture_mode_ == CaptureMode::Video ? CaptureMode::Timelapse : CaptureMode::Photo;
     video_preview_ = capture_mode_ == CaptureMode::Video;
+    tl_preview_ = capture_mode_ == CaptureMode::Timelapse;
     pipe_->capture().rechoose(); /* the stream follows the mode (switched in place; the last picture stays meanwhile) */
-    std::fprintf(stderr, "[vhs] mode: %s, the %s streams\n", capture_mode_ == CaptureMode::Video ? "Video" : "Photo",
-                 capture_mode_ == CaptureMode::Video ? "Video size" : "Photo preview");
+    std::fprintf(stderr, "[vhs] mode: %s, the %s streams\n",
+                 capture_mode_ == CaptureMode::Video ? "Video" : capture_mode_ == CaptureMode::Timelapse ? "Time-lapse" : "Photo",
+                 capture_mode_ == CaptureMode::Photo ? "Photo preview" : "Video size");
 }
 
 /* ------------------------------------------------------------------------------------------------ the photo */
@@ -507,6 +523,11 @@ void Controller::release_hold()
 
 void Controller::shutter(std::int64_t now_ms)
 {
+    if (tl_ || (capture_mode_ == CaptureMode::Timelapse && !rec_)) { /* 0.6.0: the red button starts and stops a run */
+        if (tl_) timelapse_stop();
+        else timelapse_start(now_ms);
+        return;
+    }
     if (rec_ || capture_mode_ == CaptureMode::Video) { /* the red button: start or stop a scene (brief 6.8, 12.3) */
         record(now_ms);
         return;
@@ -889,6 +910,11 @@ std::uint64_t Controller::free_bytes(const std::string &folder) const
 
 void Controller::record(std::int64_t now_ms)
 {
+    if (tl_) { /* 0.6.0: R stops a time-lapse (it asks nothing) */
+        timelapse_stop();
+        return;
+    }
+    if (tl_saving_) return;
     if (rec_) {
         if (!rec_->stopping) stop_recording(RecStop::User, false); /* it asks nothing (canvas) */
         return;
@@ -1295,7 +1321,8 @@ void Controller::startup_repair()
     /* brief 6.3: every open journal repaired on the scenes worker at start; FFmpeg is loaded only when one is open
      * (brief 3.3 rule 4) */
     const std::string folder = folder_;
-    worker_.post([this, folder]() -> std::function<void()> {
+    const std::uint64_t split = store_.get().split ? static_cast<std::uint64_t>(store_.get().split_mib) << 20 : 0;
+    worker_.post([this, folder, split]() -> std::function<void()> {
         const int open = open_journal_count(posix_file_ops(), folder);
         int repaired = 0, damaged = 0;
         if (open > 0) {
@@ -1312,9 +1339,26 @@ void Controller::startup_repair()
                              repaired, damaged);
             }
         }
+        /* 0.6.0 (P3b): a time-lapse VHS did not end (a kill, a power cut): its movie is made from the pictures now */
+        std::vector<TlBuild> tl_done;
+        const std::vector<std::string> series = tl_open_series(posix_file_ops(), folder);
+        if (!series.empty()) {
+            std::string why;
+            const AvLibs *av = cfg_.av ? cfg_.av : real_av_libs(&why);
+            if (!av) std::fprintf(stderr, "[vhs] time-lapse: %zu left open, no FFmpeg: %s\n", series.size(), why.c_str());
+            else
+                for (const std::string &stem : series) tl_done.push_back(tl_finish(posix_file_ops(), *av, folder, stem, split));
+        }
         int movies = 0, photos = 0;
         count_scenes(posix_file_ops(), folder, movies, photos);
-        return [this, movies, photos] { scene_count_ = movies + photos; };
+        return [this, movies, photos, tl_done] {
+            scene_count_ = movies + photos;
+            tl_ready_ = true;
+            for (const TlBuild &b : tl_done) {
+                if (b.ok) notices_.push(Notice{kNoticeTlRecovered, false});
+                else if (!b.empty) notices_.push(Notice{std::string(kNoticeTlFailed) + b.error + ".", false});
+            }
+        };
     });
 }
 
@@ -2219,6 +2263,10 @@ bool Controller::select_camera(const std::string &key)
 {
     if (rec_ || timer_.active()) {
         notices_.push(Notice{rec_ ? "Stop the recording to change the camera." : "Cancel the self-timer to change the camera.", false});
+        return false;
+    }
+    if (timelapse_busy()) { /* 0.6.0 */
+        notices_.push(Notice{kNoticeTlCamera, false});
         return false;
     }
     if (cams_.empty()) refresh_cameras();

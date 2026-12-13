@@ -39,7 +39,45 @@ int wb_shown(const BasicControls &c)
     return std::max(wb_lo(c), std::min(wb_hi(c), c.wb_temp.value));
 }
 
+/* A value for one of the other controls: a number on its range and step, a switch 0 / 1, a menu value the camera lists (ok false
+ * otherwise). */
+int extra_fit(const ExtraCtl &e, int v, bool &ok)
+{
+    ok = true;
+    switch (e.kind) {
+    case ExtraKind::Number: return snap(v, e.q.min, e.q.max, e.q.step, e.q.min);
+    case ExtraKind::Switch: return v != 0 ? 1 : 0;
+    case ExtraKind::Menu:
+        for (const MenuEntry &m : e.menu)
+            if (m.value == v) return v;
+        ok = false;
+        return v;
+    }
+    ok = false;
+    return v;
+}
+
 } // namespace
+
+int extra_small_step(const CtlQuery &q)
+{
+    const long long range = static_cast<long long>(q.max) - q.min;
+    const int st = std::max(1, q.step);
+    long long n = 1;
+    for (long long base = 1; base <= 1000000000LL; base *= 10) {
+        bool done = false;
+        for (int m : {1, 2, 5}) {
+            n = base * m;
+            if (range / n <= 64) {
+                done = true;
+                break;
+            }
+        }
+        if (done) break;
+    }
+    const long long s = std::max<long long>(st, (n + st - 1) / st * st);
+    return static_cast<int>(std::min<long long>(s, 1 << 30));
+}
 
 std::vector<CtlWrite> writes_for(const SavedControls &s, const BasicControls &caps)
 {
@@ -58,6 +96,25 @@ std::vector<CtlWrite> writes_for(const SavedControls &s, const BasicControls &ca
                 w.push_back({kCidPowerLineFrequency, v});
                 break;
             }
+    }
+    /* 0.6.0: the other controls, the automatic switches first */
+    auto after = [&](std::uint32_t cid) {
+        auto it = s.extra.find(cid);
+        if (it != s.extra.end()) return it->second;
+        const ExtraCtl *e = caps.find_extra(cid);
+        return e ? e->q.value : 0;
+    };
+    for (int pass = 0; pass < 2; ++pass) {
+        for (const auto &kv : s.extra) {
+            if (extra_is_auto(kv.first) != (pass == 0)) continue;
+            const ExtraCtl *e = caps.find_extra(kv.first);
+            if (!e) continue;
+            const std::uint32_t a = pass == 1 ? extra_auto_of(kv.first) : 0;
+            if (a && caps.find_extra(a) && after(a) != 0) continue; /* its switch stays on: the camera ignores the value */
+            bool ok = true;
+            const int v = extra_fit(*e, kv.second, ok);
+            if (ok) w.push_back({kv.first, v});
+        }
     }
     return w;
 }
@@ -80,6 +137,7 @@ bool parse_saved_controls(const std::string &list, SavedControls &out)
         else if (k == "zoom") out.zoom = n;
         else if (k == "power") out.power = n;
         else if (k == "exposure" && n != 0) out.exposure = std::max(kStopMin, std::min(kStopMax, n));
+        else if (const std::uint32_t cid = extra_cid_of_key(k)) out.extra[cid] = n;
         else ok = false;
     }
     return ok;
@@ -120,6 +178,21 @@ void ControlsModel::configure(const BasicControls &caps, bool exposure_ok, const
     u_wb_k_.reset();
     u_zoom_.reset();
     u_power_.reset();
+    xnow_.clear();
+    xuser_.clear();
+    for (const ExtraCtl &e : caps.extra) xnow_[e.cid] = e.q.value;
+    if (saved) {
+        for (const auto &kv : saved->extra) {
+            const ExtraCtl *e = caps.find_extra(kv.first);
+            if (!e) continue;
+            bool ok = true;
+            const int v = extra_fit(*e, kv.second, ok);
+            if (!ok) continue;
+            xnow_[kv.first] = v;
+            xuser_[kv.first] = v;
+        }
+    }
+    build_extra_rows();
     if (!saved) return;
     if (saved->exposure && exposure_ok) exposure_ = clamp_stop(*saved->exposure);
     if (caps.has_wb()) {
@@ -155,6 +228,249 @@ void ControlsModel::refresh(const BasicControls &caps)
     if (!u_wb_k_ && caps.has_wb()) wb_k_ = wb_shown(caps);
     if (!u_zoom_ && caps.zoom.present) zoom_ = caps.zoom.value;
     if (!u_power_ && caps.power.present) power_ = caps.power.value;
+    for (const ExtraCtl &e : caps.extra)
+        if (!xuser_.count(e.cid)) xnow_[e.cid] = e.q.value;
+    build_extra_rows();
+}
+
+void ControlsModel::build_extra_rows()
+{
+    std::vector<const ExtraCtl *> list;
+    for (const ExtraCtl &e : caps_.extra) {
+        /* a switch that governs a number shown is that number's Auto, not a row */
+        if (e.kind == ExtraKind::Switch && extra_is_auto(e.cid)) {
+            bool governs = false;
+            for (const ExtraCtl &m : caps_.extra)
+                governs = governs || (m.kind == ExtraKind::Number && extra_auto_of(m.cid) == e.cid);
+            if (governs) continue;
+        }
+        list.push_back(&e);
+    }
+    std::stable_sort(list.begin(), list.end(), [](const ExtraCtl *a, const ExtraCtl *b) {
+        const int ra = extra_rank(a->cid), rb = extra_rank(b->cid);
+        return ra != rb ? ra < rb : a->cid < b->cid;
+    });
+    const int room = std::max(0, kMaxControlRows - static_cast<int>(rows().size()));
+    xrows_.clear();
+    x_left_out_ = 0;
+    for (const ExtraCtl *e : list) {
+        if (static_cast<int>(xrows_.size()) >= room) {
+            ++x_left_out_;
+            continue;
+        }
+        ExtraRow r;
+        r.cid = e->cid;
+        r.kind = e->kind;
+        r.label = extra_label(*e);
+        if (e->kind == ExtraKind::Number) {
+            const std::uint32_t a = extra_auto_of(e->cid);
+            const ExtraCtl *ac = a ? caps_.find_extra(a) : nullptr;
+            if (ac && ac->kind == ExtraKind::Switch) r.auto_cid = a;
+        }
+        xrows_.push_back(r);
+    }
+}
+
+int ControlsModel::xnow(std::uint32_t cid) const
+{
+    auto it = xnow_.find(cid);
+    if (it != xnow_.end()) return it->second;
+    const ExtraCtl *e = caps_.find_extra(cid);
+    return e ? e->q.value : 0;
+}
+
+const ControlsModel::ExtraRow *ControlsModel::extra_row(std::uint32_t cid) const
+{
+    for (const ExtraRow &r : xrows_)
+        if (r.cid == cid) return &r;
+    return nullptr;
+}
+
+bool ControlsModel::extra_has_auto(std::uint32_t cid) const
+{
+    const ExtraRow *r = extra_row(cid);
+    return r && r->auto_cid != 0;
+}
+
+bool ControlsModel::extra_auto_on(std::uint32_t cid) const
+{
+    const ExtraRow *r = extra_row(cid);
+    return r && r->auto_cid != 0 && xnow(r->auto_cid) != 0;
+}
+
+int ControlsModel::extra_value(std::uint32_t cid) const
+{
+    /* a greyed number that is not on its own Auto (Gain while an Exposure stop drives it, a value the camera marks inactive) shows
+     * what the camera holds, not the number kept for when it is live again (0.6.0 release, board test: "Gain 0" while the camera was
+     * at 255) */
+    const ExtraRow *r = extra_row(cid);
+    const ExtraCtl *e = caps_.find_extra(cid);
+    if (r && e && r->kind == ExtraKind::Number && extra_inactive(cid) && !extra_auto_on(cid)) return e->q.value;
+    return xnow(cid);
+}
+
+bool ControlsModel::extra_inactive(std::uint32_t cid) const
+{
+    const ExtraRow *r = extra_row(cid);
+    const ExtraCtl *e = caps_.find_extra(cid);
+    if (!r || !e) return true;
+    if (cid == kCidGainCtl && exposure_ok_ && exposure_ != 0) return true; /* the stops drive the gain (exposure.hpp) */
+    if (r->auto_cid) return xnow(r->auto_cid) != 0; /* the switch is the control's own word, at once */
+    return e->q.inactive;
+}
+
+bool ControlsModel::extra_row_dimmed(std::uint32_t cid) const
+{
+    const ExtraRow *r = extra_row(cid);
+    if (!r) return true;
+    if (r->auto_cid) return false; /* its page has the Auto switch */
+    return extra_inactive(cid);
+}
+
+std::string ControlsModel::extra_value_text(std::uint32_t cid) const
+{
+    const ExtraRow *r = extra_row(cid);
+    const ExtraCtl *e = caps_.find_extra(cid);
+    if (!r || !e) return "";
+    const int v = xnow(cid);
+    switch (r->kind) {
+    case ExtraKind::Number: return extra_auto_on(cid) ? "Auto" : std::to_string(extra_value(cid));
+    case ExtraKind::Switch: return v ? "On" : "Off";
+    case ExtraKind::Menu:
+        for (const MenuEntry &m : e->menu)
+            if (m.value == v) return m.name;
+        return std::to_string(v);
+    }
+    return "";
+}
+
+ControlsModel::Range ControlsModel::extra_range(std::uint32_t cid) const
+{
+    const ExtraCtl *e = caps_.find_extra(cid);
+    if (!e) return {};
+    return {e->q.min, e->q.max};
+}
+
+std::string ControlsModel::extra_range_text(std::uint32_t cid) const
+{
+    const ExtraCtl *e = caps_.find_extra(cid);
+    if (!e || e->kind != ExtraKind::Number) return "";
+    return std::to_string(e->q.min) + " to " + std::to_string(e->q.max) + ", camera default " + std::to_string(e->q.def);
+}
+
+std::vector<int> ControlsModel::extra_deltas(std::uint32_t cid) const
+{
+    const ExtraCtl *e = caps_.find_extra(cid);
+    if (!e || e->kind != ExtraKind::Number || !extra_row(cid)) return {};
+    const int s = extra_small_step(e->q);
+    return {-s, s};
+}
+
+int ControlsModel::extra_big_step(std::uint32_t cid) const
+{
+    const ExtraCtl *e = caps_.find_extra(cid);
+    if (!e || e->kind != ExtraKind::Number) return 0;
+    const long long b = 5LL * extra_small_step(e->q);
+    return static_cast<int>(std::min<long long>(b, 1 << 30));
+}
+
+bool ControlsModel::extra_at_min(std::uint32_t cid) const
+{
+    const ExtraCtl *e = caps_.find_extra(cid);
+    return e && e->kind == ExtraKind::Number && xnow(cid) <= e->q.min;
+}
+
+bool ControlsModel::extra_at_max(std::uint32_t cid) const
+{
+    const ExtraCtl *e = caps_.find_extra(cid);
+    return e && e->kind == ExtraKind::Number && xnow(cid) >= e->q.max;
+}
+
+std::vector<MenuEntry> ControlsModel::extra_menu(std::uint32_t cid) const
+{
+    const ExtraCtl *e = caps_.find_extra(cid);
+    return e && e->kind == ExtraKind::Menu ? e->menu : std::vector<MenuEntry>();
+}
+
+std::vector<CtlWrite> ControlsModel::extra_step(std::uint32_t cid, int delta)
+{
+    std::vector<CtlWrite> w;
+    const ExtraRow *r = extra_row(cid);
+    const ExtraCtl *e = caps_.find_extra(cid);
+    if (!r || !e || r->kind != ExtraKind::Number || delta == 0 || extra_inactive(cid)) return w;
+    const long long want = static_cast<long long>(xnow(cid)) + delta;
+    const int clamped = static_cast<int>(std::max<long long>(e->q.min, std::min<long long>(e->q.max, want)));
+    const int v = snap(clamped, e->q.min, e->q.max, e->q.step, e->q.min);
+    if (v == xnow(cid)) return w;
+    xnow_[cid] = v;
+    xuser_[cid] = v;
+    w.push_back({cid, v});
+    return w;
+}
+
+std::vector<CtlWrite> ControlsModel::extra_set_auto(std::uint32_t cid, bool on)
+{
+    std::vector<CtlWrite> w;
+    const ExtraRow *r = extra_row(cid);
+    const ExtraCtl *e = caps_.find_extra(cid);
+    if (!r || !e || !r->auto_cid || on == extra_auto_on(cid)) return w;
+    const std::uint32_t a = r->auto_cid;
+    xnow_[a] = on ? 1 : 0;
+    xuser_[a] = on ? 1 : 0;
+    w.push_back({a, on ? 1 : 0});
+    if (!on) { /* manual: the value the user last set (else the camera's) goes back in, so the picture does not jump */
+        const int v = snap(std::max(e->q.min, std::min(e->q.max, xnow(cid))), e->q.min, e->q.max, e->q.step, e->q.min);
+        xnow_[cid] = v;
+        xuser_[cid] = v;
+        w.push_back({cid, v});
+    }
+    return w;
+}
+
+std::vector<CtlWrite> ControlsModel::extra_set(std::uint32_t cid, int value)
+{
+    std::vector<CtlWrite> w;
+    const ExtraRow *r = extra_row(cid);
+    const ExtraCtl *e = caps_.find_extra(cid);
+    if (!r || !e || r->kind == ExtraKind::Number || extra_inactive(cid)) return w;
+    bool ok = true;
+    const int v = extra_fit(*e, value, ok);
+    if (!ok || v == xnow(cid)) return w;
+    xnow_[cid] = v;
+    xuser_[cid] = v;
+    w.push_back({cid, v});
+    return w;
+}
+
+std::vector<CtlWrite> ControlsModel::extra_reset(std::uint32_t cid)
+{
+    std::vector<CtlWrite> w;
+    const ExtraRow *r = extra_row(cid);
+    const ExtraCtl *e = caps_.find_extra(cid);
+    if (!r || !e) return w;
+    bool ok = true;
+    const int def = extra_fit(*e, e->q.def, ok);
+    if (r->auto_cid) {
+        /* the value first (the camera still takes it while it is manual), then the switch back to its default */
+        const ExtraCtl *ac = caps_.find_extra(r->auto_cid);
+        const bool manual_now = !extra_auto_on(cid);
+        if (ok && manual_now && !(cid == kCidGainCtl && exposure_ok_ && exposure_ != 0)) w.push_back({cid, def});
+        if (ok) xnow_[cid] = def;
+        xuser_.erase(cid);
+        if (ac) {
+            const int adef = ac->q.def != 0 ? 1 : 0;
+            w.push_back({r->auto_cid, adef});
+            xnow_[r->auto_cid] = adef;
+            xuser_.erase(r->auto_cid);
+        }
+        return w;
+    }
+    const bool greyed = extra_inactive(cid);
+    xuser_.erase(cid);
+    if (!ok) return w;
+    if (!greyed) w.push_back({cid, def}); /* a greyed control refuses writes: what it holds is read again */
+    xnow_[cid] = greyed ? e->q.value : def;
+    return w;
 }
 
 bool ControlsModel::available(CtlId id) const
@@ -170,7 +486,8 @@ bool ControlsModel::available(CtlId id) const
 
 bool ControlsModel::any() const
 {
-    return available(CtlId::Exposure) || available(CtlId::WhiteBalance) || available(CtlId::Zoom) || available(CtlId::PowerLine);
+    return available(CtlId::Exposure) || available(CtlId::WhiteBalance) || available(CtlId::Zoom) || available(CtlId::PowerLine) ||
+           !xrows_.empty();
 }
 
 std::vector<CtlId> ControlsModel::rows() const
@@ -373,6 +690,12 @@ std::vector<CtlWrite> ControlsModel::reset_all()
         std::vector<CtlWrite> w = reset(id);
         all.insert(all.end(), w.begin(), w.end());
     }
+    const std::vector<ExtraRow> rows = xrows_; /* 0.6.0: the other controls too */
+    for (const ExtraRow &r : rows) {
+        std::vector<CtlWrite> w = extra_reset(r.cid);
+        all.insert(all.end(), w.begin(), w.end());
+    }
+    xuser_.clear(); /* a change of a control the cap left out goes too */
     return all;
 }
 
@@ -391,6 +714,17 @@ SavedControls ControlsModel::saved() const
     }
     if (caps_.has_zoom() && u_zoom_ && *u_zoom_ != caps_.zoom.def) s.zoom = *u_zoom_;
     if (caps_.has_power() && u_power_ && *u_power_ != caps_.power.def) s.power = *u_power_;
+    /* 0.6.0: the other controls the user set off their camera default; a value under an automatic switch only while it is manual */
+    for (const auto &kv : xuser_) {
+        const ExtraCtl *e = caps_.find_extra(kv.first);
+        if (!e) continue;
+        bool ok = true;
+        const int def = extra_fit(*e, e->q.def, ok);
+        if (ok && kv.second == def) continue;
+        const std::uint32_t a = extra_auto_of(kv.first);
+        if (a && caps_.find_extra(a) && xnow(a) != 0) continue;
+        s.extra[kv.first] = kv.second;
+    }
     return s;
 }
 

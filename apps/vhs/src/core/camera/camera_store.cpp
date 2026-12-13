@@ -83,6 +83,16 @@ SavedControls parse_entry(const json::Value &e)
     if (num_int(e.get("zoom"), 100, 1000, n)) s.zoom = n;
     if (num_int(e.get("power"), 0, 3, n)) s.power = n;
     if (num_int(e.get("exposure"), -2, 2, n) && n != 0) s.exposure = n;
+    /* 0.6.0 (P3c): the other controls, by their key (basic_controls.hpp extra_key); a key or a value VHS does not understand is kept
+     * in the file and not used */
+    if (const json::Value *x = e.get("extra")) {
+        if (x->is_obj()) {
+            for (const auto &kv : x->obj) {
+                const std::uint32_t cid = extra_cid_of_key(kv.first);
+                if (cid && num_int(&kv.second, -2147483647, 2147483647, n)) s.extra[cid] = n;
+            }
+        }
+    }
     return s;
 }
 
@@ -100,6 +110,15 @@ void fill_entry(json::Value &e, const std::string &name, const SavedControls &s)
     put("zoom", s.zoom);
     put("power", s.power);
     put("exposure", s.exposure);
+    /* 0.6.0: "extra": the keys VHS knows are written from `s`; a key it does not understand stays as it was */
+    json::Value x = json::Value::object();
+    if (const json::Value *old = e.get("extra"))
+        if (old->is_obj())
+            for (const auto &kv : old->obj)
+                if (!extra_cid_of_key(kv.first)) x.set(kv.first, kv.second);
+    for (const auto &kv : s.extra) x.set(extra_key(kv.first), json::Value::number(kv.second));
+    if (!x.obj.empty()) e.set("extra", x);
+    else e.erase("extra");
 }
 
 } // namespace

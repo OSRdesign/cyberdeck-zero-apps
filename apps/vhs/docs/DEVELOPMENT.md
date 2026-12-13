@@ -133,6 +133,71 @@ targets are 56 px at 720 and never under the launcher's TARGET. Below 720 the si
   hidden; lifecycle) were added by the design QA pass. The Convert page logs `[vhs] convert controls:` with the drawn size of each chip and of the Convert button.
   `fit_dialog_buttons` (`ui/vhs_app_convert.cpp`) sizes a toolkit dialog's buttons to their text.
 
+## Time-lapse (0.6.0, P3b)
+
+- `src/core/timelapse/timelapse.*` (pure, LVGL-free): the intervals and the stop rules with their Settings ids, `TlSchedule` (shot k due at k intervals in "run ms";
+  a late shot is not made up; "Shot now" counts without moving the schedule), the sleep and wake rules (`tl_should_sleep`: interval 30 s and more, the next shot more
+  than 3 s away; `tl_should_wake`: 1.5 s before it), the space (`tl_space`: a run with a stop needs twice its pictures above the floor, by hand a warning under 100 MB;
+  `tl_disk_stop` during a run), every word of boards A to H (`tl_ready_note`, `tl_setup_note` / `tl_setup_lines`, `tl_running_note`, `tl_saved_text`, `tl_refuse_text`, the
+  `kTl*` table) and the pictures' names. `series.*`: the files: `tl_write_picture`, `tl_list_pictures`, `tl_finish` (the movie: MJPEG copied into `MkvMuxer` at 30 fps,
+  pts = frame x 1000 / 30, a part per `split_due` (D32), written as `.<stem>.build.mkv`, every part's packets counted again with libavformat before it is renamed, then
+  the journal closed with its frames, then the pictures deleted unless `keep`; a failure leaves the pictures and marks the journal `damaged`), `tl_open_series`.
+- The journal (`record/journal.*`) gains `kind: "timelapse"`, `series`, `frames`, `interval_s`, `keep`; `repair_open_journals` and `open_journal_count` skip a time-lapse;
+  `journal_marks` gives the Scenes list its frames (`SceneEntry::tl_frames`, "TIME-LAPSE - N frames - " first in the meta line).
+- The capture thread (`camera/capture.*`): `set_asleep(true)` stops the stream between shots (STREAMOFF, buffers released, `CaptureStatus::asleep`; the state stays
+  Streaming), `set_asleep(false)` starts it again in place; a loss while asleep counts as a loss. `set_lock(true)` switches the automatic exposure to Manual and the
+  automatic white balance off (the camera keeps the values it had), `set_lock(false)` brings both back; `close_device` unlocks.
+- The Controller (`app/controller_timelapse.cpp`): Time-lapse is `CaptureMode::Timelapse` (Tab: Photo, Video, Time-lapse); its stream is the Format's size as MJPEG
+  (`tl_mode_` in `choose()`, invalid without MJPEG). A picture goes through the photo slot (`request_photo` with the warm-up), the scenes worker writes it; the end
+  (`tl_end`: by hand, the stop, `CameraLost`, `DiskFull`, `Released` from `stop()`) posts `tl_finish` after the last picture's job (the worker runs in order); nothing waits
+  for it on the UI thread (a hidden VHS keeps building; a close joins the worker after its last job). `startup_repair` finishes an open series with the recordings' repair. Snapshot: `tl_*`.
+- UI: `ui/capture_page.*` (the `tl_*` places of `core/layout/capture_layout.*`: four buttons in the column, the shutter, then the gaps giving way; the Settings row split
+  in the portrait rows and in the Square class, whose mode buttons are Photo | Video over Time-lapse), `ui/vhs_app_timelapse.cpp` (the set-up page: Interval and Stop after
+  open their pick lists, Lock and Keep are `PageRow::Switch` rows; the saved dialog; the Esc question of a run, `tl_leave_`, a `BehindDialog`
+  with a title only), Settings' last row "Time-lapse". `stop()` (hidden, the launcher's close) stops and saves without asking.
+- **Test hooks** (the fake camera only): `VHS_FAKE_TIMELAPSE_SPEED=N` (`ControllerConfig::fake_tl_speed`): the run's clock goes N times faster (the intervals, the stops,
+  "Next shot in"; the camera's 1.5 s wake stays real time). `VHS_SET timelapse_interval_s=30,timelapse_stop=10min,timelapse_lock=1,timelapse_keep=1`; `VHS_FAKE_FREE_MB` for the
+  disk rules.
+- Tests: `tests/test_p3b.cpp` (group `p3b`: the schedule on a simulated clock, sleep and wake, the space, the words, the settings keys, the journal, `tl_finish` on files
+  with the build box's FFmpeg, the Controller on the fake camera: a run by hand, Shot now, asleep and awake at 30 s, unplugged, the disk guard, the lock, `stop()`, a
+  kill's leftovers, a YUYV-only camera). Scenes `timelapse-ready`, `timelapse-setup`, `timelapse-run`, `timelapse-asleep`, `timelapse-disk`, `timelapse-leave` (each also `-small`,
+  `-narrow`; the main ones carry `allow-small` for the 69 px column buttons at 640x480, accepted by the owner: docs/decisions.md "P3b") and
+  `lifecycle-timelapse` (800x480, the harness's launcher: hide, show, close during a run).
+
+## The other camera controls (0.6.0, P3c)
+
+- `src/core/camera/basic_controls.*`: after the four, `query_basic_controls` walks the camera's controls with `V4L2_CTRL_FLAG_NEXT_CTRL` (guarded: ids must grow, 512
+  at most) into `BasicControls::extra` (`ExtraCtl`: id, kind Number / Switch / Menu, the driver's name trimmed, `CtlQuery`, the menu's entries). Kept: the user and camera
+  classes, INTEGER (max > min), BOOLEAN, MENU and INTEGER_MENU (two entries at least, 64 at most); left out: DISABLED, READ_ONLY, WRITE_ONLY, buttons, strings, the
+  compound types, and the controls VHS handles itself or that make no sense on the page (`excluded()`: the white balance pair, power line, zoom, the exposure controls,
+  the relative and speed controls, the 3A locks, focus start / stop / status, the orientation). The table `kKnown` gives the page's word (`extra_label`), the
+  `cameras.json` key (`extra_key`: v4l2-ctl's name, else `cid_<8 hex>`) and the order (`extra_rank`: board I's Focus, Brightness, Contrast, Saturation, Sharpness,
+  Gain, Backlight first, then Hue and the rest, then a driver's own by id). `kPairs` ties a value to its automatic switch (focus, gain, hue, brightness).
+  `extra_controls_log` is the log line "controls: more: ...".
+- `src/core/camera/controls_model.*` (pure): `extra_rows()` (an automatic switch whose value is present is the value's Auto, not a row; `kMaxControlRows` = 24 rows with
+  the four, `extra_left_out()`), the texts, `extra_small_step` (the smallest of 1, 2, 5 x 10^k that gives at most 64 steps, on the camera's grid; the big step is five),
+  `extra_step` / `extra_set_auto` / `extra_set` / `extra_reset`, greyed (`extra_inactive`: a pair's value while its switch is on, Gain while an Exposure stop is on,
+  else the camera's INACTIVE flag; `extra_row_dimmed` for the latter two). `SavedControls::extra` (id to value); `saved()` holds only what the user set off the camera
+  default; `writes_for` writes the switches first, skips a value whose switch stays on, clamps numbers, skips a menu value the camera does not list.
+- `camera_store.*`: an entry's `"extra"` object (`extra_key` names; unknown keys and bad values kept). `capture.cpp`: the saved writes at open as before; a written
+  gain becomes the gain the Exposure stops give back (`gain_was`); `restore_found_controls` gives the others back as found too (switches first).
+- Controller: `ControlRow` gains `cid`, `kind`, `dimmed`, `on`; `control_rows()` is Exposure, White balance, Zoom, the others, Power line (board I);
+  `controls_extra_step / _auto / _set / _reset` apply and save at once.
+- UI (`ui/vhs_app_controls.cpp`): row ids `x<8 hex>`; a Number opens `EditPage` (`edit_cid_`, two buttons, `EditView::long_range` puts the range line "0 to 255, camera
+  default 128" under the name at every size: `EditIn::long_range` in `core/layout/edit_layout.*`), a Menu the Power line pick list (`pick_cid_`), a Switch flips in the
+  list (`PageRow::Switch`). With `VHS_FAKE` and `VHS_DEBUG_EDIT` a one-pixel label on the list says "switches Mirror on - dimmed Gain" for the scenes (only when a
+  switch or a dimmed row is there).
+- **Fake camera** (`VHS_FAKE_CTLS`, `fake_camera.hpp`): `focus` (focus_absolute 0..250 step 5 and continuous autofocus, on), `brightness` (0..255, 128), `contrast`,
+  `saturation` (0..255, 32), `sharpness` (0..255, 24), `gain` (lists the gain: with `exposure` it is the exposure's gain, inactive while the exposure is automatic; alone
+  0..255), `autogain` (gain_automatic, on, with the gain), `backlight` (0..1), `hue` (-180..180), `mirror` (horizontal_flip), `effects` (color_effects: None, Black &
+  White, Sepia, Negative), `unknown` (a driver's own "  LED1   Frequency "), `junk` (a button, read-only, disabled, write-only, string, no-range and one-entry
+  controls: all left out), `many` (30 driver controls "Extra 1".."Extra 30": the cap), `extras` (focus, brightness, contrast, saturation, sharpness, gain, backlight),
+  `none` (clears every token). Without `gain` the exposure's gain is not enumerated, so the 0.4.0 scenes keep their four rows. Values reset at a replug.
+  `VHS_FAKE_CAMCTL` takes the keys (`brightness=140,focus_automatic_continuous=0,focus_absolute=30`).
+- Tests: `tests/test_p3c.cpp` (group `p3c`: discovery and what is left out, the names and keys, the pairs and greyed values, Gain under a stop, step and clamp, switches
+  and menus, the cap, `writes_for` and `saved`, a 0.4.0 file and unknown keys, the capture thread at open / re-enumeration / stop, the Controller, the edit page's
+  geometry with the long range line at every size). Scenes `camera-controls-more` (also `-small`, `-narrow`).
+
 ## Build and test
 
 ```sh

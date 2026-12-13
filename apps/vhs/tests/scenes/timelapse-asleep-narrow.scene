@@ -1,0 +1,38 @@
+# VHS 0.6.0 P3b (board E): every 30 s the camera sleeps between shots: after the first picture the stream stops, the last picture is dimmed
+# under "Camera asleep / Wakes 1.5 s before the shot", "Next shot in N s" counts down; Space stops the run and the movie is made (OK closes
+# the dialog).
+title VHS 0.6.0 P3b a time-lapse with the camera asleep (board E) at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720,timelapse_interval_s=30
+env VHS_FAKE_FREE_MB 8000
+
+wait 1800
+key tab
+key tab
+wait 1500
+key space
+wait 3000
+shot 01-asleep
+expect textpart "Camera asleep"
+expect textpart "Wakes 1.5 s before the shot"
+expect textpart "TIME-LAPSE 00:00:0"
+expect text "1 frame"
+@640x480,800x480,480x800,480x640,480x320,320x480 expect textpart "Next shot in 2"
+@640x480,800x480,480x800,480x640,480x320,320x480 expect textpart "The last picture is not shown while the camera sleeps."
+key space
+wait 3000
+shot 02-saved
+expect text "Time-lapse saved"
+expect textpart "1 frame in a movie of under 1 s"
+key enter
+wait 800
+expect notext "Time-lapse saved"
+expect text "Set up"
+key esc
+expect quit

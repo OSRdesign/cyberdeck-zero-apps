@@ -87,6 +87,23 @@ CaptureLayout capture_layout(const CaptureLayoutIn &in)
         o.toggle = Rect{col_x, o.shutter.bottom() + g1, col_w, bh};
         o.scenes = Rect{col_x, o.toggle.bottom() + g, col_w, bh};
         o.settings = Rect{col_x, o.scenes.bottom() + g, col_w, bh};
+        /* 0.6.0: four buttons (board A: the mode, Set up, Scenes, Settings): the shutter gives way first (to TARGET), then the gaps
+         * (to 3u), then the buttons */
+        {
+            int td = col_w - 2 * R(8), tbh = T, tg = g, tg1 = g1;
+            auto need = [&] { return td + tg1 + 4 * tbh + 3 * tg; };
+            if (need() > avail_col) td = std::max(T, avail_col - (tg1 + 4 * tbh + 3 * tg));
+            if (need() > avail_col) {
+                tg = std::max(R(3), (avail_col - td - tg1 - 4 * tbh) / 3);
+                tg1 = std::min(tg1, tg);
+            }
+            if (need() > avail_col) tbh = std::max(1, (avail_col - td - tg1 - 3 * tg) / 4);
+            o.tl_shutter = Rect{col_x + (col_w - td) / 2, inner.y, td, td};
+            o.tl_toggle = Rect{col_x, o.tl_shutter.bottom() + tg1, col_w, tbh};
+            o.tl_setup = Rect{col_x, o.tl_toggle.bottom() + tg, col_w, tbh};
+            o.tl_scenes = Rect{col_x, o.tl_setup.bottom() + tg, col_w, tbh};
+            o.tl_settings = Rect{col_x, o.tl_scenes.bottom() + tg, col_w, tbh};
+        }
         const int tx = inner.x + R(4);
         const int tw = std::max(0, pw - R(12));
         o.title = Rect{tx, o.picture.bottom() + pad, tw, R(20)};
@@ -109,11 +126,20 @@ CaptureLayout capture_layout(const CaptureLayoutIn &in)
         const int colw = std::max(1, (inner.w - d) / 2 - S(14));
         const int side_y = row_y + (row_h - side_h) / 2;
         const int rx = inner.right() - colw;
-        o.photo_btn = Rect{inner.x, side_y, colw, bh};
-        o.video_btn = Rect{inner.x, o.photo_btn.bottom() + g, colw, bh};
-        o.toggle = Rect{inner.x, row_y, colw, row_h};   /* "Photo now" while recording */
+        /* 0.6.0: three modes in the same place: Photo | Video side by side, Time-lapse under them across (the row keeps its height) */
+        const int half = (colw - g) / 2;
+        o.photo_btn = Rect{inner.x, side_y, half, bh};
+        o.video_btn = Rect{inner.x + half + g, side_y, colw - half - g, bh};
+        o.tl_btn = Rect{inner.x, side_y + bh + g, colw, bh};
+        o.toggle = Rect{inner.x, row_y, colw, row_h};   /* "Photo now" while recording, "Shot now" while a time-lapse runs */
         o.scenes = Rect{rx, side_y, colw, bh};
         o.settings = Rect{rx, o.scenes.bottom() + g, colw, bh};
+        /* Time-lapse mode: Scenes stays, the Settings row splits into Set up | Settings (as in the portrait rows) */
+        o.tl_shutter = o.shutter;
+        o.tl_toggle = o.toggle;
+        o.tl_scenes = o.scenes;
+        o.tl_setup = Rect{rx, o.settings.y, half, bh};
+        o.tl_settings = Rect{rx + half + g, o.settings.y, colw - half - g, bh};
         const int sx = inner.x + S(6);
         o.status = Rect{sx, row_y + row_h + g, inner.w - 2 * S(6), status_h};
         o.title = o.status;
@@ -142,6 +168,13 @@ CaptureLayout capture_layout(const CaptureLayoutIn &in)
         o.scenes = Rect{inner.x + inner.w - inset - side_w, side_y, side_w, side_h};
         const int row_bottom = std::max(o.shutter.bottom(), o.toggle.bottom());
         o.settings = Rect{inner.x + inset, row_bottom + R(6), inner.w - 2 * inset, T};
+        /* 0.6.0: the Settings row split: Set up | Settings */
+        o.tl_shutter = o.shutter;
+        o.tl_toggle = o.toggle;
+        o.tl_scenes = o.scenes;
+        const int half = (o.settings.w - gap_s) / 2;
+        o.tl_setup = Rect{o.settings.x, o.settings.y, half, T};
+        o.tl_settings = Rect{o.settings.x + half + gap_s, o.settings.y, o.settings.w - half - gap_s, T};
         const int tx = inner.x + inset, tw = inner.w - 2 * inset;
         o.title = Rect{tx, o.settings.bottom() + R(14), tw, R(20)};
         o.note = Rect{tx, o.title.bottom(), tw, std::max(0, o.panel.bottom() - o.title.bottom())};

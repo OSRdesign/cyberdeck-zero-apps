@@ -6,7 +6,7 @@ How the app behaves in detail. [Back to the README](../README.md).
 
 | Page | What |
 |---|---|
-| **Capture** (the root) | the live picture inside its box: the whole frame, letterboxed or pillarboxed where the shapes differ, decoded at a JPEG scale and fitted in one pass. A chip with the size and rate ("WxH 30 fps"); the **Photo / Video** toggle (Tab), the shutter (Space), **Scenes** (with the number of scenes) and **Settings**. The preview follows the mode: Video mode streams the Video size (default 1280x720), Photo mode the Photo size (the largest mode the camera lists: 1920x1080 on the FineCam, 1280x960 on the C270) with **Instant**, or a lighter stream with **Light** (see Settings). The camera is open only while this page shows. |
+| **Capture** (the root) | the live picture inside its box: the whole frame, letterboxed or pillarboxed where the shapes differ, decoded at a JPEG scale and fitted in one pass. A chip with the size and rate ("WxH 30 fps"); the **Photo / Video** toggle (Tab; 0.6.0: Time-lapse is the third mode, below), the shutter (Space), **Scenes** (with the number of scenes) and **Settings**. The preview follows the mode: Video mode streams the Video size (default 1280x720), Photo mode the Photo size (the largest mode the camera lists: 1920x1080 on the FineCam, 1280x960 on the C270) with **Instant**, or a lighter stream with **Light** (see Settings). The camera is open only while this page shows. |
 | **Camera** (0.1.2) | VHS lists every usable capture camera (a USB camera with a video capture node; the metadata node and the second node of a device are skipped; MJPEG or YUYV). Each is known by a stable id (vendor, product and serial, else the USB port; a node that is not USB by its sysfs device path), never by `/dev/videoN`, and shown by its name; two cameras of one name are told apart by "(front)" / "(back)" when the kernel says where each looks, else the USB port ("(USB 9.3)"), else "#1", "#2". **Settings > Camera** lists them (a tap selects, a second tap chooses). With two or more cameras a chip with the camera's name sits at the picture's top right while the live view runs; a tap, or **C**, switches to the next camera (the old one is closed, the new one opened; nothing switches while recording or counting down: a toast says so). The choice is remembered by id. A remembered camera that is not plugged in gives way to the first one, with two or more present, and a toast says so ("<name> is not plugged in: using <name>."); with one camera that camera is used and remembered silently, as before. The Photo and Video sizes are kept per camera (a camera with none stored takes its best mode). |
 | **Exposure** (0.1.2) | In Photo mode, with a camera that can do manual exposure (V4L2 `auto_exposure` with Manual Mode and a writable `exposure_time_absolute`: the tablet's back camera, not its front one), a row **[-] Exposure Auto [+]** sits over the picture's bottom while the live view runs: **-2, -1, Auto, +1, +2** stops around what the camera's automatic exposure picks (0 is Auto: the least confusing set). A UVC camera in automatic mode does not report the exposure it chose, so the stops are made in software: when you leave Auto, the mean luma of the live picture is measured once (L0); the camera goes to Manual and its shutter is driven by a small feedback loop (at most 6 steps, about a second or two) until the picture's luma is within 8 % of L0 x 2^stop (kept in 8..245); the base is not measured again while a stop is on. The preview follows live, a photo uses the same shutter (written again after the stream is switched to the Photo size, so it is as bright as the preview), and the setting stays through Photo / Video, the Photo size switch and a reopen; it is per camera and per run: another camera opening, or closing VHS, brings Auto (the camera is always left on Aperture Priority). In Video mode the row is not shown; the format chip says "EV +1" while a stop is on. A camera without these controls (no row) behaves as before. The preview never uses a shutter longer than 66 ms (about 15 frames a second), whatever the stop: what the stop asks beyond it the preview makes up with the camera's gain control when it has one (else it is as bright as the cap allows), so it stays smooth but is an approximation (about one stop beyond the cap at most); the **photo** uses the true, longer shutter, written when it is taken (a second or two longer at +2), and the preview's setting comes back at once. |
 | **Photo** | Space or the shutter. Instant takes the next good frame of the stream; Light switches the stream to the Photo size for the shot and back. The file is the camera's JPEG with an EXIF block (make and model from the camera's USB names, orientation 1, Software "VHS 0.4.0", the pixel size, and the date only when the clock is synchronised) and with the standard Huffman tables added only when a frame has none. Photo size (0.1.2): **Settings > Photo size lists every MJPEG size the camera offers, at any frame rate**, labelled with its megapixels from 3 MP up ("3264x2448 (8 MP)"; the tablet's back camera offers 3264x2448, 2592x1944 and 2048x1536 at 15 fps); the default stays the largest at 30 fps. With Light (the tablet's default) the stream is switched to that size for the shot (in place, controls kept, the exposure written again) and back; with Instant the preview itself runs at that size and rate. A size the camera refuses when asked (a STREAMON error such as ENOSPC, the USB bandwidth shared with the other camera, or EBUSY or no memory) falls back to the next smaller size at once and the toast says so ("3264x2448 not available now: photo taken at 2592x1944."); the photo is never lost and the preview comes back. **Focus** (0.1.2): a camera with continuous autofocus (`focus_automatic_continuous`) gets time to settle: the photo is taken once the frames' sizes (a JPEG's size follows its sharpness) stop changing, at most 1.5 s after the first frame that would do; an already settled stream (Instant) loses no time, a camera with fixed focus never waits, and there is no manual focus. The file is `photo_<number>_<date and time>.jpg` in `~/VHS`. A camera that sends no MJPEG gets "Photos need a camera that sends MJPEG." |
@@ -18,7 +18,7 @@ How the app behaves in detail. [Back to the README](../README.md).
 | **Copy to a USB drive** | One drive: the copy starts at once; several: a list ("Copy to which drive?"); a drive that is not mounted is mounted on request through udisks2 (see [Requirements](#requirements); unmounted at exit when VHS mounted it, never one the system mounted). The file is written as `.<name>.part` in `<drive>/VHS/`, flushed and renamed, so it appears on the drive only when the copy is complete; the dialog shows the bytes and the time left; Cancel deletes the `.part` and, when the copy made the `VHS/` folder and it is still empty, that folder too. Refused: not enough room, a file of 4 GiB or more to a FAT drive, a name already on the drive ("Not copied: a file of that name is on the drive."). The copy goes on while VHS is hidden. |
 | **Photo review** | the photo fitted whole in the box, "n of N" (the photos of the filter), Previous and Next (Left / Right), Delete (asks first), Esc back to Scenes. |
 | **Playback** (windowed; since 0.3.0 also full screen, below) | the movie in its box, **Pause / Play**, the seek bar (a tap seeks, a drag scrubs and seeks once on release), the times, "-" and "+" with "Volume N%", and the scene's name. The sound is Vinyl's output stack: Settings > Playback output (Automatic, Bluetooth with a sound server, the wired cards), a volume per output, the first use of an output found silent starting near 50 % ("Volume 50% (was off)"). The picture follows the sound: its clock is steered toward the heard position, and a picture at most two frame periods late is still shown. MJPEG scenes (VHS's own) decode through TurboJPEG at the box scale; other codecs through FFmpeg in software, with the picture's colours converted by VHS's own code. A movie pauses on its last frame. "This video cannot be played." for a file that does not open or has no usable decoder or pixel format. After 2 s of dropped frames: "This board drops frames at this size.". Esc stops playback and goes back to Scenes (in full screen it goes back to this page first). The **Full screen** button (the double tap on the picture and F do the same) opens full screen; in the Square class the button is a chip over the picture's top right. Where the launcher takes `dim`, the screen is kept lit while playing or recording. |
-| **Settings** | the toolkit's list: **Camera** (0.1.2), Folder (the current folder or `~/VHS`), Name prefix, **Photo** (Instant / Light), Photo size, **Format** (0.2.0: the codec and the size in one row, "H.264 720p"; it replaces Video size, and the camera's mode follows from it), Self-timer, Split long scenes, **Sound input** (0.1.2), Playback output. A user of 0.1.3 sees one more row at the top, **Smaller files available** (value H.264, a chevron): it goes when the Format page has been opened or a format picked (no separate dismiss). Rows that change the stream apply when the camera opens again: opening Settings releases the camera and leaving it reopens it. Every key is in [`docs/SETTINGS.md`](SETTINGS.md). 0.4.0 adds **Camera controls** (under Camera, only on a camera that has a control: Default, or Changed) and **Microphone** (under Sound input), and **Sound input** is a page of its own. |
+| **Settings** | the toolkit's list: **Camera** (0.1.2), Folder (the current folder or `~/VHS`), Name prefix, **Photo** (Instant / Light), Photo size, **Format** (0.2.0: the codec and the size in one row, "H.264 720p"; it replaces Video size, and the camera's mode follows from it), Self-timer, Split long scenes, **Sound input** (0.1.2), Playback output. A user of 0.1.3 sees one more row at the top, **Smaller files available** (value H.264, a chevron): it goes when the Format page has been opened or a format picked (no separate dismiss). Rows that change the stream apply when the camera opens again: opening Settings releases the camera and leaving it reopens it. Every key is in [`docs/SETTINGS.md`](SETTINGS.md). 0.4.0 adds **Camera controls** (under Camera, only on a camera that has a control: Default, or Changed) and **Microphone** (under Sound input), and **Sound input** is a page of its own. 0.6.0 adds **Time-lapse** (the last row, "Every 5 s": the time-lapse's set-up page, below). |
 
 ### Keys and touch
 
@@ -26,7 +26,12 @@ How the app behaves in detail. [Back to the README](../README.md).
 |---|---|---|
 | Capture: photo, or start / stop in Video mode | Space | the shutter |
 | Capture: start / stop a recording | R | the red button |
-| Capture: Photo / Video | Tab | the Photo / Video toggle |
+| Capture: Photo / Video / Time-lapse (0.6.0) | Tab | the mode button (the Square class: Photo, Video and Time-lapse buttons) |
+| Capture: start / stop a time-lapse (0.6.0) | Space in Time-lapse mode; R stops it too | the shutter, the red button |
+| Capture: an extra picture while a time-lapse runs | | Shot now |
+| Capture: the time-lapse's set-up page | S in Time-lapse mode | Set up, or Settings > Time-lapse |
+| Time-lapse set-up page and its lists | Up / Down move, Enter, Right or Space open a row or pick a value (and go back), Left or Esc back | one tap on a row |
+| "Time-lapse saved" | Enter or Esc = OK, Left / Right / Tab move the ring | OK / Play |
 | Capture: next camera (two or more cameras) | C | the camera chip at the picture's top right |
 | Capture: exposure a stop darker / brighter / Auto (Photo mode, a camera with manual exposure) | - / + (or =) / 0 | the Exposure row over the picture's bottom: [-], the label (a tap brings Auto back), [+] |
 | Capture: mute while recording (0.4.0) | M | a tap on the Sound on lamp / the Mic muted tag or on the meter strip |
@@ -50,7 +55,8 @@ How the app behaves in detail. [Back to the README](../README.md).
 | Full screen: show the overlay | any key (the launcher's volume keys too) | any tap (a tap on the hidden overlay only shows it) |
 | Full screen: play / pause, seek, volume | Space or Enter; Left / Right 5 s, Shift 30 s; Up / Down or `+` / `-` | Pause / Play; -5 s and +5 s, the seek bar (tap or drag); "-" and "+" |
 | Camera controls list, Power line list, Sound input page (0.4.0) | Up / Down move, Enter, Right or Space act (a Power line or Sound input row picks it and goes back), Left or Esc back | one tap on a row |
-| Camera control edit page (0.4.0) | `-` and Left a step down, `+` (=) and Right a step up, Down and Up a big step, A the Auto switch (white balance), D Default, Esc back | the step buttons, the Auto row, Default |
+| Camera control edit page (0.4.0) | `-` and Left a step down, `+` (=) and Right a step up, Down and Up a big step, A the Auto switch (white balance), D Default, Esc back; 0.6.0: Tab / Shift+Tab move a focus over the step buttons, the number, Auto and Default (off the number the arrows move it, Enter or Space presses) | the step buttons, the Auto row, Default |
+| The other camera controls (0.6.0) | in the list: Enter opens a number's page or a choice's list, or flips a switch; on a number's page: `-` / Left and `+` / Right a step, Down / Up five steps, A Auto (where the camera has it), D Default, Esc back | a tap on the row (a switch row flips at once), the minus and plus buttons, the Auto row, Default |
 | Microphone page (0.4.0) | Up / Down move; Left / Right step Input level and Soft gain; Enter or Space flips a switch; Esc back | the minus and plus buttons; a tap on a switch row |
 | Settings | the toolkit's list takes its keys itself; Esc closes a pick list, then the page | a tap selects a row, a tap on the selected row opens it; a choice in a pick list applies and closes it |
 | Back; at the root, quit | Esc | the header's Esc |
@@ -146,7 +152,8 @@ the dependencies), `sudo dpkg -r vhs` to remove it.
 | Path | What |
 |---|---|
 | `~/VHS/` (mode 0700; Settings > Folder) | the scenes and photos: `scene_014_20261114-185200.mkv`, parts `scene_014_20261114-185200_p2.mkv`, photos `photo_013_20261114-184710.jpg`; `nodate` in place of the date when the clock is not synchronised. One counter numbers scenes and photos and never repeats a number after a delete |
-| `~/VHS/.counter`, `.locked`, `.journal/<stem>.json` | the last number handed out; the locked names; a recording's journal (open while recording, closed after its trailer, repaired or damaged after a repair) |
+| `~/VHS/.counter`, `.locked`, `.journal/<stem>.json` | the last number handed out; the locked names; a recording's journal (open while recording, closed after its trailer, repaired or damaged after a repair); 0.6.0: a time-lapse's journal (`"kind": "timelapse"`, open during the run, closed with its frames when the movie is made) |
+| `~/VHS/<scene stem>/frame_00001.jpg` ... | 0.6.0: a time-lapse's pictures during the run (deleted once the movie is checked, unless Keep the single pictures is On) |
 | `~/.config/vhs/settings.json` | the Settings rows and the hidden keys (`split_mib`, `min_free_mb`, `camera_id`, `camera_name`, `camera_sizes`); written atomically and only when a value changed, read tolerantly |
 | `~/.config/vhs/queue.json` | the convert queue (0.5.0); the unfinished result of a running job is `~/VHS/.<result>.part.mp4` |
 | `~/.config/vhs/output-levels` | the volume state per playback output |
@@ -194,6 +201,18 @@ the step buttons change the value and the picture follows at once (the live pict
 applied and saved at once (no Set button; Esc goes back). The values are kept for each camera in `cameras.json` and written to the camera
 every time it opens, so they come back after a replug. The camera is open on these pages only. VHS does no zoom of its own.
 
+**More controls (0.6.0).** Between Zoom and Power line the list shows every other control the camera reports, each only when the
+camera has it: **Focus**, **Brightness**, **Contrast**, **Saturation**, **Sharpness**, **Gain**, **Backlight** (backlight compensation), then the
+rest (for example Hue, Mirror, Upside down, Colour effect; a control VHS has no word for shows the camera's own name). The list holds
+24 rows at most (the four and 20 more); it scrolls. A number opens the same page as Zoom: a minus and a plus of the control's step (Left
+/ Right a step, Up / Down five steps), the range with the camera's default ("0 to 255, camera default 128"), **Auto** where the camera
+has the switch that governs the value (Focus: the camera's automatic focus; Gain: automatic gain), and **Default**. A choice (Colour
+effect) opens a pick list: one tap sets it and goes back. An on/off control (Mirror) is a switch: a tap on the row flips it. A value
+the camera has made inactive is greyed: Focus while its Auto is on, Gain while an Exposure stop is on (the stops set the gain
+themselves and the row shows the camera's number; back at Auto, your gain returns). Only what you change is saved; **Reset** puts these back too. Cameras differ: the
+Logitech C270 has Brightness, Contrast, Saturation, Sharpness, Gain and Backlight and no focus; the UGREEN FineCam adds
+Focus and others of its own.
+
 ## Sound input and Microphone (0.4.0)
 
 **Settings > Sound input** lists: **Camera microphone** (the Default; not listed on a camera with no microphone, then the first capture
@@ -211,6 +230,46 @@ them are applied before the encoder, live while the page shows, and saved. While
 picture's bottom with the Sound on lamp above it; M, or a tap on the lamp or the strip, mutes and unmutes (the lamp reads **Mic
 muted**, the meter goes dark); a muted scene starts muted. "No sound from <input>." comes once after 3 s of exact zeros from the input
 and never while muted.
+
+## Time-lapse (0.6.0)
+
+**Time-lapse** is the third mode of the Capture page: Tab goes Photo, Video, Time-lapse, Photo. In Time-lapse mode the mode button says
+**Time-lapse**, a **Set up** button joins Scenes and Settings, a **TIME-LAPSE** chip sits at the picture's bottom left and the line under the
+picture says what a run will do: "Every 5 s until you stop. About 120 KB a frame: 8.0 GB free is about 43 hours. Space starts, Tab changes the
+mode, S sets up." (with a stop: the frames, the movie's length and its size).
+
+**Set up** (S, the button, or Settings > Time-lapse) has four rows: **Interval** 1, 2, 5, 10, 30 s, 1, 5, 10, 30 min (5 s first);
+**Stop after** By hand (first), 10 min, 30 min, 1 h, 2 h, 100, 500 or 1000 frames; **Lock exposure and colour**, a switch (off first): after the
+first picture the camera's automatic exposure and white balance are turned off, so the light does not pump; **Keep the single pictures**, a
+switch (off first). A tap on Interval or Stop after opens its list, a tap on a value sets it and goes back; a tap (or Enter) on a switch flips it. The note under the rows says how many frames an hour (or
+a day) gives, how long and how large that movie is, and when the camera sleeps.
+
+**A run.** Space (or the shutter) starts it: one picture at once, then one every interval. Each picture is the camera's own JPEG (nothing is
+decoded), written to a folder named like the movie, `~/VHS/scene_015_<date>/frame_00001.jpg`. The red button, the tag
+"TIME-LAPSE 00:12:30" with the frames beside it, "Next shot in 3 s" and the line "5 s interval, until you stop. 15 MB so far, 7.9 GB left."
+say it runs; **Shot now** takes an extra picture (it counts as a frame and does not move the schedule); Scenes, Settings and Tab wait. From
+a 30 s interval the camera **sleeps** between shots (the stream stops, the last picture is dimmed under "Camera asleep / Wakes 1.5 s before
+the shot") and wakes 1.5 s before the next one; under 30 s it keeps streaming. A shot that comes late (a slow camera) is not made up: the
+next one due is taken.
+
+**The end.** Space, R or the red button (they ask nothing), Esc after its question ("Stop the time-lapse and save it?": **Keep going** is
+focused, Esc or Enter keeps the run going, **Stop and save** ends it and VHS quits once the movie is made), the stop you chose, the camera unplugged, the disk nearly full (red notice
+"Disk almost full: time-lapse stopped and saved."), or VHS hidden or closed by the launcher (no question then): the pictures become a movie at 30 frames a second, MJPEG in
+MKV, made by copying them, checked frame by frame, then the pictures are deleted (unless Keep the single pictures is On, or a picture could
+not be read). The movie follows the 4 GiB split like a recording. "Time-lapse saved" says the frames, the length and the size: **OK** or
+**Play**. In Scenes the movie's line starts with "TIME-LAPSE - 240 frames". If VHS is killed or the power goes during a run, the next start
+makes the movie from the pictures that were written and says "The last time-lapse was saved from its pictures."
+
+**Space.** A run with a stop starts only when twice its pictures (the pictures and the movie copied from them, estimated at 160 KB a frame
+at 1280x960 and in proportion to the pixels at other sizes, 120 KB at 1280x720, until a run has measured its own rate) fit above the disk
+floor (500 MB); else, for 1000 frames at 1280x720: "Not enough space for this time-lapse: it needs about 240 MB. Free
+some space, or choose a shorter Stop after.". A run by hand starts under the floor never, and with less than 100 MB above it with the
+warning "Little space left: the time-lapse stops when the disk is almost full.". During a run VHS stops when the movie would no longer fit.
+
+**Limits.** A camera that sends YUYV only cannot do a time-lapse ("Time-lapse needs a camera that sends MJPEG."). The run lives only while
+VHS is in front: it keeps the screen lit as a recording does, and a hide, Esc or closing VHS ends it with its movie. The camera cannot be
+changed during a run. The mode (Photo, Video, Time-lapse) is not remembered when VHS starts again. Board test: see the README's Known
+limits.
 
 ## Convert (the options sheet's Convert, key C; 0.5.0)
 

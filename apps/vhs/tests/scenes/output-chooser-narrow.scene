@@ -16,7 +16,8 @@ tap "Settings"
 wait 800
 key end
 wait 400
-# 0.5.0: Convert to is the last row now, Playback output the one above it
+# 0.5.0: Convert to is the last row now, Playback output the one above it; 0.6.0: Time-lapse under Convert to
+key up
 key up
 wait 400
 shot 01-settings-bottom

@@ -27,6 +27,15 @@ struct Journal {
     std::vector<std::string> parts;
     std::int64_t started = 0;      /* unix seconds */
     bool repaired = false;
+    /* 0.6.0 (P3b): a time-lapse ("kind": "timelapse"): its pictures are in <folder>/<series>/ while it runs ("open"); the movie
+     * (file, parts) is made from them when it ends, or at the next start after a crash (timelapse/series.hpp); "frames" is the
+     * movie's count once closed. The repair of recordings leaves these journals alone. A journal without "kind" is a recording. */
+    std::string kind;              /* "" (a recording) or "timelapse" */
+    std::string series;            /* the pictures' folder name */
+    int frames = 0;
+    int interval_s = 0;
+    bool keep = false;             /* Keep the single pictures */
+    bool timelapse() const { return kind == "timelapse"; }
 };
 
 std::string journal_path(const std::string &folder, const std::string &stem);

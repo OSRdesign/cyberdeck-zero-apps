@@ -1,0 +1,229 @@
+# VHS 0.6.0 P3c: the camera's other controls (boards I and J of "VHS 0.6.0: time-lapse and camera controls") on a fake camera that has
+# the four of 0.4.0 and Focus (with automatic focus), Brightness, Contrast, Saturation, Sharpness, Gain, Backlight (backlight compensation), a
+# Colour effect menu and a Mirror switch: the list in board I's order (Exposure, White balance, Zoom, the others, Power line last, then
+# Reset), scrolled down to its end; the stepper page of Brightness (a minus and a plus of its step, the range with the camera default,
+# Left / Right a step, Up / Down five, Default); Focus with its Auto switch (greyed while on); the Colour effect pick list (one tap sets
+# it and goes back); Mirror flipped in the list; Gain dimmed (the fake's gain is inactive while the exposure is automatic); Reset.
+title VHS 0.6.0 P3c Camera controls: the other controls at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_FAKE_CTLS exposure,wb,zoom,power,extras,mirror,effects
+env VHS_DEBUG_EDIT 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+
+wait 1800
+tap "Settings"
+wait 800
+expect text "Camera controls"
+tap "Camera controls"
+wait 200
+tap "Camera controls"
+wait 900
+shot 01-controls
+expect esc
+expect text "SAVED FOR THIS CAMERA"
+expect whole "Exposure"
+expect whole "White balance"
+expect whole "Zoom"
+expect text "switches Mirror off - dimmed Gain"
+
+# down the list: each row comes into view whole (the list scrolls)
+key down
+key down
+key down
+wait 300
+expect whole "Focus"
+expect text "Auto"
+key down
+wait 300
+expect whole "Brightness"
+expect text "128"
+key down
+key down
+key down
+key down
+wait 300
+expect whole "Gain"
+key down
+wait 300
+# fix round 1 (2026-12-13): the short name "Backlight", on one line with its value at every size
+expect whole "Backlight"
+expect whole "0"
+key down
+wait 300
+expect whole "Colour effect"
+expect text "None"
+key down
+wait 300
+expect whole "Mirror"
+key down
+wait 300
+expect whole "Power line"
+key down
+wait 300
+shot 02-controls-end
+expect whole "Reset"
+expect whole "Power line"
+
+# Brightness: the stepper page
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+wait 300
+expect whole "Brightness"
+key enter
+wait 700
+shot 03-brightness
+expect esc
+expect whole "Brightness"
+expect text "0 to 255, camera default 128"
+expect whole "0 to 255, camera default 128"
+expect whole "128"
+expect text "-5"
+expect text "+5"
+expect text "Default"
+expect notext "Auto"
+expect text "edit live buttons 11"
+expect key "-5" target
+expect key "+5" target
+expect key "Default" target
+tap "+5"
+wait 400
+expect text "133"
+key up
+wait 400
+expect text "158"
+key down
+wait 400
+expect text "133"
+key right
+wait 300
+expect text "138"
+key left
+wait 300
+expect text "133"
+key d
+wait 400
+expect text "128"
+tap "+5"
+wait 400
+shot 04-brightness-133
+expect text "133"
+key esc
+wait 700
+expect text "133"
+
+# Focus: its Auto switch is the camera's automatic focus; the number and the steps greyed while it is on
+key up
+wait 300
+expect whole "Focus"
+key enter
+wait 700
+shot 05-focus-auto
+expect whole "Focus"
+expect text "0 to 250, camera default 0"
+expect whole "0 to 250, camera default 0"
+expect text "Auto"
+expect text "edit greyed buttons 00"
+tap "+5"
+wait 300
+expect text "edit greyed buttons 00"
+tap "Auto"
+wait 700
+shot 06-focus-manual
+expect text "edit live buttons 01"
+tap "+5"
+wait 500
+expect text "5"
+expect text "edit live buttons 11"
+key esc
+wait 700
+expect whole "Focus"
+
+# Colour effect: the camera's own entries; one tap sets it and goes back
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 300
+expect whole "Colour effect"
+key enter
+wait 700
+shot 07-colour-effect
+expect esc
+expect whole "None"
+expect whole "Black & White"
+expect whole "Sepia"
+expect whole "Negative"
+tap "Sepia"
+wait 700
+expect whole "Colour effect"
+expect text "Sepia"
+
+# Mirror: a switch, flipped in the list
+key down
+wait 300
+expect whole "Mirror"
+key enter
+wait 700
+expect text "switches Mirror on - dimmed Gain"
+tap "Mirror"
+wait 700
+expect text "switches Mirror off - dimmed Gain"
+key enter
+wait 700
+shot 08-mirror-on
+expect text "switches Mirror on - dimmed Gain"
+key esc
+wait 900
+expect text "Camera controls"
+# at 480x480 the value is cut to "Chang..." (as camera-controls-changed: the label stays whole, the value gives way)
+expect textpart "Chang"
+
+# back in: the values kept; Reset: all of them at once, a notice
+# opened by key (the row is still selected), as camera-controls-changed does: at 480x480 and 320x480 the row is cut beside "Changed"
+key enter
+wait 900
+expect text "switches Mirror on - dimmed Gain"
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 300
+expect whole "Reset"
+key enter
+wait 900
+shot 09-reset
+expect text "Camera controls: Default."
+expect text "switches Mirror off - dimmed Gain"
+key esc
+wait 900
+expect text "Default"
+expect notext "Changed"
+key esc
+wait 1800
+key esc
+expect quit

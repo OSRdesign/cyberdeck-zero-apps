@@ -93,6 +93,8 @@ struct CaptureStatus {
     std::uint64_t basic_gen = 0;  /* +1 every time `basic` was read again (at open, after a write) */
     std::uint64_t ctl_writes = 0; /* 0.4.0: controls written (saved ones at open, the page's steps) */
     std::uint64_t ctl_failed = 0; /* 0.4.0: writes the camera refused */
+    bool asleep = false;          /* 0.6.0: the stream is stopped between two time-lapse shots (the device stays open) */
+    bool locked = false;          /* 0.6.0: the time-lapse's lock switched an automatic control off */
     std::uint64_t gen = 0;        /* +1 at every start of streaming */
     std::uint64_t losses = 0;     /* +1 every time a streaming camera went away */
     std::uint64_t turns = 0;      /* +1 every time it came back turned */
@@ -196,6 +198,13 @@ public:
      * clear_tap(), which returns only when no call is in progress (the tap may be destroyed then). Any thread. */
     void set_tap(FrameTap *tap, const ModeReq &expect);
     void clear_tap();
+    /* 0.6.0 (P3b): the time-lapse's sleep: on, the stream stops (STREAMOFF, buffers freed) with the device kept open and its
+     * controls as they are; off, it starts again in place (a new session: the warm-up comes again). A camera unplugged while
+     * asleep is found at the wake (a loss, as when streaming). status().asleep says where it is. Any thread. */
+    void set_asleep(bool on);
+    /* 0.6.0: Lock exposure and colour: on, the automatic exposure and white balance that are on are switched off (the camera keeps
+     * what it uses now); off (and at every close), what was switched off is switched on again. status().locked. Any thread. */
+    void set_lock(bool on);
     std::uint64_t tapped() const { return tapped_.load(); }
     StreamTiming stream_timing() const;
     CaptureStatus status() const;
@@ -224,6 +233,9 @@ private:
     void restore_found_controls(); /* white balance, zoom and power line back to what the camera held at the first open (quit, camera released) */
     bool start_stream(const ModeReq &mode, bool controls, StreamTiming t, std::string &why, CamState &bad);
     bool switch_in_place();
+    void go_to_sleep();
+    bool wake_up();
+    void apply_lock(bool on);
     void close_device();
     void absent();
     void lost(int err, const char *where);
@@ -287,6 +299,13 @@ private:
     FrameTap *tap_ = nullptr; /* tap_m_ */
     ModeReq tap_expect_;      /* tap_m_ */
     std::atomic<std::uint64_t> tapped_{0};
+
+    /* 0.6.0: the time-lapse's sleep and lock */
+    std::atomic<bool> sleep_want_{false};
+    std::atomic<bool> lock_want_{false};
+    bool asleep_ = false;             /* the thread's */
+    bool lock_on_ = false;            /* the thread's: the lock is applied to the open camera */
+    bool lock_exp_ = false, lock_wb_ = false; /* the thread's: what it switched off */
 
     /* the thread's own */
     int fd_ = -1;

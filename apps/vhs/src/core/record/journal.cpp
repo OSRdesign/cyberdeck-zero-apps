@@ -32,6 +32,13 @@ std::string journal_to_json(const Journal &j)
     v.set("parts", parts);
     v.set("started", json::Value::number(static_cast<double>(j.started)));
     if (j.repaired) v.set("repaired", json::Value::boolean(true));
+    if (!j.kind.empty()) { /* 0.6.0: a time-lapse */
+        v.set("kind", json::Value::string(j.kind));
+        v.set("series", json::Value::string(j.series));
+        v.set("frames", json::Value::number(j.frames));
+        v.set("interval_s", json::Value::number(j.interval_s));
+        v.set("keep", json::Value::boolean(j.keep));
+    }
     return json::write(v);
 }
 
@@ -47,6 +54,11 @@ bool journal_from_json(const std::string &text, Journal &out)
             if (e.type == json::Value::Str) j.parts.push_back(e.s);
     if (const json::Value *t = v.get("started"); t && t->type == json::Value::Num) j.started = static_cast<std::int64_t>(t->n);
     if (const json::Value *r = v.get("repaired"); r && r->type == json::Value::Bool) j.repaired = r->b;
+    if (const json::Value *k = v.get("kind"); k && k->type == json::Value::Str) j.kind = k->s;
+    if (const json::Value *s = v.get("series"); s && s->type == json::Value::Str) j.series = s->s;
+    if (const json::Value *f = v.get("frames"); f && f->type == json::Value::Num && f->n >= 0 && f->n < 1e9) j.frames = static_cast<int>(f->n);
+    if (const json::Value *i = v.get("interval_s"); i && i->type == json::Value::Num && i->n >= 0 && i->n < 1e6) j.interval_s = static_cast<int>(i->n);
+    if (const json::Value *k = v.get("keep"); k && k->type == json::Value::Bool) j.keep = k->b;
     if (j.parts.empty() && !j.file.empty()) j.parts.push_back(j.file);
     out = j;
     return true;
@@ -135,6 +147,7 @@ std::vector<RepairItem> repair_open_journals(FileOps &ops, const AvLibs &av, con
         const std::string stem = n.substr(0, n.size() - 5);
         Journal j;
         if (!journal_read(ops, folder + "/.journal/" + n, j) || j.state != "open") continue;
+        if (j.timelapse()) continue; /* 0.6.0: finished from its pictures (timelapse/series.hpp), not remuxed */
         bool any = false, all_bad = true;
         for (const std::string &p : j.parts) {
             RepairItem it = repair_part(ops, av, folder, p);

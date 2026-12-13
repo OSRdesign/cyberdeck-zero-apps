@@ -41,7 +41,8 @@ EditLayout edit_layout(const EditIn &in)
 
     int gap = std::max(3, T * 11 / 100);
     int name_h = line(o.name_px);
-    int range_h = o.two_col ? line(o.range_px) : 0;
+    if (in.long_range) o.range_inline = false; /* 0.6.0: under the name at every size */
+    int range_h = !o.range_inline ? line(o.range_px) : 0;
     const int auto_row_h = std::max(T, in.row);
     int auto_h = in.has_auto ? auto_row_h : 0;
     int value_h = line(o.value_px);
@@ -70,7 +71,7 @@ EditLayout edit_layout(const EditIn &in)
      * character) would not share the line, the range stays under the name and the number, the bar and the gaps give way first. */
     const int est_name = 13 * in.txt.label_floor() * 6 / 10;
     const int est_range = 14 * o.range_px * 6 / 10 + std::max(6, o.range_px);
-    const bool inline_fits = est_name + est_range <= colw;
+    const bool inline_fits = est_name + est_range <= colw && !in.long_range;
     if (total() > avail && !o.range_inline && inline_fits) {
         o.range_inline = true;
         range_h = 0;
@@ -81,7 +82,7 @@ EditLayout edit_layout(const EditIn &in)
     }
     if (total() > avail) o.show_bar = false;
     while (total() > avail && gap > 2) --gap;
-    if (total() > avail && !o.range_inline) { /* last resort: the range beside the name */
+    if (total() > avail && !o.range_inline && !in.long_range) { /* last resort: the range beside the name */
         o.range_inline = true;
         range_h = 0;
     }

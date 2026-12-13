@@ -6,6 +6,101 @@ owner's words are quoted exactly; everything else says who decided. The study be
 section of the P1 build brief of 2026-11-15. The settings and the files the app keeps are in
 [`SETTINGS.md`](SETTINGS.md).
 
+## P3c: the other camera controls (0.6.0, 2026-12-13)
+
+### Owner decisions (final, from the brief of 2026-12-13; canvas "VHS 0.6.0: time-lapse and camera controls", boards I and J)
+
+Settings > Camera controls shows every control the camera reports (QUERYCTRL; disabled, read-only and button controls skipped; menu, integer and boolean
+handled) beyond Exposure, White balance, Zoom and Power line: Focus (its automatic switch and its value), Brightness, Contrast, Saturation, Sharpness, Gain,
+Backlight compensation, and any other integer, boolean or menu control of the user and camera classes, by a plain name (the V4L2 ids mapped to short words; an
+unknown one by the driver's name trimmed), with a cap on the rows. A control is shown only when the camera has it; a dependent value follows the camera's
+INACTIVE flag (greyed while its automatic switch is on). A number opens a stepper page (minus, the value, plus; the range with the camera default; Left / Right
+a step; Auto where the camera has the switch; a reset of that control); a menu a list page (a tap sets it and goes back, as Power line); a boolean toggles.
+Saved per camera and written at every open like the four; old `cameras.json` files keep working; only changed values are saved. The list scrolls. The four
+rows and their behaviour stay as they were (the time-lapse lock uses exposure and white balance).
+
+### Resolved during the build (P3c worker; for the owner's review, none of these is an owner ruling)
+
+| Point | Resolution |
+|---|---|
+| The order | Board I: Exposure, White balance, Zoom, the others, Power line last, then Reset (a camera without other controls: as 0.4.0). The others: Focus, Brightness, Contrast, Saturation, Sharpness, Gain, Backlight compensation, then Hue, gamma, the colour balances, Colour effect, Mirror, Upside down, pan, tilt, iris and the rest of the known ones, then a driver's own by id. |
+| The cap | 24 rows with the four (so 20 others at most on a camera with all four). The known ones rank first, so a cap leaves out a driver's own last ones; the log says how many were left out. A saved change of a left-out control is still written and goes with Reset. |
+| The stepper page | The 0.4.0 edit page (as Zoom), not board J's single minus / value / plus row: the value above two buttons labelled with the step ("-5", "+5"), the bar, the button **Default** (not "Reset": the 0.4.0 page's word for one control; Reset is the list's word for all). Auto is the 0.4.0 Auto switch row, shown when the camera has the automatic switch of that value (focus, gain, hue, brightness). The range line reads "0 to 255, camera default 128" and takes its own line under the name at every size. |
+| The step | The smallest of 1, 2, 5 x 10^k that gives at most 64 steps over the range, on the camera's grid (Brightness 0..255: 5; Hue -180..180: 10; a 0..1 control: 1); Up / Down move five steps (the edit page's big step). |
+| Booleans | A switch row in the list, flipped by one tap or Enter (as the Microphone page's switches); no page of its own. Its state is the switch knob (no value text). |
+| An automatic switch | The switch whose value is present is that value's Auto (Focus's Auto is the continuous autofocus), not a row; alone (a camera with autofocus and no focus value) it is a switch row ("Autofocus"). |
+| Greyed | Focus while its Auto is on: the row opens (the page has the Auto switch), the number and the buttons are greyed. A value the camera marks inactive with no switch VHS knows: the row is dimmed and does nothing. Gain while an Exposure stop is on: dimmed (the stops set the gain themselves); the user's gain is the one Auto gives back. |
+| Names | Plain words: Focus, Autofocus, Brightness, Auto brightness, Contrast, Saturation, Sharpness, Gain, Auto gain, Backlight (backlight compensation; was "Backlight compensation" until fix round 1), Hue, Auto hue, Gamma, Red balance, Blue balance, Colour effect, Colour gain, Mirror, Upside down, Pan, Tilt, Iris, Privacy, Dynamic range (wide_dynamic_range), Stabilisation, Lighting (white_balance_preset), Sensitivity, Auto sensitivity, Light metering, Scene mode, Focus range. Values: the number, "Auto", "On" / "Off", the camera's menu entry (its own words). |
+| Left out | Controls VHS handles itself or that make no sense on the page: the white balance pair, power line, zoom, the exposure controls, the relative and speed controls, the 3A locks, focus start / stop / status, the orientation; and anything disabled, read-only, write-only, a button, a string, with no range or with one menu entry. |
+| `cameras.json` | An entry's `"extra"` object: v4l2-ctl's name of the control (`brightness`), or `cid_` and 8 hex digits; unknown keys and bad values inside it are kept. |
+| The menu page | The Power line pick list as it is: the header keeps "Controls" and the page does not name the control (as Power line). |
+
+## P3b: time-lapse (0.6.0, 2026-12-13)
+
+### Owner decisions (final, from the brief of 2026-12-13; canvas "VHS 0.6.0: time-lapse and camera controls", boards A to H)
+
+D22 is built as the owner decided it: **Time-lapse is a third capture mode** beside Photo and Video (Tab cycles, the mode button shows its name, Space or
+the shutter starts). Set up (the button, S, the Settings row) opens the set-up page: Interval 1, 2, 5, 10, 30 s, 1, 5, 10, 30 min (5 s); Stop after By
+hand (default), 10 min, 30 min, 1 h, 2 h, 100, 500, 1000 frames; Lock exposure and colour (locked after the first frame; Off); Keep the single pictures (Off);
+radio lists as on the Format and Sound input pages. One camera JPEG every interval into a series folder, nothing decoded or encoded (a YUYV-only camera:
+"needs MJPEG"). Under 30 s the camera streams; from 30 s it stops streaming between shots and wakes 1.5 s early (the picture dimmed, "Camera asleep / Wakes
+1.5 s before the shot"). Every end (by hand, the stop, an unplug, VHS hidden or closed) makes an MJPEG MKV at 30 fps by copying the JPEGs, tagged TIME-LAPSE
+with its frames in Scenes, then "Time-lapse saved" OK / Play; the pictures go once the movie is checked unless Keep is On. A kill's leftovers are finished at
+the next start. "Shot now" adds a picture (it counts as a frame). Foreground only. A run with a stop is refused when the free space is under its estimate (plus a
+margin) with a notice that says what to do; by hand a warning under 100 MB. The 4 GiB split (D32) holds. The screen stays on (the launcher's L2 is not part).
+
+### Resolved during the build (P3b worker; for the owner's review, none of these is an owner ruling)
+
+| Point | Resolution |
+|---|---|
+| The estimate's margin | A run with a stop needs **twice** its pictures above the disk floor (500 MB): the pictures and the movie copied from them exist together until the pictures are deleted. By hand: refused under the floor (as REC), warned under 100 MB above it. During a run VHS stops (red notice) when free space falls under the floor plus the pictures written. |
+| Board A's "8 GB free is about 22 hours" | Not reproducible from 100 KB a frame at 5 s (720 frames an hour, 72 MB an hour: 8 GB is days). The line is computed honestly (the frames that fit above the floor, twice each): "8.0 GB free is about 2 days". |
+| The frame size | 100 KB a frame until a run has been made; after that the last movie's own average (bytes / frames) for the rest of the session. Replaced at the release (below): 160 KB at 1280x960 in proportion to the pixels, then the last run's own rate. |
+| Board G's line | The Scenes meta keeps the app's separators and duration form: "TIME-LAPSE - 240 frames - 00:08 - 24 MB - MJPEG 1080p". |
+| Wording the boards do not give | The ready line with a stop ("Every 5 s for 10 min: 120 frames, a movie of 4 s, about 12 MB."), the set-up note per day for 5 min and more ("288 frames a day..."), "Saving" / "The movie is being made from the pictures.", the notices (`kNoticeTl*` in `notice_queue.hpp`), the Square class's status line. |
+| Lock exposure and colour | Done by switching the camera's automatic exposure to Manual and automatic white balance off after the first picture (the camera keeps the values it had); a UVC camera may jump to a stale value: board test. Back on at the end of the run. |
+| The Square class | No board draws it. Its row keeps the owner's 720x720 canvas sizes: the two stacked mode buttons became Photo \| Video side by side over Time-lapse, and in Time-lapse mode the Settings button splits into Set up \| Settings (the portrait rows split their Settings row the same way). The column gets a fourth button: the shutter gives way first (to TARGET), then the gaps, then the buttons. |
+| The mode button (unchanged in fix round 1) | Shows "Time-lapse" in Time-lapse mode; in Photo and Video mode it keeps "Photo \| Video" (65 scenes expect it; "shows its name" read as the new mode's name). |
+| R in Time-lapse mode | R stops a running time-lapse; with none running it records a video, as in Photo mode. |
+| The Settings row | One row "Time-lapse" (value "Every 5 s"), the last one, as each version's rows came; it opens the set-up page. |
+| Leftovers | A series left open by a kill or a power cut is finished automatically at the next start (the recordings' repair pattern) with the notice "The last time-lapse was saved from its pictures."; no question. A failed movie keeps the pictures and marks the journal damaged (not tried again). |
+| Esc during a run | Superseded by the owner's decision of 2026-12-13 below (Esc asks first). |
+| 640x480 at the deck's density (11.3 px/mm) | In Time-lapse mode the column holds the shutter and four buttons: 5 x 79 px does not fit its 375 px, so the four buttons are 69 px high (6.1 mm; the shutter keeps 79). Under the owner's rule R-4 the scenes `timelapse-*` (main sizes) carry `allow-small` and report them as WARN lines. Accepted by the owner on 2026-12-13 (below). |
+
+### Fix round 1 (2026-12-13): owner decisions after the design QA
+
+The Controller's recommendations, confirmed by the owner ("go with your recommendations", 2026-12-13):
+
+| # | Point | Decision built |
+|---|---|---|
+| 1 | Esc during a running time-lapse | It asks first: a dialog in the convert-leave form, "Stop the time-lapse and save it?", **Keep going** (focused, the Cancel role) and **Stop and save**. Esc again (or Enter on Keep going, or its tap) closes it and the run goes on; Stop and save ends the run, the movie is made and VHS quits. If the run ends by itself while it shows, the question goes. The launcher's close cannot ask (the toolkit quits the app at once): a close during a run stops and saves, as a hide does (the movie is made on the scenes worker, and the teardown joins the worker after its last job). |
+| 2 | 640x480 Time-lapse buttons at 6.1 mm | **Accepted** (owner rule R-4, 2026-12-13): the column cannot hold the shutter and four buttons at 7 mm (5 x 79 px in 375 px), and every control is still reachable (by touch at 69 x 158 px, and by its key: Tab, S, Space, R). The main `timelapse-*` scenes keep `allow-small`; the WARN lines are this case only. |
+| 3 | The Camera controls list (24 rows, no scroll cue) | The list shows its scrollbar at rest (LV_SCROLLBAR_MODE_AUTO with the toolkit's list scrollbar, as RSS Reader and Net Toolbox), and so do the time-lapse's set-up page and Interval list. "Backlight compensation" is **Backlight**; the other long names are shortened the same way: white_balance_preset **Lighting**, wide_dynamic_range **Dynamic range** (the Controller's words). In this list a row's value never wraps: an Item row keeps its value whole on the label's line, and a long name (a driver's own) is made smaller by the shared fit, then cut with dots on the name only. The other lists of rows keep the owner's 2026-12-04 rule ("Stack buttons under label": the app's own label stays whole and the value goes under it, the Microphone page's "Input level" / "Not applicable" at 480x480). |
+| 4 | Red shutter and red tag of a running time-lapse | Accepted as REC has them (the red stop button, the red "TIME-LAPSE hh:mm:ss" tag). |
+| 5 | Lock exposure and colour, Keep the single pictures | One-tap **switches** in the set-up list, as Mirror in the Camera controls list and the Microphone page's switches; no Off / On pick list. Interval and Stop after stay pick lists with chevrons. |
+| 6 | The stepper page by keys | A key focus over the step buttons, the number (with its bar), Auto and Default, in that order. Tab / Shift+Tab move it; it starts on the number, not drawn (the first Tab draws the app's 2 px focus ring); on the number Left / Right a step and Up / Down a big step as before; off the number the arrows move the focus and Enter / Space press the focused control; A and D keep working; a tap hides the ring. |
+| 7 | Scenes and measurements | `lifecycle-timelapse` (a run in front, hidden: stopped and saved; shown: "Time-lapse saved"; closed during a run: stopped and saved), `timelapse-leave` (the Esc question), `camera-controls-cjk` (a driver's menu control named in Japanese with Japanese entries, and the long names), `camera-controls-focus` (the key focus). The stepper page's small texts are logged against CAPTION at every size (`[vhs] edit page: ...`). |
+| 8 | Controls that are dimmed and do nothing (D-81) | Accepted: Gain while the exposure is automatic (or an Exposure stop is on), Scenes and Settings during a run (and a recording), the greyed step buttons at the end of a range or while Auto is on. They take the highlight or the tap and do nothing, as dimmed rows do. |
+| 9 | Board A's "22 hours" | The line keeps the computed "about 2 days" form as built. (With the release's estimate the same computation gives "8.0 GB free is about 43 hours" at 1280x720: the form is unchanged, the frame size is.) |
+
+Resolved while building fix round 1 (the worker; for review, not owner rulings): a switch row's own words that do not fit beside the switch even at the
+smallest label size wrap onto a second line and the row grows, as a radio row's name does ("Lock exposure and colour" at 320x480 and 480x480), never
+cut; the two-button dialogs put their buttons one under the other (Cancel role on top, the box's width each) where the two words do not fit side by side
+at their size (320x480: "Keep going" / "Stop and save"); the stepper page's key ring is the app's focus ring (2 px, the text colour); during a run the frames chip goes under the
+TIME-LAPSE timer where it would pass the picture's right edge (640x480: the timer is longer than REC's), as the Square class already puts it
+under the timer near the Sound-on lamp.
+
+### Release 0.6.0 (2026-12-13): after the board test
+
+The board test of the 0.6.0~draft.1 package passed on one Pi 4B (seveninch, 2026-12-13). The owner approved the release with two fixes
+(the Controller's brief); both are tested on the PC only:
+
+| Point | Decision built |
+|---|---|
+| A greyed Gain showed a wrong number | The board showed "Gain 0" (the stored number) while an Exposure stop had set the camera's gain to 255. A greyed number that is not on its own Auto (Gain while an Exposure stop drives it, a value the camera marks inactive) now shows the number the camera holds; the stored one comes back when the row is live again, and it is still what is saved. The capture thread reads the gain back after each exposure write (not for a photo's own shutter), so the list sees the stop's gain. Unit tests in group `p3c`. |
+| The space estimate before a first run | It was 100 KB a frame at every size; the board's MJPEG frames were 80 to 157 KB at 1280x720 and 1280x960 (a 10 min run at 5 s made 120 frames in 9 MB, 75 KB a frame, in a dim room). The estimate is now the top of that range, 160 KB a frame at 1280x960, in proportion to the picture's pixels (120 KB at 1280x720, 270 KB at 1920x1080), so a run's space is over-estimated a little, never under. After a run, the run's own rate (bytes a frame per million pixels) at the next run's size. The ready line, the set-up note, the space check and the red toast use it (`tl_frame_estimate`, unit tests in group `p3b`; scenes `timelapse-ready*`, `timelapse-setup*`, `timelapse-disk*`). |
+| Not fixed (follow-ups) | The mode (Photo, Video, Time-lapse) is not remembered when VHS starts again: it opens in Photo. A first-tap oddity seen once on the board was not confirmed and is not changed. |
+
 ## P3a: the convert queue (0.5.0, 2026-12-05)
 
 ### Owner ruling

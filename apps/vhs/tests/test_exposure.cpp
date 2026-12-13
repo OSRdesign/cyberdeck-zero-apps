@@ -1152,6 +1152,7 @@ void controller_exposure()
     CHECK_EQ(s.exposure_stop, -1);
     CHECK_EQ(cam->exp_auto(), 1);
     CHECK_EQ(cam->exp_abs(), shutter);
+    ctl.toggle_capture_mode(); /* 0.6.0: Tab cycles Photo, Video, Time-lapse */
     ctl.toggle_capture_mode();
     CHECK(ctl.capture_mode() == CaptureMode::Photo);
     CHECK(step_until(ctl, 6000, [](const Snapshot &x) { return x.state == CamState::Streaming && x.mode.valid(); }, &s));

@@ -53,6 +53,8 @@ void Controller::controls_sync(const CaptureStatus &cam)
         c.configured = true;
         std::fprintf(stderr, "[vhs] controls: %s: %s%s\n", c.name.c_str(), basic_controls_log(cam.basic).c_str(),
                      has ? " (saved changes of this camera are in force)" : "");
+        std::fprintf(stderr, "[vhs] %s%s\n", extra_controls_log(cam.basic).c_str(),
+                     c.model.extra_left_out() ? (" (" + std::to_string(c.model.extra_left_out()) + " left out: the list holds 24 rows)").c_str() : "");
     } else {
         c.model.refresh(cam.basic);
     }
@@ -83,7 +85,8 @@ void Controller::controls_probe()
         const bool has = cstore_.get(c.keys, sv);
         c.model.configure(b, ec.manual, has ? &sv : nullptr);
         c.configured = true;
-        std::fprintf(stderr, "[vhs] controls: %s (read while released): %s\n", e.name.c_str(), basic_controls_log(b).c_str());
+        std::fprintf(stderr, "[vhs] controls: %s (read while released): %s; %s\n", e.name.c_str(), basic_controls_log(b).c_str(),
+                     extra_controls_log(b).c_str());
     }
 }
 
@@ -110,15 +113,64 @@ std::vector<Controller::ControlRow> Controller::control_rows() const
     std::vector<ControlRow> out;
     const CamCtl *c = ctl_current();
     if (!c || !c->configured) return out;
-    for (CtlId id : c->model.rows()) {
+    /* the owner's board I: Exposure, White balance, Zoom, the other controls, Power line last */
+    auto four = [&](CtlId id) {
         ControlRow r;
         r.id = id;
         r.label = ControlsModel::label(id);
         r.value = c->model.value_text(id);
         r.inactive = c->model.inactive(id);
         out.push_back(r);
+    };
+    const std::vector<CtlId> rows = c->model.rows();
+    for (CtlId id : rows)
+        if (id != CtlId::PowerLine) four(id);
+    for (const ControlsModel::ExtraRow &x : c->model.extra_rows()) {
+        ControlRow r;
+        r.cid = x.cid;
+        r.kind = x.kind;
+        r.label = x.label;
+        r.value = c->model.extra_value_text(x.cid);
+        r.inactive = c->model.extra_inactive(x.cid);
+        r.dimmed = c->model.extra_row_dimmed(x.cid);
+        r.on = x.kind == ExtraKind::Switch && c->model.extra_value(x.cid) != 0;
+        out.push_back(r);
     }
+    for (CtlId id : rows)
+        if (id == CtlId::PowerLine) four(id);
     return out;
+}
+
+void Controller::controls_extra_step(std::uint32_t cid, int delta)
+{
+    CamCtl *c = ctl_current();
+    if (!c || !c->configured) return;
+    controls_apply(*c, c->model.extra_step(cid, delta));
+    controls_persist(*c);
+}
+
+void Controller::controls_extra_auto(std::uint32_t cid, bool on)
+{
+    CamCtl *c = ctl_current();
+    if (!c || !c->configured) return;
+    controls_apply(*c, c->model.extra_set_auto(cid, on));
+    controls_persist(*c);
+}
+
+void Controller::controls_extra_set(std::uint32_t cid, int value)
+{
+    CamCtl *c = ctl_current();
+    if (!c || !c->configured) return;
+    controls_apply(*c, c->model.extra_set(cid, value));
+    controls_persist(*c);
+}
+
+void Controller::controls_extra_reset(std::uint32_t cid)
+{
+    CamCtl *c = ctl_current();
+    if (!c || !c->configured) return;
+    controls_apply(*c, c->model.extra_reset(cid));
+    controls_persist(*c);
 }
 
 void Controller::controls_apply(CamCtl &c, const std::vector<CtlWrite> &w)

@@ -19,6 +19,7 @@
 #include "basic_controls.hpp"
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -32,10 +33,11 @@ struct SavedControls {
     std::optional<int> zoom;      /* percent */
     std::optional<int> power;     /* power_line_frequency menu value */
     std::optional<int> exposure;  /* stops, -2 .. +2 (never 0) */
-    bool empty() const { return !wb_auto && !wb_k && !zoom && !power && !exposure; }
+    std::map<std::uint32_t, int> extra; /* 0.6.0 (P3c): the other controls the user changed, by control id (cameras.json "extra") */
+    bool empty() const { return !wb_auto && !wb_k && !zoom && !power && !exposure && extra.empty(); }
     bool operator==(const SavedControls &o) const
     {
-        return wb_auto == o.wb_auto && wb_k == o.wb_k && zoom == o.zoom && power == o.power && exposure == o.exposure;
+        return wb_auto == o.wb_auto && wb_k == o.wb_k && zoom == o.zoom && power == o.power && exposure == o.exposure && extra == o.extra;
     }
     bool operator!=(const SavedControls &o) const { return !(*this == o); }
 };
@@ -50,12 +52,22 @@ struct CtlWrite {
 
 /* The writes that bring a camera to `s` (its controls forgotten by a re-enumeration): white balance (the automatic switch
  * first, then the temperature when it is manual), zoom, power line; values clamped to the camera's ranges and steps; a control
- * the camera does not have is skipped. The exposure stop is not here (the feedback loop of exposure.hpp applies it). */
+ * the camera does not have is skipped. The exposure stop is not here (the feedback loop of exposure.hpp applies it).
+ * 0.6.0: then the other controls: the automatic switches first, then the values (a value whose switch stays on is not written:
+ * the camera ignores it), numbers clamped to the range and step, a menu value only when the camera lists it. */
 std::vector<CtlWrite> writes_for(const SavedControls &s, const BasicControls &caps);
 
-/* The scenes' stand-in for a camera's saved changes (VHS_FAKE_CAMCTL): "wb_auto=0,wb_k=3200,zoom=150,power=2,exposure=1"; false when a
- * word is not understood (the rest is still parsed). */
+/* The scenes' stand-in for a camera's saved changes (VHS_FAKE_CAMCTL): "wb_auto=0,wb_k=3200,zoom=150,power=2,exposure=1" and (0.6.0)
+ * the other controls by their cameras.json key ("brightness=140,focus_automatic_continuous=0,focus_absolute=30,cid_00981901=7");
+ * false when a word is not understood (the rest is still parsed). */
 bool parse_saved_controls(const std::string &list, SavedControls &out);
+
+/* 0.6.0 (P3c): the Controls list holds at most this many control rows (the four and the others; Reset is not counted). The other
+ * controls come in extra_rank() order, so what the cap leaves out is a driver's own last ones. */
+constexpr int kMaxControlRows = 24;
+/* The stepper's step of a number: the smallest of 1, 2, 5, 10, 20, 50 ... that crosses the range in 64 steps at most, on the
+ * camera's own step grid (0..255: 5; 0..250 step 5: 5; -180..180: 10; 0..1: 1). Up / Down step five times that. */
+int extra_small_step(const CtlQuery &q);
 
 /* The rows' ids; kCtlCount of them. */
 enum class CtlId { Exposure = 0, WhiteBalance = 1, Zoom = 2, PowerLine = 3 };
@@ -110,7 +122,41 @@ public:
     bool changed() const { return !saved().empty(); }
     const BasicControls &caps() const { return caps_; }
 
+    /* ------------------------------------------------------------------ 0.6.0 (P3c): the other controls, by control id
+     * A row is a Number (the stepper page; with an Auto switch when the camera has the switch that governs it: Focus and
+     * focus_automatic_continuous, Gain and gain_automatic, Hue, Brightness), a Switch (toggled in the list) or a Menu (a pick list).
+     * A switch that governs a number shown is not a row of its own: it is that number's Auto. At most kMaxControlRows rows in all. */
+    struct ExtraRow {
+        std::uint32_t cid = 0;
+        ExtraKind kind = ExtraKind::Number;
+        std::uint32_t auto_cid = 0;  /* Number: its Auto switch (0: none) */
+        std::string label;
+    };
+    const std::vector<ExtraRow> &extra_rows() const { return xrows_; }
+    int extra_left_out() const { return x_left_out_; }  /* rows the cap left out */
+    const ExtraRow *extra_row(std::uint32_t cid) const;
+    std::string extra_value_text(std::uint32_t cid) const;  /* "140", "Auto", "On" / "Off", the menu entry's name */
+    bool extra_inactive(std::uint32_t cid) const;           /* greyed: its value takes no step (its Auto is on, the camera says so, or
+                                                             * Gain while an Exposure stop drives the gain) */
+    bool extra_row_dimmed(std::uint32_t cid) const;         /* the list row does nothing (a number with its own Auto never is: its page has the switch) */
+    bool extra_has_auto(std::uint32_t cid) const;
+    bool extra_auto_on(std::uint32_t cid) const;
+    int extra_value(std::uint32_t cid) const;               /* the number shown; a greyed number off its Auto: the camera's own */
+    Range extra_range(std::uint32_t cid) const;
+    std::string extra_range_text(std::uint32_t cid) const;  /* "0 to 255, camera default 128" */
+    std::vector<int> extra_deltas(std::uint32_t cid) const; /* {-5, 5}: the minus and plus buttons */
+    int extra_big_step(std::uint32_t cid) const;            /* Up / Down: five small steps */
+    bool extra_at_min(std::uint32_t cid) const;
+    bool extra_at_max(std::uint32_t cid) const;
+    std::vector<MenuEntry> extra_menu(std::uint32_t cid) const;
+    std::vector<CtlWrite> extra_step(std::uint32_t cid, int delta);
+    std::vector<CtlWrite> extra_set_auto(std::uint32_t cid, bool on);  /* the number's Auto switch */
+    std::vector<CtlWrite> extra_set(std::uint32_t cid, int value);     /* a Switch (0 / 1) or a Menu value */
+    std::vector<CtlWrite> extra_reset(std::uint32_t cid);              /* Default: the camera's default (and its Auto's) */
+
 private:
+    void build_extra_rows();
+    int xnow(std::uint32_t cid) const;
     BasicControls caps_;
     bool exposure_ok_ = false;
     int exposure_ = 0;
@@ -120,6 +166,10 @@ private:
     /* the user's changes */
     std::optional<bool> u_wb_auto_;
     std::optional<int> u_wb_k_, u_zoom_, u_power_;
+    /* 0.6.0: the other controls (now and the user's, by id; the switches of the pairs included) */
+    std::vector<ExtraRow> xrows_;
+    int x_left_out_ = 0;
+    std::map<std::uint32_t, int> xnow_, xuser_;
 };
 
 } // namespace vhs

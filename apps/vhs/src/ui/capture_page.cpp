@@ -8,6 +8,7 @@
 #include "app.hpp"
 #include "core/app/rec_indicator.hpp"
 #include "core/record/disk_guard.hpp"
+#include "core/timelapse/timelapse.hpp"
 #include "theme.hpp"
 
 #include "cp0_ui_metrics_lvgl.h"
@@ -238,6 +239,8 @@ CapturePage::CapturePage(lv_obj_t *root, const CaptureLayout &geo, CaptureAction
         video_btn_ = make_button(root_, geo_.video_btn, "Video", geo_.mode_px, nullptr);
         lv_obj_set_user_data(photo_btn_, reinterpret_cast<void *>(static_cast<std::intptr_t>(6)));
         lv_obj_set_user_data(video_btn_, reinterpret_cast<void *>(static_cast<std::intptr_t>(7)));
+        tl_btn_ = make_button(root_, geo_.tl_btn, kTlModeName, geo_.mode_px, nullptr); /* 0.6.0: the third mode */
+        lv_obj_set_user_data(tl_btn_, reinterpret_cast<void *>(static_cast<std::intptr_t>(12)));
         show(toggle_, false);
     }
     scenes_ = make_button(root_, geo_.scenes, "Scenes", geo_.button_px, nullptr, &scenes_sub_);
@@ -251,6 +254,10 @@ CapturePage::CapturePage(lv_obj_t *root, const CaptureLayout &geo, CaptureAction
     lv_obj_set_user_data(scenes_, reinterpret_cast<void *>(static_cast<std::intptr_t>(2)));
     settings_ = make_button(root_, geo_.settings, "Settings", geo_.button_px, nullptr);
     lv_obj_set_user_data(settings_, reinterpret_cast<void *>(static_cast<std::intptr_t>(3)));
+    /* 0.6.0: Set up (Time-lapse mode before a run) */
+    setup_ = make_button(root_, geo_.tl_setup, kTlSetUp, geo_.button_px, nullptr);
+    lv_obj_set_user_data(setup_, reinterpret_cast<void *>(static_cast<std::intptr_t>(13)));
+    show(setup_, false);
     /* the countdown's Cancel: the canvas's primary button in Scenes' place */
     cancel_ = make_button(root_, geo_.scenes, "Cancel", geo_.button_px, nullptr);
     lv_obj_set_user_data(cancel_, reinterpret_cast<void *>(static_cast<std::intptr_t>(5)));
@@ -362,6 +369,17 @@ CapturePage::CapturePage(lv_obj_t *root, const CaptureLayout &geo, CaptureAction
         rec_chip_text_ = label(rec_chip_, std::max(12, (tpx * 84 + 50) / 100), col::kWhite);
         show(rec_chip_, false);
     }
+    /* 0.6.0: the TIME-LAPSE chip (board A): the format chip's look at the picture's bottom left */
+    tl_chip_ = label(box_, geo_.chip_px, col::kWhite);
+    lv_obj_set_style_text_opa(tl_chip_, LV_OPA_80, 0);
+    lv_obj_set_style_bg_color(tl_chip_, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(tl_chip_, 115, 0);
+    lv_obj_set_style_radius(tl_chip_, geo_.chip_radius, 0);
+    lv_obj_set_style_pad_hor(tl_chip_, geo_.chip_pad_h, 0);
+    lv_obj_set_style_pad_ver(tl_chip_, geo_.chip_pad_v, 0);
+    lv_label_set_text(tl_chip_, kTlChip);
+    lv_obj_align(tl_chip_, LV_ALIGN_BOTTOM_LEFT, geo_.chip_x, -geo_.chip_y);
+    show(tl_chip_, false);
 
     /* 0.1.2: the camera chip, over the picture's top right (the button is as wide as the name; the layout gives its room) */
     cam_ = make_button(root_, geo_.cam_chip, "", geo_.cam_chip_px, nullptr);
@@ -434,7 +452,11 @@ std::vector<lv_obj_t *> CapturePage::group_objs() const
     std::vector<lv_obj_t *> v{shutter_, toggle_};
     if (photo_btn_) v.push_back(photo_btn_);
     if (video_btn_) v.push_back(video_btn_);
-    for (lv_obj_t *b : {scenes_, cancel_, settings_, nc_scenes_}) v.push_back(b);
+    if (tl_btn_) v.push_back(tl_btn_);
+    if (!geo_.square) v.push_back(setup_); /* the column and the rows: under the mode button */
+    for (lv_obj_t *b : {scenes_, cancel_}) v.push_back(b);
+    if (geo_.square) v.push_back(setup_);  /* the Square class: before Settings, in Settings' row */
+    for (lv_obj_t *b : {settings_, nc_scenes_}) v.push_back(b);
     for (lv_obj_t *b : {exp_minus_, exp_label_, exp_plus_}) v.push_back(b);
     v.push_back(cam_);
     return v;
@@ -524,8 +546,13 @@ void CapturePage::button_cb(lv_event_t *e)
     auto *self = static_cast<CapturePage *>(lv_event_get_user_data(e));
     lv_obj_t *b = static_cast<lv_obj_t *>(lv_event_get_current_target(e));
     const int i = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_obj_get_user_data(b)));
-    if (i == 6 || i == 7) { /* Square class: Photo / Video; the one already chosen does nothing */
-        if ((i == 6) != self->photo_mode_ && self->fns_[1]) self->fns_[1]();
+    if (i == 6 || i == 7 || i == 12) { /* Square class: Photo / Video / Time-lapse; the one already chosen does nothing */
+        const CaptureMode want = i == 6 ? CaptureMode::Photo : i == 7 ? CaptureMode::Video : CaptureMode::Timelapse;
+        if (want != self->mode_ && self->act_.mode) self->act_.mode(want);
+        return;
+    }
+    if (i == 13) { /* 0.6.0: Set up */
+        if (self->act_.setup) self->act_.setup();
         return;
     }
     if (i >= 9 && i <= 11) { /* 0.1.2: the Exposure row */
@@ -566,6 +593,30 @@ void CapturePage::place_nocamera(bool hint)
     lv_obj_set_pos(nc_hint_, geo_.nc_hint.x, geo_.nc_hint.y);
     lv_obj_set_width(nc_hint_, geo_.nc_hint.w);
     place(nc_scenes_, b);
+}
+
+/* 0.6.0: the buttons in their Time-lapse places (with Set up) or in the usual ones; the shutter's faces follow its size */
+void CapturePage::place_buttons(bool tl)
+{
+    if (tl == tl_places_) return;
+    tl_places_ = tl;
+    const Rect sh = tl ? geo_.tl_shutter : geo_.shutter;
+    place(shutter_, sh);
+    const int fd = sh.w * 66 / 100;
+    lv_obj_set_size(face_, fd, fd);
+    const int rf = tl ? std::max(4, sh.w * (geo_.square ? 47 : 34) / 100) : geo_.rec_face;
+    lv_obj_set_size(rec_face_, rf, rf);
+    lv_obj_center(face_);
+    lv_obj_center(rec_face_);
+    place(toggle_, tl ? geo_.tl_toggle : geo_.toggle);
+    place(scenes_, tl ? geo_.tl_scenes : geo_.scenes);
+    place(cancel_, tl ? geo_.tl_scenes : geo_.scenes);
+    place(settings_, tl ? geo_.tl_settings : geo_.settings);
+    lv_obj_t *n = lv_obj_get_child(settings_, 0);
+    lv_obj_set_style_text_font(n, cp0_ui_font_px(geo_.button_px), 0);
+    lv_obj_set_width(n, LV_SIZE_CONTENT);
+    lv_label_set_long_mode(n, LV_LABEL_LONG_MODE_CLIP);
+    fit_label(n, geo_.button_px, (tl ? geo_.tl_settings : geo_.settings).w - 2 * std::max(2, static_cast<int>(4 * geo_.u)));
 }
 
 void CapturePage::show_page(bool on)
@@ -617,15 +668,21 @@ void CapturePage::update(const Snapshot &s)
     const bool keep_picture = live || turned || lost;
 
     const bool rec = s.recording && keep_picture;
+    /* 0.6.0 (P3b): Time-lapse mode; a run looks like a recording (the red shutter, the tag, Scenes and Settings dimmed) */
+    const bool tl = s.capture_mode == CaptureMode::Timelapse;
+    const bool tl_run = s.tl_running && keep_picture;
+    const bool tl_asleep = tl_run && s.tl_asleep;
+    const bool red = rec || tl_run;
     /* the chip; while recording the REC tag takes its place */
     if (live && s.mode.valid())
         set_text(chip_, std::to_string(s.mode.w) + "x" + std::to_string(s.mode.h) + "  " + std::to_string(s.mode.fps) + " fps" +
                             (s.exposure_stop != 0 ? "  EV " + stop_text(s.exposure_stop) : std::string()));
-    show(chip_, live && !rec && s.mode.valid() && have_picture_);
+    show(chip_, live && !red && s.mode.valid() && have_picture_);
+    show(tl_chip_, live && tl && !red && have_picture_ && !(geo_.square && !s.notice.text.empty()));
     /* 0.1.2: the camera chip (two or more cameras, live, not recording, not counting down) */
     {
         const bool counting_now = s.countdown > 0 && live;
-        const bool cam_on = live && !rec && !counting_now && s.cameras >= 2 && !s.camera_label.empty();
+        const bool cam_on = live && !red && !counting_now && s.cameras >= 2 && !s.camera_label.empty();
         if (cam_on && s.camera_label != cam_label_) {
             cam_label_ = s.camera_label;
             const lv_font_t *font = cp0_ui_font_px(geo_.cam_chip_px);
@@ -652,25 +709,33 @@ void CapturePage::update(const Snapshot &s)
     starting_ = rec && s.rec_starting;
     since_ms_ = s.rec_since_ms;
     if (rec) set_text(rec_text_, "REC " + clock_text(starting_ ? 0 : s.rec_ms));
-    show(rec_tag_, rec);
+    else if (tl_run) set_text(rec_text_, std::string(kTlChip) + " " + clock_text(s.tl_run_ms)); /* board D */
+    show(rec_tag_, red);
     if (rec_chip_) {
-        if (rec) {
-            set_text(rec_chip_text_, s.rec_format);
+        if (red) {
+            set_text(rec_chip_text_, rec ? s.rec_format : tl_frames_text(s.tl_frames));
             lv_obj_update_layout(rec_tag_);
             int cx = geo_.chip_x + lv_obj_get_width(rec_tag_) + rec_chip_gap_, cy = geo_.chip_y;
+            bool under = false;
             if (geo_.lamp_inset >= 0 && lamp_tag_) {
                 /* the Square class keeps the Sound-on lamp at the picture's top right: where the chip would run into it (480x480,
                  * 720x720), it goes under the timer instead */
                 lv_obj_update_layout(lamp_tag_);
                 lv_obj_update_layout(rec_chip_);
-                if (cx + lv_obj_get_width(rec_chip_) + rec_chip_gap_ > lv_obj_get_x(lamp_tag_)) {
-                    cx = geo_.chip_x;
-                    cy = geo_.chip_y + rec_chip_h_ + std::max(4, rec_chip_gap_ / 2);
-                }
+                under = cx + lv_obj_get_width(rec_chip_) + rec_chip_gap_ > lv_obj_get_x(lamp_tag_);
+            } else if (tl_run) {
+                /* the longer TIME-LAPSE timer: where the frames chip would pass the picture's right edge (640x480), it goes under
+                 * the timer too (a run has no Sound-on lamp or Mic muted tag in that place) */
+                lv_obj_update_layout(rec_chip_);
+                under = cx + lv_obj_get_width(rec_chip_) > geo_.picture.w - geo_.chip_x;
+            }
+            if (under) {
+                cx = geo_.chip_x;
+                cy = geo_.chip_y + rec_chip_h_ + std::max(4, rec_chip_gap_ / 2);
             }
             lv_obj_set_pos(rec_chip_, cx, cy);
         }
-        show(rec_chip_, rec && !s.rec_format.empty());
+        show(rec_chip_, (rec && !s.rec_format.empty()) || tl_run);
     }
     {
         const bool snd = rec && !starting_ && s.rec_audio;
@@ -727,17 +792,26 @@ void CapturePage::update(const Snapshot &s)
         note = countdown_note(s.timer_total);
     } else if (rec) {
         note = recording_note(s);
+    } else if (tl_run) { /* boards D and E: the room left above the disk floor */
+        const std::uint64_t left = s.tl_free == UINT64_MAX ? UINT64_MAX : (s.tl_free > s.tl_floor ? s.tl_free - s.tl_floor : 0);
+        note = tl_running_note(s.tl_interval_s, tl_stop_of(s.tl_stop), s.tl_bytes, left, tl_asleep);
+    } else if (tl && s.tl_saving) {
+        note = kTlSavingNote;
+    } else if (tl && !s.camera.empty()) { /* board A */
+        note = s.yuyv ? kTlNoMjpegNote : tl_ready_note(s.tl_interval_s, tl_stop_of(s.tl_stop), s.tl_free, s.tl_floor, s.tl_frame_bytes);
     } else if (!s.camera.empty()) {
         note = s.camera + (s.yuyv ? ", YUYV. " : ", MJPEG. ");
         /* the Video line is provisional (the canvas draws the Photo mode only) */
-        note += photo ? "Space takes a photo, Tab switches to Video, R records." : "Space or R records, Tab switches to Photo.";
+        note += photo ? "Space takes a photo, Tab switches to Video, R records." : "Space or R records, Tab switches to Time-lapse.";
         if (s.cameras >= 2) note += " C changes the camera.";
         if (photo && s.exposure_ok) note += " - and + change the exposure.";
     }
-    std::string title = photo ? "Photo" : "Video";
+    std::string title = photo ? "Photo" : tl ? kTlModeName : "Video";
     if (counting) title = std::string(s.countdown_video ? "Video in " : "Photo in ") + std::to_string(s.countdown) + " s";
     else if (rec) title = bytes_text(s.rec_bytes) + (s.rec_left_s >= 0 ? ", " + time_left_text(s.rec_left_s) : std::string());
-    photo_mode_ = photo;
+    else if (tl_run) title = kTlNextShot + tl_wait_text(s.tl_next_ms);
+    else if (tl && s.tl_saving) title = kTlSaving;
+    mode_ = s.capture_mode;
     if (geo_.square) {
         /* the status line (canvas Main, Recording): the camera and its format left, the key hints right; the texts of
          * the other states are provisional (the canvas draws only these two) */
@@ -753,6 +827,17 @@ void CapturePage::update(const Snapshot &s)
                     bytes_text(s.rec_bytes) + " written"}; /* 0.2.0: the chip beside the timer names the format */
             right = {s.rec_left_s >= 0 ? time_left_text(s.rec_left_s) + " on disk" : std::string(),
                      s.rec_left_s >= 0 ? time_left_text(s.rec_left_s) : std::string()};
+        } else if (tl_run) { /* 0.6.0 (provisional: boards D and E draw the column) */
+            left = {title + " - " + bytes_text(s.tl_bytes) + " so far", title};
+            right = {"R or Space stops", std::string()};
+        } else if (tl && s.tl_saving) {
+            left = {title};
+            right = {std::string()};
+        } else if (tl && !s.camera.empty()) {
+            left = {std::string(kTlModeName) + " every " + tl_interval_text(s.tl_interval_s) + " - " + tl_stop_text(tl_stop_of(s.tl_stop)),
+                    std::string(kTlModeName) + " every " + tl_interval_text(s.tl_interval_s), kTlModeName};
+            right = s.yuyv ? std::vector<std::string>{"Needs MJPEG", std::string()}
+                           : std::vector<std::string>{"Space start - Tab mode - S set up", "Space - Tab - S"};
         } else if (!s.camera.empty()) {
             left = {s.camera + (s.yuyv ? " - YUYV" : " - MJPEG"), s.camera};
             right = photo ? std::vector<std::string>{"Space photo - Tab mode - R record", "Space - Tab - R"}
@@ -767,7 +852,8 @@ void CapturePage::update(const Snapshot &s)
         }
         set_status(left, right);
         set_selected(photo_btn_, photo);
-        set_selected(video_btn_, !photo);
+        set_selected(video_btn_, s.capture_mode == CaptureMode::Video);
+        set_selected(tl_btn_, tl);
     } else {
         set_text(title_, title);
         set_text(note_, note);
@@ -780,7 +866,8 @@ void CapturePage::update(const Snapshot &s)
     const std::string key = std::string(state_name(s.state)) + "|" + (s.replug_hint ? "hint" : "") + "|" + s.detail +
                             "|" + (toast ? "toast" : "") + "|" + (note.empty() ? "" : "note") + "|" +
                             (counting ? "count" : "") + "|" + (rec ? "rec" : "") + (starting_ ? "start" : "") +
-                            (rec && !s.rec_photo_ok ? "nophoto" : "");
+                            (rec && !s.rec_photo_ok ? "nophoto" : "") + "|" + std::to_string(static_cast<int>(s.capture_mode)) +
+                            (tl_run ? "tlrun" : "") + (tl_asleep ? "asleep" : "") + (s.tl_saving ? "tlsave" : "");
     if (key == last_key_) return;
     last_key_ = key;
     counting_ = counting;
@@ -790,27 +877,33 @@ void CapturePage::update(const Snapshot &s)
     else lv_obj_remove_flag(box_, LV_OBJ_FLAG_CLICKABLE);
 
     for (lv_obj_t *o : {box_, shutter_, settings_}) show(o, !nocam);
+    /* 0.6.0: Set up and its places: Time-lapse mode before a run (and while its movie is made: board F) */
+    const bool tl_ready = tl && !red && !nocam && !turned;
+    place_buttons(tl_ready);
+    show(setup_, tl_ready);
+    dim(setup_, counting);
     if (geo_.square) {
-        show(toggle_, !nocam && rec);
-        show(photo_btn_, !nocam && !turned && !rec);
-        show(video_btn_, !nocam && !turned && !rec);
-        dim(photo_btn_, counting || starting_);
-        dim(video_btn_, counting || starting_);
+        show(toggle_, !nocam && red);
+        for (lv_obj_t *b : {photo_btn_, video_btn_, tl_btn_}) {
+            show(b, !nocam && !turned && !red);
+            dim(b, counting || starting_ || s.tl_saving);
+        }
     } else {
         show(toggle_, !nocam && !turned);
     }
     show(scenes_, !nocam && !counting);
     show(cancel_, !nocam && counting);
-    dim(toggle_, counting || starting_ || (rec && !s.rec_photo_ok)); /* Photo now waits for the first written frame; a YUYV scene has no JPEG */
-    /* recording: the red shutter, "Photo now" in the toggle's place, Scenes and Settings dimmed (canvas) */
-    show(face_, !rec);
-    show(rec_face_, rec);
-    lv_obj_set_style_border_color(shutter_, lv_color_hex(rec ? col::kHot : col::kShutterRing), 0);
-    lv_label_set_text(toggle_text_, rec ? "Photo now" : "Photo | Video");
-    lv_obj_set_style_text_font(toggle_text_, cp0_ui_font_px(rec ? geo_.photo_now_px : geo_.toggle_px), 0);
+    /* Photo now waits for the first written frame; a YUYV scene has no JPEG; the mode waits for the time-lapse's movie */
+    dim(toggle_, counting || starting_ || (rec && !s.rec_photo_ok) || (!red && s.tl_saving));
+    /* recording (and a time-lapse run): the red shutter, "Photo now" / "Shot now" in the toggle's place, Scenes and Settings dimmed (canvas) */
+    show(face_, !red);
+    show(rec_face_, red);
+    lv_obj_set_style_border_color(shutter_, lv_color_hex(red ? col::kHot : col::kShutterRing), 0);
+    lv_label_set_text(toggle_text_, rec ? "Photo now" : tl_run ? kTlShotNow : tl ? kTlModeName : "Photo | Video");
+    lv_obj_set_style_text_font(toggle_text_, cp0_ui_font_px(red ? geo_.photo_now_px : geo_.toggle_px), 0);
     lv_obj_set_width(toggle_text_, LV_SIZE_CONTENT);
     lv_label_set_long_mode(toggle_text_, LV_LABEL_LONG_MODE_CLIP);
-    fit_label(toggle_text_, rec ? geo_.photo_now_px : geo_.toggle_px, geo_.toggle.w - 2 * std::max(2, static_cast<int>(4 * geo_.u)));
+    fit_label(toggle_text_, red ? geo_.photo_now_px : geo_.toggle_px, geo_.toggle.w - 2 * std::max(2, static_cast<int>(4 * geo_.u)));
     if (geo_.square) {
         show(title_, !nocam);
         show(status_r_, !nocam);
@@ -818,15 +911,15 @@ void CapturePage::update(const Snapshot &s)
         show(title_, !nocam && !turned && !toast);
         show(note_, !nocam && !toast && !note.empty());
     }
-    dim(scenes_, turned || rec);
-    dim(settings_, turned || counting || rec);
+    dim(scenes_, turned || red);
+    dim(settings_, turned || counting || red);
     if (!keep_picture && have_picture_) {
         lv_image_set_src(img_, nullptr);
         have_picture_ = false;
     }
-    show(dim_, turned || lost);
-    if (turned || lost) {
-        set_text(dim_text_, turned ? kTurnedOverlay : kLostOverlay);
+    show(dim_, turned || lost || tl_asleep);
+    if (turned || lost || tl_asleep) { /* 0.6.0 (board E): the camera sleeps between shots */
+        set_text(dim_text_, turned ? kTurnedOverlay : lost ? kLostOverlay : kTlAsleep);
         lv_obj_center(dim_text_);
     }
     /* the NoCamera page */

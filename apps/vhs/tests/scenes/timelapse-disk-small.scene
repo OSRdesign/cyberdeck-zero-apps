@@ -1,0 +1,25 @@
+# VHS 0.6.0 P3b: the space before a start: 1000 frames of about 120 KB (the estimate at 1280x720) need 240 MB (the pictures and the movie) above the disk floor
+# (500 MB); with 600 MB free the start is refused in a red toast that says what to do, nothing is written.
+title VHS 0.6.0 P3b a time-lapse refused for space at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720,timelapse_stop=1000frames
+env VHS_FAKE_FREE_MB 600
+
+wait 1800
+key tab
+key tab
+wait 1500
+key space
+wait 500
+shot 01-refused
+expect textpart "Not enough space for this time-lapse: it needs about 240 MB."
+expect notext "Shot now"
+expect text "Set up"
+key esc
+expect quit

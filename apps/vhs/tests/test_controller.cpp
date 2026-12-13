@@ -64,6 +64,8 @@ void selection_and_toggle()
     /* the owner's decision: Video mode streams the Video size (1280x720), switched in place */
     CHECK(step_until(ctl, 3000, [](const Snapshot &x) { return mode_arg(x.mode) == "MJPG:1280x720:30"; }, &s));
     CHECK_EQ(ctl.fake()->open_count(), 1);
+    ctl.toggle_capture_mode(); /* 0.6.0: Tab cycles Photo, Video, Time-lapse */
+    CHECK(ctl.capture_mode() == CaptureMode::Timelapse);
     ctl.toggle_capture_mode();
     CHECK(ctl.capture_mode() == CaptureMode::Photo);
     CHECK(step_until(ctl, 3000, [](const Snapshot &x) { return mode_arg(x.mode) == "MJPG:1920x1080:30"; }, &s));

@@ -209,8 +209,30 @@ bool parse_fake_ctls(const std::string &list, FakeOptions &o)
         else if (w == "power") o.power = true;
         else if (w == "power_auto") o.power = o.power_auto = true;
         else if (w == "wb_no_auto") o.wb = o.wb_no_auto = true;
-        else if (w == "none") o.exposure = o.wb = o.zoom = o.power = o.power_auto = o.wb_no_auto = false;
-        else ok = false;
+        else if (w == "focus") o.focus = o.autofocus = true;
+        else if (w == "brightness") o.brightness = true;
+        else if (w == "contrast") o.contrast = true;
+        else if (w == "saturation") o.saturation = true;
+        else if (w == "sharpness") o.sharpness = true;
+        else if (w == "gain") o.gain_listed = true;
+        else if (w == "autogain") o.autogain = o.gain_listed = true;
+        else if (w == "backlight") o.backlight = true;
+        else if (w == "hue") o.hue = true;
+        else if (w == "mirror") o.mirror = true;
+        else if (w == "effects") o.effects = true;
+        else if (w == "unknown") o.unknown = true;
+        else if (w == "junk") o.junk = true;
+        else if (w == "cjk") o.cjk = true;
+        else if (w == "longnames") o.longnames = true;
+        else if (w == "many") o.many = 30;
+        else if (w == "extras")
+            o.focus = o.autofocus = o.brightness = o.contrast = o.saturation = o.sharpness = o.gain_listed = o.backlight = true;
+        else if (w == "none") {
+            o.exposure = o.wb = o.zoom = o.power = o.power_auto = o.wb_no_auto = false;
+            o.focus = o.brightness = o.contrast = o.saturation = o.sharpness = o.gain_listed = o.autogain = o.backlight = o.hue = o.mirror =
+                o.effects = o.unknown = o.junk = o.cjk = o.longnames = false;
+            o.many = 0;
+        } else ok = false;
     }
     return ok;
 }
@@ -337,6 +359,7 @@ FakeCamera::FakeCamera(FakeOptions o) : opt_(std::move(o))
     id_.hc_driver = opt_.hc_driver;
     path_ = opt_.path.empty() ? std::string(kPath) : opt_.path;
     if (opt_.ctrl >= 0 && opt_.ctrl <= 3) ctrl_ = static_cast<FakeCtrl>(opt_.ctrl);
+    build_extras();
     if (!opt_.canned_file.empty()) {
         std::ifstream f(opt_.canned_file, std::ios::binary);
         std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
@@ -380,6 +403,104 @@ void FakeCamera::forget_controls()
     wb_temp_ = 4600;
     zoom_ = 100;
     power_ = 1;
+    reset_extras();
+}
+
+void FakeCamera::build_extras()
+{
+    auto add = [this](std::uint32_t id, std::uint32_t type, const char *name, int lo, int hi, int step, int def, std::uint32_t flags = 0,
+                      std::uint32_t auto_id = 0, std::vector<std::string> menu = {}) {
+        XCtl x;
+        x.type = type;
+        x.name = name;
+        x.min = lo;
+        x.max = hi;
+        x.step = step;
+        x.def = def;
+        x.flags = flags;
+        x.auto_id = auto_id;
+        x.menu = std::move(menu);
+        xctl_[id] = x;
+    };
+    const bool exp_gain = exposure_ && !opt_.no_gain; /* the exposure option's own gain (answered by its own code) */
+    if (opt_.focus) add(kCidFocusAbsolute, V4L2_CTRL_TYPE_INTEGER, "Focus, Absolute", 0, 250, 5, 0, 0, kCidFocusAutoCont);
+    if (opt_.brightness) add(kCidBrightness, V4L2_CTRL_TYPE_INTEGER, "Brightness", 0, 255, 1, 128);
+    if (opt_.contrast) add(kCidContrast, V4L2_CTRL_TYPE_INTEGER, "Contrast", 0, 255, 1, 32);
+    if (opt_.saturation) add(kCidSaturation, V4L2_CTRL_TYPE_INTEGER, "Saturation", 0, 255, 1, 32);
+    if (opt_.sharpness) add(kCidSharpness, V4L2_CTRL_TYPE_INTEGER, "Sharpness", 0, 255, 1, 24);
+    if (opt_.gain_listed && !exp_gain) add(kCidGainCtl, V4L2_CTRL_TYPE_INTEGER, "Gain", 0, 255, 1, 0, 0, opt_.autogain ? kCidAutoGain : 0);
+    if (opt_.autogain && !exp_gain) add(kCidAutoGain, V4L2_CTRL_TYPE_BOOLEAN, "Gain, Automatic", 0, 1, 1, 1);
+    if (opt_.backlight) add(kCidBacklight, V4L2_CTRL_TYPE_INTEGER, "Backlight Compensation", 0, 1, 1, 0);
+    if (opt_.hue) add(kCidHue, V4L2_CTRL_TYPE_INTEGER, "Hue", -180, 180, 1, 0);
+    if (opt_.mirror) add(kCidHflip, V4L2_CTRL_TYPE_BOOLEAN, "Horizontal Flip", 0, 1, 1, 0);
+    if (opt_.effects) add(kCidColorFx, V4L2_CTRL_TYPE_MENU, "Color Effects", 0, 3, 1, 0, 0, 0, {"None", "Black & White", "Sepia", "Negative"});
+    if (opt_.unknown) add(0x00981901, V4L2_CTRL_TYPE_INTEGER, "  LED1   Frequency ", 0, 255, 1, 0);
+    if (opt_.cjk) add(0x00981907, V4L2_CTRL_TYPE_MENU, "画像モード", 0, 2, 1, 1, 0, 0, {"標準", "鮮やか", "夜景モード"});
+    if (opt_.longnames) {
+        add(0x009a0914, V4L2_CTRL_TYPE_MENU, "White Balance, Preset", 0, 3, 1, 1, 0, 0, {"Auto", "Daylight", "Incandescent", "Fluorescent"});
+        add(0x009a0915, V4L2_CTRL_TYPE_BOOLEAN, "Wide Dynamic Range", 0, 1, 1, 0);
+        add(0x00981908, V4L2_CTRL_TYPE_MENU, "Low Light Compensation Mode", 0, 2, 1, 1, 0, 0, {"Off", "Automatic", "Always on"});
+    }
+    if (opt_.junk) {
+        add(0x009a0906, V4L2_CTRL_TYPE_BUTTON, "Pan, Reset", 0, 0, 0, 0);
+        add(0x00981902, V4L2_CTRL_TYPE_INTEGER, "Sensor Temperature", 0, 100, 1, 40, V4L2_CTRL_FLAG_READ_ONLY);
+        add(0x00981903, V4L2_CTRL_TYPE_INTEGER, "Old Setting", 0, 10, 1, 0, V4L2_CTRL_FLAG_DISABLED);
+        add(0x009a090e, V4L2_CTRL_TYPE_INTEGER, "Zoom, Relative", -1, 1, 1, 0, V4L2_CTRL_FLAG_WRITE_ONLY);
+        add(0x00981904, V4L2_CTRL_TYPE_STRING, "Label", 0, 32, 1, 0);
+        add(0x00981905, V4L2_CTRL_TYPE_INTEGER, "Fixed", 5, 5, 1, 5);
+        add(0x00981906, V4L2_CTRL_TYPE_MENU, "One Choice", 0, 0, 1, 0, 0, 0, {"Only"});
+    }
+    for (int i = 0; i < opt_.many && i < 64; ++i) {
+        const std::string n = "Extra " + std::to_string(i + 1);
+        add(0x00981910u + static_cast<std::uint32_t>(i), V4L2_CTRL_TYPE_INTEGER, n.c_str(), 0, 100, 1, 50);
+    }
+    reset_extras();
+}
+
+void FakeCamera::reset_extras()
+{
+    xval_.clear();
+    for (const auto &kv : xctl_) xval_[kv.first] = kv.second.def;
+    if (opt_.focus) focus_auto_ = 1;
+}
+
+bool FakeCamera::x_inactive(const XCtl &x) const
+{
+    if (!x.auto_id) return false;
+    if (x.auto_id == kCidFocusAutoCont) return focus_auto_ != 0;
+    auto it = xval_.find(x.auto_id);
+    return it != xval_.end() && it->second != 0;
+}
+
+std::vector<std::uint32_t> FakeCamera::listed_ids() const
+{
+    std::vector<std::uint32_t> ids;
+    if (exposure_) {
+        ids.push_back(kCidExposureAuto);
+        ids.push_back(kCidExposureAbsolute);
+        if (!opt_.no_gain && opt_.gain_listed) ids.push_back(kCidGain);
+    }
+    if (ctrl_ != FakeCtrl::Absent) ids.push_back(kCidExposureAutoPriority);
+    if (opt_.wb) {
+        ids.push_back(kCidWhiteBalanceTemperature);
+        if (!opt_.wb_no_auto) ids.push_back(kCidAutoWhiteBalance);
+    }
+    if (opt_.zoom) ids.push_back(kCidZoomAbsolute);
+    if (opt_.power) ids.push_back(kCidPowerLineFrequency);
+    if (autofocus_) ids.push_back(kCidFocusAuto);
+    for (const auto &kv : xctl_) ids.push_back(kv.first);
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    return ids;
+}
+
+int FakeCamera::extra_value(std::uint32_t cid) const
+{
+    std::lock_guard<std::mutex> lock(m_);
+    if (cid == kCidFocusAuto) return autofocus_ ? focus_auto_ : -1;
+    if (cid == kCidGain && exposure_ && !opt_.no_gain) return gain_;
+    auto it = xval_.find(cid);
+    return it == xval_.end() ? -1 : it->second;
 }
 
 void FakeCamera::build_modes()
@@ -581,6 +702,7 @@ void FakeCamera::replug()
         wb_temp_ = 4600;
         zoom_ = 100;
         power_ = 1;
+        reset_extras(); /* 0.6.0 */
     }
     unplugged_ = false;
 }
@@ -934,6 +1056,14 @@ int FakeCamera::ioctl(int fd, unsigned long req, void *arg)
     }
     case VIDIOC_QUERYMENU: {
         auto *m = static_cast<struct v4l2_querymenu *>(arg);
+        if (auto xi = xctl_.find(m->id); xi != xctl_.end()) {
+            const XCtl &x = xi->second;
+            if (x.type != V4L2_CTRL_TYPE_MENU || static_cast<int>(m->index) < x.min || static_cast<int>(m->index) > x.max ||
+                m->index >= x.menu.size())
+                return fail(EINVAL);
+            copy_name(m->name, sizeof m->name, x.menu[m->index].c_str());
+            return 0;
+        }
         if (m->id == kCidPowerLineFrequency && opt_.power) {
             const int top = opt_.power_auto ? 3 : 2;
             if (m->index > static_cast<std::uint32_t>(top)) return fail(EINVAL);
@@ -947,6 +1077,32 @@ int FakeCamera::ioctl(int fd, unsigned long req, void *arg)
     }
     case VIDIOC_QUERYCTRL: {
         auto *q = static_cast<struct v4l2_queryctrl *>(arg);
+        if (q->id & V4L2_CTRL_FLAG_NEXT_CTRL) { /* 0.6.0: the enumeration, as uvcvideo answers it: the next control by id */
+            const std::uint32_t base = q->id & ~(V4L2_CTRL_FLAG_NEXT_CTRL | V4L2_CTRL_FLAG_NEXT_COMPOUND);
+            std::uint32_t next = 0;
+            for (std::uint32_t id : listed_ids())
+                if (id > base) {
+                    next = id;
+                    break;
+                }
+            if (!next) return fail(EINVAL);
+            q->id = next;
+        }
+        if (auto xi = xctl_.find(q->id); xi != xctl_.end()) {
+            const XCtl &x = xi->second;
+            const std::uint32_t id = q->id;
+            std::memset(q, 0, sizeof *q);
+            q->id = id;
+            q->type = x.type;
+            copy_name(q->name, sizeof q->name, x.name.c_str());
+            q->minimum = x.min;
+            q->maximum = x.max;
+            q->step = static_cast<std::uint32_t>(x.step);
+            q->default_value = x.def;
+            q->flags = x.flags;
+            if (x_inactive(x)) q->flags |= V4L2_CTRL_FLAG_INACTIVE;
+            return 0;
+        }
         if ((opt_.wb && (q->id == kCidWhiteBalanceTemperature || (q->id == kCidAutoWhiteBalance && !opt_.wb_no_auto))) ||
             (opt_.zoom && q->id == kCidZoomAbsolute) || (opt_.power && q->id == kCidPowerLineFrequency)) {
             const std::uint32_t id = q->id;
@@ -1075,6 +1231,24 @@ int FakeCamera::ioctl(int fd, unsigned long req, void *arg)
             gain_ = c->value;
             gain_hist_.push_back(c->value);
             exp_writes_.fetch_add(1);
+            return 0;
+        }
+        if (auto xi = xctl_.find(c->id); xi != xctl_.end()) { /* 0.6.0: the other controls */
+            const XCtl &x = xi->second;
+            if (x.flags & V4L2_CTRL_FLAG_DISABLED) return fail(EINVAL);
+            if (req == VIDIOC_G_CTRL) {
+                if (x.flags & V4L2_CTRL_FLAG_WRITE_ONLY) return fail(EACCES);
+                c->value = xval_[c->id];
+                return 0;
+            }
+            if (probe) return fail(EBUSY);
+            if (x.flags & V4L2_CTRL_FLAG_READ_ONLY) return fail(EACCES);
+            if (x_inactive(x)) return fail(EACCES); /* inactive while its automatic switch is on */
+            if (x.type == V4L2_CTRL_TYPE_BUTTON) return 0;
+            if (c->value < x.min || c->value > x.max) return fail(ERANGE);
+            if (x.type == V4L2_CTRL_TYPE_MENU && static_cast<std::size_t>(c->value) >= x.menu.size()) return fail(EINVAL);
+            xval_[c->id] = c->value;
+            ctl_hist_.emplace_back(c->id, c->value);
             return 0;
         }
         if (c->id == kCidExposureAuto || c->id == kCidExposureAbsolute || c->id == kCidFocusAuto) {
