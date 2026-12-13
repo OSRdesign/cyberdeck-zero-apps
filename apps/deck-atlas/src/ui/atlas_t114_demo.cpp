@@ -9,6 +9,7 @@
 
 #include "../../tests/fake_t114.hpp"
 
+#include "atlas_routes_demo.hpp"
 #include "ble_demo.hpp"
 #include "navlink_plan.hpp"
 #include "places_demo.hpp"
@@ -142,6 +143,47 @@ public:
         if (has_token(scenario, "rtspace")) t114.free_bytes = 100;   /* Not enough space */
         if (has_token(scenario, "rtlost")) rt_lost_ = true;   /* the link goes after the first points */
         if (has_token(scenario, "rtbusy")) t114.other_client_staging = true;
+        /* Follow on BLE GPS (0.8.0): copies of the Atlas routes it keeps (as Send makes them), what it navigates now, its faults. The device's fix is the
+         * deck's invented point (its nearest leg); "nofix": none yet */
+        t114.fix_lat = navlink::to_e7(lat);
+        t114.fix_lon = navlink::to_e7(lon);
+        if (has_token(scenario, "nofix")) t114.has_fix = false;
+        std::uint32_t harbour = 0, cjk_id = 0, long_id = 0;
+        if (has_token(scenario, "flhere") || has_token(scenario, "fltwo")) harbour = t114.store_copy(demo_route("harbour", lat, lon));
+        if (has_token(scenario, "fltwo")) t114.store_copy(demo_route("harbour", lat, lon), 0x3005);   /* a second copy, sent by another host */
+        if (has_token(scenario, "flcjk")) cjk_id = t114.store_copy(demo_route("cjk", lat, lon));
+        if (has_token(scenario, "fllong")) long_id = t114.store_copy(demo_route("longname", lat, lon));   /* its name cut to the device's 24 bytes */
+        t114.nav_remaining_m = 2700;
+        auto navigate = [&](std::uint32_t id, std::uint16_t leg, std::uint16_t legs, bool paused) {
+            t114.nav = fake::FakeT114::Nav();
+            t114.nav.active = true;
+            t114.nav.paused = paused;
+            t114.nav.mode = navlink::kNavModeRoute;
+            t114.nav.route_id = id;
+            t114.nav.leg = leg;
+            t114.nav.legs = legs;
+        };
+        if (has_token(scenario, "navother")) navigate(0x3001, 2, 7, false);                          /* Ridge walk, point 3 of 7 */
+        if (has_token(scenario, "navhere") && harbour) navigate(harbour, 3, 12, false);               /* Harbour loop, point 4 of 12 */
+        if (has_token(scenario, "navpaused") && harbour) navigate(harbour, 3, 12, true);
+        if (has_token(scenario, "navlast") && harbour) navigate(harbour, 11, 12, false);             /* the last point: no Next */
+        if (has_token(scenario, "navcjk") && cjk_id) navigate(cjk_id, 1, 3, false);
+        if (has_token(scenario, "navlong") && long_id) navigate(long_id, 3, 9, false);               /* the long name, point 4 of 9 */
+        if (has_token(scenario, "navlongp") && long_id) navigate(long_id, 3, 9, true);              /* the same, paused */
+        if (has_token(scenario, "navgoto")) {
+            double la = 0, lo = 0;
+            offset_point(lat, lon, 45, 350, la, lo);
+            t114.start_goto(navlink::to_e7(la), navlink::to_e7(lo));
+        }
+        if (has_token(scenario, "navold")) {   /* a firmware with routes but no navigation */
+            t114.fw = "0.10.4";
+            t114.features_override = (t114.v11 ? 0x35Fu : 0x5Fu) & ~navlink::kFeatNav;
+        }
+        if (has_token(scenario, "rtlbusy")) t114.busy_route_lists(99);                    /* another app holds it: BUSY to the end */
+        if (has_token(scenario, "rtlfail")) t114.fail_route_lists(navlink::Status::Internal);   /* the listing breaks off */
+        if (has_token(scenario, "flunknown")) t114.lose_follow_answers(1);                 /* it starts, its answer is lost */
+        if (has_token(scenario, "stunknown")) t114.lose_state_answers(99);                 /* its state never answers */
+        if (has_token(scenario, "ctlrefuse")) t114.refuse_controls(navlink::Status::BadState);   /* the next control: its navigation changed */
     }
 
     void connect(const std::string &a) override

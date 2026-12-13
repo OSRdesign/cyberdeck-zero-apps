@@ -139,18 +139,22 @@ void request_whitelist()
             ++allowed;
             CHECK(!f.empty());
         } else {
-            CHECK(f.empty());   /* no delete (0x11, 0x24), navigation (0x3x), configuration, track message can be built */
+            CHECK(f.empty());   /* no delete (0x11, 0x24), go-to (0x30), configuration, track or stream message can be built */
         }
     }
-    /* 0.7.0: the five waypoint messages and the six route messages of the upload and the read-only listing, nothing else */
-    CHECK_EQ(allowed, 11);
+    /* 0.8.0: the five waypoint messages, the six route messages of the upload and the read-only listing, and the three navigation
+     * messages of Follow route (follow a held route, the controls, the state read), nothing else (changed deliberately from 11) */
+    CHECK_EQ(allowed, 14);
     CHECK(request_allowed(kHello) && request_allowed(kWpPut) && request_allowed(kWpPut2) && request_allowed(kWpList) && request_allowed(kWpList2));
     CHECK(request_allowed(kRtBegin) && request_allowed(kRtPoints) && request_allowed(kRtEnd) && request_allowed(kRtAbort) && request_allowed(kRtList) &&
           request_allowed(kRtGet));
-    CHECK(!request_allowed(0x11) && !request_allowed(0x24) && !request_allowed(0x30) && !request_allowed(0x31) && !request_allowed(0x32) &&
-          !request_allowed(0x33) && !request_allowed(0x40) && !request_allowed(0x41) && !request_allowed(0x50) && !request_allowed(0x02) &&
-          !request_allowed(0x03) && !request_allowed(0x15) && !request_allowed(0x27));
+    CHECK(request_allowed(0x31) && request_allowed(0x32) && request_allowed(0x33));
+    CHECK(!request_allowed(0x11) && !request_allowed(0x24) && !request_allowed(0x30) && !request_allowed(0x34) && !request_allowed(0x40) &&
+          !request_allowed(0x41) && !request_allowed(0x50) && !request_allowed(0x02) && !request_allowed(0x03) && !request_allowed(0x15) &&
+          !request_allowed(0x27) && !request_allowed(0x51) && !request_allowed(0x60) && !request_allowed(0x61) && !request_allowed(0x62) &&
+          !request_allowed(0x63));   /* STREAM_SET 0x03, CFG 0x50 0x51, TRK 0x60 to 0x63 */
     CHECK(kRtBegin == 0x20 && kRtPoints == 0x21 && kRtEnd == 0x22 && kRtAbort == 0x23 && kRtList == 0x25 && kRtGet == 0x26);
+    CHECK(kNavRoute == 0x31 && kNavCtrl == 0x32 && kNavStateGet == 0x33);
 }
 
 void stream_reassembly()

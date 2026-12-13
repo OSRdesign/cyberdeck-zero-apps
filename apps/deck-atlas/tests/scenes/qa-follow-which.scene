@@ -1,0 +1,58 @@
+# Deck Atlas, Follow route (0.8.0): Which route? The BLE GPS holds two copies of this route: the rows by name and points, the highlighted copy's line under the list (an Atlas id first), Atlas never deletes, Cancel; Enter on a copy opens its preview, whose card says which copy (Copy 2 of 2). Synthetic only: routes and places made up round the demonstration GPS's point (src/ui/atlas_routes_demo.cpp, src/core/places_demo.cpp) and the scripted BLE GPS of the harness (src/ui/atlas_t114_demo.cpp).
+# Written by tests/tools/gen_follow_scenes.py.
+title Follow: Which route? The BLE GPS holds two copies of this route: the rows by name and points, the highlighted copy's line under the list (an Atlas id first), Atlas never deletes, Cancel; Enter on a copy opens its preview, whose card says which copy (Copy 2 of 2)
+sizes 640x480 800x480 480x480 720x720 480x640 480x800
+env DECKATLAS_DEMO 1
+env DECKATLAS_VIEW_FIXTURE 14
+env DECKATLAS_PLACES_AT fix
+env DECKATLAS_GPS auto
+env DECKATLAS_GPS_FEED fix3d
+env DECKATLAS_GPS_SOURCE usb
+env DECKATLAS_ROUTES sample
+env DECKATLAS_PLACES sample
+env DECKATLAS_T114 ok+fltwo
+env DECKATLAS_BLE_DEVICE T114-GPS
+
+wait 2400
+keyboards 1
+key u
+wait 800
+key down
+key enter
+wait 800
+key down
+key down
+key down
+key down
+wait 400
+key enter
+wait 2600
+wait 1500
+shot 01-which
+expect textpart "routes called"
+expect textpart "Which one?"
+expect text "Harbour loop"
+expect text "Cancel"
+expect textpart "sent by Atlas, earlier or from another deck"
+expect textpart "Atlas never deletes: copies stay until you remove them on the device"
+key down
+wait 400
+shot 02-second
+expect textpart "copy, sent earlier or by another host"
+key enter
+wait 900
+shot 03-preview
+expect text "Follow on the BLE GPS"
+expect text "Route"
+expect text "On the BLE GPS"
+expect text "Copy"
+expect text "2 of 2"
+expect text "Cancel"
+expect text "Follow"
+key down
+key down
+key down
+wait 400
+shot 04-end
+expect text "Nearest leg"
+expect text "First point"

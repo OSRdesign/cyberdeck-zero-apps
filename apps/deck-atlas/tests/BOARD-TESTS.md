@@ -333,6 +333,22 @@ The PC tests cover the route model, the GPX files, the store, the fit, the NavLi
 
 **Owner to-dos, not tested without a board:** all of the above; the figures to bring back: what the device shows after the send (name, points, length), and how long a send of a route of 500 points takes.
 
+## T14. Follow a route on the BLE GPS (0.8.0; 15 minutes, the deck or seveninch with the real T114-GPS on a firmware with navigation; owner and Controller)
+
+The PC tests cover the messages, the plan, the no-retry rule and the pages at eight sizes against a scripted device. What the PC cannot tell: **what the real device does** with a start and a control, and whether the words match its NAVIGATE page. **Steps 1 and 2 only read the device.** Steps 3 and 4 make it navigate (nothing stored on it is changed or removed): **run them only with the owner's approval.** Before: a route on the device sent from Atlas (T13), the BLE GPS connected.
+
+1. **Preview (read only).** Route page of the sent route: the row **Follow on BLE GPS** under Send to BLE GPS (Down brings it into view). Enter: the link card, "Reading the BLE GPS", then the preview: the route, On the BLE GPS "n points, x km" as the device lists it, Direction **Forward** and Start at **Nearest leg** chosen, the line "Nothing stored on the device is changed or removed.", **Cancel** has the focus. Esc: back to the route page; nothing on the device changed.
+2. **Blocked (read only).** Follow on a route that was never sent: "not found" and the amber reason, Follow dimmed. Options of the route page (Ctrl+O) > **Navigation controls** while the device does not navigate: "The BLE GPS is not navigating." and Back only.
+3. **Start (owner's approval).** Follow on the sent route, Follow: **Following**, the text names the point the device starts at ("point N of M"); compare with the device's NAVIGATE page. Controls: the sheet's line names the route, the point and the distance to go; the highlight is on **Back** (the last row, Stop navigation in view above it) and does not move when the state arrives.
+4. **Controls (owner's approval).** In the sheet: Pause (the device pauses; the row becomes Resume), Resume, Next point and Previous point (the device's point number moves by one each, never two), Reverse, **Stop navigation** (no second question; the sheet says it is not navigating). Esc closes the sheet.
+
+**Owner to-dos, not tested without a board:** all of the above; the figures to bring back: the device's point number after a start from the nearest leg, and whether a switched-off device during a control gives "No answer" (it must never send the control again).
+
+## T14 record (0.8.0~draft.1, the code of 0.8.0)
+
+seveninch (Pi 4B, 800x480), 2026-12-12, with the real BLE GPS: **PASS**. Step 1, the preview, PASS; steps 3 and 4, with the owner's approval: Follow, then Pause, Resume, Next point, Previous point, Reverse and Stop navigation PASS. The frames seen on the link: HELLO, RT_LIST, NAV_STATE_GET, one NAV_ROUTE for the start and one NAV_CTRL for each press; nothing was sent a second time (no retries). The device was left idle (not navigating).
+**Not run:** the blocked states of step 2 and the no-fix line on the board, Follow replacing a navigation that runs, a real finger's hold, the BLE GPS switched off during a control (No answer).
+
 ## T13 record (0.7.0~draft.1, the code of 0.7.0)
 
 seveninch (Pi 4B, 800x480), 2026-12-12: Routes make, edit, Rename, Export and Delete PASS; the 3 s hold on every surface (the map, the Routes list, the route page, Points, Places, Tracks) PASS with injected touches (the owner confirmed a real finger hold on 0.6.1, the same hold code); one real

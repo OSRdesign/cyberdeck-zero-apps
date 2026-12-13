@@ -11,6 +11,7 @@
  *   full    100 routes (the limit: the count is amber, New route is dimmed)
  *   cjk     a route with a Japanese name and point names
  *   long    a route of 1500 points with a name of 28 bytes and point names over 12 bytes (the Send preview's fit and cut notices)
+ *   longname  with sample: a route of 9 points with a long Latin name of 44 characters (Follow's preview, warning and sheet)
  *   farleg  a route with a leg of about 250 km (the Send preview's blocking problem)
  *   sent    Harbour loop was sent from this deck on 2026-12-05 (the route page's "On BLE GPS")
  *   rofail  after the scenario is written, every write of the folder fails as on a read-only card ("Cannot save the route")
@@ -37,6 +38,9 @@ struct DemoRoutes {
     bool token(const char *t) const;
 };
 
+/* one of the scenario's routes by its short name (harbour, dune, old, cjk, longname), as the folder gets it: the scenes' BLE GPS keeps copies of them
+ * (atlas_t114_demo.cpp, Follow on BLE GPS) */
+atlas::Route demo_route(const std::string &which, double lat, double lon);
 /* clears the folder and writes the scenario's routes */
 std::shared_ptr<DemoRoutes> demo_routes_start(const std::string &dir, atlas::TrackFileIo &io, double lat, double lon);
 /* token rofail: the folder's io for the app from now on (reads pass, writes fail as read-only); nullptr: keep the real one */

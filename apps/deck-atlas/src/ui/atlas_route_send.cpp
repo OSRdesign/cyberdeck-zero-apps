@@ -220,9 +220,9 @@ void AtlasApp::route_send_done(const atlas::navlink::RouteSendResult &r)
     log_line("routes: send ended (%d of %d points acknowledged, %s%s)", static_cast<int>(r.acked), static_cast<int>(r.total), r.committed ? "stored" : "not stored",
              r.abort_sent ? ", aborted" : "");
     if (r.outcome == atlas::navlink::Outcome::FirmwareOld) t114_.session->bt().note_firmware_old();
-    if (r.committed) {   /* the record of this send: the route page's "On BLE GPS" */
+    if (r.committed) {   /* the record of this send: the route page's "On BLE GPS", and the id it got there (0.8.0: Follow route finds it) */
         if (const atlas::RouteInfo *i = rte_.store ? rte_.store->find(rte_.send_id) : nullptr) {
-            atlas::note_route_sent(settings_, i->id, atlas::rsend::sent_day(clock_now(demo_)), i->shape);
+            atlas::note_route_sent(settings_, i->id, atlas::rsend::sent_day(clock_now(demo_)), i->shape, r.id);
             save_settings();
         }
     }

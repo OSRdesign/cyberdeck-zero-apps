@@ -1,0 +1,653 @@
+{
+ "about": "NavLink navigation vectors for Deck Atlas (NAV_ROUTE 0x31, NAV_CTRL 0x32, NAV_STATE_GET 0x33). The layout of every entry is that of the T114 repository's docs/navlink-vectors.json (framed = 0xC0 + COBS(body) + 0x00; body = type, seq, payload, crc16 low byte first; payload of a response = status byte + body). Entries depend on the ones before them (order matters).",
+ "produced_by": "a script of the Deck Atlas work, not of the T114 repository: the T114 firmware's real C++ server and engine (lib/navlink, lib/navcore at v0.11.0, commit 8aa4656), built with g++ like tools/test/navlink_vectors.py builds them with zig (NAVLINK_MAX_WP=128, NAVLINK_MAX_RT=16, state limit 159744) and driven through tools/test/navlink_sim.cpp with that script's own Sim class; decoded fields come from the reference Python codec tools/navlink/navlink.py. Before the entries: HELLO and the upload of the route 'Paris walk' (id 0x1234, the three points of rt_points in navlink-vectors.json). Not captured from a physical device.",
+ "firmware": "0.11.0",
+ "vectors": [
+  {
+   "name": "nav_state_idle",
+   "what": "NAV_STATE_GET with no target (mode none)",
+   "request": {
+    "type": 51,
+    "seq": 5,
+    "payload": "",
+    "body": "33056c1d",
+    "framed": "c00533056c1d00"
+   },
+   "response": {
+    "type": 179,
+    "seq": 5,
+    "status": 0,
+    "payload": "000000000000000000000000000000000000000000ffff000000000000000000000000ffffffff0000",
+    "body": "b305000000000000000000000000000000000000000000ffff000000000000000000000000ffffffff0000623a",
+    "framed": "c003b305010101010101010101010101010101010101010103ffff010101010101010101010105ffffffff0103623a00"
+   },
+   "decoded": {
+    "active": false,
+    "paused": false,
+    "gps_ok": false,
+    "arrived": false,
+    "off_route": false,
+    "heading_valid": false,
+    "mode": "none",
+    "route_id": 0,
+    "leg": 0,
+    "legs": 0,
+    "target": [
+     0.0,
+     0.0
+    ],
+    "bearing": 0.0,
+    "heading": null,
+    "distance_m": 0.0,
+    "xte_m": 0.0,
+    "remaining_m": 0,
+    "eta_s": null,
+    "speed_ms": 0.0
+   }
+  },
+  {
+   "name": "nav_ctrl_next_idle",
+   "what": "NAV_CTRL 3 (next) with no target -> BAD_STATE (9)",
+   "request": {
+    "type": 50,
+    "seq": 6,
+    "payload": "03",
+    "body": "3206039cfd",
+    "framed": "c0063206039cfd00"
+   },
+   "response": {
+    "type": 178,
+    "seq": 6,
+    "status": 9,
+    "payload": "09",
+    "body": "b206098c67",
+    "framed": "c006b206098c6700"
+   }
+  },
+  {
+   "name": "nav_ctrl_pause_idle",
+   "what": "NAV_CTRL 1 (pause) with no target -> BAD_STATE (9)",
+   "request": {
+    "type": 50,
+    "seq": 7,
+    "payload": "01",
+    "body": "320701efee",
+    "framed": "c006320701efee00"
+   },
+   "response": {
+    "type": 178,
+    "seq": 7,
+    "status": 9,
+    "payload": "09",
+    "body": "b20709bd54",
+    "framed": "c006b20709bd5400"
+   }
+  },
+  {
+   "name": "nav_ctrl_stop_idle",
+   "what": "NAV_CTRL 0 (stop) with no target: OK (stop is always answered OK)",
+   "request": {
+    "type": 50,
+    "seq": 8,
+    "payload": "00",
+    "body": "320800f0ee",
+    "framed": "c003320803f0ee00"
+   },
+   "response": {
+    "type": 178,
+    "seq": 8,
+    "status": 0,
+    "payload": "00",
+    "body": "b20800aad5",
+    "framed": "c003b20803aad500"
+   }
+  },
+  {
+   "name": "nav_route_nearest",
+   "what": "NAV_ROUTE id 0x1234, forward, start_mode 1 (nearest leg), start_index 0",
+   "request": {
+    "type": 49,
+    "seq": 9,
+    "payload": "3412000000010000",
+    "body": "3109341200000001000022c8",
+    "framed": "c0053109341201010201010322c800"
+   },
+   "response": {
+    "type": 177,
+    "seq": 9,
+    "status": 0,
+    "payload": "000000",
+    "body": "b1090000001466",
+    "framed": "c003b109010103146600"
+   },
+   "decoded": {
+    "leg": 0
+   },
+   "note": "the nearest leg is chosen at the next fix: the answer's leg is the first leg until then"
+  },
+  {
+   "name": "nav_state_route",
+   "what": "NAV_STATE_GET while following the route (mode route)",
+   "request": {
+    "type": 51,
+    "seq": 10,
+    "payload": "",
+    "body": "330a83ec",
+    "framed": "c005330a83ec00"
+   },
+   "response": {
+    "type": 179,
+    "seq": 10,
+    "status": 0,
+    "payload": "000502341200000000030040331f1de81c5e012868401f5f2c0000000000009d150000700f00008c00",
+    "body": "b30a000502341200000000030040331f1de81c5e012868401f5f2c0000000000009d150000700f00008c009600",
+    "framed": "c003b30a050502341201010102030f40331f1de81c5e012868401f5f2c0101010101039d150103700f01028c02960100"
+   },
+   "decoded": {
+    "active": true,
+    "paused": false,
+    "gps_ok": true,
+    "arrived": false,
+    "off_route": false,
+    "heading_valid": true,
+    "mode": "route",
+    "route_id": 4660,
+    "leg": 0,
+    "legs": 3,
+    "target": [
+     48.8584,
+     2.2945
+    ],
+    "bearing": 266.64,
+    "heading": 80.0,
+    "distance_m": 1135.9,
+    "xte_m": 0.0,
+    "remaining_m": 5533,
+    "eta_s": 3952,
+    "speed_ms": 1.4
+   }
+  },
+  {
+   "name": "nav_ctrl_pause",
+   "what": "NAV_CTRL 1 (pause) while following",
+   "request": {
+    "type": 50,
+    "seq": 11,
+    "payload": "01",
+    "body": "320b0182ab",
+    "framed": "c006320b0182ab00"
+   },
+   "response": {
+    "type": 178,
+    "seq": 11,
+    "status": 0,
+    "payload": "00",
+    "body": "b20b00f980",
+    "framed": "c003b20b03f98000"
+   }
+  },
+  {
+   "name": "nav_state_paused",
+   "what": "NAV_STATE_GET while paused",
+   "request": {
+    "type": 51,
+    "seq": 12,
+    "payload": "",
+    "body": "330c458c",
+    "framed": "c005330c458c00"
+   },
+   "response": {
+    "type": 179,
+    "seq": 12,
+    "status": 0,
+    "payload": "000702341200000000030040331f1de81c5e012868401f5f2c0000000000009d150000700f00008c00",
+    "body": "b30c000702341200000000030040331f1de81c5e012868401f5f2c0000000000009d150000700f00008c00577b",
+    "framed": "c003b30c050702341201010102030f40331f1de81c5e012868401f5f2c0101010101039d150103700f01028c03577b00"
+   },
+   "decoded": {
+    "active": true,
+    "paused": true,
+    "gps_ok": true,
+    "arrived": false,
+    "off_route": false,
+    "heading_valid": true,
+    "mode": "route",
+    "route_id": 4660,
+    "leg": 0,
+    "legs": 3,
+    "target": [
+     48.8584,
+     2.2945
+    ],
+    "bearing": 266.64,
+    "heading": 80.0,
+    "distance_m": 1135.9,
+    "xte_m": 0.0,
+    "remaining_m": 5533,
+    "eta_s": 3952,
+    "speed_ms": 1.4
+   }
+  },
+  {
+   "name": "nav_ctrl_resume",
+   "what": "NAV_CTRL 2 (resume)",
+   "request": {
+    "type": 50,
+    "seq": 13,
+    "payload": "02",
+    "body": "320d024731",
+    "framed": "c006320d02473100"
+   },
+   "response": {
+    "type": 178,
+    "seq": 13,
+    "status": 0,
+    "payload": "00",
+    "body": "b20d005f2a",
+    "framed": "c003b20d035f2a00"
+   }
+  },
+  {
+   "name": "nav_ctrl_next",
+   "what": "NAV_CTRL 3 (next point)",
+   "request": {
+    "type": 50,
+    "seq": 14,
+    "payload": "03",
+    "body": "320e033574",
+    "framed": "c006320e03357400"
+   },
+   "response": {
+    "type": 178,
+    "seq": 14,
+    "status": 0,
+    "payload": "00",
+    "body": "b20e000c7f",
+    "framed": "c003b20e030c7f00"
+   }
+  },
+  {
+   "name": "nav_state_after_next",
+   "what": "NAV_STATE_GET after next",
+   "request": {
+    "type": 51,
+    "seq": 15,
+    "payload": "",
+    "body": "330f26bc",
+    "framed": "c005330f26bc00"
+   },
+   "response": {
+    "type": 179,
+    "seq": 15,
+    "status": 0,
+    "payload": "000502341200000100030030891f1d80b064012868401f5f2c0000000000009d150000700f00008c00",
+    "body": "b30f000502341200000100030030891f1d80b064012868401f5f2c0000000000009d150000700f00008c00c8ba",
+    "framed": "c003b30f050502341201020102030f30891f1d80b064012868401f5f2c0101010101039d150103700f01028c03c8ba00"
+   },
+   "decoded": {
+    "active": true,
+    "paused": false,
+    "gps_ok": true,
+    "arrived": false,
+    "off_route": false,
+    "heading_valid": true,
+    "mode": "route",
+    "route_id": 4660,
+    "leg": 1,
+    "legs": 3,
+    "target": [
+     48.8606,
+     2.3376
+    ],
+    "bearing": 266.64,
+    "heading": 80.0,
+    "distance_m": 1135.9,
+    "xte_m": 0.0,
+    "remaining_m": 5533,
+    "eta_s": 3952,
+    "speed_ms": 1.4
+   }
+  },
+  {
+   "name": "nav_ctrl_next_to_last",
+   "what": "NAV_CTRL 3 (next) again: to the last point",
+   "request": {
+    "type": 50,
+    "seq": 16,
+    "payload": "03",
+    "body": "3210034954",
+    "framed": "c006321003495400"
+   },
+   "response": {
+    "type": 178,
+    "seq": 16,
+    "status": 0,
+    "payload": "00",
+    "body": "b21000705f",
+    "framed": "c003b21003705f00"
+   }
+  },
+  {
+   "name": "nav_state_last",
+   "what": "NAV_STATE_GET at the last point",
+   "request": {
+    "type": 51,
+    "seq": 17,
+    "payload": "",
+    "body": "3311d94f",
+    "framed": "c0053311d94f00"
+   },
+   "response": {
+    "type": 179,
+    "seq": 17,
+    "status": 0,
+    "payload": "000502341200000200030050601e1df89066012868401f5f2c0000000000009d150000700f00008c00",
+    "body": "b311000502341200000200030050601e1df89066012868401f5f2c0000000000009d150000700f00008c0051d6",
+    "framed": "c003b311050502341201020202030f50601e1df89066012868401f5f2c0101010101039d150103700f01028c0351d600"
+   },
+   "decoded": {
+    "active": true,
+    "paused": false,
+    "gps_ok": true,
+    "arrived": false,
+    "off_route": false,
+    "heading_valid": true,
+    "mode": "route",
+    "route_id": 4660,
+    "leg": 2,
+    "legs": 3,
+    "target": [
+     48.853,
+     2.3499
+    ],
+    "bearing": 266.64,
+    "heading": 80.0,
+    "distance_m": 1135.9,
+    "xte_m": 0.0,
+    "remaining_m": 5533,
+    "eta_s": 3952,
+    "speed_ms": 1.4
+   }
+  },
+  {
+   "name": "nav_ctrl_next_at_last",
+   "what": "NAV_CTRL 3 (next) at the last point -> BAD_STATE (9)",
+   "request": {
+    "type": 50,
+    "seq": 18,
+    "payload": "03",
+    "body": "3212032b32",
+    "framed": "c0063212032b3200"
+   },
+   "response": {
+    "type": 178,
+    "seq": 18,
+    "status": 9,
+    "payload": "09",
+    "body": "b212093ba8",
+    "framed": "c006b212093ba800"
+   }
+  },
+  {
+   "name": "nav_ctrl_previous",
+   "what": "NAV_CTRL 4 (previous point)",
+   "request": {
+    "type": 50,
+    "seq": 19,
+    "payload": "04",
+    "body": "321304fd71",
+    "framed": "c006321304fd7100"
+   },
+   "response": {
+    "type": 178,
+    "seq": 19,
+    "status": 0,
+    "payload": "00",
+    "body": "b21300230a",
+    "framed": "c003b21303230a00"
+   }
+  },
+  {
+   "name": "nav_ctrl_reverse",
+   "what": "NAV_CTRL 6 (reverse)",
+   "request": {
+    "type": 50,
+    "seq": 20,
+    "payload": "06",
+    "body": "32140628c8",
+    "framed": "c00632140628c800"
+   },
+   "response": {
+    "type": 178,
+    "seq": 20,
+    "status": 0,
+    "payload": "00",
+    "body": "b21400b493",
+    "framed": "c003b21403b49300"
+   }
+  },
+  {
+   "name": "nav_ctrl_stop",
+   "what": "NAV_CTRL 0 (stop) while following",
+   "request": {
+    "type": 50,
+    "seq": 21,
+    "payload": "00",
+    "body": "321500df9b",
+    "framed": "c003321503df9b00"
+   },
+   "response": {
+    "type": 178,
+    "seq": 21,
+    "status": 0,
+    "payload": "00",
+    "body": "b2150085a0",
+    "framed": "c003b2150385a000"
+   }
+  },
+  {
+   "name": "nav_state_stopped",
+   "what": "NAV_STATE_GET after stop",
+   "request": {
+    "type": 51,
+    "seq": 22,
+    "payload": "",
+    "body": "33163e3f",
+    "framed": "c00533163e3f00"
+   },
+   "response": {
+    "type": 179,
+    "seq": 22,
+    "status": 0,
+    "payload": "000000000000000000000000000000000000000000ffff000000000000000000000000ffffffff0000",
+    "body": "b316000000000000000000000000000000000000000000ffff000000000000000000000000ffffffff00008acd",
+    "framed": "c003b316010101010101010101010101010101010101010103ffff010101010101010101010105ffffffff01038acd00"
+   },
+   "decoded": {
+    "active": false,
+    "paused": false,
+    "gps_ok": false,
+    "arrived": false,
+    "off_route": false,
+    "heading_valid": false,
+    "mode": "none",
+    "route_id": 0,
+    "leg": 0,
+    "legs": 0,
+    "target": [
+     0.0,
+     0.0
+    ],
+    "bearing": 0.0,
+    "heading": null,
+    "distance_m": 0.0,
+    "xte_m": 0.0,
+    "remaining_m": 0,
+    "eta_s": null,
+    "speed_ms": 0.0
+   }
+  },
+  {
+   "name": "nav_route_reverse_first",
+   "what": "NAV_ROUTE id 0x1234, reverse, start_mode 0 (first point)",
+   "request": {
+    "type": 49,
+    "seq": 23,
+    "payload": "3412000001000000",
+    "body": "311734120000010000002fa9",
+    "framed": "c005311734120102010101032fa900"
+   },
+   "response": {
+    "type": 177,
+    "seq": 23,
+    "status": 0,
+    "payload": "000000",
+    "body": "b117000000e9df",
+    "framed": "c003b117010103e9df00"
+   },
+   "decoded": {
+    "leg": 0
+   }
+  },
+  {
+   "name": "nav_state_reverse",
+   "what": "NAV_STATE_GET after the reverse start",
+   "request": {
+    "type": 51,
+    "seq": 24,
+    "payload": "",
+    "body": "3318f0de",
+    "framed": "c0053318f0de00"
+   },
+   "response": {
+    "type": 179,
+    "seq": 24,
+    "status": 0,
+    "payload": "000502341200000000030050601e1df89066010000ffff000000000000000000000000ffffffff0000",
+    "body": "b318000502341200000000030050601e1df89066010000ffff000000000000000000000000ffffffff0000008a",
+    "framed": "c003b318050502341201010102030950601e1df89066010103ffff010101010101010101010105ffffffff0101028a00"
+   },
+   "decoded": {
+    "active": true,
+    "paused": false,
+    "gps_ok": true,
+    "arrived": false,
+    "off_route": false,
+    "heading_valid": false,
+    "mode": "route",
+    "route_id": 4660,
+    "leg": 0,
+    "legs": 3,
+    "target": [
+     48.853,
+     2.3499
+    ],
+    "bearing": 0.0,
+    "heading": null,
+    "distance_m": 0.0,
+    "xte_m": 0.0,
+    "remaining_m": 0,
+    "eta_s": null,
+    "speed_ms": 0.0
+   }
+  },
+  {
+   "name": "nav_route_forward_first",
+   "what": "NAV_ROUTE id 0x1234, forward, start_mode 0 (first point): replaces the navigation in progress",
+   "request": {
+    "type": 49,
+    "seq": 25,
+    "payload": "3412000000000000",
+    "body": "31193412000000000000ecac",
+    "framed": "c00531193412010101010103ecac00"
+   },
+   "response": {
+    "type": 177,
+    "seq": 25,
+    "status": 0,
+    "payload": "000000",
+    "body": "b119000000b37d",
+    "framed": "c003b119010103b37d00"
+   },
+   "decoded": {
+    "leg": 0
+   }
+  },
+  {
+   "name": "err_nav_route_not_found",
+   "what": "NAV_ROUTE of an unknown route id 0x7777 -> NOT_FOUND (4)",
+   "request": {
+    "type": 49,
+    "seq": 27,
+    "payload": "7777000000010000",
+    "body": "311b7777000000010000a3a9",
+    "framed": "c005311b7777010102010103a3a900"
+   },
+   "response": {
+    "type": 177,
+    "seq": 27,
+    "status": 4,
+    "payload": "04",
+    "body": "b11b045e9a",
+    "framed": "c006b11b045e9a00"
+   }
+  },
+  {
+   "name": "err_nav_route_bad_param",
+   "what": "NAV_ROUTE with reverse 2 -> BAD_PARAM (3) (Atlas never builds it)",
+   "request": {
+    "type": 49,
+    "seq": 28,
+    "payload": "3412000002010000",
+    "body": "311c34120000020100007801",
+    "framed": "c005311c3412010302010103780100"
+   },
+   "response": {
+    "type": 177,
+    "seq": 28,
+    "status": 3,
+    "payload": "03",
+    "body": "b11c032e73",
+    "framed": "c006b11c032e7300"
+   }
+  },
+  {
+   "name": "err_nav_ctrl_bad_param",
+   "what": "NAV_CTRL op 7 -> BAD_PARAM (3) (Atlas never builds it)",
+   "request": {
+    "type": 50,
+    "seq": 29,
+    "payload": "07",
+    "body": "321d079162",
+    "framed": "c006321d07916200"
+   },
+   "response": {
+    "type": 178,
+    "seq": 29,
+    "status": 3,
+    "payload": "03",
+    "body": "b21d034f19",
+    "framed": "c006b21d034f1900"
+   }
+  },
+  {
+   "name": "err_nav_route_short",
+   "what": "NAV_ROUTE with 7 payload bytes -> MALFORMED (2) (Atlas never builds it)",
+   "request": {
+    "type": 49,
+    "seq": 30,
+    "payload": "34120000000100",
+    "body": "311e34120000000100489e",
+    "framed": "c005311e34120101020103489e00"
+   },
+   "response": {
+    "type": 177,
+    "seq": 30,
+    "status": 2,
+    "payload": "02",
+    "body": "b11e026d05",
+    "framed": "c006b11e026d0500"
+   }
+  }
+ ]
+}

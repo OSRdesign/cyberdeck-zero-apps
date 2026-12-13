@@ -12,6 +12,7 @@
 #include "ble_demo.hpp"
 #include "format.hpp"
 #include "keyboard_input.h"
+#include "nav_text.hpp"
 #include "places_text.hpp"
 #include "t114_text.hpp"
 #include "routes_text.hpp"
@@ -490,6 +491,10 @@ void AtlasApp::set_title()
     case Sub::T114Pick: path = {"Deck Atlas", atlas::txt::kTitleT114, atlas::txt::kTitleSendT114, atlas::txt::kTitlePickPlaces}; break;
     case Sub::T114Preview:
     case Sub::T114Run:
+        if (t114_.goal == T114Goal::Follow) {   /* Routes > Follow route: the reading before the Follow preview */
+            path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleFollowRoute};
+            break;
+        }
         if (t114_.goal == T114Goal::Route) {   /* Routes > Send route: the BLE GPS pages of a route's send */
             path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleSendRoute};
             break;
@@ -500,11 +505,19 @@ void AtlasApp::set_title()
     case Sub::T114Recv: path = {"Deck Atlas", atlas::txt::kTitleT114, atlas::txt::kTitleReceiveT114}; break;
     case Sub::T114Backup: path = {"Deck Atlas", atlas::txt::kTitleT114, atlas::txt::kTitleBackupT114}; break;
     case Sub::RouteList: path = {"Deck Atlas", atlas::txt::kTitleRoutes}; break;
-    case Sub::Route: path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleRoute}; break;   /* the name is in the card (the header's font has no glyphs for every script) */
+    case Sub::Route:
+        path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleRoute};
+        if (nav_sheet_open()) path.push_back(atlas::txt::kNavHead);   /* the controls sheet over the page (the canvas's header: Navigation) */
+        break;   /* the name is in the card (the header's font has no glyphs for every script) */
     case Sub::RouteEdit: path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleEditRoute}; break;
     case Sub::RoutePoints: path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleEditRoute, atlas::txt::kTitleRoutePoints}; break;
     case Sub::RoutePlace: path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleEditRoute, atlas::txt::kTitleAddPlace}; break;
     case Sub::RoutePreview: path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleSendRoute}; break;
+    case Sub::FollowWhich:   /* the canvas's "Which route?" is cut with dots in the header at 640x480: the question is the page's first line */
+        path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleFollowRoute};
+        break;
+    case Sub::FollowPreview:
+    case Sub::FollowRun: path = {"Deck Atlas", atlas::txt::kTitleRoutes, atlas::txt::kTitleFollowRoute}; break;
     case Sub::GpsStatus:
         path = {"Deck Atlas", kTab[status_nav_.origin() == atlas::StatusOrigin::Settings ? 2 : 0], "GPS status"};
         break;
@@ -663,6 +676,9 @@ void AtlasApp::close_sub()
     case Sub::RoutePoints:
     case Sub::RoutePlace: open_route_editor(); return;
     case Sub::RoutePreview: t114_leave(); return;
+    case Sub::FollowWhich:
+    case Sub::FollowPreview: t114_leave(); return;
+    case Sub::FollowRun: follow_cancel(); return;   /* only before the request went out */
     default: break;
     }
     if (was == Sub::GpsStatus) { /* Esc: back to where the page was opened from (Settings or the map) */
@@ -677,6 +693,10 @@ void AtlasApp::back()
 {
     if (tdlg_) {
         close_text_dialog();
+        return;
+    }
+    if (nav_sheet_open()) {   /* the controls sheet: not while a control waits for its answer (atlas_route_follow.cpp) */
+        nav_sheet_esc();
         return;
     }
     if (sheet_) {

@@ -71,21 +71,23 @@ namespace atlasui {
 /* = X-MinSize / X-Portrait of root/usr/share/APPLaunch/applications/deck-atlas.desktop (tests/test_package.cpp) */
 constexpr int kMinW = 480, kMinH = 320;
 constexpr int kPortraitW = 320, kPortraitH = 480;
-constexpr const char *kVersion = "0.7.0";
+constexpr const char *kVersion = "0.8.0";
 
 enum class Tab { Map = 0, Sources, Settings };
 enum class Sub { None, FileDetail, Browser, Import, Key, Shown, About, GpsStatus, PositionSource, BleChoose,
                  Places, Place, EditPos, GpxBrowser, ImportPreview, ImportReading, Export, FolderBrowser,
                  T114, T114Choose, T114Pick, T114Preview, T114Run, T114Recv, T114Backup,
                  Tracks, Track, Recording,
-                 RouteList, Route, RouteEdit, RoutePoints, RoutePlace, RoutePreview };
+                 RouteList, Route, RouteEdit, RoutePoints, RoutePlace, RoutePreview,
+                 FollowWhich, FollowPreview, FollowRun };
 /* where the Places pages that can start from several places (Import, Export) return to; Tracks and TrackPage: the Tracks list and a track's page;
  * Routes and RoutePage: the Routes list and a route's page */
 enum class Origin { Map, List, Place, Tracks, TrackPage, Routes, RoutePage };
 
 /* Where a send came from and where Esc on its preview goes back to (T114 waypoints, atlas_t114.cpp). */
 enum class T114Back { Choose, Pick, Origin };
-enum class T114Goal { Send, Receive, Backup, Route };   /* Route: a route's Send to BLE GPS (atlas_route_send.cpp) uses the link card and the run page */
+enum class T114Goal { Send, Receive, Backup, Route, Follow };   /* Route: a route's Send to BLE GPS (atlas_route_send.cpp) uses the link card and the run page;
+                                                                 * Follow: Follow on BLE GPS (atlas_route_follow.cpp) the link card and the run page of its reading */
 
 /* Everything the T114 pages keep: the Bluetooth session and the NavLink client (made when a T114 page opens, gone when the pages are left), what
  * the pages show and the plans. */
@@ -244,6 +246,10 @@ struct RoutesUi {
     std::string export_id;
     std::shared_ptr<DemoRoutes> demo;
 };
+
+/* Follow on BLE GPS and the navigation controls (atlas_route_follow.cpp, 0.8.0): its state is a type of that file alone (the follow plan, the confirmed
+ * follow and control live only there); the pages hold it through this pointer. */
+struct FollowUi;
 
 /* One imported archive as the pages show it (the engine's listing). */
 struct ArchiveItem {
@@ -690,6 +696,37 @@ private:
     void show_route_preview();
     void route_do_send();
     void route_send_done(const atlas::navlink::RouteSendResult &r);
+    /* Follow on BLE GPS and the navigation controls (atlas_route_follow.cpp: the only file that plans a follow, starts one, reads the device's navigation
+     * and sends a control; docs/decisions.md "Follow route, phase B") */
+    void route_follow(const std::string &id);              /* Follow on BLE GPS: the link card, the device's routes and navigation, then the preview */
+    void follow_read();                                    /* the link is up: the device's routes (read only), then its navigation state */
+    void follow_read_routes(bool for_sheet);              /* the one listing of the device's routes in this file (read only) */
+    void follow_nav_state(bool for_sheet);                /* the one read of what the device navigates */
+    void follow_list_done();
+    void follow_state_done();
+    void follow_plan_now();                                /* plan with the choices made; Which route? or the preview */
+    void show_follow_which();
+    void follow_which_detail();
+    void show_follow_preview();
+    void follow_choose(int what, int value);               /* a segment of Direction (0) or Start at (1) */
+    void follow_style_segments();
+    void follow_do();                                      /* the Follow button: the one confirm and the one start */
+    void follow_done();
+    void follow_cancel();                                  /* Esc on the start page: cancels only before the write went out */
+    void open_nav_sheet(const std::string &id);            /* Navigation controls: the sheet over the route page, the device's state read first */
+    void nav_sheet_build();
+    void nav_sheet_read();
+    void nav_sheet_state_done();
+    void nav_sheet_names_done();
+    void nav_press(atlas::navlink::NavOp op);             /* a control's row: the one press and the one send */
+    void nav_press_done();
+    void nav_sheet_esc();                                  /* Esc, Back, a tap outside: the sheet closes (not while a control waits for its answer) */
+    bool nav_sheet_open() const;
+    bool nav_sheet_busy() const;
+    void follow_sheet_closed();                            /* close_sheet() took the controls sheet away */
+    bool follow_holds_session() const;                     /* the route page keeps the BLE GPS session: the controls sheet, the Follow result */
+    void follow_tick();
+    bool follow_key(const key_item &item);
     /* import and export (atlas_routes_io.cpp) */
     void open_routes_import();
     void start_routes_read(const std::string &path);
@@ -931,6 +968,7 @@ private:
     T114Ui t114_;
     TracksUi trk_;
     RoutesUi rte_;
+    std::shared_ptr<FollowUi> fol_;
     /* the export */
     std::string export_dir_, export_file_;
     atlas::ExportTarget export_default_;

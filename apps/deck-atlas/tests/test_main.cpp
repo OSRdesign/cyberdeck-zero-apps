@@ -111,6 +111,10 @@ int main()
     test_navlink_routes();
     test_routes_page();
     std::printf("deck-atlas routes tests: %d checks\n", g_pass - before_routes);
+    const int before_follow = g_pass;
+    test_navlink_follow();
+    test_route_follow();
+    std::printf("deck-atlas follow tests: %d checks\n", g_pass - before_follow);
     test_package();
     std::printf("deck-atlas core tests: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;

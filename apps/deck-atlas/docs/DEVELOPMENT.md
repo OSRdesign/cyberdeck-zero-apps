@@ -18,6 +18,9 @@ deck). Places came in 0.4.0; tracks come after that.
 
 ```sh
 wsl -e sh apps/deck-atlas/build.sh host                 # unit tests (32,941 checks at 0.4.0, plain; the sanitizer runs of the drafts are in decisions.md) and the scenes (sheets in ~/cdk-build/deck-atlas/host/out/sheets)
+# the unit tests alone, without the scenes (about 2,260 renders, two hours): build only the unit binary of the headless Makefile and run it
+# (it links the core and the tests, no LVGL object; GEN and LVBUILD as build_app.sh sets them; absolute APP: make runs in _common/headless)
+make -C apps/_common/headless -j4 APP=$PWD/apps/deck-atlas LAUNCHER=<launcher tree> BUILD=<dir>/host GEN=<dir>/gen LVBUILD=<lvgl cache> <dir>/host/test-deck-atlas && <dir>/host/test-deck-atlas
 python3 apps/deck-atlas/tests/tools/check_follow_shots.py <host out dir>   # the follow button against the zoom buttons (Pillow, numpy, scipy)
 python3 apps/deck-atlas/tests/tools/check_chip_shots.py <host out dir>     # the chip's bars and colours in the GPS shots
 python3 apps/deck-atlas/tests/tools/check_status_shots.py <host out dir>   # the GPS status page: nothing clipped, the chip, the systems' colours, the sky ring round
@@ -109,11 +112,13 @@ on Connected `client.hello()`, then `client.list_all()` (the listing is complete
 presses the preview's last button `confirm(plan)` and `client.send(*confirmed, progress, done)`. Receive is `list_all()` then `plan_receive(...)` and `places_to_add(plan)`.
 
 **Safety rules** (pinned by `tests/test_package.cpp` and the client tests):
-1. **Writes only after a confirmed preview.** `send()` takes a `ConfirmedSend` and `send_route()` a `ConfirmedRouteSend`; only `confirm()` makes them; there is no other write path (one `t.write(` in the client, one `"WriteValue"` in the backend).
-2. **Never delete.** The codec builds eleven request types (HELLO, WP_PUT, WP_LIST, WP_PUT2, WP_LIST2, and since 0.7.0 RT_BEGIN, RT_POINTS, RT_END, RT_ABORT, RT_LIST, RT_GET) and refuses any other, so no delete (of a waypoint or a route),
-   navigation, configuration, track or stream message exists. One write path per kind: the client writes a put only while `send()` runs and a route request only while `send_route()` runs.
+1. **Writes only after a confirmed preview.** `send()` takes a `ConfirmedSend`, `send_route()` a `ConfirmedRouteSend` and `follow()` a `ConfirmedFollow`; only `confirm()` makes them; `control()` takes a `ConfirmedControl`, which only `press_control()` makes (the press of that control); there is no other write path (one `t.write(` in the client, one `"WriteValue"` in the backend).
+2. **Never delete.** The codec builds fourteen request types (HELLO, WP_PUT, WP_LIST, WP_PUT2, WP_LIST2, since 0.7.0 RT_BEGIN, RT_POINTS, RT_END, RT_ABORT, RT_LIST, RT_GET, and since 0.8.0 NAV_ROUTE, NAV_CTRL, NAV_STATE_GET) and refuses any other, so no delete (of a waypoint or a route),
+   go-to (NAV_GOTO), configuration, track or stream message (STREAM_SET) exists, and the device's own state frame and events are ignored. One write path per kind: the client writes a put only while `send()` runs, a route request only while `send_route()` runs,
+   NAV_ROUTE only while `follow()` runs, NAV_CTRL only while `control()` runs and NAV_STATE_GET only while `nav_state()` runs. The navigation messages are named only in the codec, the client and the follow plan. NAV_ROUTE and NAV_CTRL change what the device does, never what it stores.
    A put on an id that the device holds overwrites that waypoint, and an RT_END on a held id replaces that route, so ids avoid every listed id (the id rules are in `navlink_plan.hpp`, `navlink_route_plan.hpp` and `decisions.md`) and a plan is valid only against a complete listing.
    RT_ABORT drops only this client's unfinished upload (see "Routes (P5a, phase A)").
+   **A navigation write is never sent twice blindly** (0.8.0): NAV_ROUTE or NAV_CTRL without an answer is not resent after the timeout; the operation ends (No answer, Link lost) and the result says unknown; only an answer BUSY lets the same request go again (see "Follow route (phase A)").
 3. **Never pair, trust, remove, scan or power the adapter.** `IBleGps` has no such call. A device that is not paired, or whose characteristics refuse the link, is NotPaired; pairing is the launcher's.
 4. **One link.** The T114 talks to one central, this deck's BlueZ; the GPS (LNS) and NavLink are two clients of it. `NavlinkBt` uses a link that is already up as it is, lets go of a link it opened only
    (and not with `keep_link`), switches its notifications off at the end.
@@ -256,6 +261,65 @@ the private constructor and the routes core's banned tokens (phase B replaced th
 **Totals of the phase B fix round** (`build.sh host`, plain): 132,641 unit checks, 0 failed (Routes 20,223, NavLink 19,850, Tracks 56,981, T114 model 310, the rest of the core 35,277; plus the 144 of the shared test-common), the plain host build (`build.sh host`; ASan + UBSan and TSan not run for this round); 848 scene files, 2,254 renders, all PASS (Routes 132 files and 352 renders: 44 scenes at the six QA sizes, at 480x320 and at 320x480). **Not tested on a board:** everything (BOARD-TESTS.md T13).
 
 **Totals of the phase B run** (`build.sh host`, plain): 132,628 unit checks, 0 failed (Routes 20,213, NavLink 19,850, Tracks 56,981, T114 model 310, the rest of the core 35,274 with the new package pins; plus the 144 of the shared test-common), the plain host build (`build.sh host`; ASan + UBSan and TSan not run for this phase); 821 scene files, 2,184 renders, all PASS (Routes 105 files and 280 renders: 35 scenes at the six QA sizes, at 480x320 and at 320x480).
+
+## Follow route (phase A)
+
+0.8.0~draft.1 (the owner's rulings, the no-retry rule and why, the match, my choices and the open questions: `decisions.md`, "Follow route, phase A"). Have the BLE GPS follow a route it already holds, and the six navigation controls. The core and its tests; **no page, no scene, nothing on the screen** yet (phase B).
+
+| Layer | Files | Role |
+| --- | --- | --- |
+| Codec | `src/core/navlink_codec.*` | NAV_ROUTE (id, reverse 0 or 1, start mode 0 or 1, start index 0), NAV_CTRL (ops 0 to 4 and 6), NAV_STATE_GET; the nav state record (40 bytes, longer read); `kFeatNav` |
+| Plan | `src/core/navlink_follow_plan.*` | pure: `plan_follow(route + saved id, device route list, nav state, HELLO, options)`: the match (saved id, else name + points + length within max(10 m, 1 %); several: candidates), the problems, the warnings, the exact request; `confirm()` makes the `ConfirmedFollow`; `control_available()` and `press_control()` make the `ConfirmedControl` (Stop always) |
+| Session | `src/core/navlink_client.*` | `follow()`, `control()`, `nav_state()`; `NavWriteResult` (done, **unknown**, sent, the start leg); `write_unanswered()` |
+| Settings | `src/core/settings.*` | `routes_sent_gps=<id>:<hex>` (the id a send from this deck got on the device; its own line so 0.7.0 keeps its records), `sent_route_gps_id()` |
+| Words | `src/core/nav_text.hpp` | the canvas's words ("BLE GPS", never the board's name); "added" marks the proposals |
+
+**Invariants** (pinned by `tests/test_package.cpp` and `tests/test_navlink_follow.cpp`):
+
+| Invariant | How |
+| --- | --- |
+| Navigation is allowed: exactly NAV_ROUTE, NAV_CTRL and NAV_STATE_GET | the codec's enum (14 types, in order) and `request_allowed()`; NAV_GOTO, STREAM_SET, the bare NAV_STATE frame, CFG_, TRK_, the deletes named in no NavLink file; no source of `src/core` or `src/ui` names NAV_GOTO or STREAM_SET |
+| From the confirmed path only | `follow(const ConfirmedFollow &)` and `control(const ConfirmedControl &)`; both classes have a private constructor and one friend (`confirm(const FollowPlan &)`, `press_control(NavOp, const NavStateRead &)`) |
+| One write path | one `t.write(` in the client; the gates `ptype == kNavRoute && op != Op::Follow` (and NAV_CTRL, NAV_STATE_GET); one `begin_request(` per navigation type; `Op::Follow;` and `Op::Control;` set once |
+| Named only where needed | NAV_ROUTE, NAV_CTRL, NAV_STATE_GET and their constants only in the codec, the client and the follow plan (every file of `src/core` and `src/ui` scanned) |
+| No blind second write | no timeout resend of a navigation write; no write while the last is unanswered; `unknown` set only when one went out unanswered; the tests assert one write and one execution on the device in every no-answer case |
+| Stop always | `control_available(NavOp::Stop, ...)` is true whatever the state |
+| ~~Not on the screen yet~~ | replaced in phase B (below): the pages follow from `src/ui/atlas_route_follow.cpp` alone |
+
+**How phase B will follow:** HELLO, `list_routes()` to its end, `nav_state()`, `plan_follow({route, sent_route_gps_id(settings, id)}, list, state, hello, options)` for the preview ("Which route?" when `needs_choice()`, the problems, the warnings), and only on Follow `confirm(plan)` and `follow(*confirmed, done)`; a result with `unknown` says "unknown whether it was done: check the BLE GPS". The controls sheet reads `nav_state()` when it opens and after each result, and a press calls `press_control(op, state)` then `control(*c, done)`.
+
+**Tests.** `tests/test_navlink_follow.cpp` (the codec, `tests/fixtures/navlink/nav-vectors.json` and the T114 vectors' nav state, the plan, the controls, the client against `tests/fake_t114.hpp`, which answers the three messages as the firmware does, with BUSY for N requests, lost requests and answers, and the link lost after the device acted; the settings line and 0.7.0's reading rule). Run the unit binary alone (above): 135,202 unit checks, 0 failed (Follow 1,016). No scene ran (no screen changed). Not tested on a board.
+
+## Follow route (phase B)
+
+0.8.0~draft.1, the pages on top of phase A (the canvas, the owner's decisions, my choices and the departures: `decisions.md`, "Follow route, phase B"). The route page's row **Follow on BLE GPS** (under Send to BLE GPS) and its options' first row **Navigation controls**.
+
+| Layer | Files | Role |
+| --- | --- | --- |
+| Words | `src/core/route_follow_model.*`, `src/core/nav_text.hpp` | pure: `rfollow::preview(plan, name, reading, units)` (the card rows with Copy "n of m" when a copy was chosen, the blocked texts, the warnings, the neutral line), `which()`, `started()`, `sheet()` with `status_parts()` / `status_line()` (the device's numbering: point leg + 1 of legs; the page breaks the line only between parts), `row_slot()` / `sheet_focus()` (where the highlight goes when the sheet is built again: the user's row, else Back), `control_said()`, `gps_fix()` |
+| Pages | `src/ui/atlas_route_follow.cpp` | **the only file that plans a follow, starts one, reads the device's navigation and sends a control**: the reading (the link card, then `list_routes()` to its end and `nav_state()`, with Cancel), the preview (B, F), Which route? (C), the start page, the result dialog (D), the controls sheet (E) and their keys |
+| Hooks | `atlas_routes.cpp`, `atlas_t114.cpp`, `atlas_app.cpp`, `atlas_places.cpp` | the row and the options' row; the BLE GPS session (goal Follow; the route page holds it while the result or the sheet is open); titles and Esc; the sheet's close and keys |
+| Scenes | `tests/tools/gen_follow_scenes.py`, `src/ui/atlas_t114_demo.cpp` | 27 scenes in each of the three groups; the scripted BLE GPS's follow tokens in `DECKATLAS_T114`: `flhere`, `fltwo`, `flcjk`, `fllong` (copies of the Atlas routes), `navother`, `navhere`, `navpaused`, `navlast`, `navcjk`, `navlong`, `navlongp`, `navgoto` (what it navigates), `navold` (routes without navigation), `rtlbusy`, `rtlfail`, `flunknown`, `stunknown`, `ctlrefuse`, `nofix`; `DECKATLAS_ROUTES=sample+longname` adds a route with a long Latin name |
+
+**Keys.** Route page: Down to Follow on BLE GPS, Enter. Preview: Tab walks the segments and the buttons, Left / Right choose within a pair, Up / Down move between the pairs and the buttons (and scroll the page), Esc goes back. Which route?: Up / Down, Enter, Esc. Start page: Esc cancels only while the device answered BUSY. Sheet: the highlight starts on Back (the last row) and stays where the user moves it when the sheet is built again; Up / Down, Enter (no control in the 400 ms after a build: `FollowUi::built_ms`), Esc closes (not while a control waits for its answer). The sheet's list draws its bar also at rest (`rest_scrollbar_cb`, LVGL's own geometry; the toolkit's list hides its bar a second after it moves).
+
+**Invariants** (pinned by `tests/test_package.cpp`):
+
+| Invariant | How |
+| --- | --- |
+| One file | `navlink_follow_plan`, `plan_follow(`, `press_control(`, `ConfirmedFollow`, `ConfirmedControl`, `FollowPlan`, `NavWriteResult`, `NavStateResult`, `->follow(`, `->control(`, `->nav_state(`, `rfollow::` named by no file of `src/ui` but `atlas_route_follow.cpp`; the navigation message names (`NAV_`, `kNav*`) in no page |
+| One start | exactly one `f.conf = atlas::navlink::confirm(f.plan);` and one `t114_.client->follow(`, both in `follow_do()`; one call of `follow_do();` (the Follow button's action, set only when the preview can follow); the preview's focus starts on Cancel |
+| One control path | exactly one `atlas::navlink::press_control(` and one `t114_.client->control(`, both in `nav_press()`; one call of `nav_press(r.op);` (a sheet row) |
+| One plan, one state read | one `atlas::navlink::plan_follow(`, one `t114_.client->nav_state(`; the device's routes listed by the send file and this file only (two `client->list_routes(`) |
+| Never again | leaving the start page cancels only when no request is unanswered (`write_unanswered()`); the sheet does not close while a control waits; no "again" or "retry" in the file |
+| Pure words | `route_follow_model.*`: no LVGL, no client, no `confirm(` or `press_control(` |
+| Privacy | the file's log lines hold no name, path or position |
+
+**Tests.** `tests/test_route_follow.cpp` (the preview's rows, every warning and blocked text, Which route?, the result texts, the sheet's rows and their on flags, the status line, a control's answer, the fix). Scenes: `python3 -I tests/tools/gen_follow_scenes.py`, run with the others (`build.sh host`).
+
+**Totals of the phase B run:** 136,214 unit checks, 0 failed (Follow 1,146, NavLink 19,852, Routes 20,223, Tracks 56,981, T114 model 310; plus the 144 of the shared test-common), the plain host build (`build.sh host`, run once after the last code change; no sanitizer build); 924 scene files, 2,450 renders: 2,449 PASS and 1 FAIL in that run, `qa-narrow-routes-page-rename-osk` (its script tapped Rename once, as when Rename was the options' first row; fixed during the run in `gen_routes_scenes.py` with a second tap: the qa and qa-small forms passed in the same run, the narrow one passed re-run alone on the same binary). Follow: 72 scene files, 192 renders, all PASS. **Not tested on a board** (BOARD-TESTS.md T14).
+
+**Totals of fix round 1** (after the design QA, `decisions.md` "Follow route, fix round 1"): 136,257 unit checks, 0 failed (Follow 1,189, NavLink 19,852, Routes 20,223, Tracks 56,981, T114 model 310). Scenes: the Follow scenes only, as the QA asked (not the full `build.sh host` run): 81 scene files (27 in each of the three groups), 216 renders. In the first run 78 files passed; `qa-follow-long`, `qa-follow-preview-replaces` and `qa-follow-which` failed at 480x480 on their own scripts (words checked before the page was scrolled: the Copy line and the long name push the Start at pair and the amber box below the fold there); corrected in `gen_follow_scenes.py`, the nine files of those three scenes re-run: all PASS. No Routes scene changed. Not tested on a board.
 
 ## Roadmap
 

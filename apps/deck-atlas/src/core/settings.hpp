@@ -25,6 +25,10 @@
  *   routes_on=<id>,<id>     saved routes shown on the map (a route is hidden unless the user showed it; a route made in the editor is shown)
  *   routes_sent=<id>:<yyyymmdd>:<shape>,...   the last send of a route from this deck to the BLE GPS (the day, UTC, and the positions'
  *                           hash then: the route page says "sent 2026-12-10" or "changed since"); a record, nothing is asked of the device
+ *   routes_sent_gps=<id>:<hex>,...   (0.8.0) the id that send got on the BLE GPS (the upload's id, 1 to 8 hex digits), for Follow
+ *                           route; only for a route with a routes_sent record. Its own line, not a 4th field of routes_sent: 0.7.0 reads
+ *                           routes_sent records of exactly three fields and ignores unknown keys, so a 0.7.0 that reads this file keeps
+ *                           every record it knows (it drops this line when it saves; Follow then matches by name and size)
  * API keys are never in this file: the engine keeps them in its store, mode 0600.
  *
  * The folder is $DECKATLAS_CONFIG_DIR when set (tests), else $XDG_CONFIG_HOME/deck-atlas, else ~/.config/deck-atlas.
@@ -52,6 +56,7 @@ struct RouteSent {
     std::string id;
     std::string date;                   /* "20261210" (UTC) */
     std::uint64_t shape = 0;            /* RouteInfo::shape when it was sent */
+    std::uint32_t gps_id = 0;           /* the id it got on the BLE GPS (0.8.0); 0 unknown (sent by 0.7.0, or the line was lost) */
 };
 
 struct Settings {
@@ -114,7 +119,10 @@ bool route_shown(const Settings &s, const std::string &id);
 void set_route_shown(Settings &s, const std::string &id, bool shown);
 /* The last send of a route from this deck: nullptr when there was none. date: "YYYYMMDD". */
 const RouteSent *route_sent(const Settings &s, const std::string &id);
-void note_route_sent(Settings &s, const std::string &id, const std::string &date, std::uint64_t shape);
+/* gps_id: the id the send got on the BLE GPS (RouteSendResult::id of a committed send); 0 unknown. A new send replaces the record. */
+void note_route_sent(Settings &s, const std::string &id, const std::string &date, std::uint64_t shape, std::uint32_t gps_id = 0);
+/* The id the last send of a route from this deck got on the BLE GPS (Follow route matches it first); 0 when unknown. */
+std::uint32_t sent_route_gps_id(const Settings &s, const std::string &id);
 /* Forgets the shown choices and send records of routes that are not in `ids`; true when something was dropped. */
 bool prune_route_choices(Settings &s, const std::vector<std::string> &ids);
 constexpr std::size_t kRouteChoicesMax = 200;
