@@ -1,0 +1,41 @@
+# VHS 0.8.0 (E10; the owner's canvas L): Delete originals asks once more: "Delete the 2 original scenes?", "They are deleted only
+# after the new scene is written and checked. A locked scene stays.", Cancel (focused) | Merge and delete; Esc goes back to the box.
+title VHS 0.8.0 the Delete originals confirmation at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+key down
+key down
+wait 300
+key m
+wait 2500
+key up
+wait 200
+key enter
+wait 700
+key m
+wait 900
+key down
+wait 400
+key enter
+wait 900
+shot 01-confirm
+expect text "Delete the 2 original scenes?"
+expect textpart "A locked scene stays."
+expect text "Merge and delete"
+expect text "Cancel"
+key esc
+wait 900
+shot 02-back-to-box
+expect notext "Delete the 2 original scenes?"
+expect text "Keep originals"

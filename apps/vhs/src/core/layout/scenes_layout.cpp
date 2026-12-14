@@ -92,6 +92,12 @@ ScenesLayout scenes_layout(const ScenesLayoutIn &in)
     o.sheet_radius = R(10);
     o.sheet_head = Rect{R(14), R(6), sw - 2 * R(14), R(20)};
     o.sheet_note = Rect{R(14), o.sheet_row_y + o.sheet_rows_h + R(2), sw - 2 * R(14), note_h};
+    o.sheet_movie_rows_h = std::max(o.sheet_row_h, std::min(kSheetRowsMovie * o.sheet_row_h, ph - fixed));
+    {
+        const int shm = fixed + o.sheet_movie_rows_h;
+        o.sheet_movie = Rect{sx, std::max(py, std::min(py + top, py + ph - shm)), sw, shm};
+        o.sheet_movie_note = Rect{R(14), o.sheet_row_y + o.sheet_movie_rows_h + R(2), sw - 2 * R(14), note_h};
+    }
     if (c.square) {
         /* the Square class (owner's canvas, 720x720 times k): chips 56 high at the top left, the count right, rows 92
          * (96 with the gap) with a 104x78 thumbnail, the hint line 40 high at the bottom; the sheet across the
@@ -159,6 +165,10 @@ ScenesLayout scenes_layout(const ScenesLayoutIn &in)
         o.sheet = Rect{px, py + ph - sh2, pw, sh2};
         o.sheet_head = Rect{S(24), S(14), pw - 2 * S(24), S(46)};
         o.sheet_note = Rect{0, 0, 0, 0}; /* the canvas draws none */
+        o.sheet_movie_rows_h = std::max(o.sheet_row_h, std::min(kSheetRowsMovie * o.sheet_row_h, ph - fixed2));
+        const int shm2 = fixed2 + o.sheet_movie_rows_h;
+        o.sheet_movie = Rect{px, py + ph - shm2, pw, shm2};
+        o.sheet_movie_note = o.sheet_note;
     }
     return o;
 }

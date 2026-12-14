@@ -6,7 +6,8 @@
  * U, Delete Del; the canvas's Send to Notes is hidden until it is built: owner, G6) and the note "Hold a row for 1.5 s,
  * or press Ctrl+O, to open this sheet.".
  * The highlighted row has the canvas's darker band; Up / Down move it, Enter or a tap acts, a tap outside or Esc closes.
- * Lock reads "Unlock" on a locked file (provisional). LVGL thread only.
+ * Lock reads "Unlock" on a locked file (provisional). 0.8.0 (E8, E10): a movie's sheet has Edit (T) and Merge (M) after Play (the owner's
+ * canvas M order), in its own taller box (ScenesLayout::sheet_movie; it scrolls where the eight rows do not fit). LVGL thread only.
  */
 #pragma once
 
@@ -21,8 +22,8 @@
 namespace vhs {
 namespace ui {
 
-enum class SheetAction { Play = 0, Rename, Lock, Copy, Notes, Delete, Convert, JobToggle, JobCancel };
-constexpr int kSheetActions = 9;
+enum class SheetAction { Play = 0, Rename, Lock, Copy, Notes, Delete, Convert, JobToggle, JobCancel, Edit, Merge };
+constexpr int kSheetActions = 11;
 
 class SceneSheet {
 public:
@@ -45,6 +46,7 @@ public:
 private:
     void style_rows();
     int slot_of(int action) const;
+    void apply_rows(const std::vector<int> &rows, const Rect &sheet, int rows_h, const Rect &note); /* the shown rows and the box's size */
     static void row_cb(lv_event_t *e);
     static void dim_cb(lv_event_t *e);
 

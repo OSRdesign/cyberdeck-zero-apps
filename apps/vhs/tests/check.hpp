@@ -113,3 +113,12 @@ void test_p2d();
 void test_p3a();
 void test_p3b();
 void test_p3c();
+void test_screen_off(); /* 0.7.0 */
+void test_edit_plan();  /* 0.8.0: Edit and Merge, the pure plan and the muxer's copy mode */
+void test_edit_cut();   /* 0.8.0: Edit's cut engine */
+void test_edit_join();  /* 0.8.0: Merge's join engine */
+void test_edit_commit(); /* 0.8.0: the commit of an edit or a merge and its recovery at start */
+void test_decoder_step(); /* 0.8.0: the decoder's exact steps for the Edit page (E6) */
+void test_edit_flow();  /* 0.8.0: the Controller's Edit and Merge flows (E7) */
+void test_editor_layout(); /* 0.8.0: the Edit page's geometry and its pure helpers (E8) */
+void test_merge_layout(); /* 0.8.0: merge mode's geometry, rows and words (E10) */

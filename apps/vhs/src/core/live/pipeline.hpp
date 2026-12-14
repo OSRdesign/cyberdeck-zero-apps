@@ -123,6 +123,10 @@ public:
     /* the redraw that showed it ended: ui_ms = handoff -> end of that redraw, render_ms = that redraw alone (start ->
      * end), lat_ms = the driver's timestamp -> end of that redraw; a negative value is not recorded */
     void note_refresh(double ui_ms, double render_ms, double lat_ms);
+    /* 0.7.0: the preview decode paused (the screen is off during a time-lapse run, core/screen/screen_off.hpp): the camera's frames
+     * are still taken from their mailbox and dropped, nothing is decoded or handed to the UI; the shots never needed the decode */
+    void set_preview_paused(bool on) { paused_ = on; }
+    bool preview_paused() const { return paused_.load(); }
 
     /* 0.1.2: the luma of the picture decoded last (any thread) */
     LumaSample luma() const;
@@ -161,6 +165,7 @@ private:
     std::thread decode_thread_, sample_thread_;
     std::atomic<bool> stop_{false};
     std::atomic<bool> started_{false};
+    std::atomic<bool> paused_{false}; /* 0.7.0 */
     std::atomic<int> denom_{0};
     std::atomic<int> box_w_{0}, box_h_{0};
     std::atomic<std::uint64_t> decoded_{0}, shown_{0}, dec_fail_{0};

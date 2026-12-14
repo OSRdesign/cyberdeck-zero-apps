@@ -1,0 +1,82 @@
+# VHS 0.7.0: the set-up page's fifth row "Screen off during the run" (owner, 2026-12-13): a switch like Lock and Keep, Off first, on a
+# board whose launcher offers `screen` (VHS_FAKE_SCREEN=ok stands in for board.state's requests). Under 30 s it is dimmed with the grey
+# line "Works from 30 s intervals." and does nothing (D-81); from 30 s one tap or Enter flips it. The scenes' line "screen switch ..."
+# (a one-pixel label, VHS_FAKE_SCREEN) says what the pixels show: its state, and whether the row is live.
+title VHS 0.7.0 the set-up page's Screen off during the run (dimmed under 30 s, live, On)
+sizes 640x480 800x480 480x480 720x720 480x800 480x640
+# 640x480 (11.3 px/mm): the column's shutter and four buttons (the mode, Set up, Scenes, Settings) need 5 x 79 px and the column
+# has 375 px: the buttons are 69 px (6.1 mm), reported as WARN lines (accepted by the owner, rule R-4, 2026-12-13)
+allow-small
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_FREE_MB 8000
+env VHS_FAKE_SCREEN ok
+
+wait 1800
+key tab
+key tab
+wait 1200
+key s
+wait 900
+# Interval 5 s: the row dimmed, its grey line, the switch Off
+key down
+key down
+key down
+key down
+wait 400
+shot 01-dimmed
+expect text "Screen off during the run"
+expect text "Works from 30 s intervals."
+expect whole "Screen off during the run"
+expect whole "Works from 30 s intervals."
+expect text "screen switch off, dimmed"
+# Enter and a tap on the dimmed row do nothing
+key enter
+wait 500
+tap "Screen off during the run"
+wait 700
+expect text "screen switch off, dimmed"
+# Interval 30 s: the row is live, the grey line goes
+key up
+key up
+key up
+key up
+wait 300
+key enter
+wait 700
+key down
+key down
+wait 300
+key enter
+wait 700
+expect text "30 s"
+key down
+key down
+key down
+key down
+wait 400
+shot 02-live
+expect text "screen switch off, live"
+expect notext "Works from 30 s intervals."
+expect whole "Screen off during the run"
+# one tap flips it, Enter flips it back and again
+tap "Screen off during the run"
+wait 700
+expect text "screen switch on, live"
+shot 03-on
+key enter
+wait 600
+expect text "screen switch off, live"
+key enter
+wait 600
+expect text "screen switch on, live"
+key esc
+wait 1500
+# the Square class says it on the status line, not in a note
+@640x480,800x480,480x800,480x640,480x320,320x480 expect textpart "Every 30 s until you stop."
+key esc
+expect quit

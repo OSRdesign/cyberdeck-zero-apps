@@ -89,6 +89,14 @@ private:
 struct MuxExtra {
     bool mp4 = false;
     const av::CodecParameters *audio_copy = nullptr;
+    /* 0.8.0 (Edit and Merge, report 065 2.1): copy mode. video_copy: the input video stream's codec parameters, taken whole
+     * with their extradata (the avcC of an H.264 MP4); `open`'s VideoFormat then only says MKV or MP4 (H.264 is MP4; `mp4`
+     * forces MP4 for another codec) and video_ctx / video_headers are not used. video_tb / audio_tb: the input streams'
+     * time bases (num 0: ms, as before); the streams ask for them, and write_copy() takes pts, dts and duration in them,
+     * so no rounding to ms (the 21.33 ms AAC frames). */
+    const av::CodecParameters *video_copy = nullptr;
+    av::Rational video_tb{0, 1};
+    av::Rational audio_tb{0, 1};
 };
 
 class MkvMuxer : public VideoSink {
@@ -109,6 +117,11 @@ public:
               const MuxExtra *extra = nullptr);
     int write_video(const std::uint8_t *data, std::size_t n, std::int64_t pts_ms, std::int64_t dur_ms, bool key) override;
     int write_audio(const std::uint8_t *data, std::size_t n, std::int64_t pts_ms, std::int64_t dur_ms);
+    /* 0.8.0 copy mode: a copied packet with its own dts (av::kNoPts: dts = pts), times in the input stream's time base
+     * (MuxExtra::video_tb / audio_tb; ms when that was not given). An audio packet without an audio stream is dropped (0). */
+    int write_copy(bool video, const std::uint8_t *data, std::size_t n, std::int64_t pts, std::int64_t dts, std::int64_t dur, bool key);
+    /* the time base write_copy() takes for a stream (the input's, or 1/1000) */
+    av::Rational input_time_base(bool video) const { return in_tb_[video ? 0 : 1]; }
     /* avio_flush: what the muxer wrote reaches the file (the caller fdatasyncs it). */
     void flush();
     /* The trailer (cues, sizes), then the file is closed. */
@@ -120,11 +133,14 @@ public:
 
 private:
     int write(int stream, const std::uint8_t *data, std::size_t n, std::int64_t pts_ms, std::int64_t dur_ms, bool key);
+    /* the packet in the output stream's time base */
+    int write_raw(int stream, const std::uint8_t *data, std::size_t n, std::int64_t pts, std::int64_t dts, std::int64_t dur, bool key);
     const AvLibs *av_ = nullptr;
     av::FormatContext *fmt_ = nullptr;
     av::Packet *pkt_ = nullptr;
     int audio_index_ = -1;
-    av::Rational tb_[2] = {{1, 1000}, {1, 1000}};
+    av::Rational tb_[2] = {{1, 1000}, {1, 1000}};    /* the output streams' (the muxer's choice after the header) */
+    av::Rational in_tb_[2] = {{1, 1000}, {1, 1000}}; /* write_copy()'s input time bases */
     std::uint64_t bytes_ = 0, video_packets_ = 0;
     bool header_ = false;
 };

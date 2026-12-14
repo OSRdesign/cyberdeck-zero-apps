@@ -118,7 +118,7 @@ void Controller::timelapse_start(std::int64_t now_ms)
     r->lock = st.timelapse_lock;
     r->disk_at = now_ms;
     tl_ = std::move(r);
-    send_dim(true); /* the screen stays on (as while recording; the launcher's screen-off request is a later step) */
+    send_dim(true); /* no idle dim (as while recording); 0.7.0: Screen off during the run switches it off itself (controller_screen.cpp) */
     std::fprintf(stderr, "[vhs] time-lapse: start %s, every %d s, stop %s (%d frames planned), %s, lock %s, keep %s, folder %s%s\n",
                  stem.c_str(), interval, tl_stop_text(stop).c_str(), planned, mode_text(mode).c_str(), st.timelapse_lock ? "on" : "off",
                  st.timelapse_keep ? "on" : "off", tl_->dir.c_str(),
@@ -270,6 +270,7 @@ void Controller::tl_end(TlEnd why)
     if (r->pending) pipe_->capture().cancel_photo();
     pipe_->capture().set_asleep(false);
     if (r->locked) pipe_->capture().set_lock(false);
+    screen_apply(screen_.restore(), "the run ended"); /* 0.7.0: the light back at once, before the notice and the saved dialog */
     send_dim(false);
     static const char *const kWhy[] = {"by hand", "its stop reached", "the camera unplugged", "the disk almost full", "VHS hidden or closed"};
     std::fprintf(stderr, "[vhs] time-lapse: end of %s (%s): %d picture(s) saved, %d on the way, %llu bytes\n", r->stem.c_str(),

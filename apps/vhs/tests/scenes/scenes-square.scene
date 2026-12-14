@@ -59,7 +59,8 @@ expect text "Copy to a USB drive"
 expect notext "Send to Notes"
 expect notext "Hold a row for 1.5 s, or press Ctrl+O, to open this sheet."
 expect text "Enter"
-expect text "Del"
+# 0.8.0: eight rows (Edit and Merge added): at 480x480 Delete's key is below the fold of the scrolling list
+expect wholeif "Del"
 expect text "Tap to select, tap again to open"
 expect text "Hold a row for options"
 key up

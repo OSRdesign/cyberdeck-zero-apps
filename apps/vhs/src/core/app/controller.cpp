@@ -10,6 +10,8 @@
 #include "audio/alsa/open_policy.hpp"
 #include "audio/fake_alsa.hpp"
 #include "drives/demo_drives.hpp"
+#include "edit/commit.hpp"
+#include "edit/texts.hpp"
 #include "audio/mic_match.hpp"
 #include "play/fake_output.hpp"
 #include "play/overlay/overlay.hpp"
@@ -89,6 +91,7 @@ int ram_mb(const std::string &root)
 
 Controller::Controller(ControllerConfig cfg) : cfg_(std::move(cfg)), cstore_(posix_file_ops()), store_(posix_file_ops())
 {
+    screen_ = ScreenOff(cfg_.screen_idle_ms); /* 0.7.0 */
     soc_ = detect_soc(cfg_.sys_root);
     for (SocClass c : {SocClass::Bcm2712, SocClass::Bcm2711, SocClass::Bcm2837, SocClass::Other})
         if (cfg_.soc_override == soc_name(c)) soc_ = c;
@@ -134,6 +137,15 @@ Controller::Controller(ControllerConfig cfg) : cfg_(std::move(cfg)), cstore_(pos
         }
     }
     sel_settings_ = store_.get();
+    {
+        /* 0.7.0: the capture mode last chosen; Time-lapse only selects the mode, nothing starts. Checked against the camera in step() */
+        const std::string &m = store_.get().capture_mode;
+        if (m == kCaptureModeVideo || m == kCaptureModeTimelapse) {
+            set_capture_mode(m == kCaptureModeVideo ? CaptureMode::Video : CaptureMode::Timelapse);
+            mode_check_ = true;
+            std::fprintf(stderr, "[vhs] mode: %s, as last used\n", m == kCaptureModeVideo ? "Video" : "Time-lapse");
+        }
+    }
     if (!cfg_.folder.empty()) {
         folder_ = cfg_.folder;
     } else if (cfg_.fake) {
@@ -257,6 +269,10 @@ Controller::Controller(ControllerConfig cfg) : cfg_(std::move(cfg)), cstore_(pos
 
 Controller::~Controller()
 {
+    screen_exit(); /* 0.7.0: the light back first (the worker stopped, `on` at once if VHS ever asked for `off`) */
+    /* 0.8.0: a save still writing is cancelled (its temporaries go); a commit already handed to the scenes worker finishes there */
+    if (job_) job_->cancel = true;
+    if (job_thread_.joinable()) job_thread_.join();
     copy_.reset(); /* a running copy cancelled (its .part removed), then the drives VHS mounted unmounted */
     mic_close(); /* the Microphone page's input (a capture thread) goes before the sound system and the fake server it reads */
     convert_.reset(); /* 0.5.0: the queue is saved (a running job as running), the worker stops, the unfinished file goes */
@@ -412,6 +428,7 @@ Snapshot Controller::step(std::int64_t now_ms)
     photo_step(now_ms, cam);
     controls_sync(cam);
     exposure_step_loop(now_ms, cam);
+    mode_restore_step(cam); /* 0.7.0 */
     Snapshot s;
     s.state = cam.state;
     s.mode = cam.mode;
@@ -478,8 +495,11 @@ Snapshot Controller::step(std::int64_t now_ms)
     rec_step(now_ms, cam, s);
     tl_step(now_ms, cam, s); /* 0.6.0 */
     play_step();
+    edit_sync_step(); /* 0.8.0: a step of the Edit page landed */
+    job_poll();       /* 0.8.0: the save's progress and its end */
     convert_pump(false); /* 0.5.0: the queue's toasts, and the scenes list's marks */
     s.notice = notices_.current(now_ms);
+    screen_step(now_ms, s); /* 0.7.0: after the notice (a toast brings the screen back) */
     s.countdown = timer_.active() ? std::max(1, timer_.shown(now_ms)) : 0;
     s.countdown_video = timer_.active() && timer_.kind() == TimerKind::Video;
     s.timer_total = timer_.active() ? timer_.total() : 0;
@@ -491,18 +511,63 @@ Snapshot Controller::step(std::int64_t now_ms)
     return s;
 }
 
-void Controller::toggle_capture_mode()
+void Controller::set_capture_mode(CaptureMode m)
+{
+    capture_mode_ = m;
+    video_preview_ = m == CaptureMode::Video;
+    tl_preview_ = m == CaptureMode::Timelapse;
+}
+
+void Controller::toggle_capture_mode(bool save)
 {
     if (timer_.active() || rec_ || timelapse_busy()) return; /* dimmed during the countdown; "Photo now" / "Shot now" while recording */
     /* 0.6.0: Photo, Video, Time-lapse, Photo ... */
-    capture_mode_ = capture_mode_ == CaptureMode::Photo ? CaptureMode::Video
-                    : capture_mode_ == CaptureMode::Video ? CaptureMode::Timelapse : CaptureMode::Photo;
-    video_preview_ = capture_mode_ == CaptureMode::Video;
-    tl_preview_ = capture_mode_ == CaptureMode::Timelapse;
+    set_capture_mode(capture_mode_ == CaptureMode::Photo ? CaptureMode::Video
+                     : capture_mode_ == CaptureMode::Video ? CaptureMode::Timelapse : CaptureMode::Photo);
+    mode_check_ = false; /* 0.7.0: the user's own choice */
     pipe_->capture().rechoose(); /* the stream follows the mode (switched in place; the last picture stays meanwhile) */
     std::fprintf(stderr, "[vhs] mode: %s, the %s streams\n",
                  capture_mode_ == CaptureMode::Video ? "Video" : capture_mode_ == CaptureMode::Timelapse ? "Time-lapse" : "Photo",
                  capture_mode_ == CaptureMode::Photo ? "Photo preview" : "Video size");
+    if (save) save_capture_mode();
+}
+
+void Controller::save_capture_mode()
+{
+    /* 0.7.0: silently, only when it changed (SettingsStore::set); the fake camera's store is read-only */
+    Settings st = store_.get();
+    st.capture_mode = capture_mode_ == CaptureMode::Video ? kCaptureModeVideo
+                      : capture_mode_ == CaptureMode::Timelapse ? kCaptureModeTimelapse : "";
+    const int r = store_.set(st);
+    if (r < 0) std::fprintf(stderr, "[vhs] settings: could not write %s (%d)\n", store_.path().c_str(), r);
+    std::lock_guard<std::mutex> lock(sel_m_);
+    sel_settings_ = store_.get();
+}
+
+void Controller::mode_restore_step(const CaptureStatus &cam)
+{
+    if (!mode_check_) return;
+    bool usable = true;
+    const char *why = "";
+    if (cam.state == CamState::NoCamera || cam.state == CamState::Failed) {
+        usable = false;
+        why = "no camera";
+    } else if (cam.state == CamState::Streaming || cam.state == CamState::Turned) {
+        const Selection sel = selection();
+        if (capture_mode_ == CaptureMode::Video)
+            usable = cfg_.mode.valid() ? cam.mode.fourcc == kMJPG : (sel.ok && !sel.yuyv_only && format_plan().mode.valid());
+        else
+            usable = sel.ok && !sel.yuyv_only && tl_mode().valid();
+        why = "the camera cannot record in it";
+    } else {
+        return; /* still searching, busy, no access: wait for an answer */
+    }
+    mode_check_ = false;
+    if (usable) return;
+    std::fprintf(stderr, "[vhs] mode: %s as last used, but %s: Photo (the settings file keeps it)\n",
+                 capture_mode_ == CaptureMode::Video ? "Video" : "Time-lapse", why);
+    set_capture_mode(CaptureMode::Photo);
+    pipe_->capture().rechoose();
 }
 
 /* ------------------------------------------------------------------------------------------------ the photo */
@@ -1322,7 +1387,8 @@ void Controller::startup_repair()
      * (brief 3.3 rule 4) */
     const std::string folder = folder_;
     const std::uint64_t split = store_.get().split ? static_cast<std::uint64_t>(store_.get().split_mib) << 20 : 0;
-    worker_.post([this, folder, split]() -> std::function<void()> {
+    const std::int64_t run_start = system_clock().wall_s(); /* 0.8.0 (E5): an edit's files from this run are not touched */
+    worker_.post([this, folder, split, run_start]() -> std::function<void()> {
         const int open = open_journal_count(posix_file_ops(), folder);
         int repaired = 0, damaged = 0;
         if (open > 0) {
@@ -1349,15 +1415,19 @@ void Controller::startup_repair()
             else
                 for (const std::string &stem : series) tl_done.push_back(tl_finish(posix_file_ops(), *av, folder, stem, split));
         }
+        /* 0.8.0 (E5, report 065 2.6): an edit or a merge VHS did not finish: rolled forward from its commit record, or its
+         * temporaries removed (no FFmpeg needed) */
+        const std::string edit_notice = recover_notice(recover_edits(posix_file_ops(), folder, run_start));
         int movies = 0, photos = 0;
         count_scenes(posix_file_ops(), folder, movies, photos);
-        return [this, movies, photos, tl_done] {
+        return [this, movies, photos, tl_done, edit_notice] {
             scene_count_ = movies + photos;
             tl_ready_ = true;
             for (const TlBuild &b : tl_done) {
                 if (b.ok) notices_.push(Notice{kNoticeTlRecovered, false});
                 else if (!b.empty) notices_.push(Notice{std::string(kNoticeTlFailed) + b.error + ".", false});
             }
+            if (!edit_notice.empty()) notices_.push(Notice{edit_notice, false});
         };
     });
 }
@@ -1745,6 +1815,7 @@ void Controller::playback_close()
     }
     play_pic_.reset();
     play_view_ = PlaybackView();
+    if (edit_.open) edit_ = EditState(); /* 0.8.0: the Edit page's movie is gone */
     send_dim(false);
 }
 
@@ -1797,6 +1868,11 @@ void Controller::playback_seek_to(std::int64_t ms)
         audio_clock_.heard_ms = ms; /* until the engine reports again */
     }
     play_view_.ended = false;
+    if (edit_.open) { /* 0.8.0: a seek overtakes the Edit page's steps */
+        edit_.step_wait = false;
+        edit_.pending = Pending::None;
+        edit_.chain = false;
+    }
     play_hold(movie_seek(ms));
     if (audio_ && audio_ready_.load()) audio_->seek_ms(ms);
     seek_shown_ms_ = ms;
@@ -1848,6 +1924,7 @@ std::shared_ptr<Picture> Controller::playback_picture()
 {
     if (!movie_) return nullptr;
     play_release_hold();
+    edit_sync_step(); /* 0.8.0: the clock goes to a step's frame before the pick */
     std::int64_t pts = -1;
     auto pic = movie_->presenter().pick(play_clock_ms(), &pts);
     /* made for the other box (queued before a change of form): not shown; the picture on the screen stays until one of the
@@ -2073,6 +2150,10 @@ void Controller::play_step()
 
 void Controller::copy_request(const std::string &name)
 {
+    if (job_) { /* 0.8.0: an edit or a merge is being saved (the dialogs are modal: only a stray key gets here) */
+        notices_.push(Notice{kEditBusy, false});
+        return;
+    }
     if (!copy_) {
         /* the scenes: the demo drives (VHS_FAKE_DRIVES) in a folder beside the fake camera's, and a slow copy
          * (VHS_FAKE_COPY_KBPS) so its dialog shows for a few seconds */

@@ -110,8 +110,10 @@ std::string tl_ready_note(int interval_s, const TlStop &stop, std::uint64_t free
                           std::uint64_t frame_bytes);
 /* Board B: the set-up page's note. */
 std::string tl_setup_note(int interval_s, std::uint64_t frame_bytes);
-/* Boards D and E: the running note. */
-std::string tl_running_note(int interval_s, const TlStop &stop, std::uint64_t pictures_bytes, std::uint64_t left_bytes, bool asleep);
+/* Boards D and E: the running note. 0.7.0: `last` (not empty) replaces its last sentence (the camera's sleep, or how to stop): the screen
+ * that goes off soon ("Screen off in 8 s. A touch or a key wakes it.", core/screen/screen_off.hpp). */
+std::string tl_running_note(int interval_s, const TlStop &stop, std::uint64_t pictures_bytes, std::uint64_t left_bytes, bool asleep,
+                            const std::string &last = std::string());
 /* Board F: the saved dialog's text. */
 std::string tl_saved_text(int frames, std::uint64_t movie_bytes);
 /* The refusal of a run with a stop (what to do). */

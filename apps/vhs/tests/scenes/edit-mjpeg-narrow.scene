@@ -1,0 +1,61 @@
+# VHS 0.8.0 (E8; the owner's canvas A to D): the Edit page on the demo folder's "Trip" (10 s of MJPEG 1280x720). T on the Scenes row opens
+# it paused on its first frame; Shift+Right steps a second, Enter splits, O sets the End, Left steps a frame; Shift+Tab goes to the
+# previous mark (Split reads Remove there); Space plays and pauses; Esc with marks asks (edit-leave shows the question).
+title VHS 0.8.0 the Edit page, MJPEG, at 320x480 (6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+key t
+wait 2500
+shot 01-open
+expect esc
+expect textpart "00:00"
+expect whole "Start"
+expect whole "End"
+expect whole "Save"
+expect whole "Split"
+expect whole "Play"
+key shift+right
+key shift+right
+key shift+right
+wait 500
+key enter
+wait 400
+key shift+right
+key shift+right
+key shift+right
+wait 500
+key enter
+wait 400
+key shift+right
+key shift+right
+wait 500
+key o
+wait 400
+key left
+wait 900
+shot 02-three-pieces
+expect textpart "3 pieces"
+expect textpart "00:07.9"
+key shift+tab
+wait 900
+shot 03-on-a-mark
+expect whole "Remove"
+expect textpart "00:06.00"
+key space
+wait 1200
+shot 04-playing
+expect text "Pause"
+key space
+wait 600
+expect text "Play"

@@ -794,7 +794,9 @@ void CapturePage::update(const Snapshot &s)
         note = recording_note(s);
     } else if (tl_run) { /* boards D and E: the room left above the disk floor */
         const std::uint64_t left = s.tl_free == UINT64_MAX ? UINT64_MAX : (s.tl_free > s.tl_floor ? s.tl_free - s.tl_floor : 0);
-        note = tl_running_note(s.tl_interval_s, tl_stop_of(s.tl_stop), s.tl_bytes, left, tl_asleep);
+        /* 0.7.0: Screen off during the run: while it is armed the last sentence says when the screen goes off and how it comes back */
+        note = tl_running_note(s.tl_interval_s, tl_stop_of(s.tl_stop), s.tl_bytes, left, tl_asleep,
+                               s.screen_armed && !s.screen_cover ? screen_off_note(s.screen_off_in_ms) : std::string());
     } else if (tl && s.tl_saving) {
         note = kTlSavingNote;
     } else if (tl && !s.camera.empty()) { /* board A */
@@ -830,6 +832,7 @@ void CapturePage::update(const Snapshot &s)
         } else if (tl_run) { /* 0.6.0 (provisional: boards D and E draw the column) */
             left = {title + " - " + bytes_text(s.tl_bytes) + " so far", title};
             right = {"R or Space stops", std::string()};
+            if (s.screen_armed && !s.screen_cover) right = {screen_off_short(s.screen_off_in_ms), std::string()}; /* 0.7.0 */
         } else if (tl && s.tl_saving) {
             left = {title};
             right = {std::string()};

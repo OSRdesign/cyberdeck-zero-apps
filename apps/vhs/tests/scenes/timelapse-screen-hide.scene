@@ -1,0 +1,39 @@
+# VHS 0.7.0: the screen off during a run, then VHS hidden by the launcher (Super, G1 on a black screen): the run stops and is saved as
+# always (a time-lapse runs in front only), the black cover goes (its frozen drawing thawed inside the lifecycle's own pause), and VHS
+# comes back lit with "Time-lapse saved". The launcher itself restores the light on the hide (contract 14).
+title VHS 0.7.0 Screen off during the run, then hidden and shown
+sizes 800x480
+lifecycle
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720,timelapse_interval_s=30,timelapse_screen_off=1
+env VHS_FAKE_FREE_MB 8000
+env VHS_FAKE_SCREEN ok
+
+wait 1800
+key tab
+key tab
+wait 1500
+key space
+wait 11500
+shot 01-off
+expect text "screen off"
+hide
+wait 1500
+expect hidden
+expect nowrite
+show
+wait 3000
+expect visible
+expect repaint
+shot 02-saved
+expect notext "screen off"
+expect text "Time-lapse saved"
+key enter
+wait 900
+expect text "Set up"
+key esc
+expect quit

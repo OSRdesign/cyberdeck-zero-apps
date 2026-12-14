@@ -263,9 +263,14 @@ std::vector<std::string> tl_setup_lines(int interval_s, std::uint64_t frame_byte
     }
 }
 
-std::string tl_running_note(int interval_s, const TlStop &stop, std::uint64_t pictures_bytes, std::uint64_t left_bytes, bool asleep)
+std::string tl_running_note(int interval_s, const TlStop &stop, std::uint64_t pictures_bytes, std::uint64_t left_bytes, bool asleep,
+                            const std::string &last)
 {
     std::string s = tl_interval_text(interval_s) + " interval, " + run_words(stop) + ". " + bytes_text(pictures_bytes) + " so far";
+    if (!last.empty()) { /* 0.7.0: the screen goes off soon: that sentence in place of the last one, the rest as always */
+        if (!asleep && left_bytes != UINT64_MAX) s += ", " + bytes_text(left_bytes) + " left";
+        return s + ". " + last;
+    }
     if (asleep) return s + ". The last picture is not shown while the camera sleeps.";
     if (left_bytes != UINT64_MAX) s += ", " + bytes_text(left_bytes) + " left";
     return s + ". Stop with R, Space or the red button; it saves the movie.";

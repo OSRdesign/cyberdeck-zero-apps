@@ -6,6 +6,296 @@ owner's words are quoted exactly; everything else says who decided. The study be
 section of the P1 build brief of 2026-11-15. The settings and the files the app keeps are in
 [`SETTINGS.md`](SETTINGS.md).
 
+## Release 0.8.0 (2026-12-14)
+
+The owner's go for the release came on 2026-12-14 through the Controller. 0.8.0 bundles three parts: **Edit and Merge** (E1 to E10,
+the sections below), **Screen off during the run** and **the remembered capture mode** (the 0.7.0~draft.1 work, "Screen off during the run
+(0.7.0)" and "Remembered capture mode" below). There is no separate 0.7.0 package. Points settled at the release (the release worker's,
+not owner rulings):
+
+- The user-facing docs (README, user guide, SETTINGS) say 0.8.0 for the two 0.7.0 parts; the section titles of this file and of
+  DEVELOPMENT.md keep the draft versions they were written under.
+- The Store description is the 0.6.0 one: it is at the 500-character limit (summary and description) and does not name Edit and Merge.
+- The cross build maps the build paths out itself (`build.sh`): the 0.8.0~draft.1 binary held six `thorvg/rapidjson` header paths of the
+  launcher tree under the home folder, because that build was run without the caller's `-ffile-prefix-map` flags.
+- Board status: the remembered mode (B113) passed; Screen off passed on seveninch except the race fixed after it (PC-tested); Edit and
+  Merge (B122 to B131) passed on seveninch, 2026-12-14, with the 0.8.0~draft.1 package (the clap sync, the 1080p merge refusal and a disk
+  full during a save not tested). The 0.8.0 packages themselves are not board-tested.
+
+## Merge: the merge mode and its dialogs (0.8.0, E10, 2026-12-14)
+
+The design is the owner's canvas of 2026-12-13 (boards J to M). **The E10 worker's choices of 2026-12-14, not owner rulings** (for the
+owner's review):
+
+- **The 7 mm rule over the canvas:** canvas J's Cancel and Merge are 52 px high at 800x480, under its 64 px TARGET: they are TARGET high
+  (64 px at 800x480, 79 at 640x480). Rows are TARGET high at least (65 px at 800x480, canvas 66).
+- **The strip in two rows** where its line does not fit beside the buttons (640x480, 480x480, 320x480 and the tall portraits): the line
+  "2 scenes - 1:57 - 62 MB" on top, Cancel and Merge under it, half the width each. Canvas J draws one row at 800x480 only.
+- **The reason line is grey,** as the build brief asks ("a readable grey line"), not canvas J's amber (#f0b84a): the dimmed row's name is
+  #666, its line the meta's grey (#9a9a9a). Canvas J's wording is kept: "Not available: different size: 1920x1080" (the reason's first
+  word in lower case); the toast of a tap on a dimmed row keeps the capital ("Different size: 1920x1080."). A row whose facts are still
+  read says "Not checked yet" alone.
+- **Two lines for the grey line** where a long reason ("Not available: different format: H.264 1080p") does not fit one (320x480); rows
+  grow to hold them.
+- **No thumbnails, no date, no chevron in merge mode** (canvas J): the badge (a blue number, or an empty ring #777 / #444 when dimmed) is
+  the row's affordance. The "locked" mark of the Scenes rows is not shown either (canvas J has none); the box says how many locked scenes
+  stay.
+- **One tap picks or drops** (owner ruling O10 via report 065 4.1; not the list's tap-to-select rule). The focus band and blue ring follow
+  the finger; keys: Up / Down, Enter or Space pick, Tab / Shift+Tab list -> Cancel -> Merge, Left / Right between the buttons, M Merge, Esc
+  Cancel.
+- **The filter:** merge mode shows Movies (the chips and the pinned "Convert queue" row are not shown); the list's own filter comes back
+  when merge mode ends, with the new scene selected after a merge, else the scene merge mode came from.
+- **The box (canvas K):** its title "Merge 2 scenes" and the canvas's lines. Mine: "The 3 scenes stay. (default)" for three and more;
+  "Asks once more. 1 locked scene stays." when some chosen scenes are locked; when every one is locked Delete originals is dimmed (D-81)
+  with "The scenes are locked: they always stay." (also the toast of a tap on it). The disk-short line and the parts note are E7's.
+- **The confirmation (canvas L):** "Delete the 2 original scenes?", "They are deleted only after the new scene is written and checked.
+  A locked scene stays." (the second sentence shows even when no scene is locked, as on the canvas), Cancel focused, "Merge and delete".
+- **The progress:** E9's dialog, titled "Merging"; its line reads "You can leave VHS; the merge goes on." (mine, after canvas H).
+- **The options sheet (canvas M):** the movie form has eight rows: Play, Edit (T), Merge (M), then E8's order Rename, Lock, Convert, Copy,
+  Delete (canvas M orders Convert, Lock, Rename, Copy to USB; E8 kept the existing order and so does E10). Where the eight rows do not fit
+  (640x480, 480x320, 320x480, 480x480) the rows' box scrolls, the note stays; Up / Down scroll with the highlight.
+- **Contrast:** white words on #4C8DFF (Merge) as in E8 / E9: an open question for the owner.
+
+## Edit: the page and its dialogs (0.8.0, E8 and E9, 2026-12-13)
+
+The design is the owner's canvas of 2026-12-13 (boards A to I). **The E8 / E9 worker's choices of 2026-12-13, not owner rulings** (for the
+owner's review):
+
+- **800x480 (canvas A):** at TARGET (64 px) the column cannot hold canvas A's rows and the list. Save joins the Start | Split | End row, as
+  on canvas C, so the PIECES list keeps two rows. The picture narrows (368 px wide at 800x480; the canvas has 480) until the MJPEG step
+  words fit the column; an H.264 scene's page has the same picture, and its step words are the short ones that fit ("-key", "+key").
+- **640x480 (canvas B):** canvas B's column of five 44 px buttons cannot hold buttons TARGET high (79 px). The page is in rows instead:
+  - the picture at the left, the time and the note beside it;
+  - the bar;
+  - the row of five steps (back a second, back a frame, Play, on a frame, on a second);
+  - the action row with Pieces (n).
+- **480x320 (canvas C):** the action row has five buttons, with Pieces (n) (canvas C has four). The H.264 note has no line here, nor in the
+  small squares: it is a toast when the page opens.
+- **The Square class (no canvas):** the picture across the page, a chip with the name, one row of five steps and one action row with
+  Pieces (n). There is no inline list (plan 3.3 had one at 720x720). The type is 14 px at least, not CAPTION, as on the Capture and
+  Playback pages' Square forms (D-53).
+- **Words that are mine:**
+  - "Pieces" without the count where "Pieces (9)" does not fit.
+  - The short H.264 step words ("-key", "key", "-k").
+  - The chip "Edit: <title>" (canvas A; canvas B's format chip is not shown).
+  - "The original is replaced by the edited scene." (Replace with one piece).
+  - The leave text "The marks are lost. N pieces were not saved." (canvas I's words with the count).
+  - The canvas's dialog words are used over E7's proposals: "Replace the original?", "This cannot be undone. The original is deleted
+    only after the new files are written and checked.", "You can leave VHS; the save goes on.".
+- **The step arrows:** the canvas draws the triangles U+25C0 / U+25B6. The toolkit's built-in Montserrat has neither (they render as
+  boxes), so the steps use the nearest glyphs it has: LVGL's chevrons (LV_SYMBOL_LEFT / RIGHT).
+- **Focus:** Play carries a static blue ring, as the canvas draws it. The page's buttons are not in the keyboard group: Enter is Split
+  (plan 3.2) and must not also press a button. The save box has no ring on its buttons: the chosen row has the ring, and Enter saves
+  (canvas F).
+- **The options sheet:** the movie form has seven rows (Play, Edit, Rename, Lock, Convert, Copy, Delete; canvas M's order), so it is taller
+  than the photo form, which is unchanged. Every existing movie-sheet screenshot changes.
+- **The 7 mm rule over the canvas's 44 px:** every button is TARGET high at least (64 px at 800x480, 79 at 640x480), so the forms above
+  differ from the canvas where its 44 px rows do not fit.
+- **Contrast:** white words on #4C8DFF (Save, Close, the dialogs' second button) are about 3.2:1. That passes only the large-text rule
+  (3:1). The canvas's colours are kept: an open question for the owner.
+
+## Edit and Merge: the Controller's flows (0.8.0, E7, 2026-12-13)
+
+The owner's rulings in force (2026-12-13, final): save as new files by default; Replace original is a choice in the save box plus ONE
+confirmation; Merge keeps the originals by default, Delete originals asks once more and locked scenes always stay; the Edit page's marks are
+never dragged; H.264 cuts snap to key frames; the sources are MJPEG MKV, H.264 fMP4 and the time-lapse MKV (H.265, AV1 and .mov refused for
+now); merges with different sound are refused; no dropping of a middle piece; Esc on the Edit page with marks asks "Leave without saving?";
+the save runs in a modal progress dialog with Cancel and goes on while VHS is hidden; Edit and Merge are refused during a recording or a
+time-lapse, for scenes in the convert queue (the existing toast) and while another edit, merge or copy runs.
+
+**The E7 worker's choices of 2026-12-13, not owner rulings** (for the Controller's and the owner's review):
+
+- The Edit page is the Playback page's movie (`playback_open`: picture, clock and sound as for playback) plus an `EditModel`; it opens
+  paused on the first frame (from the Playback page with T: at the frame shown). Leaving Edit closes the movie, except when it was opened
+  from the Playback page: then the movie stays open and paused (E8 decides where the page goes). After a save the movie is closed and the
+  Scenes list selects the result (`ScenesView::select`, `select_seq`).
+- H.264: the model is given the key frames really read (the movie's index plus every key frame a step showed) and rebuilt with the same
+  marks when that list grows, and a mark on any other frame (after playback) first steps to the key frame at or before it and is set
+  there. So a mark is always a real key frame; the 1 s grid is never used for a mark. Frame steps are key-frame steps, the bar's tap is
+  `AtKey`, Tab goes to the mark's own frame.
+- The leave question counts any mark (a Start on the first frame too), not only a change.
+- Esc on the Edit page: a save box or the confirmation goes back one step; the open leave question closes (staying); during the progress
+  Esc presses Cancel (Copy's rule).
+- One save at a time for both flows (`SaveView`). A failed or cancelled save goes back to the Edit page with its marks (or to merge
+  mode); a cancel says nothing (as Copy); a full disk gives the red toast.
+- While hidden nothing is shown: the save and its commit go on, and the done toast and the rescan come at the next `step()` when VHS is
+  shown again (report 065 2.7: "showing VHS again shows the dialog or the done toast"); the launcher's own toast is not used. The close
+  (the destructor) cancels a save still writing (its temporaries go) and lets a commit already handed to the scenes worker finish.
+- Merge: the first scene's own refusals use the Edit words ("That scene is damaged.", the convert queue's) and "This scene cannot be
+  merged." for another format. A tap on a dimmed row repeats its reason without "Not available: ". Merge with one scene says "Merging
+  needs two scenes.". The box's name is the number the merge would get now (the counter is not written until the save starts).
+- A one-frame scene whose rate the probe cannot read stays "Not checked yet" unless the row already has a rate (accepted by the owner).
+- Known limit: a merge over 4 GiB with Split long scenes Off into a FAT folder is not refused; `FileOps` cannot tell the folder's file
+  system (no `statfs`), so the write fails at 4 GiB with the cut engine's words and nothing is kept.
+- Words added (proposed, `edit/texts.hpp`): "Stop the recording to edit or merge.", "Stop the time-lapse to edit or merge.", "Another
+  save or copy is running.", "This scene cannot be merged.", "Replace the original scene?" with "It is deleted only after the new scene is
+  written and checked.", "They are deleted only after the new scene is written and checked." (report 065 4.1), the summary "Replaces the
+  original: 3 scenes, 2:29, about 820 MB", "Saved 3 new scenes.", "The original scene was replaced." / "... replaced by 3 scenes.",
+  "Checking 2 of 3", "Merging 2 of 3". The mockups of E8-E10 may change any of them.
+- `VHS_FAKE_EDIT_KBPS` (the fake camera only) and `ControllerConfig::edit_kbps` slow the save through the engines' write hook (report
+  065 6.2).
+
+## Edit: the decoder's exact steps (0.8.0, E6, 2026-12-13)
+
+The owner's rulings in force (2026-12-13, final): marks are never dragged; frame and second steps and a tap on the seek bar position the
+picture; MJPEG cuts are frame-exact; H.264 marks snap to key frames and the picture shows the key frame the mark will really use; the
+sources are MJPEG MKV, H.264 fMP4 and the time-lapse MKV.
+
+**The E6 worker's choices of 2026-12-13, not owner rulings** (for the Controller's and the owner's review):
+
+- A step is one request to the movie thread (`Movie::step`), done in order; up to 32 wait, older ones go. Each shows one picture and then
+  the thread decodes nothing ahead until playback runs again or a seek comes (a seek drops the steps not done yet). Without steps playback
+  is unchanged; the file's first video packet is now read at open and put back, so playback reads the same packets.
+- Second steps: MJPEG the frame at or before the target, but at least one frame (a gap longer than a second moves one frame); H.264 the key
+  frame at or after the target (on) or at or before it (back), as report 065 3.1 says. Past the end the last key frame / frame, before the
+  start the first; when that is the frame on show the step stays (a no-op).
+- The seek bar's tap offers both: `At` (the frame at or before the position, any codec) and `AtKey` (the key frame at or before it: H.264's
+  mark). Which one the Edit page uses for an H.264 tap is E8's (the mockups').
+- A step that cannot move (the first or last frame, no key frame that way) is `Stayed`: the picture stays, the status says first / last.
+  The UI may dim the buttons or say nothing; no words were added.
+- The frame's number in the file is reported when the decoder read on from the file's first packet to it, else -1 (no counting scan).
+  The pts is always exact.
+- A damaged MJPEG frame is passed over in the step's direction (a position or a step back: the frame before; a step on: the next one);
+  32 damaged in a row end the step as `Failed`, so a damaged file never hangs the page.
+- The key frames are learned from the packets the decoder reads (no scan of the file), at most 65536 of them; E7 decides whether to give
+  them to EditModel or to keep the mark at the shown key frame's pts (EditModel's 1 s grid is right only for files with exact 1 s GOPs).
+
+## Edit and Merge: the commit and its recovery (0.8.0, E5, 2026-12-13)
+
+The owner's rulings in force (2026-12-13, final): an edit is saved as new files by default; Replace original is a choice in the save box with one
+confirmation (the UI comes later); Merge keeps the originals by default or deletes them; a locked scene is never deleted and Replace is refused for a
+locked original; no "drop a middle piece".
+
+**The E5 worker's choices of 2026-12-13, not owner rulings** (for the Controller's and the owner's review):
+
+- Replace with several pieces: piece 1 takes the original's name by a rename over it (atomic: no moment without a file), pieces 2 .. take the next
+  free `-cutN` names (so `-cut1`, `-cut2` ...); the original is never deleted separately. This follows the brief of 2026-12-13; report 065 5.1 had
+  `-cut1..N` with the original deleted.
+- A name taken between the engine and the commit gets the next free `-cutN`; a merge whose name (or one part's) is taken gets a new number from the
+  counter for every part.
+- The sources' size and mtime are checked again before the record in every mode (report 065 2.6 step 2), not only for Replace and Delete: a changed
+  or missing source refuses the save with "The scene changed while it was being saved." and nothing is kept.
+- An unreadable lock file counts as "every source locked": Replace is refused, Delete originals deletes none.
+- A failure after the record is complete is tried once more at once; if it fails again the results stay safe and the record is finished at the next
+  start (proposed words "The edit will be finished at the next start."). A new commit first finishes a record left this way, never overwrites it.
+- A read-only folder before the record: proposed words "The folder cannot be written: nothing was saved."
+- Thumbnails and MetaCache entries are dropped best effort (they are keyed by size and mtime); the result's thumbnail is made from its first frame
+  by the normal scan. A recording's journal is left as it is on Replace (its "repaired" mark stays on the name); a time-lapse's gets the new count.
+- The recovery leaves a record or a temporary whose mtime is at or after the run's start (an edit of this run); an unreadable record deletes
+  nothing and renames the temporaries not newer than it to the names they stand for.
+- The commit loads, edits and saves the MetaCache and deletes thumbnails, so it must run on the scenes worker (one thread for every cache
+  read-modify-write, as the recovery at start already does); E7 posts run_commit there once the engine returns, the engines keep their own thread.
+
+## Merge: the join engine (0.8.0, E4, 2026-12-13)
+
+The owner's rulings in force (D35; 2026-12-13, final): Merge joins the scenes picked, in the order picked; only scenes of the same codec, size,
+frame rate and sound join, and a different sound is refused with the reason (no silent fill for a scene without sound); the originals are kept
+or deleted (E5), a locked scene always stays; a result over 4 GiB is split in `_pN` parts like the recordings (plan O11).
+
+**The E4 worker's choices of 2026-12-13, not owner rulings** (for the Controller's and the owner's review):
+
+- The silent fill is measured against the sound played back to back (the part's first sound packet plus 1024 samples a packet), not against
+  the timestamps: each join is then off by at most half an AAC frame for a player that plays the packets back to back, and the error does not
+  add up over joins (the unit test: +15, +10 and -20 ms at three joins at 16 kHz, 0 ms by the timestamps).
+- A scene's sound after its own last frame is dropped (the last scene's is kept), so the next scene's first sound is not lost under it.
+- The silent frame is made by FFmpeg's AAC encoder; when its AudioSpecificConfig is not the scenes' own (a foreign AAC file), the merge is
+  refused before any write with the proposed words "These scenes cannot be merged." The same words for two video or sound streams and for
+  sound other than AAC.
+- The join rule runs twice before any write: on the row's facts (a "Not checked yet" there is left to the files) and on the facts read from
+  the files, refused with the rule's own words; the sound's AudioSpecificConfig and (H.264) the video's extradata are also compared byte for
+  byte.
+- A scene is called damaged ("Damaged scene") when it does not open or does not read in its first 2 s or its last 3 s; the middle is read
+  only during the copy (a read error there fails the merge and removes everything written).
+- A one-frame scene has no frame interval: its fps comes from its packet duration, then the stream's average rate, then the row's fps.
+- At a split the part before stays open for 2.5 s more of video, for the sound an MP4 fragment carries after its video.
+- Progress counts packet bytes against the sources' sizes (equal at the end); the read-back of each part shows as the phase Checking.
+- The join engine has its own copy of the cut engine's reader and read-back (`cut.cpp` was left untouched); a shared helper can come later.
+- Not done: the vfat refusal of a merge over 4 GiB with Split Off (report 065 2.5) needs the folder's file system, which VHS does not read yet.
+
+## Edit: the cut engine (0.8.0, E3, 2026-12-13)
+
+The owner's rulings in force (D34; 2026-12-13): MJPEG cuts are frame-exact with no re-encoding; H.264 cuts snap to key frames; the sources are
+MJPEG MKV (with or without AAC), H.264 fragmented MP4 and the time-lapse MKV; H.265, AV1 and .mov are refused for now; results are new files by
+default; no "drop a middle piece".
+
+**The E3 worker's choices of 2026-12-13, not owner rulings** (for the Controller's and the owner's review):
+
+- The engine snaps H.264 piece starts to the key frame at or before them itself, read from the file, and the piece before ends there, so a cut
+  is right even when the model only knew the nominal one-second grid; two pieces that land on one key frame are refused with the model's
+  key-frame words. The last piece's end is not snapped (no B-frames).
+- A piece from the scene's start keeps the sound before the first frame (the encoder's priming), and the last piece the sound after the last
+  frame, as in the source; elsewhere the overlap rule of report 065 2.3.
+- The read-back reads the first and last packets and a middle seek, not every packet: the packet count is the writer's own. A full read would add
+  about half the copy's time on an SD card.
+- An MJPEG frame passes the read-back when its SOF parses (any size), not when it decodes: the engine never decodes MJPEG.
+- Proposed words: "A piece holds no frame.", "The scene could not be read.", "The new scene could not be written.", "The new scene did not pass
+  its check." (with report 065's "The scene changed while it was being saved." and "Disk almost full: nothing was saved.").
+- Progress counts the copy only; the read-back of each piece shows as the phase Checking with no bytes of its own.
+
+## Screen off during the run (0.7.0, 2026-12-13)
+
+**The owner's decisions of 2026-12-13** (report 064, `docs/dev/reports/064-screen-off-request.md` in the launcher repo): the screen goes off only while a
+time-lapse is running in front, only at intervals of 30 s or more, after 10 s without a touch or a key; shorter intervals never switch it off. The set-up page
+has one switch row, "Screen off during the run", Off first, one tap flips it; it is stored in `settings.json` as `timelapse_screen_off`, written only when On (old
+files stay as they are). The row is hidden where board.state's `requests=` does not offer `screen`; under 30 s it is shown dimmed (D-81) with its grey line
+saying it works from 30 s intervals. No launcher changes (the T1 / T2 hardening of the report declined).
+
+**The Controller's (orchestrator's) design choices of 2026-12-13, not owner rulings**; the owner has not reviewed them yet:
+
+- A black cover on top while the screen is off (the display's top layer). The first touch wakes the screen and the cover stays until the finger lifts (the
+  waking touch presses nothing).
+- Any key wakes the screen and does nothing else, except the volume, mute and media keys: they go on as always (the launcher acts on them) and wake it too. The
+  brightness keys wake it (and do nothing else).
+- While off, VHS draws nothing and the preview is not decoded (the camera and the shots go on).
+- The screen comes back at once (`screen on`) when the run ends for any reason (Stop and save, Space, R, the stop, the disk nearly full, the camera lost, Esc,
+  hidden, quit; a crash is the launcher's own rule), when a dialog or a notice must show, and when VHS is not in front.
+- No wake for the shots.
+- While armed, the running page says so in the existing caption style: "Screen off in N s. A touch or a key wakes it." in place of the note's last sentence (the
+  Square class's status line: "Screen off in N s").
+
+**Resolved during the build (the worker; for the Controller's and the owner's review, none of these is an owner ruling):**
+
+- No info line on the row when it is live. On the dimmed row only the label and the switch are dimmed; the grey line "Works from 30 s intervals."
+  stays readable (the Controller's polish round, 2026-12-13).
+- A toast or a dialog counts as "not in front": the screen is lit while it shows and the 10 s start again after it.
+- A refused request (`err busy`, an older launcher, no answer within 1.5 s) shows "Screen off is not available." once; the screen stays on for the rest of that
+  run, the next run tries again.
+- A finger held on the screen never lets it go off; the count starts at the release.
+- A key's release, when the key was pressed before the screen went off, goes on (the keypad must see it) and does not wake.
+
+**Fixed after the board test (seveninch, 2026-12-13; the Controller's instructions, not owner rulings):** a key or a touch within about 100 ms
+of `screen off` left the screen dark (journal: `on asked`, `off: ok`, `on: refused`; the cover was already down). Now:
+
+- The request worker is strictly serial and keeps the wished state: a wish that comes while a call is on its way is sent right after that
+  call's reply (on after off, and off after on); only the newest wish counts.
+- A refused (or unanswered) `on` is tried again after 100, 200, 400 and 800 ms, within about 2 s, until a newer wish comes.
+- The black cover stays up until `on` is confirmed (the model's Waking state; input only wakes meanwhile). If the tries all fail, or no
+  answer comes within 4 s, the cover goes anyway and the page shows (the backlight may stay off; logged), and the next touch or key sends
+  `on` again (it acts as usual). The launcher's own cause of the refusal was not found in its source at the pinned version
+  (ScreenGate answers `err busy` only to another pid); the fix does not depend on it.
+
+## Remembered capture mode (0.7.0~draft.1, drafted as 0.6.1~draft.1, 2026-12-13)
+
+The Controller's (orchestrator's) decisions of 2026-12-13, **not owner rulings**; the owner has not reviewed them yet.
+
+- VHS reopens in the capture mode last used (Photo, Video, Time-lapse). It is stored silently when the user changes it (Tab, the mode
+  button; the Square class's three buttons step through the modes and write once at the end) and restored at start. No Settings row.
+- Where: `settings.json`, key `capture_mode` (`video` | `timelapse`, absent for Photo, written only when it differs from Photo, as the 0.6.0
+  keys). Not `cameras.json`: that file holds per-camera controls, the mode belongs to the app. A file of 0.6.0 (no key) and an unknown or
+  badly typed value read as Photo; other keys stay as they are.
+- Restoring Time-lapse only selects the mode (its stream, the ready line); a run starts only by Space or the shutter.
+- The saved mode is checked at the first camera answer: no camera (or a camera that fails to open), or a camera that cannot record in the mode
+  (YUYV only: no MJPEG Video size or time-lapse stream), falls back to Photo with no toast and no error. Busy or no access waits for the next
+  answer. A change by the user before the camera answers ends the check.
+- The fallback is in memory only: the file keeps the stored mode (as a stored `format` the board does not offer is kept), so a start without
+  the camera does not lose it; the user's next change is stored as usual. So the file holds the mode at quit except after such a fallback.
+- A time-lapse run and its saving never change the stored mode: the mode cannot change while either lasts (the toggle is refused, as in
+  0.6.0), so Time-lapse is stored before the run and is what the file holds at quit.
+- The scenes' `VHS_SET capture_mode=timelapse` starts the fake camera in that mode (read-only store, never written).
+- Board test B113 passed on seveninch, 2026-12-13, with the 0.6.1~draft.1 package: Photo, Video and Time-lapse restored after quit and reopen,
+  nothing started, `capture_mode` removed on Photo. The mode button was used (Tab not tested); the no-camera fallback could not be tested on
+  the board and is covered by the unit tests.
+
 ## P3c: the other camera controls (0.6.0, 2026-12-13)
 
 ### Owner decisions (final, from the brief of 2026-12-13; canvas "VHS 0.6.0: time-lapse and camera controls", boards I and J)
@@ -47,7 +337,8 @@ radio lists as on the Format and Sound input pages. One camera JPEG every interv
 1.5 s before the shot"). Every end (by hand, the stop, an unplug, VHS hidden or closed) makes an MJPEG MKV at 30 fps by copying the JPEGs, tagged TIME-LAPSE
 with its frames in Scenes, then "Time-lapse saved" OK / Play; the pictures go once the movie is checked unless Keep is On. A kill's leftovers are finished at
 the next start. "Shot now" adds a picture (it counts as a frame). Foreground only. A run with a stop is refused when the free space is under its estimate (plus a
-margin) with a notice that says what to do; by hand a warning under 100 MB. The 4 GiB split (D32) holds. The screen stays on (the launcher's L2 is not part).
+margin) with a notice that says what to do; by hand a warning under 100 MB. The 4 GiB split (D32) holds. The screen stays on (the launcher's L2 is not part); 0.7.0 adds Screen off during the run, a
+switch (see "Screen off during the run (0.7.0)" above).
 
 ### Resolved during the build (P3b worker; for the owner's review, none of these is an owner ruling)
 

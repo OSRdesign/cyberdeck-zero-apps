@@ -5,6 +5,7 @@
  */
 #include "scene_sheet.hpp"
 
+#include "core/edit/texts.hpp"
 #include "theme.hpp"
 
 #include "cp0_ui_metrics_lvgl.h"
@@ -15,12 +16,17 @@ namespace vhs {
 namespace ui {
 namespace {
 
-const char *const kLabels[kSheetActions] = {"Play", "Rename", "Lock", "Copy to a USB drive", "Send to Notes", "Delete", "Convert", "Pause", "Cancel conversion"};
-const char *const kKeys[kSheetActions] = {"Enter", "N", "L", "U", "photos only", "Del", "C", "P", "Del"};
+const char *const kLabels[kSheetActions] = {"Play", "Rename", "Lock", "Copy to a USB drive", "Send to Notes", "Delete", "Convert", "Pause", "Cancel conversion", "Edit", kMergeTitle};
+const char *const kKeys[kSheetActions] = {"Enter", "N", "L", "U", "photos only", "Del", "C", "P", "Del", "T", "M"};
 constexpr const char *kNote = "Hold a row for 1.5 s, or press Ctrl+O, to open this sheet.";
 /* the rows shown, in order: Send to Notes is hidden until it is built (owner, G6: a P2 candidate); Convert follows Lock (canvas board 2) */
 const int kSceneRows[kSheetRows] = {static_cast<int>(SheetAction::Play), static_cast<int>(SheetAction::Rename), static_cast<int>(SheetAction::Lock),
                                     static_cast<int>(SheetAction::Convert), static_cast<int>(SheetAction::Copy), static_cast<int>(SheetAction::Delete)};
+/* 0.8.0 (E8, E10): a movie's rows: Edit and Merge after Play (canvas M) */
+const int kMovieRows[kSheetRowsMovie] = {static_cast<int>(SheetAction::Play), static_cast<int>(SheetAction::Edit), static_cast<int>(SheetAction::Merge),
+                                         static_cast<int>(SheetAction::Rename),
+                                         static_cast<int>(SheetAction::Lock), static_cast<int>(SheetAction::Convert), static_cast<int>(SheetAction::Copy),
+                                         static_cast<int>(SheetAction::Delete)};
 
 void plain(lv_obj_t *o)
 {
@@ -124,6 +130,28 @@ SceneSheet::SceneSheet(lv_obj_t *root, const ScenesLayout &geo, std::function<vo
     lv_obj_add_flag(sheet_, LV_OBJ_FLAG_HIDDEN);
 }
 
+void SceneSheet::apply_rows(const std::vector<int> &rows, const Rect &sheet, int rows_h, const Rect &note)
+{
+    shown_rows_ = rows;
+    for (int i = 0; i < kSheetActions; ++i) {
+        const int slot = slot_of(i);
+        if (slot < 0) lv_obj_add_flag(rows_[i], LV_OBJ_FLAG_HIDDEN);
+        else {
+            lv_obj_remove_flag(rows_[i], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_pos(rows_[i], 0, slot * geo_.sheet_row_h);
+        }
+    }
+    lv_obj_set_pos(sheet_, sheet.x, sheet.y);
+    lv_obj_set_size(sheet_, sheet.w, sheet.h);
+    lv_obj_set_height(box_, rows_h);
+    if (note.h > 0) {
+        lv_obj_set_pos(note_, note.x, note.y);
+        lv_obj_remove_flag(note_, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(note_, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 int SceneSheet::slot_of(int action) const
 {
     for (std::size_t s = 0; s < shown_rows_.size(); ++s)
@@ -135,6 +163,7 @@ bool SceneSheet::enabled(SheetAction a) const
 {
     if (slot_of(static_cast<int>(a)) < 0) return false; /* not shown */
     if (a == SheetAction::Convert) return !photo_ && can_convert_; /* a movie with a target to convert to */
+    if (a == SheetAction::Edit || a == SheetAction::Merge) return !photo_; /* 0.8.0: movies (a refusal says why in a toast) */
     return a != SheetAction::Notes || photo_;         /* canvas: Send to Notes is for photos only */
 }
 
@@ -154,6 +183,7 @@ void SceneSheet::open_job(const std::string &name, const std::string &state, boo
         }
     }
     /* two rows: the sheet is as high as they need, no note */
+    lv_obj_set_pos(sheet_, geo_.sheet.x, geo_.sheet.y);
     const int fixed = geo_.sheet_row_y + std::max(2, static_cast<int>(2 * geo_.u));
     const int rows_h = 2 * geo_.sheet_row_h;
     lv_obj_set_height(box_, rows_h);
@@ -188,21 +218,10 @@ void SceneSheet::open_job(const std::string &name, const std::string &state, boo
 void SceneSheet::open(const std::string &name, bool photo, bool locked, const std::string &detail, bool can_convert)
 {
     can_convert_ = can_convert;
-    if (job_) { /* back to the scene's rows and size */
-        job_ = false;
-        shown_rows_.assign(kSceneRows, kSceneRows + kSheetRows);
-        for (int i = 0; i < kSheetActions; ++i) {
-            const int slot = slot_of(i);
-            if (slot < 0) lv_obj_add_flag(rows_[i], LV_OBJ_FLAG_HIDDEN);
-            else {
-                lv_obj_remove_flag(rows_[i], LV_OBJ_FLAG_HIDDEN);
-                lv_obj_set_pos(rows_[i], 0, slot * geo_.sheet_row_h);
-            }
-        }
-        lv_obj_set_height(box_, rows_h_);
-        lv_obj_set_height(sheet_, full_h_);
-        if (geo_.sheet_note.h > 0) lv_obj_remove_flag(note_, LV_OBJ_FLAG_HIDDEN);
-    }
+    job_ = false;
+    /* the scene's rows and size (0.8.0: a movie's sheet has Edit, one row more) */
+    if (photo) apply_rows(std::vector<int>(kSceneRows, kSceneRows + kSheetRows), geo_.sheet, geo_.sheet_rows_h, geo_.sheet_note);
+    else apply_rows(std::vector<int>(kMovieRows, kMovieRows + kSheetRowsMovie), geo_.sheet_movie, geo_.sheet_movie_rows_h, geo_.sheet_movie_note);
     photo_ = photo;
     lv_label_set_text(head_, geo_.square ? name.c_str() : upper(name).c_str());
     if (detail_) {

@@ -39,6 +39,7 @@
 #pragma once
 
 #include "app/copy_flow.hpp"
+#include "app/edit_flow.hpp"
 #include "app/notice_queue.hpp"
 #include "audio/alsa/alsa_api.hpp"
 #include "audio/bt_capture.hpp"
@@ -67,6 +68,7 @@
 #include "scenes/index.hpp"
 #include "scenes/photos.hpp"
 #include "scenes/worker.hpp"
+#include "screen/screen_off.hpp"
 #include "settings/settings.hpp"
 #include "timelapse/series.hpp"
 #include "timelapse/timelapse.hpp"
@@ -79,6 +81,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace vhs {
@@ -135,6 +138,19 @@ struct ControllerConfig {
     std::string fake_convert;
     int fake_tl_speed = 1;         /* 0.6.0: VHS_FAKE_TIMELAPSE_SPEED (the fake camera only): the time-lapse's clock runs this many times faster
                                       (intervals, durations and the "Next shot" count; the camera's wake stays 1.5 s of real time) */
+    /* 0.7.0: Screen off during the run (core/screen/screen_off.hpp, controller_screen.cpp). screen_call: the `screen off|on` request (0 done,
+     * 1 refused, -1 no service), called on the screen worker; tests give a recording fake; null: launcher.sock, or with the fake camera
+     * VHS_FAKE_SCREEN's stand-in. fake_screen (VHS_FAKE_SCREEN, the fake camera only): "ok" (the board offers `screen`, the launcher
+     * answers ok), "refused" (offered, it answers err), "none" or "" (not offered: the harness has no launcher). screen_idle_ms: the
+     * time without input before the screen goes off (tests: shorter) */
+    std::function<int(bool on)> screen_call;
+    std::string fake_screen;
+    std::int64_t screen_idle_ms = kScreenIdleMs;
+    /* 0.8.0 (Edit and Merge, controller_edit.cpp): tests' seams of the save. edit_write_fault: asked before each packet a cut or a
+     * merge writes, with the piece (Merge: the part, 0-based) and its bytes so far; a negative errno stands for that write's error.
+     * edit_kbps: the save writes at most this many kB a second (the scenes' VHS_FAKE_EDIT_KBPS with the fake camera; 0 = full speed) */
+    std::function<int(int index, std::uint64_t bytes)> edit_write_fault;
+    long edit_kbps = 0;
 };
 
 struct Snapshot {
@@ -204,6 +220,10 @@ struct Snapshot {
     int tl_saved_frames = 0;
     std::uint64_t tl_saved_bytes = 0;
     std::string tl_saved_file;
+    /* 0.7.0: Screen off during the run */
+    bool screen_cover = false;         /* the black cover is up (the screen off, going off or waking, or the waking finger still down) */
+    bool screen_armed = false;         /* the run will switch the screen off: the running note counts down */
+    std::int64_t screen_off_in_ms = 0; /* ... in this long */
 };
 
 /* The Microphone page (P2d, canvas boards 5a and 5b). */
@@ -262,6 +282,9 @@ struct ScenesView {
     int movies = 0, photos = 0;      /* the whole folder */
     std::vector<SceneRow> rows;      /* the filter's, newest first (the pinned queue row first while a job exists) */
     std::uint64_t gen = 0;           /* +1 at every change (rows, a thumbnail) */
+    /* 0.8.0: the row to select (an edit's first result, a merge's new scene); select_seq +1 at every new one: the page selects it once */
+    std::string select;
+    std::uint64_t select_seq = 0;
 };
 
 /* The Queue page (0.5.0, P3a): one row per job in the order they run. */
@@ -311,7 +334,11 @@ public:
      * fake script; returns the snapshot. */
     Snapshot step(std::int64_t now_ms);
 
-    void toggle_capture_mode();
+    /* Photo, Video, Time-lapse, Photo ... (refused during a countdown, a recording, a time-lapse run or its saving). 0.7.0: the new
+     * mode is stored in settings.json (`capture_mode`) unless `save` is false (a caller that steps through several modes saves once
+     * with save_capture_mode()). */
+    void toggle_capture_mode(bool save = true);
+    void save_capture_mode();
     CaptureMode capture_mode() const { return capture_mode_; }
     void dismiss_notice(std::int64_t now_ms);
     /* A toast from outside (the scenes' VHS_DEMO_NOTICE, later the recorder). */
@@ -355,6 +382,22 @@ public:
     bool timelapse_running() const { return tl_ != nullptr; }
     bool timelapse_busy() const { return tl_ != nullptr || tl_saving_; } /* a run, or its movie being made */
     std::uint64_t timelapse_frame_bytes() const { return tl_frame_bytes(); } /* about a frame (the set-up page's note) */
+    /* 0.7.0 (controller_screen.cpp): Screen off during the run. screen_offered(): board.state's requests lists `screen` (the set-up row
+     * shows). The UI says before each step() whether the Capture page is in front with no dialog (screen_front), and passes every touch
+     * and key: screen_touch() and screen_key() (true: the key is swallowed: it only woke the screen). step() switches the screen off and
+     * on (on the screen worker) and says whether the black cover is up (Snapshot::screen_cover; screen_covered() between steps). The run's
+     * end, stop() (hidden, closed) and the destructor bring the light back at once. */
+    bool screen_offered();
+    void screen_front(bool front) { screen_front_ = front; }
+    void screen_touch(bool press, std::int64_t now_ms);
+    bool screen_key(std::uint32_t evdev, int state, std::int64_t now_ms);
+    bool screen_covered() const { return screen_.covered(); }
+    /* the screen worker's answers between steps (the UI's frame timer while the cover is up: it goes as soon as `on` is confirmed);
+     * true when the cover changed */
+    bool screen_poll();
+    const ScreenOff &screen_model() const { return screen_; }
+    int screen_calls() const { return screen_worker_ ? screen_worker_->calls() : 0; } /* tests */
+    bool screen_idle() const { return !screen_worker_ || screen_worker_->idle(); }    /* tests: no request on its way */
     /* Stops a recording and waits until its file is finished (Esc at the root, hide, close, the destructor). */
     void finish_recording(RecStop why = RecStop::Released);
     /* The scene's status (tests). */
@@ -482,6 +525,49 @@ public:
     /* The folder counted again (after a recording, a photo, a change): the Scenes button's number. */
     void recount();
 
+    /* 0.8.0 (controller_edit.cpp; report 065 task E7): Edit and Merge.
+     * Edit opens a movie of the Scenes list (the sheet's Edit, T) or the movie on the Playback page at its frame (T there): refused
+     * with a toast during a recording or a time-lapse, while a save or a copy runs, for a scene in the convert queue, a damaged
+     * one and one that is not MJPEG in MKV, H.264 in MP4 or a time-lapse. The page is the windowed player (playback_picture()
+     * gives its pictures) plus the marks; nothing is dragged. Steps: a frame (H.264: a key frame), seconds, a position (the bar's
+     * tap), the next / previous mark; Play / Pause. Start, End and Split use the frame on show (H.264: the picture first jumps to
+     * the key frame the mark really uses); Split on a mark removes it. A refused mark says why in a toast. */
+    bool edit_open(const std::string &name, int box_w, int box_h);
+    bool edit_from_playback();
+    EditView edit_view() const;
+    void edit_step_frame(int dir);              /* -1 / +1 */
+    void edit_step_seconds(int seconds);        /* -10, -1, +1, +10 ... */
+    void edit_seek(std::int64_t ms);            /* the bar's tap */
+    void edit_toggle_play();
+    void edit_set_start();
+    void edit_set_end();
+    void edit_split();                          /* Split, or Remove on a mark */
+    void edit_jump_mark(int dir);               /* Tab (+1) / Shift+Tab (-1) */
+    /* Esc: a save box or confirmation goes back a step; the leave question is closed (staying); with marks the question opens
+     * ("Leave without saving?"); else Edit closes. During the progress it presses Cancel. */
+    enum class EditEsc { Closed, Asked, Back, Stayed, Cancelling };
+    EditEsc edit_escape();
+    void edit_leave(bool leave);                /* the leave question's answer */
+    void edit_close();                          /* Edit closes, the marks are dropped (no question) */
+    /* The save (both flows): Save opens the box (Save as new files by default), the box's choice, Save / Merge (Replace and Delete
+     * originals ask once more), back, Cancel during the progress. The save runs on its own thread and goes on while VHS is
+     * hidden; its commit runs on the scenes worker; the done toast comes at the next step() and the Scenes list selects the result. */
+    void edit_save();
+    void save_set_replace(bool on);
+    void save_set_delete(bool on);
+    void save_go();
+    void save_back();
+    void save_cancel();
+    const SaveView &save_view() const { return save_; }
+    bool save_running() const { return job_ != nullptr; }
+    /* Merge mode on the Scenes list: from a movie (number 1), pick / drop rows in order (a dimmed row repeats its reason as a
+     * toast), Merge (the box), Cancel. The join facts of the rows are read on the scenes worker when it opens. */
+    bool merge_open(const std::string &name);
+    void merge_toggle(const std::string &name);
+    void merge_request();
+    void merge_close();
+    MergeView merge_view() const;
+
     /* Playback (brief 10): open a movie of the folder (plays at once), pause / play, seek, volume, close. */
     void playback_open(const std::string &name, int box_w, int box_h);
     void playback_close();
@@ -597,6 +683,11 @@ private:
     ModeReq tl_mode() const;
     std::uint64_t tl_frame_bytes() const;
     std::int64_t tl_speed() const;
+    /* 0.7.0: Screen off during the run */
+    void screen_step(std::int64_t now_ms, Snapshot &s);
+    void screen_apply(const ScreenOff::Out &o, const char *why);
+    void screen_answers(); /* the worker's answers to the model */
+    void screen_exit();
 
     ControllerConfig cfg_;
     /* 0.4.0 (P2c): the controls of each camera seen (LVGL thread; the capture thread only reads cstore_) */
@@ -661,6 +752,11 @@ private:
     CaptureMode capture_mode_ = CaptureMode::Photo;
     std::atomic<bool> video_preview_{false}; /* the chooser's (capture thread) view of the mode */
     std::atomic<bool> tl_preview_{false};    /* 0.6.0: Time-lapse mode streams the Format's size as MJPEG */
+    /* 0.7.0: a mode restored from settings.json waits for the first camera state: no camera, or a camera that cannot record in it,
+     * goes back to Photo (in memory only: the file keeps the mode); a change by the user ends the wait */
+    bool mode_check_ = false;
+    void set_capture_mode(CaptureMode m);
+    void mode_restore_step(const CaptureStatus &cam);
     ModeReq tl_mode_;                        /* sel_m_: that mode for the camera open (invalid: no MJPEG) */
     std::unique_ptr<TlRun> tl_;              /* 0.6.0: the run */
     bool tl_saving_ = false;                 /* its movie is being made (the scenes worker) */
@@ -672,6 +768,12 @@ private:
     std::string tl_saved_file_;
     std::uint64_t tl_free_ = UINT64_MAX;     /* the folder's free space, looked at every 2 s in Time-lapse mode */
     std::int64_t tl_free_at_ = 0;
+    /* 0.7.0: Screen off during the run (LVGL thread; the worker makes the calls) */
+    ScreenOff screen_;
+    std::unique_ptr<ScreenWorker> screen_worker_; /* made at the first request */
+    bool screen_front_ = false;
+    bool screen_ever_off_ = false;               /* an `off` was asked: the exit sends `on` at once */
+    bool screen_exited_ = false;                 /* the destructor's last `on` was sent: nothing more */
     std::int64_t started_ms_ = 0;
     struct ScriptStep {
         std::int64_t at_ms;
@@ -788,6 +890,63 @@ private:
     bool dim_denied_ = false;
     std::unique_ptr<LauncherStatusReader> launcher_status_;
     std::unique_ptr<LauncherRequests> launcher_req_;
+
+    /* 0.8.0: Edit and Merge (controller_edit.cpp) */
+    enum class Pending { None, Start, End, Split };
+    struct EditState {
+        bool open = false;
+        std::string name;
+        bool from_playback = false;
+        std::int64_t src_mtime = 0;      /* the row's (the size is in facts): the save checks the file is still that one */
+        SourceFacts facts;
+        std::unique_ptr<EditModel> model;
+        std::vector<std::int64_t> keys;  /* H.264: the key frames known (the movie's index and every key frame a step showed) */
+        std::int64_t shown_ms = -1;      /* the frame the last step showed */
+        bool chain = false;              /* the next step goes on from the last step's frame (from_ms -1) */
+        bool step_wait = false;
+        std::uint64_t step_n = 0;
+        Pending pending = Pending::None; /* a mark waits for its step (H.264: the key frame it uses) */
+        bool audio_stale = false;        /* steps moved the picture: the sound seeks there before it plays */
+        bool at_first = false, at_last = false;
+        bool leave_asking = false;
+    };
+    struct MergeState {
+        bool open = false;
+        std::vector<std::string> chosen;
+        bool probing = false;
+        std::map<std::string, bool> tried; /* name|size|mtime: its join facts were asked for */
+        std::uint64_t gen = 0;
+    };
+    bool edit_refused(bool merge);
+    bool in_queue(const std::string &name) const;
+    const SceneRow *row_of(const std::string &name) const;
+    SourceFacts facts_of(const SceneRow &r) const;
+    bool edit_begin(const SceneRow &r, bool from_playback);
+    std::int64_t edit_pos() const;
+    void edit_pause();
+    void edit_issue(VideoDecoder::Step kind, std::int64_t arg_ms);
+    void edit_sync_step();
+    void edit_refresh_keys();
+    void edit_rebuild_model();
+    bool edit_is_key(std::int64_t t) const;
+    void edit_mark(Pending kind);
+    void edit_apply(Pending kind, std::int64_t t);
+    void edit_box_refresh();
+    void merge_box_refresh();
+    void merge_probe();
+    void job_start_edit();
+    void job_start_merge();
+    void job_poll();
+    void job_finish();
+    std::uint64_t floor_bytes() const;
+    EditState edit_;
+    MergeState merge_;
+    SaveView save_;
+    std::shared_ptr<SaveJob> job_;
+    std::thread job_thread_;
+    SaveView::Kind job_kind_ = SaveView::Kind::Edit;
+    CommitMode job_mode_ = CommitMode::NewFiles;
+    int job_scenes_ = 0;
 
     /* the recording */
     std::shared_ptr<AlsaApi> alsa_;

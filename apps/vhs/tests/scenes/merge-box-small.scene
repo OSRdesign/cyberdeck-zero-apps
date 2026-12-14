@@ -1,0 +1,44 @@
+# VHS 0.8.0 (E10; the owner's canvas K): the merge box: "Merge 2 scenes", "New scene: scene_014", the length and size, Keep
+# originals (the default, its ring) "Both scenes stay. (default)", Delete originals "Asks once more. Locked scenes always stay.",
+# Cancel | Merge. Down chooses Delete originals; Esc goes back to merge mode with the picks.
+title VHS 0.8.0 the merge box at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+key down
+key down
+wait 300
+key m
+wait 2500
+key up
+wait 200
+key enter
+wait 700
+key m
+wait 900
+shot 01-box
+expect text "Merge 2 scenes"
+expect textpart "New scene: scene_0"
+expect textpart "Length "
+expect text "Keep originals"
+expect text "Delete originals"
+expect textpart "Both scenes stay. (default)"
+expect textpart "Locked scenes always stay."
+key down
+wait 600
+shot 02-delete-chosen
+key esc
+wait 900
+shot 03-back
+expect notext "Keep originals"
+expect textpart "2 scenes - "

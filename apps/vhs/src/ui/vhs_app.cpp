@@ -6,6 +6,7 @@
 #include "vhs_app.hpp"
 
 #include "app.hpp"
+#include "core/edit/texts.hpp"
 #include "core/live/bench.hpp"
 #include "core/live/clock.hpp"
 #include "list_text.hpp"
@@ -156,6 +157,30 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     scenes_ = std::make_unique<ScenesPage>(page_->root(), sgeo_, sa);
     sheet_ = std::make_unique<SceneSheet>(page_->root(), sgeo_, [this](SheetAction a) { sheet_act(a); },
                                           [this] { sheet_->close(); });
+    {
+        /* 0.8.0 (E10): merge mode, in the Scenes panel (under the dialogs, built later) */
+        MergeIn mi;
+        mi.base = in;
+        mi.row = m->tok[CP0_TOK_ROW_H];
+        const MergeLayout ml = merge_layout(mi, [](const std::string &t, int px) { return text_width_px(t, px); });
+        MergeActions ma;
+        ma.toggle = [this](const std::string &name) {
+            ctl_->merge_toggle(name);
+            on_status_timer();
+        };
+        ma.cancel = [this] {
+            ctl_->merge_close();
+            on_status_timer();
+        };
+        ma.merge = [this] {
+            ctl_->merge_request();
+            on_status_timer();
+        };
+        merge_ = std::make_unique<MergePage>(page_->root(), ml, ma);
+        std::fprintf(stderr, "[vhs] merge mode: rows %d px, badge %d, name %d / line %d px x %d, strip %s, buttons %dx%d / %dx%d at %d px\n", ml.row_h,
+                     ml.badge.w, ml.name_px, ml.meta_px, ml.meta_lines, ml.strip_stacked ? "two rows" : "one row", ml.cancel.w, ml.cancel.h,
+                     ml.merge.w, ml.merge.h, ml.btn_px);
+    }
     copy_ = std::make_unique<CopyDialog>(page_->root(), sgeo_, in.target, [this] { ctl_->copy_cancel(); },
                                          [this](int i) { ctl_->copy_choose(i); }, [this] { ctl_->copy_dismiss(); });
     ReviewActions ra;
@@ -265,6 +290,55 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     tl_leave_ = std::make_unique<BehindDialog>(page_->root(), layout_.w, layout_.h, sgeo_.u, in.target, cdk::input_group(),
                                                [this] { tl_leave_answer(false); }, [this] { tl_leave_answer(true); },
                                                DialogTexts{kTlLeaveTitle, "", kTlLeaveKeep, kTlLeaveStop});
+    /* 0.8.0 (E8 / E9): the Edit page is built when it opens (its step words follow the scene's codec); its dialogs now */
+    editor_in_.w = layout_.w;
+    editor_in_.h = layout_.h;
+    editor_in_.body_y = layout_.body_y;
+    editor_in_.target = in.target;
+    editor_in_.row = m->tok[CP0_TOK_ROW_H];
+    editor_in_.square = in.square;
+    editor_in_.caption = in.caption;
+    save_box_ = std::make_unique<SaveBox>(
+        page_->root(), layout_.w, layout_.h, sgeo_.u, in.target, m->tok[CP0_TOK_ROW_H], in.caption, cdk::input_group(),
+        [this](bool second) {
+            if (ctl_->save_view().kind == SaveView::Kind::Merge) ctl_->save_set_delete(second); /* E10: Keep / Delete originals */
+            else ctl_->save_set_replace(second);
+            on_status_timer();
+        },
+        [this] {
+            ctl_->save_back();
+            on_status_timer();
+        },
+        [this] {
+            ctl_->save_go();
+            on_status_timer();
+        });
+    save_prog_ = std::make_unique<SaveProgress>(page_->root(), layout_.w, layout_.h, sgeo_.u, in.target, in.caption, cdk::input_group(), [this] {
+        ctl_->save_cancel();
+        on_status_timer();
+    });
+    replace_q_ = std::make_unique<BehindDialog>(
+        page_->root(), layout_.w, layout_.h, sgeo_.u, in.target, cdk::input_group(),
+        [this] {
+            ctl_->save_back(); /* Cancel: back to the box */
+            on_status_timer();
+        },
+        [this] {
+            ctl_->save_go(); /* Replace original */
+            on_status_timer();
+        },
+        DialogTexts{kEditReplaceTitle, "", kSaveCancel, kSaveReplace}, DialogLook::Edit);
+    edit_leave_q_ = std::make_unique<BehindDialog>(
+        page_->root(), layout_.w, layout_.h, sgeo_.u, in.target, cdk::input_group(),
+        [this] {
+            ctl_->edit_leave(false); /* Keep editing */
+            on_status_timer();
+        },
+        [this] {
+            ctl_->edit_leave(true);
+            on_status_timer();
+        },
+        DialogTexts{kEditLeaveTitle, kEditLeaveText, kEditKeepEditing, kEditLeave}, DialogLook::Edit);
 
     std::fprintf(stderr,
                  "[vhs] page %dx%d (%s), target %d, picture box %dx%d, %s, %s, refresh %d ms, camera %s, TurboJPEG %s\n",
@@ -284,11 +358,13 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     lv_display_add_event_cb(display_, display_cb, LV_EVENT_ALL, this);
     frame_timer_ = lv_timer_create(frame_timer_cb, LV_DEF_REFR_PERIOD, this);
     status_timer_ = lv_timer_create(status_timer_cb, 250, this);
+    screen_view_init(); /* 0.7.0: Screen off during the run (the cover, the touches, the key filter) */
     on_status_timer();
 }
 
 VhsApp::~VhsApp()
 {
+    screen_view_teardown(); /* 0.7.0: the cover, the touch callbacks and the key filter go first */
     if (frame_timer_) lv_timer_delete(frame_timer_);
     if (status_timer_) lv_timer_delete(status_timer_);
     if (display_) lv_display_remove_event_cb_with_user_data(display_, display_cb, this);
@@ -306,6 +382,12 @@ VhsApp::~VhsApp()
     playback_.reset();
     tl_saved_.reset();
     tl_leave_.reset();
+    edit_leave_q_.reset();
+    replace_q_.reset();
+    merge_.reset();
+    save_prog_.reset();
+    save_box_.reset();
+    editor_.reset();
     leave_.reset();
     behind_.reset();
     edit_.reset();
@@ -365,6 +447,10 @@ void VhsApp::on_display_event(lv_event_t *e)
 void VhsApp::on_frame_timer()
 {
     if (cdk::hidden()) return;
+    if (ctl_->screen_covered()) { /* 0.7.0: the screen is off: nothing is drawn under the black cover */
+        if (ctl_->screen_poll()) screen_sync(); /* the light confirmed back on: the cover goes now, not at the next status tick */
+        return;
+    }
     if (view_ == View::Scenes) {
         scenes_->tick(now_ms()); /* a held row */
         return;
@@ -375,6 +461,10 @@ void VhsApp::on_frame_timer()
             else playback_->show_picture(*pic);
         }
         if (form_.full()) apply_overlay(); /* the 3 s are up: the overlay goes */
+        return;
+    }
+    if (view_ == View::Edit) { /* 0.8.0: the Edit page's picture (the windowed player's) and its playhead */
+        editor_frame();
         return;
     }
     if (view_ == View::Mic) { /* 0.4.0 (P2d): the meter, at the display's pace */
@@ -414,6 +504,7 @@ void VhsApp::on_status_timer()
         /* brief 13 step 4; the view's "playing" is refreshed by step(), which does not run while hidden: ask the
          * controller (a toggle here paused at the first tick and played again at the next) */
         if (view_ == View::Playback && ctl_->playback_pause()) std::fprintf(stderr, "[vhs] hidden: playback paused\n");
+        if (view_ == View::Edit && ctl_->playback_pause()) std::fprintf(stderr, "[vhs] hidden: the Edit page's movie paused\n");
         ctl_->convert_hidden_tick(); /* 0.5.0: the queue goes on while hidden (X-Background=run); its toasts go to the launcher's own */
         if (ctl_->running()) {
             std::fprintf(stderr, "[vhs] hidden: camera released\n");
@@ -423,6 +514,8 @@ void VhsApp::on_status_timer()
             std::fprintf(stderr, "[vhs] hidden: microphone released\n");
             ctl_->mic_close();
         }
+        ctl_->screen_poll(); /* 0.7.0: the answer to the run's last `on` (step() does not run while hidden) */
+        screen_sync();       /* the run ended with stop() (the light back): the cover goes, thawed without a repaint */
         return;
     }
     if (view_ == View::Mic && !ctl_->mic_is_open()) { /* shown again with the Microphone page open */
@@ -433,12 +526,16 @@ void VhsApp::on_status_timer()
         std::fprintf(stderr, "[vhs] camera opened\n");
         ctl_->start();
     }
+    ctl_->screen_front(screen_in_front()); /* 0.7.0: the screen goes off only over the Capture page with no dialog */
     const Snapshot s = ctl_->step(now_ms());
+    screen_sync();
     if (view_ == View::Review) review_->update(ctl_->review(), ctl_->review_picture());
     else if (view_ == View::Scenes) {
         scenes_->update(ctl_->scenes(), s.notice);
+        scenes_follow_select(); /* 0.8.0: an edit's or a merge's result */
         update_copy();
     }
+    else if (view_ == View::Merge) merge_update(s); /* 0.8.0 (E10) */
     else if (view_ == View::Playback) {
         const PlaybackView &pv = ctl_->playback();
         if (form_.full()) {
@@ -454,6 +551,7 @@ void VhsApp::on_status_timer()
             playback_->update(pv, s.notice);
         }
     }
+    else if (view_ == View::Edit) editor_update(s); /* 0.8.0 */
     else if (view_ == View::Settings) settings_->set_notice(s.notice);
     else if (view_ == View::Convert) {
         convert_refresh();
@@ -634,6 +732,20 @@ void VhsApp::sheet_act(SheetAction a)
     case SheetAction::JobToggle:
     case SheetAction::JobCancel: break;
     case SheetAction::Delete: ask_delete(); break;
+    case SheetAction::Edit: /* 0.8.0: the Edit page, on a later cycle (the Enter that chose the row must not split there) */
+        if (const SceneRow *r = scene_at(index)) {
+            const std::string name = r->e.name;
+            sheet_->close();
+            later([this, name] { open_editor(name); });
+        }
+        break;
+    case SheetAction::Merge: /* 0.8.0 (E10): merge mode from this scene, on a later cycle (the Enter must not pick a row) */
+        if (const SceneRow *r = scene_at(index)) {
+            const std::string name = r->e.name;
+            sheet_->close();
+            later([this, name] { open_merge(name); });
+        }
+        break;
     }
 }
 
@@ -659,6 +771,8 @@ void VhsApp::scenes_key(std::uint32_t code, char ch, bool ctrl)
         else if (is(KEY_L, 'l')) sheet_act(SheetAction::Lock);
         else if (is(KEY_U, 'u')) sheet_act(SheetAction::Copy);
         else if (is(KEY_C, 'c')) sheet_act(SheetAction::Convert);
+        else if (is(KEY_T, 't') && sheet_->enabled(SheetAction::Edit)) sheet_act(SheetAction::Edit); /* 0.8.0 */
+        else if (is(KEY_M, 'm') && sheet_->enabled(SheetAction::Merge)) sheet_act(SheetAction::Merge); /* 0.8.0 (E10) */
         else if (code == KEY_DELETE) sheet_act(SheetAction::Delete);
         return;
     }
@@ -674,6 +788,12 @@ void VhsApp::scenes_key(std::uint32_t code, char ch, bool ctrl)
     } else if (is(KEY_TAB, '\t')) {
         const ScenesView &v = ctl_->scenes();
         ctl_->scenes_set_filter(static_cast<SceneFilter>((static_cast<int>(v.filter) + 1) % 3));
+    } else if (r && !r->queue && r->e.kind == SceneKind::Movie && is(KEY_T, 't')) {
+        const std::string name = r->e.name; /* 0.8.0: T edits the movie (report 065 3.2) */
+        later([this, name] { open_editor(name); });
+    } else if (r && !r->queue && r->e.kind == SceneKind::Movie && is(KEY_M, 'm')) {
+        const std::string name = r->e.name; /* 0.8.0 (E10): M merges from this movie (report 065 3.2) */
+        later([this, name] { open_merge(name); });
     } else if (r && !r->queue && r->e.kind == SceneKind::Movie && is(KEY_C, 'c')) {
         sheet_name_ = r->e.name;
         sheet_act(SheetAction::Convert); /* 0.5.0: the key that opens the picker */
@@ -1272,6 +1392,10 @@ void VhsApp::on_back()
     } else if (view_ == View::Settings) {
         if (settings_->in_picker()) settings_->close_picker(); /* Esc closes a pick list unchanged */
         else close_settings();
+    } else if (view_ == View::Edit) {
+        editor_key(KEY_ESC, 0, false); /* 0.8.0: a dialog goes back a step, the sheet closes, the marks ask first */
+    } else if (view_ == View::Merge) {
+        merge_key(KEY_ESC, 0, false); /* 0.8.0 (E10): a dialog goes back a step, else merge mode ends (Cancel) */
     } else if (view_ == View::Playback) {
         /* R-7: in full screen Esc returns to the windowed page; the next Esc is brief 10's: back to Scenes, playback stops */
         if (form_.esc() == EscAction::LeaveFull) leave_fullscreen();
@@ -1326,6 +1450,8 @@ void VhsApp::playback_key(std::uint32_t code, char ch, bool shift)
     } else if (is(KEY_F, 'f')) {
         if (full) leave_fullscreen();
         else enter_fullscreen();
+    } else if (is(KEY_T, 't')) {
+        later([this] { open_editor_from_playback(); }); /* 0.8.0: Edit at the frame shown (report 065 3.2) */
     } else if (code == KEY_UP || code == KEY_KPPLUS || code == KEY_EQUAL || (code == 0 && (ch == '+' || ch == '='))) {
         ctl_->playback_volume(1);
     } else if (code == KEY_DOWN || code == KEY_KPMINUS || code == KEY_MINUS || (code == 0 && ch == '-')) {
@@ -1378,6 +1504,14 @@ void VhsApp::on_key(const key_item &item)
     }
     /* Settings: the toolkit's list takes every key itself (its focus object: Esc closes a pick list, then the page) */
     if (view_ == View::Settings) return;
+    if (view_ == View::Edit) { /* 0.8.0: every key of the Edit page, its sheet and its dialogs (Esc included) */
+        if (!ctrl) editor_key(code, ch, (item.mods & KBD_MOD_SHIFT) != 0);
+        return;
+    }
+    if (view_ == View::Merge) { /* 0.8.0 (E10): merge mode and its dialogs (Esc included) */
+        if (!ctrl) merge_key(code, ch, (item.mods & KBD_MOD_SHIFT) != 0);
+        return;
+    }
     if (code == KEY_ESC) {
         on_back();
         return;

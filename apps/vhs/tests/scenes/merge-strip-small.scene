@@ -1,0 +1,47 @@
+# VHS 0.8.0 (E10; canvas J): the strip. One scene: Merge dimmed (D-81), M says "Merging needs two scenes."; a tap on Sunset picks it
+# (2), another tap drops it; Tab walks list -> Cancel -> Merge (the blue ring), Enter on Merge opens the box (merge-box).
+title VHS 0.8.0 merge mode: the strip, at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+key down
+key down
+wait 300
+key m
+wait 2500
+key m
+wait 500
+shot 01-needs-two
+expect textpart "Merging needs two scenes."
+tap "Sunset"
+wait 700
+shot 02-tapped
+expect textpart "2 scenes - "
+tap "Sunset"
+wait 700
+expect textpart "1 scene"
+tap "Sunset"
+wait 700
+key tab
+wait 300
+shot 03-tab-cancel
+key tab
+wait 300
+shot 04-tab-merge
+key enter
+wait 900
+expect text "Keep originals"
+key esc
+wait 700
+expect notext "Keep originals"
+expect textpart "2 scenes - "

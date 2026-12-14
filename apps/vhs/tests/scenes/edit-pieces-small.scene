@@ -1,0 +1,52 @@
+# VHS 0.8.0 (E8; canvas A, E): the pieces. Where the page has the list (800x480, the tall portrait sizes) it is under the actions;
+# elsewhere P (or a tap on "Pieces (3)") opens the sheet: PIECES, the rows (the piece shown highlighted), Remove mark | Close. Down goes
+# to the next piece's start; Del removes the mark there (two pieces left); Esc closes the sheet.
+title VHS 0.8.0 the pieces list and sheet at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+key t
+wait 2500
+key shift+right
+key shift+right
+key shift+right
+wait 500
+key enter
+wait 400
+key shift+right
+key shift+right
+key shift+right
+wait 500
+key enter
+wait 400
+key shift+right
+key shift+right
+wait 500
+key o
+wait 400
+key left
+wait 900
+key p
+wait 900
+shot 01-pieces
+expect textpart "3 pieces"
+expect textpart "00:06.00 - 00:08.03"
+key down
+wait 900
+shot 02-next-piece
+key delete
+wait 900
+shot 03-mark-removed
+key esc
+wait 700
+shot 04-closed

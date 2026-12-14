@@ -43,6 +43,17 @@ constexpr std::uint32_t kDialogText = 0xC4C8CA;
 constexpr std::uint32_t kGold = 0xF5B60F;      /* the format in use, the Default mark, the Switch button */
 constexpr std::uint32_t kGoldInk = 0x1A1400;   /* the Switch button's text */
 constexpr std::uint32_t kCancelBg = 0x3A3E3F;  /* the dialog's Cancel button */
+/* 0.8.0 (E8 / E9): the Edit page and its dialogs, the owner's canvas of 2026-12-13 (vhs4) */
+constexpr std::uint32_t kEditBlue = 0x4C8DFF;    /* the focus ring, Save and the dialogs' primary button (canvas BL) */
+constexpr std::uint32_t kEditRange = 0xE7A700;   /* the kept range on the seek bar (canvas GOLD, at 85 %) */
+constexpr std::uint32_t kEditTrack = 0x2A2A2A;   /* the bar's track and the buttons (canvas FOC) */
+constexpr std::uint32_t kEditRemoveBg = 0x5A2A24; /* Split reading Remove on a mark (canvas A) */
+constexpr std::uint32_t kEditSheet = 0x141414;   /* the pieces sheet's and the dialogs' box (canvas E, F) */
+constexpr std::uint32_t kEditBorder = 0x333333;  /* their 1 px border */
+constexpr std::uint32_t kEditCard = 0x1B1B1B;    /* the inline list's card (canvas A) */
+constexpr std::uint32_t kEditTitle = 0xE7A700;   /* the dialogs' title (canvas AM) */
+constexpr std::uint32_t kEditDimText = 0x666666; /* a dimmed choice's words (canvas) */
+constexpr std::uint32_t kEditDialogText = 0xDDDDDD; /* the dialogs' text (canvas) */
 
 } // namespace col
 } // namespace ui

@@ -107,7 +107,9 @@ targets are 56 px at 720 and never under the launcher's TARGET. Below 720 the si
   (`[vhs] list text: ...`). Rule and table: `docs/decisions.md`, "One text size per kind of row". Scenes `list-text*` assert equal px across the pages
   with the harness commands `pxmark` / `expect samepx`.
 - Packages carry no build path: the cross builds pass `-ffile-prefix-map` and `-fdebug-prefix-map` in `CONFIG_TOOLCHAIN_FLAGS` (the home folder to
-  `/build`, `/mnt/c/CLAUDE/zero7` to `/src`) as 0.2.0 and 0.3.0 did, and `strings -a` of the binary is checked for `osrde` and `/home/`.
+  `/build`, `/mnt/c/CLAUDE/zero7` to `/src`) as 0.2.0 and 0.3.0 did, and `strings -a` of the binary is checked for `osrde` and `/home/`. Since 0.8.0
+  `build.sh cross` adds these maps itself (the home folder, which holds the launcher trees and `LAUNCHER_SRC`, and the folder of the checkouts),
+  after any flags the caller sets: the 0.8.0~draft.1 build had none and its binary held six `thorvg/rapidjson` header paths of the launcher tree.
 
 ## The convert queue (0.5.0, P3a)
 
@@ -197,6 +199,340 @@ targets are 56 px at 720 and never under the launcher's TARGET. Below 720 the si
 - Tests: `tests/test_p3c.cpp` (group `p3c`: discovery and what is left out, the names and keys, the pairs and greyed values, Gain under a stop, step and clamp, switches
   and menus, the cap, `writes_for` and `saved`, a 0.4.0 file and unknown keys, the capture thread at open / re-enumeration / stop, the Controller, the edit page's
   geometry with the long range line at every size). Scenes `camera-controls-more` (also `-small`, `-narrow`).
+
+## Screen off during the run (0.7.0)
+
+- `src/core/screen/screen_off.*` (LVGL-free; adapted from Vinyl's knock-knock: `BlankCover`, the worker and the request are Vinyl's, the gate is new):
+  `ScreenOff`, the model on a clock the caller gives (`Lit` / `PendingOff` / `Off`): `update(ScreenContext)` (offered = board.state's `requests=` has `screen`,
+  enabled = `timelapse_screen_off`, running, the interval from `kScreenFromIntervalS` = 30 s, front) asks for `off` after `kScreenIdleMs` (10 s) without input, `on` at
+  once when the context stops applying; `touch_press` / `touch_release` (the waking press keeps `covered()` until the release), `key(evdev, state)` (`screen_key_kind`:
+  volume, mute and media keys pass through, every other key wakes and is swallowed with its repeats and release; a release of a key pressed before goes on), `result`
+  (a refusal or no answer: `failed`, `on`, no new try until the next run), `restore`. A wake goes to `Waking` (the cover stays, input only wakes) until `on` is
+  confirmed; a failed `on` (`on_failed`) or `kScreenWakeGiveUpMs` without an answer drops the cover and sets `light_unsure()`: the next touch or key sends `on`
+  again. `ScreenWorker` sends `screen off|on` (APP-CONTRACT 14, 1.5 s timeout) off the UI thread, strictly one at a time: it holds the newest wish (state and
+  tag) and sends it right after the reply in flight; a refused `on` is tried again (`screen_on_retry_ms()`: 100, 200, 400, 800 ms, within
+  `kScreenOnRetryTotalMs`) until a newer wish; one `Result` per wish with its `tries`. `call_now` is the exit's own `on`. The UI's frame timer calls
+  `Controller::screen_poll()` while the cover is up, so it goes as soon as the light is confirmed. The words: `screen_off_note`, `screen_off_short`, `kTlRowScreen`, `kTlScreenFrom30`, `kNoticeScreenUnavailable`.
+- Controller (`app/controller_screen.cpp`): `screen_step` in `step()` after the notice (a toast counts as not in front), `screen_front(bool)` from the UI before each
+  step, `screen_touch` / `screen_key`, `screen_apply` (the worker, `Pipeline::set_preview_paused` while the screen is off or going off: the decode thread drops the
+  frames, the camera and the shots are not touched), `tl_end` restores at once (every end), the destructor's `screen_exit` sends `on` on its own thread when VHS ever
+  asked for `off`. Snapshot: `screen_cover`, `screen_armed`, `screen_off_in_ms`.
+- UI (`ui/vhs_app_screen.cpp`): the black cover on the display's top layer (clickable, no handler: the waking press reaches nothing), shown and frozen through
+  `BlankCover` (`lv_refr_now`, then invalidation off; thawed with a full repaint; LVGL counts the disables, so a hide meanwhile is safe); a key filter chained before
+  the lifecycle's (`cp0_keyboard_set_key_filter`) and PRESSED / RELEASED on the pointer indevs; `screen_in_front()` is the Capture page with no dialog, sheet or
+  question. The frame timer takes nothing while the cover is up. The set-up page's fifth row (`ui/vhs_app_timelapse.cpp`, `PageRow::Switch` with the new `detail`
+  line in `ui/rows_page.cpp` for the dimmed state) only when `screen_offered()`; the running note's last sentence (`tl_running_note(..., last)`) and the Square
+  class's status line while armed (`ui/capture_page.cpp`).
+- **Test hook**: `VHS_FAKE_SCREEN=ok|refused|none` (with `VHS_FAKE`; `ControllerConfig::fake_screen`): `ok` and `refused` stand in for a launcher that offers
+  `screen` (its `off` answered ok, or refused), `none` for one that does not; the requests are logged, never sent. With it, a one-pixel label says
+  "screen switch on|off, dimmed|live" or "screen switch absent" on the set-up page, and "screen off" lies on the cover while it is up. Unit tests use
+  `ControllerConfig::screen_call` (a recording fake) and `screen_idle_ms`.
+- Tests: `tests/test_screen_off.cpp` (group `screen`: the idle time, the interval gate, front and toasts, the touch wake, the keys, the answers, restore and the
+  cover's steps, the board's race (Waking, a failed `on`, the give-up), the words, the worker and its races (on after an `off` in flight, off after an `on`,
+  refused `on` tried again, a newer wish or the stop ending the tries), the setting in `settings.json`, the Controller with the fake camera on a board with and without `screen`, every end, the
+  exit). Scenes `timelapse-screen-setup` (also `-small`, `-narrow`), `timelapse-screen-run` (also `-small`, `-narrow`), `timelapse-screen-none`,
+  `timelapse-screen-hide` (800x480 with the harness's launcher).
+
+## Edit: the cut engine (0.8.0, task E3 of report 065)
+
+- `src/core/edit/cut.*` (LVGL-free): `run_cut(CutEnv, CutRequest, progress, cancel)`, one blocking call on the caller's worker thread (EditFlow's, E7).
+  The request is the source path, its `SourceFacts`, the mtime the facts were read with, `EditModel::pieces()`, the final names (`cut_names()` when
+  empty, skipping names and temporaries already there) and the floor (Settings' `min_free_mb`). Each piece is written to `<folder>/.<result stem>.edit.<ext>`
+  (`edit_temp_name`) by a packet copy through `MkvMuxer`'s copy mode (MKV for MJPEG and time-lapse, fragmented MP4 for H.264), rebased so its first frame is
+  at 0; the result lists the verified temporaries with their facts (`CutPiece`: source start and end, frames, `tl_frames` for a time-lapse, the sound's
+  head and end, bytes). No rename, no commit, no original touched: that is E5.
+- Video: packets with `start <= pts < end` (ms as `VideoDecoder` reports them: the stream pts rounded). Key-frame kinds: before the copy each piece start is
+  moved to the key frame at or before it (a seek and a short read per start), and the piece before ends there; two pieces on one key frame are refused
+  (`kEditTooCloseKey`). The first piece from 0 and the last to the scene's duration are open-ended (the sound before the first frame and after the last
+  stays, as in the source).
+- Sound: the overlap rule (packets with `pts + dur > start` and `pts < end`), rebased by the same amount; a packet across a split goes to both pieces.
+  Sound read before a piece's first frame waits in memory (at most 32 MiB). A piece stays open 2.5 s past its end for sound read late (an fMP4 fragment
+  holds 2 s of video, then its sound); one reader for all pieces (one seek to 2 s before the first piece; a gap over 5 s is skipped by a seek).
+- Refused before any write: `edit_refusal`, a file that is not one video stream of the facts' codec with at most one sound stream, the source's size or
+  mtime not the facts', too little space (`edit_space_need`: "<free> free, <need> needed."). While writing: the cancel flag at every packet, the free
+  space every second (under the floor: `DiskFull`), a write error (ENOSPC / EDQUOT: `DiskFull`, else `WriteFailed`). Each piece ends with the trailer,
+  `fdatasync` (FileOps) and a read-back: `probe_movie` (codec, size, duration within 250 ms of the planned span), the first frame a key frame and decodable
+  (MJPEG: its SOF parses; others: FFmpeg's decoder), the first sound packet where it was written (within 70 ms), a seek to the middle (over 4 s), the last
+  frame at its planned time (2 ms) and decodable (others: every picture from the seek decoded). After the last piece the source's size and mtime are read
+  again. Any failure or a cancel removes every temporary written, the finished ones too.
+- Progress (`CutProgress`, about every 200 ms and at each piece's start): the phase (Copying, Checking), piece n of m, packet bytes written of
+  `edit_kept_bytes` (never under the bytes written; equal at the end), the seconds left at the rate so far (-1 the first second).
+- Words (`edit/texts.hpp`, proposed): `kCutSourceChanged`, `kCutDiskFull` (report 065 2.6 / 2.7), `kCutNoFrame`, `kCutReadFailed`, `kCutWriteFailed`,
+  `kCutCheckFailed`; `CutResult::detail` carries the technical reason for the log.
+- Seam: `CutEnv` (FileOps for stat, unlink, free space and fdatasync; Clock; `write_fault`, asked before each packet with the piece and its bytes, returns
+  `-ENOSPC` / `-EIO` in the tests). No new FFmpeg symbol: the ABI test is unchanged.
+- Tests: `tests/test_edit_cut.cpp` (group `editcut`; files made with the build box's FFmpeg: MJPEG MKV with 16 kHz mono and 48 kHz stereo AAC and a clap,
+  dropped frames, a time-lapse, H.264 fMP4 with AAC from libx264): trims, three pieces from the EditModel, a one-frame and a zero-length piece, open start
+  and end, given and taken names, a worker thread; the clap's sound against its frame (the same offset as the source's); H.264 starts on the key frame
+  before, the model's real key frames, the engine's own snap, two pieces on one key frame; cancel (in piece 2, and from another thread), ENOSPC and EIO,
+  the floor reached, too little space, the source changed before and during, the refusals; the source byte-identical at the end.
+
+## Merge: the join engine (0.8.0, task E4 of report 065)
+
+- `src/core/edit/join.*` (LVGL-free): `run_join(JoinEnv, JoinRequest, progress, cancel)`, one blocking call on the caller's worker thread (MergeFlow's,
+  E7), with the cut engine's seams. The request is the scenes in the order picked (path, `SourceFacts`, the mtime the facts were read with), the
+  result's final name (`merge_scene_name()`), Settings' split limit (`split_mib`; 0 = Split Off) and the floor. The result is written to
+  `<folder>/.<stem>.merge.<ext>` (`merge_temp_name`), parts 2, 3 ... to `.<stem>_p2.merge.<ext>` (`merge_part_name`), by a packet copy through
+  `MkvMuxer`'s copy mode with the first scene's codec parameters and time bases; `JoinResult` lists the verified temporaries (`JoinPart`: frames, sound
+  and silent packets, `tl_frames` when every scene is a time-lapse, duration, the sound's head and end, bytes) and where each scene landed
+  (`JoinPlaced`: part, start, frames, sound packets dropped, silent frames added, its sync error). No rename, no original touched: that is E5.
+- Video: scene k + 1 is rebased so its first frame starts where the result's video so far ends (the last frame's pts + its duration; a packet without
+  one gets a frame at the nominal rate). A scene in another time base is converted to the first scene's.
+- Sound (report 065 2.5): each scene's packets keep their place against its own video. At a join, the next scene's packets that start before the end
+  of the sound already written are dropped (its priming); then, when its first kept packet starts more than half an AAC frame after the
+  back-to-back clock (the part's first sound packet + 1024 samples for every packet written since), `round(gap / frame)` silent frames go in at the
+  clock's positions. A player that plays the packets back to back is then off by at most half a frame at any join, and the error does not add up (each
+  join corrects against the clock, not against the timestamps); a player that follows the timestamps is exact. A scene's sound after its own last
+  frame is dropped (not the last scene's). The silent frame comes from `AacEncoder` fed zeros at the scenes' rate and channels; its
+  AudioSpecificConfig must equal the scenes' bytes, else the merge is refused before any write.
+- Split: `split_due()` (the recorder's rule, `JoinEnv::split_margin` 16 MiB) at a key frame with the part's packet bytes; the new part's timestamps
+  start at 0. The sound before the split point goes to the part before, which stays open 2.5 s of video longer for the sound an MP4 fragment carries
+  after its video; then it is closed and checked.
+- Refused before any write: fewer than two scenes; the join rule (`join_reason`) on the row's facts (a "not checked yet" is left to the files), then
+  each source's size and mtime against its facts, then each file opened and read at both ends (the first 2 s, which also give the nominal fps, and
+  the last 3 s; a file that does not: "Damaged scene"), one video and at most one AAC sound stream (else "These scenes cannot be merged."), and the
+  join rule again on the facts read from the files (`probe_join_facts`: codec, size, fps, sound from the AudioSpecificConfig, extradata hash),
+  refused with its words; the sound's and (H.264) the video's extradata compared byte for byte; the space (`merge_space_need` on the real sizes).
+  A one-frame scene has no interval: its packet duration gives the fps, then the stream's average rate, else the row's (VHS's own MKV gives
+  neither, so a one-frame scene merges only with a row fps). `JoinResult` carries the reason and the scene (1-based).
+- While writing: the cancel flag at every packet, the free space every second (under the floor: `DiskFull`), a write error (ENOSPC / EDQUOT:
+  `DiskFull`, else `WriteFailed`), each source's size and mtime after it was read and again at the end. Each part: the trailer, `fdatasync`, the
+  cut engine's read-back (codec, size, duration within 250 ms, first frame key and decodable, the first sound packet where it was written, a seek to
+  the middle, the last frame at its time and decodable); the writer's frame count must equal the frames read. Any failure or a cancel removes
+  every temporary, the finished parts too.
+- Progress (`JoinProgress`, about every 200 ms and at each scene's and part's start): the phase, scene n of m, the part, packet bytes written of
+  the sources' sizes (equal at the end), the seconds left.
+- Words: the join rule's reasons, the cut engine's failure words, and `kJoinUnsupported` "These scenes cannot be merged." (proposed).
+- Not done here: the vfat refusal of a merge over 4 GiB with Split Off (report 065 2.5) needs the folder's file system, which `FileOps` does not
+  read yet. No new FFmpeg symbol or offset: the AAC rate and channels come from the AudioSpecificConfig (the extradata offset is already read).
+- Tests: `tests/test_edit_join.cpp` (group `editjoin`; MJPEG MKV with and without sound, 16 kHz mono and 48 kHz stereo, scenes with a late or an
+  early sound, one-frame scenes, time-lapses, H.264 fMP4 from libx264): joins of 2, 3 and 4 scenes, the frames' bytes and order, durations adding
+  up, timestamps rising, the claps by the timestamps (2 ms) and back to back (half a frame at each of 3 joins), the silent fill, the split at a small
+  limit (MKV and MP4), Split Off, every refusal on the files and on the rows, cancel (in scene 2 and from another thread), ENOSPC and EIO, the floor,
+  too little space, a source changed before and during, an unreadable file; the sources byte-identical at the end.
+
+## Edit and Merge: the commit and its recovery (0.8.0, task E5 of report 065)
+
+- `src/core/edit/commit.*` (LVGL-free, no FFmpeg; FileOps and Clock seams): `run_commit(CommitEnv, CommitRequest)` turns the verified temporaries of
+  `run_cut` / `run_join` (`commit_items()`) into scenes, in milliseconds. **E7 must run `run_commit` on the scenes
+  worker** (`Controller::worker_`, a posted job), not on EditFlow's or MergeFlow's own thread: the commit loads, edits and saves the MetaCache
+  (`index.json`) and deletes thumbnails, as the worker's scans, deletes and renames do, and only the worker's one thread keeps those
+  read-modify-writes from losing each other's entries; `recover_edits` already runs there (`startup_repair`). The engines (`run_cut`, `run_join`)
+  stay on the flow's thread; the flow posts the commit when the engine returns ok and takes its outcome from the completion. The request: the folder, the cache
+  folder (thumbnails, `index.json`; "" = none), the mode, the items (temporary, engine's name, `tl_frames`) and the sources (name, the size and mtime the
+  engine read, the row's lock, `own_tl_frames` for a part of a several-part time-lapse).
+- Modes: `NewFiles` (the default), `ReplaceOriginal` (piece 1 renamed over the source's name, atomically, after the record; pieces 2 .. the next free
+  `-cutN` names; refused with `kEditLocked` on a locked source), `MergeKeep` (the default of Merge), `MergeDelete` (each unlocked original through
+  `delete_scene` after the result; a locked one stays and is listed in `CommitOutcome::kept_locked`).
+- Names: a name taken since the engine picked it gets the next free `-cutN` (`cut_names`), a merge a new number from `next_scene_number` for every part.
+- Order: (0) a record this run left (a commit that failed twice) is finished first, never overwritten; (1) the sources' size and mtime against the
+  request (`kCutSourceChanged`), Replace's lock (the row's and `.locked`; an unreadable lock file counts as locked); any refusal removes the request's
+  temporaries; (2) `<folder>/.edit-commit.json` by `atomic_write_file` (version, mode, results temp -> name, remove, locked, journals as JSON text,
+  forget, unlock, cache): everything later steps need, decided before it is written; (3) the renames, the folder fsynced; (4) the journals (a time-lapse
+  result: a closed `kind: "timelapse"` journal of its own with its frames, a merge one for its parts with the sum; Replace: the original's journal with
+  the new count, a recording's journal untouched so "repaired" stays), the stale lock entries of the results' names, the thumbnails (`thumb_remove`) and
+  `MetaCache` entries of the replaced, deleted and result names (best effort; the scan makes the new thumbnail from the first frame); (5) the
+  originals, only when every result is under its final name, and a journal that still lists a deleted original counts as a failure; (6) the record
+  removed, the folder fsynced. Steps 3-6 are idempotent; a failure there is tried once more at once, then the record stays (`Pending`,
+  `kCommitPending`) for the next start. An error before the record is complete: `DiskFull` (ENOSPC, EDQUOT: `kCutDiskFull`), `ReadOnly` (EROFS,
+  EACCES, EPERM: `kCommitReadOnly`) or `WriteFailed`, and nothing kept. If the record's own write fails after its rename (the folder's fsync), the
+  record is complete and the commit goes on.
+- Recovery: `recover_edits(ops, folder, run_start_s)` in `Controller::startup_repair` on the scenes worker, after the recordings' repair and the
+  time-lapse leftovers, before the count (no FFmpeg). A readable record older than the run: rolled forward (steps 3-6); an unreadable one (only a
+  damaged disk: it is renamed into place): nothing deleted, each temporary not newer than it renamed to the name it stands for when free. Then every
+  `is_edit_temp_name` file (`.*.edit.<mkv|mp4>`, `.*.merge.<mkv|mp4>`, `.edit-commit.json.tmp`) no record lists and older than the run is deleted (a
+  roll back: the originals were never touched). A record or temporary at or after `run_start_s` (the wall second `startup_repair` was called) belongs to
+  an edit of this run and is left alone; a clock set forward by NTP after the start only delays a clean-up to the next start. `recover_notice()` gives
+  the toast: "The last edit was finished." or "The last edit was cancelled." (`kEditRecovered`, `kEditRolledBack`), pushed with the time-lapse's.
+- Tests: `tests/test_edit_commit.cpp` (group `editcommit`; `VHS_COMMIT_SWEEP_STEP=N` runs every Nth fault point only, for the sanitizer runs;
+  the plain run does every one). The sweep: seven saves (new files with one piece, three of a time-lapse; Replace with one
+  piece and with three of a time-lapse; Merge keeping; Merge deleting with a locked original and a two-part recording; Merge deleting two time-lapses)
+  with a `FaultOps` failing every disk-changing operation in turn (EIO once, ENOSPC once, a kill: that call and every later one do nothing), then
+  `recover_edits`: either every original byte-identical and no result, or every result byte-identical under its final name and the originals as asked;
+  no other visible file, no temporary or record, every journal listing only files there, the TIME-LAPSE counts, the locks. A kill at every step of the
+  recovery after a kill at every step of the commit (two saves). Cases: ENOSPC at rename time once and always, names taken meanwhile (cut, Replace,
+  merge and the counter), a source changed or gone, locked sources, a read-only folder (fake EROFS, and a real `chmod 0555` unless root), thumbnails,
+  the cache, a stale lock entry, the record's contents, the run-start guard, an unreadable record, a pending record finished by the next commit, bad
+  requests. End to end with tiny files from the build box's FFmpeg: cut -> commit (new files, Replace, a time-lapse's marks), join -> commit (Delete with
+  a locked original, two time-lapses), and a Replace left pending then finished by the recovery.
+
+## Edit: the decoder's exact steps (0.8.0, task E6 of report 065)
+
+- `src/core/movie/video_decoder.*` (LVGL-free): `VideoDecoder::step(kind, from_ms, arg_ms, out, shown)` on the movie thread, for the Edit page
+  (E7 / E8). Kinds: `NextFrame` / `PrevFrame` (exact for every codec), `NextKey` / `PrevKey` (the next key frame after, the last before the
+  frame on show; MJPEG: frame steps), `Forward` / `Back` (arg ms, normally 1000: MJPEG the frame at or before the target, at least one frame;
+  others the key frame at or after (on) / at or before (back) it; past an end the last / first one), `At` / `AtKey` (the seek bar's tap: the
+  frame, or the key frame, at or before arg ms; before the first frame the first). `from_ms` is the frame on show; -1 chains on the last
+  frame the decoder gave (a step's, or playback's). Result `Moved` (the picture and `Shown`: pts in ms exactly as `next()` reports it, the
+  frame's number in the file when known, else -1, the key flag, first / last), `Stayed` (nothing that way: `out` untouched, `Shown` says the
+  frame it stayed on and first / last when that is why), `Failed`.
+- How: the next frame decodes on from where the reader and the decoder are when they stand right after the frame on show (no seek), else
+  from a seek. MJPEG positions and the frame before: one seek, the cluster read to the target with the frame at or before it kept, decoded
+  straight from its packet, the packet after it put back (so the following step costs one packet). Others: the target's time is found by
+  reading packets without decoding (the run's last 128 packets, the key-frame index, else a short read from a seek), then a seek to the key
+  frame at or before it and a decode forward to it. After each step one packet is read ahead and put back: it tells whether the frame on
+  show is the file's last. `next()` reads the put-back packet first, so playback goes on from the step's frame. Steps assume frames in
+  decoding order (MJPEG; H.264 without B-frames, VHS's own files).
+- `KeyIndex` (`movie/key_index.*`, pure): every video packet the decoder reads (playback, seeks, steps) adds its time and key flag. Spans
+  read without a seek are kept; a span from the file's first packet reaches back to the start, one that hit the end reaches to the end, and
+  spans that meet merge. A query is Found, None or Unknown (then the decoder reads the file). No scan of the file: at most `kMaxKeys` (65536)
+  key frames and 1024 spans, then it starts again (a key frame a second is 18 hours: a 4 GiB part is far below). Reordered frames switch
+  it off. MJPEG keeps none (every frame is a key frame).
+- Damage: a damaged MJPEG frame is passed over in the step's direction (`kDamagedTries` = 32 in a row, then `Failed`); a damaged H.264
+  packet is passed over the same way; every step reads at most `kStepGuard` packets. The file's first video packet is read at `open()`
+  and put back (playback reads the same packets as before), so the first frame is known before any seek.
+- `Movie` (`movie/movie.*`): `step(kind, arg_ms, from_ms)` queues a step (at most 32 waiting, done in order) and returns its number for
+  `picture_ready(n)`, as a seek does. Each step empties the presenter and pushes only its picture (none when it stayed), then the thread
+  holds: nothing is decoded ahead until the playing function says it plays (playback goes on from the step's frame) or a seek comes; a
+  seek drops the steps not done yet. `status()` carries `step_done`, `step_result`, `step_pts_ms`, `step_index`, `step_key`, `step_first`,
+  `step_last`, `step_error`; `keyframes(&complete)` the key frames read so far. **For E7:** pass the frame on show (`shown_pts_`) as
+  `from_ms` for the first step after playback or a seek, -1 after a step; set the clock to `step_pts_ms` once `picture_ready(n)`.
+  EditModel snaps to `SourceFacts::keyframes` when given, else to a 1 s grid: a key frame the decoder shows is the real one, so give the
+  model the real key frames (`keyframes()`, complete only once the file was read through) or keep the mark at the shown key frame's pts.
+- Cost on the build box: on a 30 s MJPEG scene no step read more than 4 video packets (the MKV cues point at every frame). An H.264
+  step back decodes up to one key-frame interval (1 s); key-frame steps read packets without decoding and decode one key frame.
+- Tests: `tests/test_decoder_step.cpp` (group `decstep`): the KeyIndex (spans, merging, start and end, the bound, reordering); files from the
+  build box's FFmpeg whose frames carry their number drawn as 16 blocks, read back from the decoded picture: MJPEG MKV with AAC, a gap and a
+  damaged frame (walks forward and back over the whole file against its packets, the numbers in the file, steps at the first and last frame,
+  the caller's frame, positions every 7 ms, second steps, a seek then steps, playback on from a step, a late drop), an all-damaged file and a
+  damaged first frame (no hang), a 30 s scene (packets read per step); H.264 fMP4 from libx264 with a key frame every 1 s and every 2 s (walks,
+  key steps from every other frame and `AtKey` against EditModel's `key_after` / `key_before` / `snap` with the file's key frames, the
+  index complete and equal to the file's key frames after a walk, positions, second steps, a seek then steps, the ends, a fresh decoder's
+  partial index); the Movie thread (a step's single picture, the hold while paused, chained steps, the caller's frame, the first frame's
+  no-op, playing on, a seek dropping steps, H.264 key steps and `keyframes()`).
+
+## Edit and Merge: the Controller's flows (0.8.0, task E7 of report 065)
+
+- `src/core/app/controller_edit.cpp` (the Controller's part) and `src/core/app/edit_flow.*` (the views the pages read and their pure
+  texts), LVGL-free. The UI (E8-E10) reads `edit_view()`, `merge_view()` and `save_view()` and calls the commands; the pictures of the Edit
+  page come from `playback_picture()` as on the Playback page.
+- Entry: `edit_open(name, box)` (the sheet's Edit, T in Scenes), `edit_from_playback()` (T on the Playback page: the frame shown),
+  `merge_open(name)` (the sheet's Merge, M). Refused with a toast: a recording, a time-lapse (`timelapse_busy()`), a save or a copy running,
+  a scene in the convert queue (the existing toast), damaged, or not MJPEG MKV / H.264 MP4 / a time-lapse (`edit_refusal`).
+- Edit: the movie of `playback_open` opened paused, an `EditModel` from `source_facts` (its fps from the movie when the row has none).
+  Steps (`edit_step_frame`, `edit_step_seconds`, `edit_seek`, `edit_jump_mark`) go to `Movie::step`: the first after playback or a seek
+  from the frame on show (`shown_pts_`), later ones chained (-1). `edit_sync_step()` (in `step()` and before every `playback_picture()` pick)
+  sets the clock to `step_pts_ms` once the step's picture is ready, so its frame is shown and Play goes on from it (the sound seeks there
+  first). H.264: frame steps are key-frame steps and the tap is `AtKey`; the model gets the key frames really read (the movie's
+  `keyframes()` plus every key frame a step showed) and is rebuilt with the same marks when the list grows; a mark asked on another
+  frame (after playback) first steps to the key frame at or before it. `edit_set_start/end`, `edit_split` (Remove on a mark): a mark asked
+  while a step is on its way is set on the step's frame; a refusal is a toast (`edit_refusal_text`). `edit_escape()`: back from the box or
+  the confirmation, Cancel during the progress, the leave question with marks, else close.
+- The save (`SaveView`, one at a time for both flows): `edit_save()` / `merge_request()` open the box (Edit: new files by default,
+  `save_set_replace`, the summary, Replace dimmed on a locked scene; Merge: the name the counter would give, length, size, the parts note,
+  `save_set_delete`; both: the space with Convert's words), `save_go()` (Replace and Delete originals: the confirmation first), `save_back()`,
+  `save_cancel()`. The engine (`run_cut` / `run_join`, Merge's number from `next_scene_number` first) runs on its own thread, its progress
+  handed over through `SaveJob`; when it is done the thread posts `run_commit` to the scenes worker (E5); `job_poll()` in `step()` makes the
+  progress view and picks the end up: the done toast ("Saved 3 new scenes.", "The original scene was replaced.", "Merged 3 scenes into
+  scene_022. 1 locked scene stays."), the failure's toast (red for a full disk; nothing for a cancel; the marks stay), the rescan with
+  the first result selected (`ScenesView::select`, `select_seq`). Hidden, nothing is shown until the next `step()`; the destructor cancels
+  a save still writing and lets a posted commit finish (`worker_.stop()`).
+- Merge mode: `merge_view()` lists the movie rows with their badge or "Not available: <reason>" (`join_reason` against number 1 on the
+  rows' facts), the strip and whether Merge can go. The join facts are read on the scenes worker when merge mode opens (`merge_probe`:
+  `probe_join_facts`, written to the MetaCache); rows wait as "Not checked yet" meanwhile. `merge_toggle` adds or drops (the later ones
+  renumber; a dimmed row repeats its reason).
+- Seams: `ControllerConfig::edit_write_fault` (the tests' ENOSPC / EIO, through the engines' write hook) and `edit_kbps` (also
+  `VHS_FAKE_EDIT_KBPS` with the fake camera) slowing the save for the scenes. Not done: the FAT refusal of a merge over 4 GiB with Split Off
+  (`FileOps` has no `statfs`; decisions.md).
+- Tests: `tests/test_edit_flow.cpp` (group `editflow`; MJPEG MKV with 16 kHz mono, 48 kHz stereo and another size, H.264 fMP4 from
+  libx264, a photo, a scene in a seeded convert queue): the texts; refusals (a photo, a missing row, the convert queue, a save running for
+  Edit, Merge and Copy, a recording, Replace on a locked scene, the space); T on the Playback page; MJPEG steps, marks and a refused mark,
+  Tab, the leave question, Save as new files, Replace with its confirmation; H.264 marks on key frames; Cancel (by Esc), ENOSPC, the source
+  changed; a hide during the save; a close during the save; merge mode (pending facts, the reasons, renumbering, Delete originals with a
+  locked scene, Keep originals); the restart's "The last edit was cancelled.".
+
+## Edit: the page and its dialogs (0.8.0, tasks E8 and E9 of report 065)
+
+- Design: the owner's canvas of 2026-12-13, boards A to I (the page at 800x480, 640x480 and 480x320, the H.264 variant, the pieces sheet,
+  the save box, the Replace confirmation, the progress, the leave question).
+- `src/core/layout/editor_layout.*` (LVGL-free, group `editui`): `editor_layout(EditorIn, width)` places the page in one of four forms:
+  - **Wide** (800x480): the picture at the left, a column with the steps, Play, Start | Split | End | Save and the inline PIECES list.
+  - **Compact** (480x320): the 256x144 picture with a column of Play and the steps, the bar across, one action row with Pieces (n).
+  - **Rows** (640x480 and the portrait sizes): the picture, the bar, the row of five steps, the action rows; the inline list where two
+    ROW rows fit under the actions (480x800).
+  - **Square**: the picture across, a row of five steps, one action row with Pieces.
+
+  Every button is TARGET high at least. The words are fitted to the width given; `editor_step_sets` holds the MJPEG and H.264 ("key
+  frame") step words, from long to short. The picture is sized by the MJPEG words, so an H.264 scene's page has the same picture. The
+  arrows are LVGL's chevrons (U+F053 / U+F054): the built-in Montserrat has no triangles. Also in the file: `editor_sheet` (the pieces sheet), `editor_readout_forms` (the readout from
+  "00:41.40 / 03:20.00" plus "3 pieces, 2:29 kept" down to the position alone), `editor_piece_cells`, `editor_piece_at` and
+  `editor_pieces_label`.
+- `src/ui/editor_page.*`: the page. Its picture is the windowed player's (`playback_picture()`, the box set with `playback_set_box`).
+  - The bar: a tap seeks (`seek_ms_at`), nothing is dragged.
+  - Split reads Remove on a mark; Save is dimmed (D-81) while there is nothing to save.
+  - The pieces sheet dims the body only; Remove mark is dimmed when no mark is at the highlighted piece's start.
+  - The buttons are not in the keyboard group, because Enter is Split.
+- `src/ui/editor_dialogs.*`: `SaveBox` (the two choices as rows ROW high, the radio, the summary lines; Replace dimmed on a locked scene;
+  the space line with Save dimmed) and `SaveProgress` ("Saving n of m", the bar, the line, one Cancel). Both are built on `BehindDialog`'s
+  new `DialogLook::Edit`:
+  - the canvas look: a #141414 box with a 1 px border, the title amber, buttons as wide as their words at the right with the second one
+    blue, a blue focus ring;
+  - `extra()` is the caller's part, `set_single`, `set_second_dimmed`, `set_focus(-1)`;
+  - the buttons stack when they do not fit side by side.
+
+  The Replace confirmation and the leave question are plain `BehindDialog`s of that look.
+- `src/ui/vhs_app_editor.cpp`: the glue.
+  - Entry points: T on a movie row and the options sheet's Edit (the sheet's movie form now has 7 rows: Play, Edit, Rename, Lock, Convert,
+    Copy, Delete; `ScenesLayout::sheet_movie`); T on the Playback page (full screen is left first).
+  - The keys of plan 3.2, plus `-` / `+` for the volume.
+  - The dialogs follow `save_view().stage` and `edit_view().leave_asking` at every status step.
+  - When `edit_view().open` turns false, the page goes back to Playback (opened from there and the movie still open) or to Scenes.
+  - Hidden, the movie pauses; the save goes on (E7).
+- Where the H.264 note has no line on the page (Compact, the small squares), it is a toast when the page opens.
+- Scenes: `tests/scenes/edit-*.scene`. Each comes in three files: the main sizes (800x480, 640x480, 480x480, 720x720), `-small`
+  (480x320 at 6.3 px/mm) and `-narrow` (320x480 at 6.67 px/mm). The scenes and their hooks:
+
+  | Scene | Shows | Hook |
+  |---|---|---|
+  | `edit-mjpeg` | the MJPEG page | demo `1` |
+  | `edit-h264` | the H.264 page | demo `h264` |
+  | `edit-pieces` | the pieces | demo `1` |
+  | `edit-save-box` | the save box | demo `1` |
+  | `edit-save-short` | the save box with the disk short | `VHS_FAKE_FREE_MB 1` |
+  | `edit-save-locked` | the save box of a locked scene | "Stopwatch test" |
+  | `edit-replace` | the Replace confirmation | demo `1` |
+  | `edit-progress` | the progress | `VHS_FAKE_EDIT_KBPS 40` |
+  | `edit-leave` | the leave question | demo `1` |
+
+  No new hook was needed.
+
+## Merge: the merge mode and its dialogs (0.8.0, task E10 of report 065)
+
+- Design: the owner's canvas of 2026-12-13, boards J (Scenes in merge mode), K (the merge box), L (Delete originals) and M (the options
+  sheet with Edit and Merge). The departures (the 7 mm rule, the grey reason line, the sheet's order) are in `docs/decisions.md`, "Merge:
+  the merge mode and its dialogs".
+- `src/core/layout/merge_layout.*` (LVGL-free, group `mergeui`, `tests/test_merge_layout.cpp`): `merge_layout(MergeIn, width)` places
+  merge mode in the Scenes panel: the rows (TARGET high at least; the badge, the name, one grey line, two where a long reason does not fit one, as at 320x480), the
+  strip (its line beside Cancel and Merge where `kMergeStripSample` fits, else over them, half the width each) and the toast. Canvas J's
+  800x480 pixels in u = TARGET / 44; the Square class in k. `merge_items` joins the list's Movies rows to `MergeView` by name (the queue row
+  and photos left out, a row the view lacks "Not checked yet"); `merge_row_line` (`app/edit_flow.*`) gives the grey line "Not available:
+  different size: 1920x1080" (the reason's first word lowered, as the canvas writes it; the toast keeps the capital); `merge_box_words`
+  the box's title, summary and the two choices' lines (Delete originals dimmed when every scene is locked).
+- `src/ui/merge_page.*`: the page (pooled rows as the Scenes page, one tap picks or drops, the focused row's band and blue ring, the
+  strip; Merge dimmed under two scenes, D-81). `src/ui/vhs_app_merge.cpp`: the glue (`View::Merge`): M on a movie row and the sheet's
+  Merge open it (`merge_open`; the list goes to Movies and back), the keys (Up / Down, Enter / Space, Tab / Shift+Tab, Left / Right, M,
+  Esc), the dialogs from `save_view()` as the Edit page's: `SaveBox` takes the merge kind (`editor_dialogs.*`: the summary over the
+  choices, Keep / Delete originals, Cancel | Merge), the confirmation is the Edit page's `replace_q_` worded "Delete the 2 original
+  scenes?" / "Merge and delete", the progress is `SaveProgress`. `scenes_follow_select()` selects `ScenesView::select` (an edit's or a
+  merge's result) once the rescanned list has it (5 s at most).
+- The Controller (E7) gained `SaveView::scenes` (the box's "Merge 2 scenes") and refuses Delete originals when every chosen scene is
+  locked (`kMergeAllLocked`). `kMergeDeleteText` now ends with canvas L's "A locked scene stays.".
+- The options sheet's movie form has eight rows (`kSheetRowsMovie`): Play, Edit (T), Merge (M), Rename, Lock, Convert, Copy, Delete; where
+  they do not fit the rows' box scrolls (the note stays).
+- Scenes (each also `-small` at 480x320 and `-narrow` at 320x480; the main file at 800x480, 640x480, 480x480, 720x720):
+
+  | Scene | Shows | Hook |
+  |---|---|---|
+  | `merge-pick` | merge mode, two picked, Esc back | demo `1` |
+  | `merge-unavailable` | the dimmed rows and their toast (Enter on one) | demo `h264` (20 s to encode) |
+  | `merge-strip` | Merge dimmed, tap to pick and drop, Tab | demo `1` |
+  | `merge-box` | the merge box, Delete originals chosen | demo `1` |
+  | `merge-box-locked` | the box with a locked scene | demo `1` ("Stopwatch test") |
+  | `merge-box-short` | the box with the disk short | `VHS_FAKE_FREE_MB 1` |
+  | `merge-delete-confirm` | the Delete originals confirmation | demo `1` |
+  | `merge-progress` | the progress, then Cancel | `VHS_FAKE_EDIT_KBPS 40` |
+  | `merge-done` | the done toast, the new scene selected | demo `1` |
+  | `sheet-with-merge` | the sheet's eight rows, M from the sheet | demo `1` |
 
 ## Build and test
 

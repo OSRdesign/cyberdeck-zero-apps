@@ -294,7 +294,19 @@ void RowsPage::build()
         WrapFit swf;
         const int sw_h = std::max(16, one_h_ * 48 / 100), sw_w = sw_h * 185 / 100;
         if (f.kind == PageRow::Switch) swf = fit_wrap(f.label, label_px_, geo_.txt.label_floor(), std::max(8, list_w - pad - (sw_w + pad)));
-        const int sw_extra = f.kind == PageRow::Switch && swf.lines > 1 ? swf.lines * line_h(swf.px) + 2 * std::max(4, one_h_ / 6) - one_h_ : 0;
+        /* 0.7.0: a Switch row's grey line under its label (the time-lapse's "Works from 30 s intervals." while the row is dimmed): the value
+         * size, made smaller only to fit (down to CAPTION), else wrapped; the row grows to the two-line height at least */
+        WrapFit sdf;
+        lv_obj_t *sw_detail_label = nullptr; /* kept readable when the row is dimmed (below) */
+        const bool sw_detail = f.kind == PageRow::Switch && !f.detail.empty();
+        const int sw_label_h = f.kind == PageRow::Switch ? swf.lines * line_h(swf.px) : 0;
+        int sw_detail_h = 0;
+        if (sw_detail) {
+            sdf = fit_wrap(f.detail, geo_.txt.value_px, geo_.txt.detail_floor(), std::max(8, list_w - pad - (sw_w + pad)));
+            sw_detail_h = std::max(geo_.detail_line, sdf.lines * line_h(sdf.px));
+        }
+        const int sw_extra = sw_detail ? std::max(two_h_, sw_label_h + sw_detail_h + 2 * std::max(4, one_h_ / 6)) - one_h_
+                             : f.kind == PageRow::Switch && swf.lines > 1 ? swf.lines * line_h(swf.px) + 2 * std::max(4, one_h_ / 6) - one_h_ : 0;
         const int stack_value_h = line_h(value_px_) + std::max(2, one_h_ / 12);
         r.h = f.kind == PageRow::Section
                   ? sec_h_
@@ -499,7 +511,20 @@ void RowsPage::build()
                 trail = item_stacked ? list_w - right_edge + lay.gap : list_w - vx + lay.gap;
             }
             const int lw = std::max(8, list_w - pad - trail);
-            if (f.kind == PageRow::Switch && swf.lines > 1) { /* the wrapped switch label (above) */
+            if (f.kind == PageRow::Switch && sw_detail) { /* 0.7.0: the label and its grey line under it, the pair centred on the row */
+                const int vpad = std::max(0, (r.h - sw_label_h - sw_detail_h) / 2);
+                lv_obj_t *l = label(r.row, swf.px, col::kWhite);
+                lv_label_set_text(l, (swf.lines > 1 && !swf.wrapped.empty() ? swf.wrapped : f.label).c_str());
+                lv_obj_set_size(l, swf.lines > 1 ? lw : std::min(text_w(f.label, swf.px) + 2, lw), sw_label_h);
+                lv_label_set_long_mode(l, swf.lines > 1 ? LV_LABEL_LONG_MODE_WRAP : LV_LABEL_LONG_MODE_DOTS);
+                lv_obj_set_pos(l, pad, vpad);
+                lv_obj_t *dl = label(r.row, sdf.px, col::kMuted);
+                lv_label_set_text(dl, (sdf.lines > 1 && !sdf.wrapped.empty() ? sdf.wrapped : f.detail).c_str());
+                lv_obj_set_size(dl, sdf.lines > 1 ? lw : std::min(text_w(f.detail, sdf.px) + 2, lw), sw_detail_h);
+                lv_label_set_long_mode(dl, sdf.lines > 1 ? LV_LABEL_LONG_MODE_WRAP : LV_LABEL_LONG_MODE_DOTS);
+                lv_obj_set_pos(dl, pad, vpad + sw_label_h);
+                sw_detail_label = dl;
+            } else if (f.kind == PageRow::Switch && swf.lines > 1) { /* the wrapped switch label (above) */
                 lv_obj_t *l = label(r.row, swf.px, col::kWhite);
                 lv_label_set_text(l, swf.wrapped.c_str());
                 lv_obj_set_size(l, lw, swf.lines * line_h(swf.px));
@@ -522,7 +547,12 @@ void RowsPage::build()
         lv_obj_set_pos(rule, 0, r.h - geo_.divider);
         lv_obj_set_style_bg_color(rule, lv_color_hex(col::kDivider), 0);
         lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
-        if (f.dimmed) dim_children(r.row);
+        if (f.dimmed) {
+            dim_children(r.row);
+            /* 0.7.0: a dimmed Switch row's grey line says why it is dimmed ("Works from 30 s intervals."): it stays readable, only the
+             * label and the switch are dimmed */
+            if (sw_detail_label) lv_obj_set_style_opa(sw_detail_label, LV_OPA_COVER, 0);
+        }
         w_.push_back(r);
     }
 }

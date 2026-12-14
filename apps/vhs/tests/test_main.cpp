@@ -85,7 +85,11 @@ int main(int argc, char **argv)
                   {"drives", test_drives},         {"choosers", test_choosers},   {"exposure", test_exposure},
                   {"formats", test_formats},     {"h264", test_h264},         {"p2a", test_p2a},
                   {"fullscreen", test_fullscreen}, {"p2c", test_p2c}, {"p2d", test_p2d}, {"p3a", test_p3a},
-                  {"p3b", test_p3b}, {"p3c", test_p3c}};
+                  {"p3b", test_p3b}, {"p3c", test_p3c}, {"screen", test_screen_off},
+                  {"editplan", test_edit_plan}, {"editcut", test_edit_cut}, {"editjoin", test_edit_join},
+                  {"editcommit", test_edit_commit}, {"decstep", test_decoder_step},
+                  {"editflow", test_edit_flow}, {"editui", test_editor_layout},
+                  {"mergeui", test_merge_layout}};
     for (const Group &g : groups) {
         if (argc > 1) {
             bool wanted = false;

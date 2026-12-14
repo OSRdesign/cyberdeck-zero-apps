@@ -208,7 +208,14 @@ bool MkvMuxer::open(const AvLibs &av, const std::string &path, const VideoFormat
     av::Stream *vs = av.new_stream(fmt_, nullptr);
     if (!vs) return fail("no video stream");
     av::CodecParameters *vp = av.stream_par(vs);
-    if (video_ctx) { /* the encoder's own parameters: the codec, the size, the extradata (avcC) */
+    const av::Rational ms{1, 1000};
+    in_tb_[0] = in_tb_[1] = ms;
+    if (extra && extra->video_copy) { /* 0.8.0 copy mode: the input stream's parameters, extradata included */
+        r = av.parameters_copy(vp, extra->video_copy);
+        if (r < 0) return fail("video parameters: " + av.error_text(r));
+        if (mp4 && av.at<int>(vp, av.off.par_codec_id) != av::kCodecMjpeg && av.at<int>(vp, av.off.par_extradata_size) <= 0)
+            return fail("the source has no SPS and PPS (or other headers) for the MP4 header");
+    } else if (video_ctx) { /* the encoder's own parameters: the codec, the size, the extradata (avcC) */
         r = av.parameters_from_context(vp, video_ctx);
         if (r < 0) return fail("video parameters: " + av.error_text(r));
         if (video_headers && !video_headers->empty() && av.at<int>(vp, av.off.par_extradata_size) == 0) {
@@ -230,14 +237,16 @@ bool MkvMuxer::open(const AvLibs &av, const std::string &path, const VideoFormat
         av.at<int>(vp, av.off.par_width) = v.w;
         av.at<int>(vp, av.off.par_height) = v.h;
     }
-    av.stream_time_base(vs) = av::Rational{1, 1000};
+    if (extra && extra->video_tb.num > 0 && extra->video_tb.den > 0) in_tb_[0] = extra->video_tb;
+    av.stream_time_base(vs) = in_tb_[0];
     audio_index_ = -1;
     if (extra && extra->audio_copy) {
         av::Stream *as = av.new_stream(fmt_, nullptr);
         if (!as) return fail("no audio stream");
         r = av.parameters_copy(av.stream_par(as), extra->audio_copy);
         if (r < 0) return fail("audio parameters: " + av.error_text(r));
-        av.stream_time_base(as) = av::Rational{1, 1000};
+        if (extra->audio_tb.num > 0 && extra->audio_tb.den > 0) in_tb_[1] = extra->audio_tb;
+        av.stream_time_base(as) = in_tb_[1];
         audio_index_ = 1;
     } else if (audio && audio->context()) {
         av::Stream *as = av.new_stream(fmt_, nullptr);
@@ -273,12 +282,32 @@ int MkvMuxer::write(int stream, const std::uint8_t *data, std::size_t n, std::in
 {
     if (!fmt_ || !pkt_) return -1;
     const av::Rational tb = tb_[stream];
+    const std::int64_t pts = rescale(pts_ms, tb.den, static_cast<std::int64_t>(1000) * tb.num);
+    return write_raw(stream, data, n, pts, pts, rescale(dur_ms, tb.den, static_cast<std::int64_t>(1000) * tb.num), key);
+}
+
+int MkvMuxer::write_copy(bool video, const std::uint8_t *data, std::size_t n, std::int64_t pts, std::int64_t dts, std::int64_t dur, bool key)
+{
+    if (!fmt_ || !pkt_) return -1;
+    const int stream = video ? 0 : audio_index_;
+    if (stream < 0) return 0;
+    const av::Rational a = in_tb_[video ? 0 : 1], b = tb_[stream];
+    const std::int64_t num = static_cast<std::int64_t>(a.num) * b.den, den = static_cast<std::int64_t>(a.den) * b.num;
+    const std::int64_t p = pts == av::kNoPts ? av::kNoPts : rescale(pts, num, den);
+    const std::int64_t d = dts == av::kNoPts ? p : rescale(dts, num, den);
+    const int r = write_raw(stream, data, n, p, d, dur > 0 ? rescale(dur, num, den) : 0, key);
+    if (r >= 0 && video) ++video_packets_;
+    return r;
+}
+
+int MkvMuxer::write_raw(int stream, const std::uint8_t *data, std::size_t n, std::int64_t pts, std::int64_t dts, std::int64_t dur, bool key)
+{
     const AvLibs &av = *av_;
     av.at<std::uint8_t *>(pkt_, av.off.pkt_data) = const_cast<std::uint8_t *>(data); /* not refcounted: FFmpeg copies */
     av.at<int>(pkt_, av.off.pkt_size) = static_cast<int>(n);
-    av.at<std::int64_t>(pkt_, av.off.pkt_pts) = rescale(pts_ms, tb.den, static_cast<std::int64_t>(1000) * tb.num);
-    av.at<std::int64_t>(pkt_, av.off.pkt_dts) = av.at<std::int64_t>(pkt_, av.off.pkt_pts);
-    av.at<std::int64_t>(pkt_, av.off.pkt_duration) = rescale(dur_ms, tb.den, static_cast<std::int64_t>(1000) * tb.num);
+    av.at<std::int64_t>(pkt_, av.off.pkt_pts) = pts;
+    av.at<std::int64_t>(pkt_, av.off.pkt_dts) = dts;
+    av.at<std::int64_t>(pkt_, av.off.pkt_duration) = dur;
     av.at<int>(pkt_, av.off.pkt_stream_index) = stream;
     av.at<int>(pkt_, av.off.pkt_flags) = key ? av::kPktKey : 0;
     const int r = av.interleaved_write_frame(fmt_, pkt_);

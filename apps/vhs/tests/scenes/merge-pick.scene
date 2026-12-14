@@ -1,0 +1,40 @@
+# VHS 0.8.0 (E10; the owner's canvas J): M on a movie row opens merge mode: the header "Merge", the Movies rows, the scene it came
+# from numbered 1; Trip (sound) is dimmed with "Not available: has sound"; Enter picks Sunset as 2 (one tap picks too: merge-strip);
+# the strip "2 scenes - ..." with Cancel and Merge. Esc ends merge mode: the list with its chips again, scene_011 selected.
+title VHS 0.8.0 merge mode: picking, at the main sizes (800x480, 640x480, 480x480, 720x720)
+sizes 800x480 640x480 480x480 720x720
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+key down
+key down
+wait 300
+key m
+wait 2500
+shot 01-opened
+expect esc
+expect text "Merge"
+expect text "Cancel"
+expect notext "Photos"
+expect textpart "Not available: has sound"
+expect textpart "1 scene"
+key up
+wait 200
+key enter
+wait 700
+shot 02-two-picked
+expect textpart "2 scenes - "
+expect text "2"
+key esc
+wait 900
+shot 03-back
+expect text "Photos"
+expect notext "Cancel"

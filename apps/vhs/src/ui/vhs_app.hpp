@@ -47,6 +47,11 @@
 #include "format_page.hpp"
 #include "settings_page.hpp"
 #include "edit_page.hpp"
+#include "editor_dialogs.hpp"
+#include "editor_page.hpp"
+#include "core/layout/editor_layout.hpp"
+#include "core/layout/merge_layout.hpp"
+#include "merge_page.hpp"
 #include "meter_view.hpp"
 #include "rows_page.hpp"
 
@@ -73,7 +78,25 @@ public:
 
 private:
     enum class View { Capture, Scenes, Review, Playback, Settings, Format, Controls, ControlEdit, PowerPick, SoundPick, Mic, Convert, Queue,
-                      TlSetup, TlPick };
+                      TlSetup, TlPick, Edit, Merge };
+    /* 0.8.0 (E10): merge mode on the Scenes list and its dialogs (vhs_app_merge.cpp) */
+    void open_merge(const std::string &name);   /* from Scenes: M, the sheet's Merge */
+    void merge_update(const Snapshot &s);
+    void merge_key(std::uint32_t code, char ch, bool shift);
+    void merge_closed();
+    void merge_dialogs();
+    void scenes_follow_select();                /* the Controller's new row to select (an edit's or a merge's result) */
+    /* 0.8.0 (E8 / E9): the Edit page, its sheet and its dialogs (vhs_app_editor.cpp) */
+    void open_editor(const std::string &name);  /* from Scenes: T, the sheet's Edit */
+    void open_editor_from_playback();           /* T on the Playback page */
+    void editor_enter();
+    void editor_build(bool keyframes);
+    void editor_update(const Snapshot &s);
+    void editor_frame();
+    void editor_key(std::uint32_t code, char ch, bool shift);
+    void editor_closed();
+    void editor_dialogs(const vhs::EditView &v);
+    EditorIn editor_in(bool keyframes) const;
     /* 0.6.0 (P3b): the time-lapse's set-up page, its pick lists and the saved dialog (vhs_app_timelapse.cpp) */
     enum class TlPickKind { Interval, Stop }; /* Lock and Keep are switches of the set-up list (fix round 1, 2026-12-13) */
     void open_tl_setup(bool from_settings);
@@ -88,6 +111,15 @@ private:
     void tl_set_mode(CaptureMode want);
     void ask_tl_leave();
     void tl_leave_answer(bool stop);
+    void tl_debug(); /* the scenes' line of the set-up page's Screen off switch (VHS_FAKE and VHS_FAKE_SCREEN) */
+    /* 0.7.0: Screen off during the run (vhs_app_screen.cpp): the black cover on the top layer, every touch and key passed to the controller
+     * (a key that only wakes the screen goes no further: the toolkit's key filter), the cover shown, frozen, hidden as the controller says */
+    void screen_view_init();
+    void screen_view_teardown();
+    void screen_sync(bool from_input = false);
+    bool screen_in_front() const;
+    static void screen_touch_cb(lv_event_t *e);
+    static int screen_key_filter(const key_item *item);
     /* 0.5.0 (P3a): the convert queue (vhs_app_convert.cpp) */
     void open_convert(const std::string &scene_name);
     void close_convert();
@@ -210,6 +242,12 @@ private:
     std::unique_ptr<BehindDialog> tl_leave_;      /* Esc during a run: "Stop the time-lapse and save it?" Keep going / Stop and save */
     std::uint64_t tl_saved_seen_ = 0;
     std::string tl_saved_text_, tl_saved_file_;
+    bool tl_screen_row_ = false;                  /* 0.7.0: the board offers `screen`: the set-up page has the Screen off row */
+    lv_obj_t *tl_dbg_ = nullptr;                  /* the scenes only: "screen switch off, live" */
+    std::string tl_dbg_text_;
+    lv_obj_t *screen_cover_ = nullptr;            /* 0.7.0: the black cover (lv_layer_top), hidden while the screen is on */
+    BlankCover screen_blank_;
+    std::vector<lv_indev_t *> screen_indevs_;     /* the pointers whose presses and releases go to the controller */
     std::unique_ptr<ConvertPage> pick_, queue_;  /* 0.5.0: the Convert page and the Queue page */
     std::string pick_scene_;
     int pick_target_ = -1;
@@ -228,7 +266,25 @@ private:
     bool guard_ = false;           /* a page just opened or closed: the key still being delivered does nothing on it */
     std::unique_ptr<BehindDialog> behind_;
     std::unique_ptr<BehindDialog> leave_;         /* the same two-button question, worded "A conversion is running." */
+    /* 0.8.0 (E8 / E9) */
+    std::unique_ptr<EditorPage> editor_;
+    bool editor_keyframes_ = false;               /* the page built for an H.264 scene (its step words) */
+    View editor_from_ = View::Scenes;             /* where Edit goes back to */
+    EditorIn editor_in_;                          /* the tokens (keyframes set per scene) */
+    Notice editor_notice_;
+    std::unique_ptr<SaveBox> save_box_;
+    std::unique_ptr<SaveProgress> save_prog_;
+    std::unique_ptr<BehindDialog> replace_q_, edit_leave_q_;
+    std::string replace_title_, replace_text_, leave_title_, leave_text_;
+    std::string replace_second_;                  /* the confirmation's second button: Replace original / Merge and delete */
     LeaveAsk leave_kind_ = LeaveAsk::None;
+    /* 0.8.0 (E10) */
+    std::unique_ptr<MergePage> merge_;
+    SceneFilter merge_prev_filter_ = SceneFilter::All; /* the list's filter before merge mode (Movies while it is open) */
+    std::string merge_from_;                      /* the scene merge mode opened from (selected again on Cancel) */
+    std::uint64_t select_seen_ = 0;               /* ScenesView::select_seq already followed */
+    std::string select_wish_;                     /* a row to select once the list has it */
+    std::int64_t select_wish_until_ = 0;
     std::unique_ptr<CopyDialog> copy_;
     std::string pending_play_;
     std::unique_ptr<cp0::ui::Page> page_;

@@ -1,0 +1,32 @@
+# VHS 0.8.0 (E8; canvas B): the Edit page on an H.264 scene (the demo folder's "h264" set: "Trip" is H.264 in MP4). The steps say
+# key frame; the note "H.264 scenes are cut at key frames, about every second." is on the page where it fits, else a toast when the
+# page opens. Right steps a key frame; Enter splits there.
+title VHS 0.8.0 the Edit page, H.264, at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES h264
+
+wait 20000
+tap "Scenes"
+wait 3000
+key t
+wait 2500
+shot 01-open
+expect text "Edit"
+expect textpart "H.264 scenes are cut at key frames"
+expect textpart "00:00"
+key right
+wait 900
+key right
+wait 900
+shot 02-two-key-frames-on
+key enter
+wait 900
+shot 03-split
+expect textpart "2 pieces"
