@@ -54,7 +54,9 @@ shot 06-sheet
 expect text "Play"
 expect text "Rename"
 expect text "Lock"
-expect text "Copy to a USB drive"
+@800x480,720x720,480x800,480x640 expect text "Copy to a USB drive"
+# 0.8.0: the movie sheet has eight rows (Edit and Merge added); at 640x480 and 480x480 Copy is below the fold of its scrolling list
+@640x480,480x480 expect wholeif "Copy to a USB drive"
 expect notext "Send to Notes"
 @800x480,480x800,480x640,640x480 expect text "Hold a row for 1.5 s, or press Ctrl+O, to open this sheet."
 @480x480,720x720 expect notext "Hold a row for 1.5 s, or press Ctrl+O, to open this sheet."

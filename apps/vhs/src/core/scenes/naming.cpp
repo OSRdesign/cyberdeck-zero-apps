@@ -45,15 +45,83 @@ bool tag_word(const std::string &w)
     return w == "h264" || w == "h265" || w == "av1";
 }
 
-/* "h264", "h264-2": the tag a converted copy carries */
+/* "cut1" .. "cut999" (0.8.0: a piece cut out of a scene) */
+int cut_word(const std::string &w)
+{
+    if (w.size() < 4 || w.size() > 6 || w.compare(0, 3, "cut") != 0 || !all_digits(w.substr(3)) || w[3] == '0') return 0;
+    return std::atoi(w.c_str() + 3);
+}
+
+/* The tag's two halves: the converted copy's ("h264", "h264-2") and the cut's number (0 when none). False outside the grammar
+ *   tag = codec [ "-" N ] [ "-cut" M ]  |  "cut" M        N 1..3 digits, M 1..999 */
+bool split_tag(const std::string &t, std::string &codec, int &cut)
+{
+    codec.clear();
+    cut = 0;
+    if (t.empty()) return false;
+    std::vector<std::string> w;
+    std::size_t from = 0;
+    for (;;) {
+        const std::size_t dash = t.find('-', from);
+        w.push_back(t.substr(from, dash == std::string::npos ? std::string::npos : dash - from));
+        if (dash == std::string::npos) break;
+        from = dash + 1;
+    }
+    if (w.size() > 3) return false;
+    if (const int c = cut_word(w.back())) {
+        cut = c;
+        w.pop_back();
+        if (w.empty()) return true; /* "cut1" */
+    }
+    if (!tag_word(w[0])) return false;
+    if (w.size() == 2 && !(all_digits(w[1]) && w[1].size() <= 3)) return false;
+    if (w.size() > 2) return false;
+    codec = w.size() == 2 ? w[0] + "-" + w[1] : w[0];
+    return true;
+}
+
+/* "h264", "h264-2", "cut3", "h264-cut1", "h264-2-cut1" */
 bool tag_ok(const std::string &t)
 {
-    const std::size_t dash = t.find('-');
-    if (dash == std::string::npos) return tag_word(t);
-    return tag_word(t.substr(0, dash)) && all_digits(t.substr(dash + 1)) && t.size() - dash <= 4;
+    std::string codec;
+    int cut = 0;
+    return split_tag(t, codec, cut);
+}
+
+std::string join_tag(const std::string &codec, int cut)
+{
+    if (cut <= 0) return codec;
+    return (codec.empty() ? std::string() : codec + "-") + "cut" + std::to_string(cut);
+}
+
+/* a name outside the grammar: its stem and extension */
+void stem_ext(const std::string &name, std::string &stem, std::string &ext)
+{
+    const std::size_t dot = name.find_last_of('.');
+    if (dot == std::string::npos || dot == 0) {
+        stem = name;
+        ext.clear();
+    } else {
+        stem = name.substr(0, dot);
+        ext = name.substr(dot + 1);
+    }
 }
 
 } // namespace
+
+std::string tag_codec(const std::string &tag)
+{
+    std::string codec;
+    int cut = 0;
+    return split_tag(tag, codec, cut) ? codec : std::string();
+}
+
+int tag_cut(const std::string &tag)
+{
+    std::string codec;
+    int cut = 0;
+    return split_tag(tag, codec, cut) ? cut : 0;
+}
 
 bool valid_scene_tag(const std::string &tag)
 {
@@ -124,12 +192,13 @@ std::string converted_name(const std::string &src_name, const std::string &tag, 
 {
     SceneName n;
     const bool parsed = parse_scene_name(src_name, n);
+    const int cut = parsed ? tag_cut(n.tag) : 0; /* 0.8.0: a converted cut keeps its cut number ("-h264-cut1") */
     for (int i = 1; i < 1000; ++i) {
         const std::string t = i == 1 ? tag : tag + "-" + std::to_string(i);
         std::string out;
         if (parsed) {
             SceneName c = n;
-            c.tag = t;
+            c.tag = join_tag(t, cut);
             c.ext = "mp4";
             out = format_scene_name(c);
         } else {
@@ -139,6 +208,56 @@ std::string converted_name(const std::string &src_name, const std::string &tag, 
         if (!taken || !taken(out)) return out;
     }
     return src_name + "-" + tag + ".mp4";
+}
+
+std::vector<std::string> cut_names(const std::string &src_name, int count, const std::function<bool(const std::string &)> &taken)
+{
+    std::vector<std::string> out;
+    if (count <= 0) return out;
+    SceneName n;
+    const bool parsed = parse_scene_name(src_name, n);
+    std::string codec, stem, ext;
+    if (parsed) {
+        codec = tag_codec(n.tag);
+        n.part = 1; /* a cut of a part drops _pN */
+        if (n.ext == "mov") n.ext = "mp4"; /* VHS writes MKV or MP4 */
+    } else {
+        stem_ext(src_name, stem, ext);
+        if (lower(ext) == "mov") ext = "mp4";
+    }
+    for (int i = 1; i < 1000 && static_cast<int>(out.size()) < count; ++i) {
+        std::string name;
+        if (parsed) {
+            SceneName c = n;
+            c.tag = join_tag(codec, i);
+            name = format_scene_name(c);
+        } else {
+            name = stem + "-cut" + std::to_string(i) + (ext.empty() ? std::string() : "." + ext);
+        }
+        if (taken && taken(name)) continue;
+        out.push_back(name);
+    }
+    return out;
+}
+
+std::string merge_scene_name(const std::string &first_name, int number, const std::string &when, const std::string &movie_prefix)
+{
+    SceneName n;
+    SceneName out;
+    std::string stem, ext;
+    if (parse_scene_name(first_name, n)) {
+        out.prefix = n.prefix;
+        out.ext = n.ext;
+    } else {
+        stem_ext(first_name, stem, ext);
+        out.prefix = movie_prefix.empty() ? std::string("scene") : movie_prefix;
+        out.ext = lower(ext);
+        if (out.ext != "mkv" && out.ext != "mp4") out.ext = "mkv";
+    }
+    if (out.ext == "mov") out.ext = "mp4"; /* VHS writes MKV or MP4 */
+    out.number = number;
+    out.when = when.empty() ? std::string("nodate") : when;
+    return format_scene_name(out);
 }
 
 std::string part_name(const std::string &result_name)

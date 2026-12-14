@@ -796,6 +796,57 @@ void controller_runs()
     rm_tree(dir);
 }
 
+/* 0.7.0: a run in a restored Time-lapse mode: it starts only by hand, the stored mode stays Time-lapse through the run and its saving
+ * (the mode cannot change meanwhile), and Time-lapse is what the file holds at quit */
+void mode_kept_through_run()
+{
+    std::string why;
+    const AvLibs *av = real_av_libs(&why);
+    if (!av || !TurboJpeg::get().can_encode()) {
+        SKIP(("the remembered mode through a run: needs FFmpeg's libraries and libturbojpeg (" + why + ")").c_str());
+        return;
+    }
+    FileOps &ops = posix_file_ops();
+    const std::string dir = make_temp_dir("tlm");
+    const std::string sp = dir + "/settings.json";
+    write_file(sp, R"({"format":"mjpeg:1280x720","capture_mode":"timelapse","timelapse_interval_s":1})");
+    auto stored = [&] {
+        std::string t;
+        read_small_file(ops, sp, t, 1u << 16);
+        Settings s;
+        settings_from_json(t, s, nullptr);
+        return s.capture_mode;
+    };
+    {
+        ControllerConfig c = tl_config(dir + "/f", "", 10);
+        c.settings_overrides.clear(); /* a real (writable) settings file */
+        c.settings_path = sp;
+        c.persist = true;
+        Controller ctl(c);
+        CHECK(ctl.capture_mode() == CaptureMode::Timelapse);
+        ctl.start();
+        Snapshot s;
+        CHECK(step_until(ctl, 4000, [](const Snapshot &x) { return x.state == CamState::Streaming && x.mode.w == 1280 && x.scene_count >= 0; }, &s));
+        std::this_thread::sleep_for(std::chrono::milliseconds(600));
+        for (int i = 0; i < 4; ++i) s = ctl.step(mono_ms());
+        CHECK(!ctl.timelapse_running() && !s.tl_running); /* restored, not started */
+        ctl.shutter(mono_ms());
+        CHECK(ctl.timelapse_running());
+        CHECK(step_until(ctl, 6000, [](const Snapshot &x) { return x.tl_frames >= 3; }));
+        ctl.toggle_capture_mode(); /* refused while it runs */
+        CHECK(ctl.capture_mode() == CaptureMode::Timelapse);
+        CHECK_EQ(stored(), std::string("timelapse"));
+        ctl.timelapse_stop();
+        ctl.toggle_capture_mode(); /* refused while its movie is made */
+        CHECK(ctl.capture_mode() == CaptureMode::Timelapse);
+        CHECK_EQ(stored(), std::string("timelapse"));
+        CHECK(step_until(ctl, 8000, [](const Snapshot &x) { return x.tl_saved_seq == 1 && !x.tl_saving; }));
+        ctl.stop();
+    }
+    CHECK_EQ(stored(), std::string("timelapse")); /* the mode at quit */
+    rm_tree(dir);
+}
+
 } // namespace
 
 void test_p3b()
@@ -810,4 +861,5 @@ void test_p3b()
     journal_fields();
     series_files();
     controller_runs();
+    mode_kept_through_run();
 }

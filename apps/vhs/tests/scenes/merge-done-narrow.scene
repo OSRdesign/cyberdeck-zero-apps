@@ -1,0 +1,33 @@
+# VHS 0.8.0 (E10): a merge at full speed, Keep originals: the toast "Merged 2 scenes into scene_014.", merge mode ends, the list
+# (its filter as before) has the new scene, selected.
+title VHS 0.8.0 a merge done, at 320x480 (6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+key down
+key down
+wait 300
+key m
+wait 2500
+key up
+wait 200
+key enter
+wait 700
+key m
+wait 900
+key enter
+wait 2200
+shot 01-done
+expect textpart "Merged 2 scenes into scene_0"
+expect text "Photos"
+expect textpart "scene_014"

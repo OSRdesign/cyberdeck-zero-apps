@@ -1,7 +1,8 @@
 # VHS (`vhs`)
 
 A camcorder for CyberdeckZero Launcher boards and USB cameras: live view of the whole frame, photos, movies with sound,
-playback and copy to a USB drive. Version **0.6.0** (time-lapse and more camera controls; 0.5.0 was the convert queue, 0.4.0 camera and microphone controls), category
+playback and copy to a USB drive. Version **0.8.0** (Edit and Merge, Screen off during a time-lapse, the capture mode remembered; there
+is no 0.7.0; 0.6.0 was time-lapse and more camera controls, 0.5.0 the convert queue, 0.4.0 camera and microphone controls), category
 Tools, MIT, arm64 and amd64. Any
 screen size (portrait layout from 320x480); needs a UVC camera that sends MJPEG. Made for the UGREEN FineCam; the
 Logitech C270 is tested too. The board test of 0.1.3 was OK on the `ee524a5` build (owner, 2026-11-29); the published
@@ -50,7 +51,11 @@ Settings, portrait 480x640.
   camera has, applied live and kept per camera; 0.6.0 adds every other control the camera reports (Focus, Brightness, Contrast,
   Saturation, Sharpness, Gain, Backlight and the rest, 24 rows at most). **Microphone (0.4.0)**: level meter, input level, soft gain, mute, low cut and
   limiter, and a meter and a mute on the recording screen.
-- **Scenes**: list, play, review, rename, lock, convert, delete, copy to a USB drive.
+- **Scenes**: list, play, review, edit, merge, rename, lock, convert, delete, copy to a USB drive.
+- **Edit and Merge (0.8.0)**: Edit cuts a movie into pieces and trims its start and end; Merge joins movies recorded the same way (format,
+  size, frame rate, sound) into one new scene, in the order you pick them. Both copy the frames without re-encoding, keep the originals
+  unless you choose Replace original or Delete originals (each asks once more; a locked scene always stays), go on while VHS is hidden, and
+  an edit or a merge cut short by a crash or a power loss is finished or undone at the next start.
 - **Convert queue (0.5.0)**: a movie scene becomes a smaller H.264 file (H.265 or AV1 on a Pi 5 class board) in the background, one job at a time, paused by a
   recording, by heat and, if you ask, by the battery; the original stays unless you choose Replace original. The Pi 4B offers 720p and 1080p (hardware encoder, about 0.4 and 0.7 minutes of work
   per minute of video, measured), the Zero 2 W and Pi 3A+ also 640x480, the Pi 5 class 1080p and 720p plus H.265 and AV1 when FFmpeg has them; never larger than the scene. **Esc at the top page while a conversion goes asks first**
@@ -58,12 +63,14 @@ Settings, portrait 480x640.
   `ffmpeg -i scene.mkv -c:v libx264 -crf 23 -c:a copy scene-h264.mp4` (tested on a scene of VHS; use the name and extension of your file).
 - **Time-lapse (0.6.0)**: a third mode beside Photo and Video. One camera JPEG every 1 s to 30 min, by hand or for a time
   or a number of frames, copied into a 30 fps MJPEG movie (nothing decoded) that Scenes marks TIME-LAPSE; from a 30 s interval
-  the camera sleeps between shots. Needs a camera that sends MJPEG; VHS must stay in front (the screen stays on).
+  the camera sleeps between shots. Needs a camera that sends MJPEG; VHS must stay in front. 0.8.0: **Screen off during the run** (a
+  set-up switch, where the launcher can switch the screen off) darkens the screen during a run every 30 s or more; a touch or a key lights it.
+- **The mode is remembered (0.8.0)**: VHS opens in the mode you used last (Photo, Video or Time-lapse); a time-lapse never starts by itself.
 - **Private**: no network code. The camera and microphone are open only while needed.
 
 ## Install
 
-Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.6.0_arm64.deb` (amd64: `vhs_0.6.0_amd64.deb`;
+Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.8.0_arm64.deb` (amd64: `vhs_0.8.0_amd64.deb`;
 apt installs the dependencies), `sudo dpkg -r vhs` to remove it. Your user needs the `video` group. Copy and paste need
 launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
 
@@ -76,7 +83,7 @@ launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
 | Photo / Video / Time-lapse (0.6.0) | Tab | the mode button (Square screens: Photo, Video, Time-lapse) |
 | Time-lapse: start / stop (0.6.0) | Space; R stops too (it asks nothing) | the shutter, the red button |
 | Time-lapse: an extra picture while it runs (it counts as a frame) | | Shot now |
-| Time-lapse: Interval, Stop after, Lock exposure and colour, Keep the single pictures | S in Time-lapse mode; Up / Down, Enter (flips a switch), Esc | Set up, or Settings > Time-lapse |
+| Time-lapse: Interval, Stop after, Lock exposure and colour, Keep the single pictures, Screen off during the run (0.8.0) | S in Time-lapse mode; Up / Down, Enter (flips a switch), Esc | Set up, or Settings > Time-lapse |
 | Time-lapse: leave during a run | Esc asks "Stop the time-lapse and save it?": Enter or Esc = Keep going, Right then Enter = Stop and save (VHS quits) | Keep going / Stop and save |
 | "Time-lapse saved": close, or play the movie | Enter or Esc = OK, Left / Right / Tab move the ring | OK / Play |
 | Next camera | C | the camera chip |
@@ -88,6 +95,8 @@ launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
 | Microphone (Settings > Microphone): level, gain, switches | Left / Right step, Enter flips a switch | the minus and plus buttons, the switch rows |
 | Scenes: options of a row | Ctrl+O | hold the row 1.5 s |
 | Scenes: convert the selected movie (0.5.0; Capture's C is the next camera) | C (or Convert in the options sheet) | Convert in the options sheet |
+| Scenes and Playback: edit the movie (0.8.0) | T (or Edit in the options sheet); on the Edit page Left / Right a frame, I / O Start / End, Enter Split, S Save, Esc back ([all keys](docs/USER-GUIDE.md#edit-the-options-sheets-edit-key-t-080)) | Edit in the options sheet |
+| Scenes: merge movies (0.8.0) | M (or Merge in the options sheet); Enter or Space picks or drops a movie, M Merge, Esc Cancel ([all keys](docs/USER-GUIDE.md#merge-the-options-sheets-merge-key-m-080)) | one tap picks or drops a movie; Cancel / Merge in the strip |
 | Convert page: pick a target, Speed, Original, start | Up / Down move (the last stop is the Convert button), Left / Right change a Speed or Original chip, Enter picks a row, presses a chip or Convert, Esc back | a tap on a row, a chip or Convert |
 | Queue page (the pinned "Convert queue" row of Scenes): open a job, pause or resume it, cancel it | Up / Down, Enter (opens the job's sheet; on Pause all it pauses or resumes every job), P or R pause / resume the selected job, Del cancels it (a running job asks first: Y cancels, Enter or Esc keeps) | tap selects, a second tap opens the job's sheet |
 | Playback: pause, seek | Space, Left / Right (Shift: 30 s) | Pause / Play, the seek bar |
@@ -121,8 +130,15 @@ launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
 - **Time-lapse and the other camera controls (0.6.0)**: the board test of the draft.1 package passed on one Pi 4B (seveninch, 2026-12-13;
   protocol B99 to B112 in [BOARD-TESTS](tests/BOARD-TESTS.md)); the two fixes made after it (the number of a greyed Gain, the space estimate)
   are tested on the PC. Lock exposure and colour turns the camera's automatics off after the first picture (a camera may jump to an older
-  value). A run goes on only while VHS is in front: hiding or closing VHS ends the run and makes the movie. The mode (Photo, Video,
-  Time-lapse) is not remembered when VHS starts again (a follow-up).
+  value). A run goes on only while VHS is in front: hiding or closing VHS ends the run and makes the movie.
+- **0.8.0: the remembered mode, Screen off, Edit and Merge.** The remembered mode passed its board test B113 on seveninch (2026-12-13,
+  with the 0.6.1~draft.1 package; by the mode button, Tab not tested). Screen off during the run was board-tested on seveninch (B114 to
+  B121) with one defect, a key right after the screen went off could leave it dark; fixed, PC-tested only; B120 needs a board
+  without `screen`. **Edit and Merge** passed their board tests B122 to B131 on seveninch with the C270 (2026-12-14, the 0.8.0~draft.1 package); not
+  tested there: the clap's sound sync, the refusal of a 1080p scene and a disk that fills during a save. Limits: an H.264
+  scene is cut at its key frames (about every second); H.265, AV1 and `.mov` scenes cannot be edited or merged; a middle piece cannot be
+  dropped in one save (split around it, save, delete that piece); only scenes of the same format, size, frame rate and sound merge; with
+  Split long scenes Off, a merge over 4 GiB on a FAT card or drive is not refused beforehand (it fails at 4 GiB and keeps nothing).
 - A camera that sends YUYV only gives a live view and nothing else. Raspberry Pi CSI cameras are not listed.
 - On the Pi 3A+ and Zero 2 W, moving the FineCam's switch needs a replug or a restart.
 - Several board tests have not been run ([status](docs/USER-GUIDE.md#requirements)).

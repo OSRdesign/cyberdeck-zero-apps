@@ -42,6 +42,12 @@ stage() {
 cross() {
     st="$CDK_BUILD/stage-cross-$arch/vhs"
     stage "$st" 0
+    # no build path in the binary (`strings -a`): the home folder (the launcher trees, LAUNCHER_SRC, CDK_BUILD) to /build
+    # and the checkouts' folder to /src, added to the caller's CONFIG_TOOLCHAIN_FLAGS (0.6.0 relied on the caller for it)
+    src=$(cd "$here/../../.." && pwd)
+    CONFIG_TOOLCHAIN_FLAGS="${CONFIG_TOOLCHAIN_FLAGS:+$CONFIG_TOOLCHAIN_FLAGS }-ffile-prefix-map=$HOME=/build \
+-fdebug-prefix-map=$HOME=/build -ffile-prefix-map=$src=/src -fdebug-prefix-map=$src=/src"
+    export CONFIG_TOOLCHAIN_FLAGS
     bash "$here/../_common/build_app.sh" --name Vhs "$st" cross "$@"
     root=root
     [ "$arch" = amd64 ] && root=root.amd64

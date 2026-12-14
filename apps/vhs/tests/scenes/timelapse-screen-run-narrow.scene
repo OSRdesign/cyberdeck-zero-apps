@@ -1,0 +1,54 @@
+# VHS 0.7.0: Screen off during the run (owner, 2026-12-13; the Controller's rules in docs/decisions.md). A run every 30 s with the switch
+# On, on a board whose launcher offers `screen` (VHS_FAKE_SCREEN=ok: the fake launcher answers ok): the running note's last sentence says
+# "Screen off in N s. A touch or a key wakes it." (the Square class: "Screen off in N s" on the status line); 10 s after the last touch or
+# key the screen goes off and the black cover lies over everything (the one-pixel label "screen off" says so to the harness). A finger
+# on "Shot now" wakes it and presses nothing: the cover stays until the finger lifts (still 1 frame); the count starts again.
+title VHS 0.7.0 Screen off during the run at 320x480 (the zero8 upright, 6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720,timelapse_interval_s=30,timelapse_screen_off=1
+env VHS_FAKE_FREE_MB 8000
+env VHS_FAKE_SCREEN ok
+
+wait 1800
+key tab
+key tab
+wait 1500
+key space
+wait 3000
+shot 01-armed
+expect textpart "TIME-LAPSE 00:00:0"
+expect text "1 frame"
+expect textpart "Screen off in "
+@640x480,800x480,480x800,480x640,480x320,320x480 expect textpart "A touch or a key wakes it."
+@640x480,800x480,480x800,480x640,480x320,320x480 expect notextpart "The last picture is not shown"
+expect notext "screen off"
+wait 8500
+shot 02-off
+expect text "screen off"
+# a finger where "Shot now" is: the light comes back at the press, the cover stays until the finger lifts, nothing is pressed
+press "Shot now"
+wait 400
+shot 03-finger-down
+expect text "screen off"
+release
+wait 700
+shot 04-woken
+expect notext "screen off"
+expect text "1 frame"
+expect text "Shot now"
+expect textpart "Screen off in "
+# Esc asks first (the screen stays on while the question shows); Stop and save ends the run, the light is on, VHS quits
+key esc
+wait 700
+shot 06-ask
+expect text "Stop the time-lapse and save it?"
+expect notextpart "Screen off in"
+tap "Stop and save"
+wait 2500
+expect quit

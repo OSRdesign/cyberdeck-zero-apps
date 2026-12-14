@@ -1,0 +1,51 @@
+# VHS 0.8.0 (E9; canvas G): Replace original asks once more: "Replace the original?", Cancel focused; Esc goes back to the box.
+title VHS 0.8.0 the Replace confirmation at 320x480 (6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+key t
+wait 2500
+key shift+right
+key shift+right
+key shift+right
+wait 500
+key enter
+wait 400
+key shift+right
+key shift+right
+key shift+right
+wait 500
+key enter
+wait 400
+key shift+right
+key shift+right
+wait 500
+key o
+wait 400
+key left
+wait 900
+key s
+wait 900
+key down
+wait 500
+key enter
+wait 900
+shot 01-replace-confirm
+expect text "Replace the original?"
+expect textpart "cannot be undone"
+expect text "Cancel"
+expect text "Replace original"
+key esc
+wait 900
+shot 02-back-to-the-box
+expect text "Save as new files"

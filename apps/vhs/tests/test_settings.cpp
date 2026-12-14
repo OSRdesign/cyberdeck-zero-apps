@@ -195,12 +195,50 @@ void codecs_and_ram()
     rm_tree(root);
 }
 
+/* 0.7.0: the capture mode last used (state, not a Settings row): "video" | "timelapse", absent for Photo; an older file (no key) and an
+ * unknown value are Photo; other keys are kept */
+void capture_mode_key()
+{
+    Settings s;
+    CHECK(settings_from_json("{\"folder\":\"~/VHS\"}", s, nullptr)); /* a file of 0.6.0 */
+    CHECK(s.capture_mode.empty());
+    CHECK(settings_to_json(s, nullptr).find("capture_mode") == std::string::npos);
+    CHECK(settings_from_json("{\"capture_mode\":\"timelapse\"}", s, nullptr));
+    CHECK_EQ(s.capture_mode, std::string("timelapse"));
+    CHECK(settings_from_json("{\"capture_mode\":\"video\"}", s, nullptr));
+    CHECK_EQ(s.capture_mode, std::string("video"));
+    for (const char *bad : {"{\"capture_mode\":\"panorama\"}", "{\"capture_mode\":\"photo\"}", "{\"capture_mode\":\"Video\"}",
+                            "{\"capture_mode\":2}", "{\"capture_mode\":null}"}) {
+        CHECK(settings_from_json(bad, s, nullptr));
+        CHECK(s.capture_mode.empty());
+    }
+    Settings a;
+    a.capture_mode = "timelapse";
+    json::Value raw;
+    CHECK(settings_from_json("{\"zz_future\":7}", s, &raw));
+    const std::string text = settings_to_json(a, &raw);
+    CHECK(text.find("\"capture_mode\":\"timelapse\"") != std::string::npos || text.find("\"capture_mode\": \"timelapse\"") != std::string::npos);
+    CHECK(text.find("zz_future") != std::string::npos);
+    Settings b;
+    CHECK(settings_from_json(text, b, nullptr));
+    CHECK(a == b);
+    b.capture_mode = "";
+    CHECK(a != b);
+    CHECK(settings_to_json(b, nullptr).find("capture_mode") == std::string::npos); /* Photo: not written */
+    Settings o;
+    apply_settings_overrides(o, "capture_mode=timelapse");
+    CHECK_EQ(o.capture_mode, std::string("timelapse"));
+    apply_settings_overrides(o, "capture_mode=bogus");
+    CHECK(o.capture_mode.empty());
+}
+
 } // namespace
 
 void test_settings()
 {
     defaults_and_clamps();
     store();
+    capture_mode_key();
     notices();
     undervolt();
     codecs_and_ram();

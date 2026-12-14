@@ -1,0 +1,32 @@
+# VHS 0.8.0 (E10; canvas K): the merge box with a locked scene chosen ("Stopwatch test", the demo folder's locked one): Delete
+# originals says "Asks once more. 1 locked scene stays." (Down twice from scene_011: scene_008, then Stopwatch test).
+title VHS 0.8.0 the merge box with a locked scene, at 320x480 (6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+key down
+key down
+wait 300
+key m
+wait 2500
+key down
+key down
+wait 200
+key enter
+wait 700
+shot 01-picked-locked
+key m
+wait 900
+shot 02-box-locked
+expect text "Merge 2 scenes"
+expect textpart "1 locked scene stays."

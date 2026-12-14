@@ -1,0 +1,57 @@
+# VHS 0.8.0 (E8 / E9; canvas I): Esc with marks asks "Leave without saving?" (Keep editing focused); Esc keeps editing; Esc, Right,
+# Enter leaves: back to the Scenes list.
+title VHS 0.8.0 the leave question at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+key t
+wait 2500
+key shift+right
+key shift+right
+key shift+right
+wait 500
+key enter
+wait 400
+key shift+right
+key shift+right
+key shift+right
+wait 500
+key enter
+wait 400
+key shift+right
+key shift+right
+wait 500
+key o
+wait 400
+key left
+wait 900
+key esc
+wait 900
+shot 01-leave-question
+expect text "Leave without saving?"
+expect textpart "were not saved."
+expect text "Keep editing"
+expect text "Leave"
+key esc
+wait 900
+shot 02-kept
+expect notext "Leave without saving?"
+expect textpart "3 pieces"
+key esc
+wait 900
+key right
+wait 300
+key enter
+wait 2000
+shot 03-left
+expect text "Sunset"

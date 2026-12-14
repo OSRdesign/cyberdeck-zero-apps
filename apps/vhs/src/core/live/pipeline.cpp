@@ -196,6 +196,7 @@ void Pipeline::decode_loop()
     while (!stop_) {
         if (!frames_.wait_take(100)) continue;
         if (stop_) break;
+        if (paused_.load()) continue; /* 0.7.0: the screen is off: the frame is dropped undecoded */
         decode_one(frames_.front(), dec.get(), scratch);
     }
 }

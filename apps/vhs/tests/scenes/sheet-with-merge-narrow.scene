@@ -1,0 +1,39 @@
+# VHS 0.8.0 (E10; the owner's canvas M): a movie's options sheet has eight rows: Play, Edit (T), Merge (M), Rename, Lock,
+# Convert, Copy to a USB drive, Delete; where they do not all fit the rows scroll (Down walks to Delete). M in the sheet opens merge mode.
+title VHS 0.8.0 the options sheet with Edit and Merge, at 320x480 (6.67 px/mm)
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+hold "Sunset" 1700
+wait 400
+shot 01-sheet
+expect text "Play"
+expect text "Edit"
+expect text "Merge"
+expect text "M"
+expect text "T"
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 400
+shot 02-last-row
+expect text "Delete"
+key m
+wait 2500
+shot 03-merge-mode
+expect text "Cancel"
+expect textpart "1 scene"

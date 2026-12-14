@@ -2,6 +2,49 @@
 
 Version history, newest first. [Back to the README](../README.md).
 
+- **0.8.0** (2026-12-14; Edit and Merge (report 065 of the launcher repo), Screen off during the run and the remembered capture mode. There
+  is no separate 0.7.0: the unpublished 0.7.0~draft.1 (the mode drafted as 0.6.1~draft.1) is part of this release, below. The board-test
+  status of each part is in its paragraph. The cross build now maps the build paths out itself (`build.sh`): the 0.8.0~draft.1 binary held
+  six header paths of the build box):
+  **Edit and Merge**: the pure plan (marks, pieces, the join rule, `-cutN` names) and the muxer's copy mode (no re-encoding), the cut and join
+  engines, the commit and its recovery at start (an edit or a merge cut short by a crash or a power loss is finished or undone at the next
+  start), unit-tested on a PC. **The Edit page and its dialogs** (E8 / E9): T on a movie row or Playback, or the options
+  sheet's new Edit row, opens Edit (picture, seek bar with the kept range and the splits, steps, Start / Split / End, the pieces, Save);
+  the save box (new files or Replace original), the Replace confirmation, the save's progress (it goes on while VHS is hidden) and the
+  leave question. The Edit section of the user guide has the keys. **Merge mode** (E10): M on a movie row or the
+  options sheet's new Merge row opens merge mode on the Scenes list (movies only): one tap picks or drops a scene, numbered in the order
+  picked; a scene that cannot join is dimmed with "Not available: <reason>" (a tap repeats it); the strip shows the total with Cancel and
+  Merge (dimmed under two scenes). Merge opens a box with the new scene's name, length and size and Keep originals / Delete originals
+  (asks once more; locked scenes always stay); the merge's progress and its toast; the new scene is selected after it. The movie's options
+  sheet now has eight rows (Play, Edit, Merge, Rename, Lock, Convert, Copy, Delete; it scrolls where they do not fit). The Merge section of
+  the user guide has the keys. Limits: H.264 cuts snap to key frames; H.265, AV1 and `.mov` are refused; no dropping of a middle piece; a
+  merge over 4 GiB with Split long scenes Off on a FAT folder is not refused beforehand (it fails and keeps nothing). Board tests B122 to B131
+  passed on seveninch with the C270, 2026-12-14, with the 0.8.0~draft.1 package (not tested there: the clap's sound sync, the 1080p merge
+  refusal, a disk that fills during a save; observations in tests/BOARD-TESTS.md).
+  **From 0.7.0~draft.1** (Screen off board-tested on seveninch with one defect, fixed after it and PC-tested only; the
+  remembered mode's board test B113 passed on seveninch with the 0.6.1~draft.1 package): **Screen off during the run** and **the mode is remembered.**
+  **Screen off during the run** (the owner's decisions of 2026-12-13; the Controller's rules in docs/decisions.md "Screen off during the run (0.7.0)"):
+  the time-lapse set-up page has a fifth row, a switch (Off first, one tap flips it), stored as `timelapse_screen_off` in `settings.json` (written
+  only when On). When it is On, a run every 30 s or more in front asks the launcher to switch the screen off (`screen off`, APP-CONTRACT 14) 10 s
+  after the last touch or key; the running note says "Screen off in N s. A touch or a key wakes it." meanwhile (the Square class: "Screen off in
+  N s" on the status line). While it is off a black cover lies over the page, nothing is drawn and the preview is not decoded (the camera and the
+  shots go on as before; no light for a shot). A touch lights it and presses nothing (the cover stays until the finger lifts); a key lights it
+  and does nothing else, except the volume, mute and media keys, which also go on to the launcher. The light comes back at once when the run
+  ends (any end), when a notice or a dialog must show, and when VHS leaves the front; the launcher lights it on a hide, an exit or a crash. Under
+  30 s the row is dimmed with "Works from 30 s intervals."; on a board whose launcher does not offer `screen` the row is not there. A refused
+  request shows "Screen off is not available." and the screen stays on for the rest of that run. Scenes' hook `VHS_FAKE_SCREEN` (docs/DEVELOPMENT.md).
+  **Fixed after the board test** (seveninch, 2026-12-13; PC-tested only): a key or a touch within about 100 ms of the `off` request left the
+  screen dark (`on` refused). The requests are now strictly one at a time with the newest wish sent after the reply in flight, a refused `on`
+  is tried again for about 2 s, the cover stays until the light is confirmed, and if it never is the page shows anyway and the next touch or
+  key asks again.
+  **The mode is remembered** (drafted as 0.6.1~draft.1): VHS opens in the capture mode you used last
+  (Photo, Video or Time-lapse; 0.6.0's known limit). The mode is stored silently when you change it (Tab, the mode button) in `settings.json` as
+  `capture_mode` (state, no Settings row; a file of 0.6.0 or an unknown value is Photo). Opening in Time-lapse only selects the mode, nothing starts.
+  No camera at start, or a camera that cannot record in the mode (YUYV only), opens in Photo without a toast, and the file keeps the stored mode.
+  A time-lapse run and its saving leave the stored mode alone (the mode cannot change meanwhile). Board test B113 passed on seveninch, 2026-12-13
+  (0.6.1~draft.1: the three modes restored after quit and reopen, nothing started, `capture_mode` removed on Photo; by the mode button, Tab not tested;
+  the no-camera fallback not testable there, covered by the unit tests). Decisions: docs/decisions.md "Remembered capture mode (0.7.0)".
+
 - **0.6.0** (2026-12-13; P3b and P3c of report 062: time-lapse and more camera controls; design from the owner's canvas "VHS 0.6.0: time-lapse and camera controls",
   boards A to J, and the owner's decisions of 2026-12-13; the board test of the draft.1 package passed on one Pi 4B, seveninch, 2026-12-13; see docs/decisions.md "P3b"):
   **Time-lapse** is a third mode (Tab: Photo, Video, Time-lapse).

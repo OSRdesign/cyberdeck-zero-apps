@@ -15,6 +15,7 @@
 
 #include "lvgl/lvgl.h"
 
+#include <cstdint>
 #include <functional>
 
 namespace vhs {
@@ -33,6 +34,11 @@ struct DialogTexts {
     const char *second = kBehindSwitch;
 };
 
+/* 0.8.0 (E9): the Edit page's dialogs take the owner's canvas F to I: a near-black box with a 1 px border, the title amber, the
+ * buttons with rounded corners at the box's right (as wide as their words), the second blue (#4c8dff), the focus ring a blue
+ * outline; the same structure, keys and stacking rule. The default look is the one above, unchanged. */
+enum class DialogLook { Behind, Edit };
+
 /* 0.5.0 (P3a): the same two-button question also asks "A conversion is running." (Keep going / Stop) and "Leaving VHS pauses the
  * conversion." (Stay / Leave) when Esc would end VHS with the queue active (vhs_app.cpp ask_leave); set_texts() words it. */
 class BehindDialog {
@@ -41,7 +47,17 @@ public:
      * group: the app's input group (null: none): while the question shows it holds the focus, so the key that answers it
      * (Enter) does not also press the shutter under it */
     BehindDialog(lv_obj_t *root, int w, int h, double u, int target, lv_group_t *group, std::function<void()> cancel,
-                 std::function<void()> do_switch, const DialogTexts &texts = DialogTexts());
+                 std::function<void()> do_switch, const DialogTexts &texts = DialogTexts(), DialogLook look = DialogLook::Behind);
+    /* 0.8.0 (E9): a part between the text and the buttons (the save box's choices, the progress bar): its children are the
+     * caller's; shown once asked for. relayout() re-centres the box after a change of its height. */
+    lv_obj_t *extra();
+    void relayout();
+    int inner_width() const { return inner_; }
+    /* one button (the progress dialog's Cancel); the second dimmed (D-81: it takes the tap, the caller says why) */
+    void set_single(bool one);
+    void set_second_dimmed(bool dim);
+    void set_focus(int i); /* after show(): the ring on button i (-1: none, the save box's choice has the ring) */
+    lv_obj_t *box() const { return box_; }
     ~BehindDialog();
     BehindDialog(const BehindDialog &) = delete;
     BehindDialog &operator=(const BehindDialog &) = delete;
@@ -75,6 +91,13 @@ private:
     lv_obj_t *row_ = nullptr;
     int btn_h_ = 44, btn_px_ = 17, inner_ = 200, gap_ = 12;
     bool stacked_ = false;
+    /* 0.8.0 (E9) */
+    DialogLook look_ = DialogLook::Behind;
+    lv_obj_t *extra_ = nullptr;
+    bool single_ = false, dimmed_ = false;
+    int btn_pad_ = 24;     /* the Edit look: a button's words this far from its sides */
+    int ring_room_ = 0;    /* the Edit look: the room the focus ring takes around the buttons (the row's padding) */
+    std::uint32_t base(int i) const;
 };
 
 } // namespace ui

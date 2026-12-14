@@ -37,7 +37,7 @@ struct PageRow {
     std::string id;       /* the app's own key, given back to act() */
     std::string label;    /* a Section's title is drawn upper case and grey */
     std::string value;    /* Item: grey, right, before the mark; Radio: the trailing text ("16 kHz"); Stepper: between its two buttons */
-    std::string detail;   /* Radio: the grey line under the name */
+    std::string detail;   /* Radio: the grey line under the name; 0.7.0: Switch too (under the label) */
     Mark mark = Chevron;  /* Item */
     bool chosen = false;  /* Radio: the gold dot */
     bool is_default = false; /* Radio: the gold "Default" mark after the name */

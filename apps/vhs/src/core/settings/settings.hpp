@@ -39,6 +39,10 @@
  *   timelapse_lock         0.6.0: Time-lapse > Lock exposure and colour (after the first frame); absent = false
  *   timelapse_keep         0.6.0: Time-lapse > Keep the single pictures; absent = false
  *   (the 0.6.0 keys are written only when they differ from their default, as the 0.4.0 and 0.5.0 ones)
+ *   capture_mode           0.7.0 (state, no Settings row): the capture mode last chosen, "video" | "timelapse"; written when the user
+ *                          changes the mode, absent for Photo; absent or unknown = Photo
+ *   timelapse_screen_off   0.7.0: Time-lapse > Screen off during the run (core/screen/screen_off.hpp); written only when true;
+ *                          absent = false
  *
  * M1 reads every key and writes camera_id; the Settings page (M6) writes the others. LVGL-free.
  */
@@ -84,6 +88,8 @@ struct Settings {
     std::string timelapse_stop = "hand"; /* 0.6.0: Time-lapse > Stop after ("hand", "10min" ... "1000frames") */
     bool timelapse_lock = false;      /* 0.6.0: Time-lapse > Lock exposure and colour */
     bool timelapse_keep = false;      /* 0.6.0: Time-lapse > Keep the single pictures */
+    std::string capture_mode;         /* 0.7.0: the mode last chosen, "" (Photo), "video", "timelapse" (capture_mode_valid) */
+    bool timelapse_screen_off = false; /* 0.7.0: Time-lapse > Screen off during the run */
     int mic_gain_db = 0;      /* 0.4.0 */
     bool mic_mute = false;
     bool mic_low_cut = false;
@@ -102,6 +108,11 @@ struct Settings {
     bool operator==(const Settings &o) const;
     bool operator!=(const Settings &o) const { return !(*this == o); }
 };
+
+/* 0.7.0: the stored capture mode's words ("video", "timelapse"); anything else (Photo's "", "photo", unknown) is Photo, stored as "". */
+constexpr const char *kCaptureModeVideo = "video";
+constexpr const char *kCaptureModeTimelapse = "timelapse";
+std::string capture_mode_valid(const std::string &v);
 
 /* The prefix rule (brief 8, Cassette's). */
 bool valid_prefix(const std::string &p);

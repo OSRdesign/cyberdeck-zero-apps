@@ -25,7 +25,14 @@ bool Settings::operator==(const Settings &o) const
            mic_gain_db == o.mic_gain_db && mic_mute == o.mic_mute && mic_low_cut == o.mic_low_cut && mic_limiter == o.mic_limiter &&
            mic_levels == o.mic_levels && convert_to == o.convert_to && convert_only_charging == o.convert_only_charging &&
            convert_note_seen == o.convert_note_seen && timelapse_interval_s == o.timelapse_interval_s &&
-           timelapse_stop == o.timelapse_stop && timelapse_lock == o.timelapse_lock && timelapse_keep == o.timelapse_keep;
+           timelapse_stop == o.timelapse_stop && timelapse_lock == o.timelapse_lock && timelapse_keep == o.timelapse_keep &&
+           capture_mode == o.capture_mode && timelapse_screen_off == o.timelapse_screen_off;
+}
+
+std::string capture_mode_valid(const std::string &v)
+{
+    if (v == kCaptureModeVideo || v == kCaptureModeTimelapse) return v;
+    return std::string();
 }
 
 const Settings::CameraSizes *Settings::sizes_of(const std::string &key) const
@@ -129,6 +136,8 @@ void apply_settings_overrides(Settings &s, const std::string &list)
             else if (k == "timelapse_stop") s.timelapse_stop = tl_stop_valid(v) ? v : std::string(kTlStopHand);
             else if (k == "timelapse_lock") s.timelapse_lock = v == "true" || v == "1";
             else if (k == "timelapse_keep") s.timelapse_keep = v == "true" || v == "1";
+            else if (k == "capture_mode") s.capture_mode = capture_mode_valid(v); /* 0.7.0: a start in that mode (the scenes) */
+            else if (k == "timelapse_screen_off") s.timelapse_screen_off = v == "true" || v == "1"; /* 0.7.0 */
             else if (k == "camera_id") s.camera_id = v;       /* 0.1.2 (the scenes: a camera that is not plugged in) */
             else if (k == "camera_name") s.camera_name = v;
         }
@@ -187,6 +196,12 @@ std::string settings_to_json(const Settings &s, const json::Value *keep)
     else v.erase("timelapse_lock");
     if (s.timelapse_keep) v.set("timelapse_keep", json::Value::boolean(true));
     else v.erase("timelapse_keep");
+    /* 0.7.0: Screen off during the run, only when On */
+    if (s.timelapse_screen_off) v.set("timelapse_screen_off", json::Value::boolean(true));
+    else v.erase("timelapse_screen_off");
+    /* 0.7.0: the capture mode last chosen (state, no row): only Video and Time-lapse are written */
+    if (!capture_mode_valid(s.capture_mode).empty()) v.set("capture_mode", json::Value::string(s.capture_mode));
+    else v.erase("capture_mode");
     if (s.mic_gain_db != 0) v.set("mic_gain_db", json::Value::number(s.mic_gain_db));
     else v.erase("mic_gain_db");
     if (s.mic_mute) v.set("mic_mute", json::Value::boolean(true));
@@ -269,6 +284,8 @@ bool settings_from_json(const std::string &text, Settings &out, json::Value *raw
     if (str("timelapse_stop", s)) out.timelapse_stop = tl_stop_valid(s) ? s : std::string(kTlStopHand);
     if (const json::Value *x = v.get("timelapse_lock"); x && x->type == json::Value::Bool) out.timelapse_lock = x->b;
     if (const json::Value *x = v.get("timelapse_keep"); x && x->type == json::Value::Bool) out.timelapse_keep = x->b;
+    if (str("capture_mode", s)) out.capture_mode = capture_mode_valid(s); /* 0.7.0: unknown = Photo */
+    if (const json::Value *x = v.get("timelapse_screen_off"); x && x->type == json::Value::Bool) out.timelapse_screen_off = x->b; /* 0.7.0 */
     num("mic_gain_db", 0, 24, out.mic_gain_db);
     if (const json::Value *x = v.get("mic_mute"); x && x->type == json::Value::Bool) out.mic_mute = x->b;
     if (const json::Value *x = v.get("mic_low_cut"); x && x->type == json::Value::Bool) out.mic_low_cut = x->b;

@@ -1,0 +1,38 @@
+# VHS 0.8.0 (E9; canvas F, D-81): the save box of a locked scene (the demo folder's "Stopwatch test", 15 frames): Replace original
+# dimmed, its line "The scene is locked."
+title VHS 0.8.0 the save box, a locked scene, at 480x320 (6.3 px/mm)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+
+wait 3500
+tap "Scenes"
+wait 3000
+tap "Movies"
+wait 500
+key down
+key down
+key down
+key down
+wait 600
+key t
+wait 2500
+shot 01-locked-scene
+key right
+key right
+key right
+key right
+key right
+wait 600
+key o
+wait 600
+key s
+wait 900
+shot 02-save-box-locked
+expect textpart "The scene is locked."

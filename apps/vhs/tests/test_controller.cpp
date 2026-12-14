@@ -179,6 +179,130 @@ void yuyv_camera()
     ctl.stop();
 }
 
+std::string read_text(const std::string &path)
+{
+    std::ifstream f(path);
+    return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+}
+
+/* 0.7.0: the capture mode last used is stored (settings.json "capture_mode") when the user changes it and restored at the next start;
+ * Time-lapse only selects the mode; an unknown value is Photo; no camera, or a camera that cannot record in the mode, gives Photo
+ * without a toast and without touching the file */
+void remembers_mode()
+{
+    const std::string dir = make_temp_dir("mode");
+    const std::string sp = dir + "/settings.json";
+    ControllerConfig c = fake_config();
+    c.persist = true;
+    c.settings_path = sp;
+    c.soc_override = "bcm2837";
+    c.folder = dir + "/folder";
+    write_file(sp, R"({"format":"mjpeg:1280x720"})"); /* a file of 0.6.0: no capture_mode */
+    {
+        Controller ctl(c); /* Photo */
+        CHECK(ctl.capture_mode() == CaptureMode::Photo);
+        ctl.start();
+        CHECK(step_until(ctl, 3000, [](const Snapshot &x) { return x.state == CamState::Streaming; }));
+        ctl.toggle_capture_mode();
+        CHECK(read_text(sp).find("\"video\"") != std::string::npos);
+        ctl.toggle_capture_mode();
+        CHECK(read_text(sp).find("\"timelapse\"") != std::string::npos);
+        ctl.stop();
+    }
+    {
+        Controller ctl(c); /* restored: Time-lapse, the Time-lapse stream, nothing started, no toast */
+        CHECK(ctl.capture_mode() == CaptureMode::Timelapse);
+        ctl.start();
+        Snapshot s;
+        CHECK(step_until(ctl, 3000, [](const Snapshot &x) { return x.state == CamState::Streaming && x.mode.w == 1280; }, &s));
+        for (int i = 0; i < 4; ++i) s = ctl.step(mono_ms());
+        CHECK(s.capture_mode == CaptureMode::Timelapse);
+        CHECK(!s.tl_running && !ctl.timelapse_running());
+        CHECK(s.notice.text.empty());
+        CHECK_EQ(mode_arg(s.mode), std::string("MJPG:1280x720:30"));
+        ctl.toggle_capture_mode(); /* back to Photo: the key goes */
+        CHECK(ctl.capture_mode() == CaptureMode::Photo);
+        CHECK(read_text(sp).find("capture_mode") == std::string::npos);
+        ctl.stop();
+    }
+    {
+        write_file(sp, R"({"format":"mjpeg:1280x720","capture_mode":"video"})");
+        Controller ctl(c);
+        CHECK(ctl.capture_mode() == CaptureMode::Video);
+        ctl.start();
+        Snapshot s;
+        CHECK(step_until(ctl, 3000, [](const Snapshot &x) { return x.state == CamState::Streaming; }, &s));
+        CHECK(step_until(ctl, 3000, [](const Snapshot &x) { return mode_arg(x.mode) == "MJPG:1280x720:30"; }, &s)); /* the Video size */
+        CHECK(ctl.capture_mode() == CaptureMode::Video);
+        ctl.stop();
+    }
+    for (const char *bad : {R"({"capture_mode":"panorama"})", R"({"capture_mode":7})", "not json"}) {
+        write_file(sp, bad);
+        Controller ctl(c);
+        CHECK(ctl.capture_mode() == CaptureMode::Photo);
+    }
+    {
+        /* no camera: Photo, quietly; the file keeps Time-lapse for the next start */
+        write_file(sp, R"({"format":"mjpeg:1280x720","capture_mode":"timelapse","camera_id":"a108:2240:FAKE0001"})");
+        ControllerConfig n = c;
+        n.fake_script = "unplug@0";
+        Controller ctl(n);
+        CHECK(ctl.capture_mode() == CaptureMode::Timelapse);
+        ctl.start();
+        Snapshot s;
+        CHECK(step_until(ctl, 3000, [](const Snapshot &x) { return x.state == CamState::NoCamera; }, &s));
+        s = ctl.step(mono_ms());
+        CHECK(s.capture_mode == CaptureMode::Photo);
+        CHECK(ctl.capture_mode() == CaptureMode::Photo);
+        CHECK(s.notice.text.empty());
+        CHECK(read_text(sp).find("\"timelapse\"") != std::string::npos);
+        /* the camera comes: Photo stays (the user's next change is stored as usual) */
+        ctl.fake()->replug();
+        CHECK(step_until(ctl, 3000, [](const Snapshot &x) { return x.state == CamState::Streaming; }, &s));
+        CHECK(ctl.capture_mode() == CaptureMode::Photo);
+        ctl.stop();
+    }
+    for (const char *m : {"video", "timelapse"}) {
+        /* a camera without MJPEG cannot record or shoot a time-lapse: Photo, quietly, the file unchanged */
+        write_file(sp, std::string(R"({"format":"mjpeg:1280x720","capture_mode":")") + m + "\"}");
+        ControllerConfig y = c;
+        y.fake_opt.profile = FakeProfile::YuyvOnly;
+        Controller ctl(y);
+        ctl.start();
+        Snapshot s;
+        CHECK(step_until(ctl, 3000, [](const Snapshot &x) { return x.state == CamState::Streaming; }, &s));
+        s = ctl.step(mono_ms());
+        CHECK(ctl.capture_mode() == CaptureMode::Photo);
+        CHECK(s.notice.text.empty());
+        CHECK(read_text(sp).find(m) != std::string::npos);
+        ctl.stop();
+    }
+    {
+        /* the user changes the mode before the camera answers: the choice stands and is stored */
+        write_file(sp, R"({"format":"mjpeg:1280x720","capture_mode":"timelapse"})");
+        ControllerConfig n = c;
+        n.fake_script = "unplug@0";
+        Controller ctl(n);
+        ctl.toggle_capture_mode(); /* Time-lapse -> Photo */
+        ctl.toggle_capture_mode(); /* Photo -> Video */
+        ctl.start();
+        Snapshot s;
+        CHECK(step_until(ctl, 3000, [](const Snapshot &x) { return x.state == CamState::NoCamera; }, &s));
+        s = ctl.step(mono_ms());
+        CHECK(ctl.capture_mode() == CaptureMode::Video);
+        CHECK(read_text(sp).find("\"video\"") != std::string::npos);
+        ctl.stop();
+    }
+    {
+        /* the scenes' read-only store (VHS_SET): restored from the overrides, never written */
+        ControllerConfig o = fake_config();
+        o.settings_overrides = "capture_mode=timelapse";
+        Controller ctl(o);
+        CHECK(ctl.capture_mode() == CaptureMode::Timelapse);
+    }
+    rm_tree(dir);
+}
+
 } // namespace
 
 void test_controller()
@@ -188,4 +312,5 @@ void test_controller()
     standing_and_power();
     remembers_camera();
     yuyv_camera();
+    remembers_mode();
 }

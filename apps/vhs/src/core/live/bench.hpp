@@ -45,6 +45,7 @@ struct Options {
     std::string fake_camctl;     /* VHS_FAKE_CAMCTL=wb_auto=0,wb_k=3200 (scenes, 0.4.0): the first fake camera's saved controls */
     std::string fake_convert;    /* VHS_FAKE_CONVERT (scenes, 0.5.0): the convert queue's fakes (ControllerConfig::fake_convert) */
     int fake_tl_speed = 1;       /* VHS_FAKE_TIMELAPSE_SPEED (scenes, 0.6.0): the time-lapse's clock runs this many times faster */
+    std::string fake_screen;     /* VHS_FAKE_SCREEN (scenes, 0.7.0): ok | refused | none: a launcher that offers `screen` (ControllerConfig::fake_screen) */
     std::string fake_sysvol;     /* VHS_FAKE_SYSVOL=50@0,70@3000 (scenes, 0.3.0): the launcher's volume at each time (ms) after a movie opens */
     int fake_behind_ms = -1;     /* VHS_FAKE_BEHIND=ms (scenes): the "falling behind" question opens this long after REC (the watchdog is tested with a fake clock) */
     bool fake_hw = false;        /* VHS_FAKE_HW=1 (scenes): the fake camera's board has the hardware H.264 encoder */

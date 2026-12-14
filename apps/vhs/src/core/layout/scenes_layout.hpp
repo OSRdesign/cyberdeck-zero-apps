@@ -22,6 +22,7 @@ namespace vhs {
 
 /* the options sheet's rows: Play, Rename, Lock, Convert (0.5.0), Copy to a USB drive, Delete (Send to Notes hidden until it is built) */
 constexpr int kSheetRows = 6;
+constexpr int kSheetRowsMovie = 8; /* 0.8.0: a movie's sheet adds Edit and Merge after Play (the owner's canvas M order) */
 
 struct ScenesLayoutIn {
     CaptureLayoutIn base;
@@ -63,6 +64,9 @@ struct ScenesLayout {
     int sheet_row_y = 28, sheet_row_h = 31, sheet_label_x = 16, sheet_key_r = 16, sheet_label_px = 15, sheet_key_px = 13;
     int sheet_rows_h = 155;    /* the rows' box: all the rows, or what fits (it scrolls then) */
     Rect sheet_note;
+    /* 0.8.0 (E8, E10): a movie's sheet has two rows more, Edit and Merge (kSheetRowsMovie): its own box, rows and note place (the same rule) */
+    Rect sheet_movie, sheet_movie_note;
+    int sheet_movie_rows_h = 186;
     int sheet_note_px = 11;
 };
 

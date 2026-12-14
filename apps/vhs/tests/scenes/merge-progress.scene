@@ -1,0 +1,38 @@
+# VHS 0.8.0 (E10; canvas H's dialog, E9's): the merge's progress (written slowly: VHS_FAKE_EDIT_KBPS): "Merging", "Merging n of
+# 2", the bar, Cancel (focused); Esc cancels: merge mode is back with its picks.
+title VHS 0.8.0 the merge's progress at the main sizes (800x480, 640x480, 480x480, 720x720)
+sizes 800x480 640x480 480x480 720x720
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+env VHS_FAKE_EDIT_KBPS 40
+
+wait 3500
+tap "Scenes"
+wait 3000
+key down
+key down
+wait 300
+key m
+wait 2500
+key up
+wait 200
+key enter
+wait 700
+key m
+wait 900
+key enter
+wait 2500
+shot 01-progress
+expect text "Merging"
+expect textpart "You can leave VHS"
+expect text "Cancel"
+key esc
+wait 2500
+shot 02-cancelled
+expect notextpart "You can leave VHS"
+expect textpart "2 scenes - "

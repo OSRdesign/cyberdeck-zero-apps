@@ -1,0 +1,33 @@
+# VHS 0.7.0~draft.1 (drafted as 0.6.1): the mode last used is remembered (settings.json "capture_mode"; here VHS_SET, the fake camera's read-only store). VHS
+# reopens in Time-lapse: the ready look of timelapse-ready without pressing Tab, and nothing runs until Space (no run tag, no "Next shot").
+title VHS 0.7.0 reopening in Time-lapse (the mode last used)
+sizes 640x480 800x480 480x480 720x720 480x800 480x640
+# 640x480: the column's 69 px buttons, as timelapse-ready (accepted by the owner, rule R-4, 2026-12-13)
+allow-small
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720,capture_mode=timelapse
+env VHS_FAKE_FREE_MB 8000
+
+wait 2400
+shot 01-restored
+expect text "TIME-LAPSE"
+expect text "Set up"
+expect whole "Set up"
+expect whole "Scenes"
+expect whole "Settings"
+expect notext "Next shot"
+expect notext "Shot now"
+@640x480,800x480,480x800,480x640 expect text "Time-lapse"
+@640x480,800x480,480x800,480x640 expect textpart "Every 5 s until you stop. About 120 KB a frame: "
+@480x480,720x720 expect textpart "Time-lapse every 5 s"
+# Tab: Photo, as from a fresh Time-lapse
+key tab
+wait 800
+expect notext "Set up"
+expect notext "TIME-LAPSE"
+key esc
+expect quit

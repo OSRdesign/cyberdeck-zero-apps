@@ -1,0 +1,33 @@
+# VHS 0.8.0 (E10; canvas J): merge mode from an H.264 scene (the demo folder's "h264" set, 20 s to encode): Trip is dimmed with
+# "Not available: has sound", the MJPEG rows with "Not available: different format: MJPEG 720p" (Down twice from scene_011: scene_008,
+# H.264, then Stopwatch test, MJPEG); Enter on a dimmed row picks nothing and repeats the reason as a toast.
+title VHS 0.8.0 merge mode: rows that cannot join, at the main sizes (800x480, 640x480, 480x480, 720x720)
+sizes 800x480 640x480 480x480 720x720
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES h264
+
+wait 20000
+tap "Scenes"
+wait 3000
+key down
+key down
+wait 300
+key m
+wait 2500
+shot 01-reasons
+expect textpart "Not available: has sound"
+key down
+key down
+wait 500
+shot 02-dimmed-focused
+expect textpart "different format: MJPEG 720p"
+key enter
+wait 700
+shot 03-enter-dimmed
+expect textpart "Different format: MJPEG 720p"
+expect textpart "1 scene"

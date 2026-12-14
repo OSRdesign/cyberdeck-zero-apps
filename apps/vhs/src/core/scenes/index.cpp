@@ -180,7 +180,7 @@ std::string scene_meta_text(const SceneEntry &e, bool short_form, bool utc)
             s += " - " + e.meta.codec + " " + size; /* 0.2.0: the format on the portrait rows too ("MJPEG 720p", "H.264 720p") */
         }
     }
-    if (e.parsed && !e.sn.tag.empty()) s += " - Converted"; /* 0.5.0 */
+    if (e.parsed && !tag_codec(e.sn.tag).empty()) s += " - Converted"; /* 0.5.0 (0.8.0: a cut's "-cutN" alone is not a conversion) */
     if (e.repaired) s += " - repaired";
     if (e.damaged) s += " - damaged";
     if (short_form) {
@@ -304,6 +304,23 @@ void MetaCache::load(FileOps &ops, const std::string &path)
         it.meta.w = static_cast<int>(num("w", 0));
         it.meta.h = static_cast<int>(num("h", 0));
         if (const json::Value *c = o.get("codec"); c && c->type == json::Value::Str) it.meta.codec = c->s;
+        /* 0.8.0: the join facts, only when the entry has them (a 0.7.0 file has none: probed again when Merge needs them) */
+        if (const json::Value *jf = o.get("join"); jf && jf->is_obj()) {
+            auto jnum = [jf](const char *k) {
+                const json::Value *x = jf->get(k);
+                return x && x->type == json::Value::Num ? static_cast<int>(x->n) : 0;
+            };
+            auto jstr = [jf](const char *k) {
+                const json::Value *x = jf->get(k);
+                return x && x->type == json::Value::Str ? x->s : std::string();
+            };
+            it.meta.join_facts = true;
+            it.meta.sound_codec = jstr("sound");
+            it.meta.sound_rate = std::max(0, jnum("rate"));
+            it.meta.sound_channels = std::max(0, jnum("channels"));
+            it.meta.fps = std::max(0, jnum("fps"));
+            it.meta.extradata_hash = jstr("extradata");
+        }
         it.meta.ok = true;
         items_[kv.first] = it;
     }
@@ -346,6 +363,16 @@ int MetaCache::save(FileOps &ops)
         o.set("codec", json::Value::string(kv.second.meta.codec));
         o.set("w", json::Value::number(kv.second.meta.w));
         o.set("h", json::Value::number(kv.second.meta.h));
+        if (kv.second.meta.join_facts) { /* 0.8.0: one object an older VHS skips */
+            const SceneMeta &m = kv.second.meta;
+            json::Value jf = json::Value::object();
+            jf.set("sound", json::Value::string(m.sound_codec));
+            jf.set("rate", json::Value::number(m.sound_rate));
+            jf.set("channels", json::Value::number(m.sound_channels));
+            jf.set("fps", json::Value::number(m.fps));
+            jf.set("extradata", json::Value::string(m.extradata_hash));
+            o.set("join", jf);
+        }
         entries.set(kv.first, o);
     }
     root.set("entries", entries);

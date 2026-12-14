@@ -6,7 +6,8 @@
  *   list_scenes   every .mkv / .mp4 / .mov / .jpg / .jpeg of the folder (dot files skipped, foreign names too), newest
  *                 first (modification time, then number, then name), each auto-split part its own row, with its lock and
  *                 the journal's repaired / damaged mark
- *   MetaCache     ~/.cache/vhs/index.json: duration, codec, WxH by name + size + mtime (a changed file is probed again)
+ *   MetaCache     ~/.cache/vhs/index.json: duration, codec, WxH by name + size + mtime (a changed file is probed again);
+ *                 0.8.0: plus the join facts (sound, fps, extradata hash) once probed, under keys an older VHS ignores
  *   probe_*       a movie's header through libavformat (no decoding); a photo's SOF
  *   texts         the row's label (Cassette's label rule: the stem; a renamed scene's prefix alone, 12.4 item 4; parts
  *                 " p2"), meta ("12:34 - 1.4 GB - MJPEG 720p", photo "1920x1080 - 98 KB"; portrait the same with the day: "... - MJPEG 720p - Nov 14"; H.264 scenes read "H.264 720p")
@@ -33,6 +34,13 @@ struct SceneMeta {
     std::int64_t duration_ms = -1; /* movies */
     std::string codec;             /* "MJPEG", "H.264", "HEVC" ...; photos "JPEG" */
     int w = 0, h = 0;
+    /* 0.8.0 (Merge's join rule, report 065 4.2): probed lazily; join_facts false until then (and for every entry of an older
+     * cache file, which loads as before) */
+    bool join_facts = false;
+    std::string sound_codec;       /* "AAC" ...; "" = no sound */
+    int sound_rate = 0, sound_channels = 0;
+    int fps = 0;                   /* the nominal frame rate (nominal_fps of the first 2 s); 0 unknown */
+    std::string extradata_hash;    /* the video extradata's hash (extradata_hash()); "" = none */
 };
 
 struct SceneEntry {

@@ -14,6 +14,8 @@
  * in the Scenes' playback). It shows on the Capture page when a run's movie is made (after a hide too, when VHS is back).
  * The Esc question during a run (fix round 1): "Stop the time-lapse and save it?" Keep going (focused; Esc, Enter) / Stop and save
  * (the run ends, its movie is made, VHS quits). The launcher's close cannot ask: it stops and saves (Controller::stop()).
+ * 0.7.0: the fifth row "Screen off during the run", a switch like Lock and Keep (owner, 2026-12-13), only where board.state's requests
+ * lists `screen`; dimmed with the grey line "Works from 30 s intervals." while the interval is under 30 s (it does nothing then, D-81).
  */
 #include "vhs_app.hpp"
 
@@ -21,6 +23,7 @@
 
 #include "core/timelapse/timelapse.hpp"
 
+#include "cp0_ui_metrics_lvgl.h"
 #include "input_keys.h"
 
 #include <cstdio>
@@ -59,7 +62,38 @@ std::vector<PageRow> VhsApp::tl_setup_rows() const
     };
     sw("lock", kTlRowLock, s.timelapse_lock);
     sw("keep", kTlRowKeep, s.timelapse_keep);
+    if (tl_screen_row_) { /* 0.7.0: Screen off during the run */
+        sw("screen", kTlRowScreen, s.timelapse_screen_off);
+        if (tl_interval_nearest(s.timelapse_interval_s) < kScreenFromIntervalS) {
+            rows.back().dimmed = true; /* only from 30 s (where the camera sleeps): it takes the highlight and does nothing */
+            rows.back().detail = kTlScreenFrom30;
+        }
+    }
     return rows;
+}
+
+void VhsApp::tl_debug()
+{
+    if (!std::getenv("VHS_FAKE") || !std::getenv("VHS_FAKE_SCREEN")) return;
+    if (!tl_dbg_) {
+        /* one pixel in the panel's last corner: the harness finds its text, nothing on the page is covered (as controls_debug) */
+        tl_dbg_ = lv_label_create(tl_setup_->root());
+        lv_obj_remove_flag(tl_dbg_, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_text_color(tl_dbg_, lv_color_hex(0x808080), 0);
+        lv_obj_set_style_text_font(tl_dbg_, cp0_ui_font_px(10), 0);
+        lv_label_set_long_mode(tl_dbg_, LV_LABEL_LONG_MODE_CLIP);
+        lv_obj_set_size(tl_dbg_, 1, 1);
+        lv_obj_set_pos(tl_dbg_, fgeo_.panel.x + fgeo_.panel.w - 1, fgeo_.panel.y + fgeo_.panel.h - 1);
+    }
+    /* what the harness cannot read from pixels: the switch's state and whether the row is live */
+    std::string t = "screen switch";
+    for (const PageRow &r : tl_setup_->rows())
+        if (r.id == "screen") t += std::string(r.on ? " on" : " off") + (r.dimmed ? ", dimmed" : ", live");
+    if (t == "screen switch") t += " absent";
+    if (t != tl_dbg_text_) {
+        tl_dbg_text_ = t;
+        lv_label_set_text(tl_dbg_, t.c_str());
+    }
 }
 
 void VhsApp::open_tl_setup(bool from_settings)
@@ -74,10 +108,12 @@ void VhsApp::open_tl_setup(bool from_settings)
     }
     tl_from_settings_ = from_settings;
     view_ = View::TlSetup;
+    tl_screen_row_ = ctl_->screen_offered(); /* 0.7.0: board.state's requests lists `screen` */
     const Settings &s = ctl_->settings();
     tl_setup_->set_footer(tl_setup_lines(tl_interval_nearest(s.timelapse_interval_s), ctl_->timelapse_frame_bytes()));
     tl_setup_->set_rows(tl_setup_rows());
     tl_setup_->show(true);
+    tl_debug();
     page_->set_title({kTlModeName});
     later([] {}); /* the key that opened the page does nothing on it */
     std::fprintf(stderr, "[vhs] time-lapse: set-up page opened (from %s)\n", from_settings ? "Settings" : "the Capture page");
@@ -106,13 +142,14 @@ void VhsApp::tl_setup_activate(const std::string &id)
     if (guard_ || view_ != View::TlSetup) return;
     if (id == "interval") open_tl_pick(TlPickKind::Interval);
     else if (id == "stop") open_tl_pick(TlPickKind::Stop);
-    else if (id == "lock" || id == "keep") {
+    else if (id == "lock" || id == "keep" || id == "screen") {
         Settings s = ctl_->settings();
-        if (id == "lock") s.timelapse_lock = !s.timelapse_lock;
-        else s.timelapse_keep = !s.timelapse_keep;
+        bool *flag = id == "lock" ? &s.timelapse_lock : id == "keep" ? &s.timelapse_keep : &s.timelapse_screen_off;
+        *flag = !*flag;
         ctl_->settings_apply(s);
         tl_setup_->update_rows(tl_setup_rows());
-        std::fprintf(stderr, "[vhs] time-lapse: %s %s\n", id.c_str(), (id == "lock" ? s.timelapse_lock : s.timelapse_keep) ? "on" : "off");
+        tl_debug();
+        std::fprintf(stderr, "[vhs] time-lapse: %s %s\n", id.c_str(), *flag ? "on" : "off");
     }
 }
 
@@ -157,6 +194,7 @@ void VhsApp::close_tl_pick()
     tl_setup_->set_footer(tl_setup_lines(tl_interval_nearest(s.timelapse_interval_s), ctl_->timelapse_frame_bytes()));
     tl_setup_->update_rows(tl_setup_rows());
     tl_setup_->show(true);
+    tl_debug();
     page_->set_title({kTlModeName});
 }
 
@@ -174,9 +212,10 @@ void VhsApp::tl_set_mode(CaptureMode want)
 {
     for (int i = 0; i < 3 && ctl_->capture_mode() != want; ++i) {
         const CaptureMode before = ctl_->capture_mode();
-        ctl_->toggle_capture_mode();
+        ctl_->toggle_capture_mode(false); /* 0.7.0: saved once, below */
         if (ctl_->capture_mode() == before) break; /* refused (a countdown, a recording, a run) */
     }
+    ctl_->save_capture_mode();
     on_status_timer();
 }
 

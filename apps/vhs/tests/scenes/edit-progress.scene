@@ -1,0 +1,50 @@
+# VHS 0.8.0 (E9; canvas H): the save's progress (written slowly: VHS_FAKE_EDIT_KBPS): "Saving n of 3", the bar, "x MB of y, about
+# N s left", Cancel (focused); Esc cancels: the page is back with its marks.
+title VHS 0.8.0 the save's progress at the main sizes (800x480, 640x480, 480x480, 720x720)
+sizes 800x480 640x480 480x480 720x720
+env VHS_FAKE 1
+env VHS_SET format=mjpeg:1280x720
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_DEMO_SCENES 1
+env VHS_FAKE_EDIT_KBPS 40
+
+wait 3500
+tap "Scenes"
+wait 3000
+key t
+wait 2500
+key shift+right
+key shift+right
+key shift+right
+wait 500
+key enter
+wait 400
+key shift+right
+key shift+right
+key shift+right
+wait 500
+key enter
+wait 400
+key shift+right
+key shift+right
+wait 500
+key o
+wait 400
+key left
+wait 900
+key s
+wait 900
+key enter
+wait 2500
+shot 01-progress
+expect textpart "You can leave VHS"
+expect textpart " of "
+expect text "Cancel"
+key esc
+wait 2500
+shot 02-cancelled
+expect notextpart "You can leave VHS"
+expect textpart "3 pieces"

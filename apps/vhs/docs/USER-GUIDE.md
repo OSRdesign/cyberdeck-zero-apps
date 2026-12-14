@@ -6,7 +6,7 @@ How the app behaves in detail. [Back to the README](../README.md).
 
 | Page | What |
 |---|---|
-| **Capture** (the root) | the live picture inside its box: the whole frame, letterboxed or pillarboxed where the shapes differ, decoded at a JPEG scale and fitted in one pass. A chip with the size and rate ("WxH 30 fps"); the **Photo / Video** toggle (Tab; 0.6.0: Time-lapse is the third mode, below), the shutter (Space), **Scenes** (with the number of scenes) and **Settings**. The preview follows the mode: Video mode streams the Video size (default 1280x720), Photo mode the Photo size (the largest mode the camera lists: 1920x1080 on the FineCam, 1280x960 on the C270) with **Instant**, or a lighter stream with **Light** (see Settings). The camera is open only while this page shows. |
+| **Capture** (the root) | the live picture inside its box: the whole frame, letterboxed or pillarboxed where the shapes differ, decoded at a JPEG scale and fitted in one pass. A chip with the size and rate ("WxH 30 fps"); the **Photo / Video** toggle (Tab; 0.6.0: Time-lapse is the third mode, below; 0.8.0: VHS opens in the mode used last), the shutter (Space), **Scenes** (with the number of scenes) and **Settings**. The preview follows the mode: Video mode streams the Video size (default 1280x720), Photo mode the Photo size (the largest mode the camera lists: 1920x1080 on the FineCam, 1280x960 on the C270) with **Instant**, or a lighter stream with **Light** (see Settings). The camera is open only while this page shows. |
 | **Camera** (0.1.2) | VHS lists every usable capture camera (a USB camera with a video capture node; the metadata node and the second node of a device are skipped; MJPEG or YUYV). Each is known by a stable id (vendor, product and serial, else the USB port; a node that is not USB by its sysfs device path), never by `/dev/videoN`, and shown by its name; two cameras of one name are told apart by "(front)" / "(back)" when the kernel says where each looks, else the USB port ("(USB 9.3)"), else "#1", "#2". **Settings > Camera** lists them (a tap selects, a second tap chooses). With two or more cameras a chip with the camera's name sits at the picture's top right while the live view runs; a tap, or **C**, switches to the next camera (the old one is closed, the new one opened; nothing switches while recording or counting down: a toast says so). The choice is remembered by id. A remembered camera that is not plugged in gives way to the first one, with two or more present, and a toast says so ("<name> is not plugged in: using <name>."); with one camera that camera is used and remembered silently, as before. The Photo and Video sizes are kept per camera (a camera with none stored takes its best mode). |
 | **Exposure** (0.1.2) | In Photo mode, with a camera that can do manual exposure (V4L2 `auto_exposure` with Manual Mode and a writable `exposure_time_absolute`: the tablet's back camera, not its front one), a row **[-] Exposure Auto [+]** sits over the picture's bottom while the live view runs: **-2, -1, Auto, +1, +2** stops around what the camera's automatic exposure picks (0 is Auto: the least confusing set). A UVC camera in automatic mode does not report the exposure it chose, so the stops are made in software: when you leave Auto, the mean luma of the live picture is measured once (L0); the camera goes to Manual and its shutter is driven by a small feedback loop (at most 6 steps, about a second or two) until the picture's luma is within 8 % of L0 x 2^stop (kept in 8..245); the base is not measured again while a stop is on. The preview follows live, a photo uses the same shutter (written again after the stream is switched to the Photo size, so it is as bright as the preview), and the setting stays through Photo / Video, the Photo size switch and a reopen; it is per camera and per run: another camera opening, or closing VHS, brings Auto (the camera is always left on Aperture Priority). In Video mode the row is not shown; the format chip says "EV +1" while a stop is on. A camera without these controls (no row) behaves as before. The preview never uses a shutter longer than 66 ms (about 15 frames a second), whatever the stop: what the stop asks beyond it the preview makes up with the camera's gain control when it has one (else it is as bright as the cap allows), so it stays smooth but is an approximation (about one stop beyond the cap at most); the **photo** uses the true, longer shutter, written when it is taken (a second or two longer at +2), and the preview's setting comes back at once. |
 | **Photo** | Space or the shutter. Instant takes the next good frame of the stream; Light switches the stream to the Photo size for the shot and back. The file is the camera's JPEG with an EXIF block (make and model from the camera's USB names, orientation 1, Software "VHS 0.4.0", the pixel size, and the date only when the clock is synchronised) and with the standard Huffman tables added only when a frame has none. Photo size (0.1.2): **Settings > Photo size lists every MJPEG size the camera offers, at any frame rate**, labelled with its megapixels from 3 MP up ("3264x2448 (8 MP)"; the tablet's back camera offers 3264x2448, 2592x1944 and 2048x1536 at 15 fps); the default stays the largest at 30 fps. With Light (the tablet's default) the stream is switched to that size for the shot (in place, controls kept, the exposure written again) and back; with Instant the preview itself runs at that size and rate. A size the camera refuses when asked (a STREAMON error such as ENOSPC, the USB bandwidth shared with the other camera, or EBUSY or no memory) falls back to the next smaller size at once and the toast says so ("3264x2448 not available now: photo taken at 2592x1944."); the photo is never lost and the preview comes back. **Focus** (0.1.2): a camera with continuous autofocus (`focus_automatic_continuous`) gets time to settle: the photo is taken once the frames' sizes (a JPEG's size follows its sharpness) stop changing, at most 1.5 s after the first frame that would do; an already settled stream (Instant) loses no time, a camera with fixed focus never waits, and there is no manual focus. The file is `photo_<number>_<date and time>.jpg` in `~/VHS`. A camera that sends no MJPEG gets "Photos need a camera that sends MJPEG." |
@@ -14,11 +14,11 @@ How the app behaves in detail. [Back to the README](../README.md).
 | **Recording** | R (either mode), Space in Video mode or the red button starts a scene; the same stops it and asks nothing. The scene is in the **format** of Settings > Format (below): **H.264** in a fragmented MP4 (the board's hardware encoder where it has one, else x264; the file is `scene_NNN_<date>.mp4`) or **MJPEG copy** in MKV (the camera's frames written as they are, large), plus sound as AAC (**Settings > Sound input**, below), the sound as the clock the picture is matched to. A **format chip** beside the timer ("H.264 720p", "MJPEG 1080p") says what the scene is written in. **Recording is falling behind** (H.264 only): when the encoder's input queue keeps growing, or the camera's frames are being dropped, a question comes up over the picture while the scene keeps recording: **Cancel** (the focus is on it when it opens, so Enter alone cancels) keeps recording in the same format, and the question may come back **once**, about a minute later; **Switch** finishes the scene and goes on in full quality (MJPEG copy, the same size) as a new scene, with the notice "Fell behind: new scene now in full quality" for 5 s and the chip reading MJPEG. VHS never switches by itself when you do not answer. If the encoder cannot start or stops with an error, the scene goes on as MJPEG copy in the same way (the notice only when a scene was cut). **Photo now** is dimmed in a scene recorded from YUYV (the Zero 2 W's 640x480 default: there is no JPEG to keep). From the press until the first frame is written the red dot of the REC tag blinks; then the tag shows the running time, the **Sound on** lamp lights while the microphone delivers a signal above a noise floor (no lamp without a microphone), and a line shows the size written and the time left on the disk. **Photo now** takes the current recording frame. Scenes and Settings are dimmed while recording. **Sound input** (0.1.2): Automatic (the default) uses the camera's own microphone when it has one (found by its USB parent, opened as `hw:`, the level left as found), else the first ALSA capture card, else no sound; or choose any capture card (USB, HDA and built-in, as Cassette lists them; remembered by name, by-id and USB id, never by index) or **No sound**. A card is opened as Cassette opens one (`hw:`, its own rate, mono or stereo, 16-bit; a card with only 24 or 32-bit formats is cut to 16 bits); a card that refuses what it lists is opened as `plughw:` at 48 kHz stereo; a card a sound server holds is reached through the server's `default` device. A card you chose that cannot be opened is shown ("Sound input <name> failed: <reason>.") and nothing is recorded; Automatic never blocks a recording. A microphone that is busy or missing records video only, with a notice; 3 s of exact silence says "No sound from the camera microphone." once per scene. A scene is cut into parts at 4 GiB (`_p2`, `_p3`...; Settings > Split long scenes: Off for one file); the disk guard stops it when less than 500 MB is free, or less than 2 minutes at the rate written, with the red notice "Disk almost full: recording stopped.". A journal is kept from the first byte, and a scene cut short by a crash or a power loss is repaired at the next start (the row says "repaired"): an MKV is remuxed up to the cut, an MP4 is trimmed to its last complete fragment (a fragment is about 2 s, so a cut loses up to about 5 s; tested on the PC with truncated files, the power pull on a board is board tests B15 and B31). |
 | **Camera states** | no camera: "No camera found" with "Plug the camera into a USB port. VHS shows the picture as soon as it appears." (VHS looks again every second; Scenes stays); unplugged: "Camera unplugged.", the last frame stays dimmed for up to 5 s and then the NoCamera page shows; the camera's switch moved: "Camera turned. Restarting..." and the picture back upright at the sizes the camera now offers; busy: "Camera busy: another program uses it."; no access: "No access to the camera: add your user to the video group."; weak supply on a Raspberry Pi: "Power too weak for the camera." (at most once a minute). A recording ends at an unplug; it never stops for the supply. VHS never resets the USB bus. |
 | **Scenes** | one list of movies and photos, newest first, with the filter All / Movies / Photos (Tab): a thumbnail, the name, "12:34 - 1.4 GB - H.264 720p" or "12:34 - 1.4 GB - MJPEG 720p" (time, size, format; the old MJPEG scenes show theirs too; the portrait rows add the day) or "1920x1080 - 98 KB", the date and a "locked" mark; a row of the landscape layouts ends in a chevron. Each auto-split part is a row of its own. Any `.mkv`, `.mp4`, `.mov`, `.jpg` or `.jpeg` in the folder is listed; a name outside VHS's grammar cannot be renamed. A **1.5 s hold** on a row (or Ctrl+O) opens the options sheet. |
-| **Options sheet** | **Play** (Enter: a movie opens playback, a photo the review), **Rename** (N: the prefix of a movie, `scene` by default; a photo keeps the name `photo`), **Lock** (L; "Unlock" on a locked file), **Copy to a USB drive** (U), **Delete** (Del: asks first, "Y = Delete, Enter or Esc = Cancel"; refused on a locked file; removes the thumbnail, the journal and the lock entry with it). |
+| **Options sheet** | **Play** (Enter: a movie opens playback, a photo the review), **Rename** (N: the prefix of a movie, `scene` by default; a photo keeps the name `photo`), **Lock** (L; "Unlock" on a locked file), **Copy to a USB drive** (U), **Delete** (Del: asks first, "Y = Delete, Enter or Esc = Cancel"; refused on a locked file; removes the thumbnail, the journal and the lock entry with it). 0.5.0 adds **Convert** (C); 0.8.0 adds **Edit** (T) and **Merge** (M) after Play, so a movie's sheet has eight rows (Play, Edit, Merge, Rename, Lock, Convert, Copy, Delete; it scrolls where they do not fit). |
 | **Copy to a USB drive** | One drive: the copy starts at once; several: a list ("Copy to which drive?"); a drive that is not mounted is mounted on request through udisks2 (see [Requirements](#requirements); unmounted at exit when VHS mounted it, never one the system mounted). The file is written as `.<name>.part` in `<drive>/VHS/`, flushed and renamed, so it appears on the drive only when the copy is complete; the dialog shows the bytes and the time left; Cancel deletes the `.part` and, when the copy made the `VHS/` folder and it is still empty, that folder too. Refused: not enough room, a file of 4 GiB or more to a FAT drive, a name already on the drive ("Not copied: a file of that name is on the drive."). The copy goes on while VHS is hidden. |
 | **Photo review** | the photo fitted whole in the box, "n of N" (the photos of the filter), Previous and Next (Left / Right), Delete (asks first), Esc back to Scenes. |
 | **Playback** (windowed; since 0.3.0 also full screen, below) | the movie in its box, **Pause / Play**, the seek bar (a tap seeks, a drag scrubs and seeks once on release), the times, "-" and "+" with "Volume N%", and the scene's name. The sound is Vinyl's output stack: Settings > Playback output (Automatic, Bluetooth with a sound server, the wired cards), a volume per output, the first use of an output found silent starting near 50 % ("Volume 50% (was off)"). The picture follows the sound: its clock is steered toward the heard position, and a picture at most two frame periods late is still shown. MJPEG scenes (VHS's own) decode through TurboJPEG at the box scale; other codecs through FFmpeg in software, with the picture's colours converted by VHS's own code. A movie pauses on its last frame. "This video cannot be played." for a file that does not open or has no usable decoder or pixel format. After 2 s of dropped frames: "This board drops frames at this size.". Esc stops playback and goes back to Scenes (in full screen it goes back to this page first). The **Full screen** button (the double tap on the picture and F do the same) opens full screen; in the Square class the button is a chip over the picture's top right. Where the launcher takes `dim`, the screen is kept lit while playing or recording. |
-| **Settings** | the toolkit's list: **Camera** (0.1.2), Folder (the current folder or `~/VHS`), Name prefix, **Photo** (Instant / Light), Photo size, **Format** (0.2.0: the codec and the size in one row, "H.264 720p"; it replaces Video size, and the camera's mode follows from it), Self-timer, Split long scenes, **Sound input** (0.1.2), Playback output. A user of 0.1.3 sees one more row at the top, **Smaller files available** (value H.264, a chevron): it goes when the Format page has been opened or a format picked (no separate dismiss). Rows that change the stream apply when the camera opens again: opening Settings releases the camera and leaving it reopens it. Every key is in [`docs/SETTINGS.md`](SETTINGS.md). 0.4.0 adds **Camera controls** (under Camera, only on a camera that has a control: Default, or Changed) and **Microphone** (under Sound input), and **Sound input** is a page of its own. 0.6.0 adds **Time-lapse** (the last row, "Every 5 s": the time-lapse's set-up page, below). |
+| **Settings** | the toolkit's list: **Camera** (0.1.2), Folder (the current folder or `~/VHS`), Name prefix, **Photo** (Instant / Light), Photo size, **Format** (0.2.0: the codec and the size in one row, "H.264 720p"; it replaces Video size, and the camera's mode follows from it), Self-timer, Split long scenes, **Sound input** (0.1.2), Playback output. A user of 0.1.3 sees one more row at the top, **Smaller files available** (value H.264, a chevron): it goes when the Format page has been opened or a format picked (no separate dismiss). Rows that change the stream apply when the camera opens again: opening Settings releases the camera and leaving it reopens it. Every key is in [`docs/SETTINGS.md`](SETTINGS.md). 0.4.0 adds **Camera controls** (under Camera, only on a camera that has a control: Default, or Changed) and **Microphone** (under Sound input), and **Sound input** is a page of its own. 0.6.0 adds **Time-lapse** (the last row, "Every 5 s": the time-lapse's set-up page, below); 0.8.0 adds its fifth row **Screen off during the run** where the launcher can switch the screen off. |
 
 ### Keys and touch
 
@@ -42,6 +42,8 @@ How the app behaves in detail. [Back to the README](../README.md).
 | Scenes: options sheet | Ctrl+O | hold a row 1.5 s |
 | Sheet and rows: act | Enter (Play), N (Rename), L (Lock), U (Copy), Del (Delete); the letters also work on the selected row without the sheet; Up / Down move in the sheet | tap an action |
 | Scenes: convert the selected movie (0.5.0) | C, or Convert in the options sheet (Capture's C is the next camera) | Convert in the options sheet |
+| Scenes and Playback: edit the movie (0.8.0) | T, or Edit in the options sheet; the Edit page's keys are under "Edit" below | Edit in the options sheet |
+| Scenes: merge movies (0.8.0) | M, or Merge in the options sheet; the keys of merge mode are under "Merge" below | Merge in the options sheet |
 | Convert page | Up / Down move (the last stop is the Convert button), Left / Right change a Speed or Original chip, Enter picks a target row, presses a chip or Convert, Esc back | a tap on a target row, a chip or Convert |
 | Queue page | Up / Down move; Enter opens the job's sheet (on Pause all it pauses or resumes every job); P or R pause / resume the selected job; Del cancels it (a running job asks: Y cancels, Enter or Esc keeps it); Esc back | tap selects a job, a second tap opens its sheet; the sheet's Pause or Resume and Cancel conversion |
 | Delete question | Y deletes, Enter or Esc cancels | the dialog's buttons |
@@ -144,7 +146,7 @@ H.264 scene still decodes at its own size (the picture is then fitted, never sca
 
 ## Install
 
-Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.2.0_arm64.deb` (apt installs
+Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.8.0_arm64.deb` (amd64: `vhs_0.8.0_amd64.deb`; apt installs
 the dependencies), `sudo dpkg -r vhs` to remove it.
 
 ## Files the app keeps
@@ -156,6 +158,7 @@ the dependencies), `sudo dpkg -r vhs` to remove it.
 | `~/VHS/<scene stem>/frame_00001.jpg` ... | 0.6.0: a time-lapse's pictures during the run (deleted once the movie is checked, unless Keep the single pictures is On) |
 | `~/.config/vhs/settings.json` | the Settings rows and the hidden keys (`split_mib`, `min_free_mb`, `camera_id`, `camera_name`, `camera_sizes`); written atomically and only when a value changed, read tolerantly |
 | `~/.config/vhs/queue.json` | the convert queue (0.5.0); the unfinished result of a running job is `~/VHS/.<result>.part.mp4` |
+| `~/VHS/.<name>.edit.mkv` (`.mp4`), `.<name>.merge.mkv` (`.mp4`), `~/VHS/.edit-commit.json` | 0.8.0: an edit's or a merge's files while it is written, and its record while the new scenes take their names; gone when it ends, finished or undone at the next start after a crash |
 | `~/.config/vhs/output-levels` | the volume state per playback output |
 | `~/.cache/vhs/index.json`, `~/.cache/vhs/thumbs/` | the scenes' details and the row thumbnails; rebuilt when missing, a thumbnail deleted with its file |
 
@@ -267,9 +270,27 @@ some space, or choose a shorter Stop after.". A run by hand starts under the flo
 warning "Little space left: the time-lapse stops when the disk is almost full.". During a run VHS stops when the movie would no longer fit.
 
 **Limits.** A camera that sends YUYV only cannot do a time-lapse ("Time-lapse needs a camera that sends MJPEG."). The run lives only while
-VHS is in front: it keeps the screen lit as a recording does, and a hide, Esc or closing VHS ends it with its movie. The camera cannot be
-changed during a run. The mode (Photo, Video, Time-lapse) is not remembered when VHS starts again. Board test: see the README's Known
-limits.
+VHS is in front: it keeps the screen lit as a recording does (unless Screen off during the run is On, below), and a hide, Esc or closing VHS
+ends it with its movie. The camera cannot be changed during a run. Board test: see the README's Known limits.
+
+**Screen off during the run (0.8.0).** The set-up page has a fifth row, **Screen off during the run**, a switch (Off first; one tap or Enter
+flips it). When it is On, a run every 30 s or more switches the screen off 10 s after your last touch or key: the line under the picture
+says "Screen off in 10 s. A touch or a key wakes it." while it counts down (on a square screen the status line says "Screen off in 10 s").
+The run goes on in the dark: the pictures are taken as before, the screen does not light for them. **A touch** lights it again and presses
+nothing: the screen stays covered until you lift the finger, then the page works as usual. **Any key** lights it and does nothing else
+(Space, R and Esc do not stop the run; press again); the volume, mute and media keys light it and still do their job. The screen is lit at
+once when the run ends (Space, R, the stop you chose, the disk nearly full, the camera unplugged, Esc and Stop and save, VHS closed; a camera
+unplugged while it sleeps between shots is noticed when it wakes, 1.5 s before the next shot), when a message or a dialog must show, and when
+VHS leaves the front. Under 30 s the row is dimmed with "Works from 30 s intervals." (at short
+intervals you watch the picture). The row is only there when the launcher can switch the screen off (launcher 0.10.4 or later, on a board
+whose screen it can switch); elsewhere the set-up page has its four rows. If the launcher refuses ("Screen off is not available."), the
+screen stays on for the rest of that run. The three-finger gesture (G1) still works on the dark screen: it hides VHS, and that ends the run
+and saves the movie, as a hide always does. The setting is `timelapse_screen_off` in `settings.json`.
+
+**The mode is remembered (0.8.0).** VHS opens in the mode you used last: Photo, Video or Time-lapse. It is kept as you change it (Tab, the
+mode button), nothing to set. Opening in Time-lapse only selects the mode: a run starts only when you press Space. With no camera, or a
+camera that cannot record in that mode (one that sends YUYV only), VHS opens in Photo without a message and keeps the mode you used for the
+next start; the next change you make is kept as usual. A run (and its saving) does not change the mode: Time-lapse is kept.
 
 ## Convert (the options sheet's Convert, key C; 0.5.0)
 
@@ -310,6 +331,111 @@ when VHS starts. The result is a scene of its own, `scene_007_..._-h264.mp4`, ma
 ![The Queue page, 640x480](img/queue-640x480.png)
 
 The Queue page with a running job and a waiting one (a PC render, not a board screenshot).
+
+## Edit (the options sheet's Edit, key T; 0.8.0)
+
+**Edit** cuts a movie into pieces and trims its start and end, without re-encoding: the pieces are copied, so nothing is lost. You can edit
+VHS's own MJPEG scenes, H.264 scenes and time-lapse movies. To open the **Edit** page:
+
+- press T on a movie row in Scenes, or press **Edit** in the movie's options sheet;
+- or press T while a movie plays: the Edit page opens at the frame shown.
+
+The page has these parts:
+
+- **The picture**, with the seek bar under it. The gold part is what you keep, black ticks are the splits and the white line is the frame
+  shown. A tap on the bar goes there; nothing is dragged.
+- **The time and the pieces:** "00:41.40 / 03:20.00" and "3 pieces, 2:29 kept".
+- **Steps:** a frame back or on, a second back or on, and **Play / Pause**.
+- **Marks:** **Start** (the first frame kept), **Split** and **End** (the last frame kept) mark the frame shown. On a split, Split reads
+  **Remove** and takes the split away.
+- **The pieces:** a list on the page at 800x480; elsewhere **Pieces (n)** opens them as a sheet. A tap on a piece goes to its start, and
+  the sheet's **Remove mark** removes the split there.
+- **Save:** saves the pieces (dimmed while there is nothing to save).
+
+An **H.264** scene can only be cut at its key frames, about one every second. Its steps go a key frame at a time, a mark goes to the key
+frame it uses, and the page says "H.264 scenes are cut at key frames, about every second." (a toast where the page has no room for it).
+
+**What Edit does not do (yet):** H.265 and AV1 copies and `.mov` files are refused ("This scene cannot be edited."), as are a scene in the
+convert queue or a damaged one, and Edit and Merge wait while a recording, a time-lapse, another save or a copy runs. A middle piece cannot
+be dropped: split around it, save, and delete that piece in Scenes. The new scenes are named after the source with `-cut1`, `-cut2` ... (the
+next free numbers); with Replace original the first piece keeps the original's name. If VHS stops during a save (a crash, a power loss),
+the next start finishes or undoes it ("The last edit was finished." or "The last edit was cancelled."), so no half file is left. A
+time-lapse movie's pieces stay time-lapse movies with their own frame counts.
+
+**Save** opens a box with two choices:
+
+- **Save as new files** (the default): each piece becomes a new scene and the original stays.
+- **Replace original:** the first piece replaces the original and the others are new scenes. It is dimmed on a locked scene. It asks once
+  more ("Replace the original?", Cancel focused); the original is deleted only after the new files are written and checked.
+
+When the disk is short, the box says how much is free and how much is needed, and Save is dimmed.
+
+While the save runs, a dialog shows "Saving 2 of 3", a bar and "630 MB of 1.4 GB, about 40 s left", with **Cancel**. You can leave VHS:
+the save goes on, and its result shows when VHS is back. When the save is done, the Scenes list opens with the result selected.
+
+**Esc** with marks set asks "Leave without saving?": **Keep editing** (focused) or **Leave**. Without marks, Esc goes back to where Edit
+came from.
+
+| Key | Does |
+|---|---|
+| Left / Right | a frame (H.264: a key frame) |
+| Shift+Left / Shift+Right | a second |
+| Up / Down | ten seconds |
+| Space | Play / Pause |
+| I / O | Start / End |
+| Enter | Split, or Remove on a mark |
+| Tab / Shift+Tab | the next / previous mark |
+| P | the pieces sheet |
+| S | Save |
+| `-` / `+` | volume |
+| Esc | back; with marks, the leave question |
+
+In the pieces sheet:
+
+- Up / Down go to the previous / next piece.
+- Del removes the mark at the piece's start.
+- Enter, P or Esc close the sheet.
+
+In the save box, Up / Down choose, Enter saves and Esc goes back. In the questions, Left / Right / Tab move the ring and Enter presses.
+
+## Merge (the options sheet's Merge, key M; 0.8.0)
+
+**Merge** joins movies into one new scene, in the order you pick them, without re-encoding. Only scenes recorded the same way join: the
+same format, size, frame rate and sound. To start, press M on a movie row in Scenes, or press **Merge** in the movie's options sheet. That
+movie is number 1, and the list shows merge mode:
+
+- The header says **Merge** and the list shows movies only (the filter comes back when merge mode ends).
+- **One tap** on a movie picks it: it gets the next number (2, 3 ...). A tap on a picked movie drops it, and the later numbers move up.
+  In merge mode there is no "tap to select, tap again to open".
+- A movie that cannot join is dimmed, and its grey line says why, for example "Not available: different size: 1920x1080" or "Not
+  available: has sound". A tap on it repeats the reason. "Not checked yet" shows for a moment while VHS reads the movies.
+- **The strip** at the bottom says what you picked ("2 scenes - 1:57 - 62 MB"). **Cancel** ends merge mode. **Merge** needs two scenes: with
+  one it is dimmed and says "Merging needs two scenes.".
+
+**Merge** opens a box: the new scene's name ("New scene: scene_022"), its length and size, and two choices:
+
+- **Keep originals** (the default): the picked scenes stay.
+- **Delete originals:** the picked scenes are deleted after the new scene is written and checked. It asks once more ("Delete the 2
+  original scenes?", Cancel focused, **Merge and delete**). A locked scene always stays; when every picked scene is locked, Delete originals
+  is dimmed.
+
+When the disk is short, the box says how much is free and how much is needed, and Merge is dimmed. A merge over the split size (Settings >
+Split long scenes) is written in parts, and the box says so. With Split long scenes Off, a merge over 4 GiB on a FAT (vfat) card or
+drive is not refused beforehand: it fails at 4 GiB and nothing is kept. H.265, AV1 and `.mov` scenes cannot be merged. While the merge runs, a dialog shows "Merging", the scene being read, a bar
+and **Cancel**, as for Edit; you can leave VHS meanwhile. When it is done, the toast says "Merged 2 scenes into scene_022." and the list
+shows the new scene selected. A failure or a cancel leaves merge mode open with your picks.
+
+| Key | Does |
+|---|---|
+| Up / Down | move in the list |
+| Enter or Space | pick or drop the movie (on a button: press it) |
+| Tab / Shift+Tab | the list, Cancel, Merge |
+| Left / Right | between Cancel and Merge |
+| M | Merge (the box) |
+| Esc | Cancel: merge mode ends |
+
+In the merge box, Up / Down choose, Enter merges and Esc goes back to merge mode. In the question, Left / Right / Tab move the ring and Enter
+presses. During the merge, Enter or Esc cancel.
 
 ## Format (Settings > Format, 0.2.0)
 
@@ -357,7 +483,7 @@ rows, **the Default and the smallest files first**:
   time left. A scene is cut at 4 GiB by default (about 17 minutes of 1080p, 20-34 minutes of 720p in a moving scene).
   The live view does not go full screen (only movies do). There are no camera controls but the exposure row (no focus, white balance or gain), no
   microphone controls, no zoom and no Bluetooth microphone (the sound input chooser lists ALSA capture cards only); H.265,
-  AV1 recording and Edit / Merge are later phases (converting a scene is 0.5.0, above).
+  AV1 recording are later phases (converting a scene is 0.5.0, above; Edit and Merge are 0.8.0, above).
 - The **Format page has no separate Hardware / Software choice and no third "Smallest" level** (owner, 2026-12-02): the board
   decides the encoder, and the Pi 4B shows no Borderline or Too slow row (its hardware rows are OK; the software twins are
   not shown). Group labels (Video, Sound) are not in Settings yet: it is one list.
