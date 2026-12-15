@@ -124,3 +124,4 @@ void test_editor_layout(); /* 0.8.0: the Edit page's geometry and its pure helpe
 void test_merge_layout(); /* 0.8.0: merge mode's geometry, rows and words (E10) */
 void test_net();          /* 0.9.0: the network camera, pure parts: records, clock map, HTTP (066 V1) */
 void test_net_fake();     /* 0.9.0: the HTTP client and the parser against the fake network camera (066 V1, V2) */
+void test_netcam();       /* 0.9.0: the network camera behind the V4L2 seam, its errno map, the recorder (066 V3) */

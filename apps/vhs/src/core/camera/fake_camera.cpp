@@ -30,8 +30,6 @@ namespace vhs {
 namespace {
 
 constexpr int kFakeFd = FakeCamera::kFd;
-constexpr off_t kOffsetStep = 0x1000000; /* QUERYBUF offsets: index * step */
-constexpr int kMaxBufs = 8;
 
 CamMode cm(std::uint32_t f, int w, int h, std::vector<int> fps)
 {
@@ -52,8 +50,7 @@ std::uint64_t key(std::uint32_t f, int w, int h, int gain_q = 0)
 
 void copy_name(std::uint8_t *dst, std::size_t n, const char *s)
 {
-    std::memset(dst, 0, n);
-    std::memcpy(dst, s, std::min(std::strlen(s), n - 1)); /* the rest stays 0: always terminated */
+    uvc_copy_name(dst, n, s);
 }
 
 class FakeFinder final : public CameraFinder {
@@ -367,6 +364,7 @@ FakeCamera::FakeCamera(FakeOptions o) : opt_(std::move(o))
         if (canned_.empty()) canned_error_ = "no JPEG frame in " + opt_.canned_file;
     }
     build_modes();
+    emu_.set_modes(modes_);
 }
 
 FakeCamera::~FakeCamera() = default;
@@ -674,11 +672,12 @@ double FakeCamera::exp_gain() const
 
 int FakeCamera::pace_fps() const
 {
+    const int fps = emu_.fps();
     /* the C270 left at exposure_auto_priority 1 slows itself to 15 fps (indoor light, C14) */
-    if (opt_.profile == FakeProfile::C270 && ctrl_ != FakeCtrl::Absent && ctrl_value_ != 0) return std::min(fps_, 15);
+    if (opt_.profile == FakeProfile::C270 && ctrl_ != FakeCtrl::Absent && ctrl_value_ != 0) return std::min(fps, 15);
     /* a manual shutter longer than a frame period slows the camera down (10000 / value frames a second) */
-    if (exposure_ && exp_auto_ == 1) return std::max(1, std::min(fps_, 10000 / std::max(1, exp_abs_)));
-    return fps_;
+    if (exposure_ && exp_auto_ == 1) return std::max(1, std::min(fps, 10000 / std::max(1, exp_abs_)));
+    return fps;
 }
 
 int FakeCamera::fps_now() const
@@ -714,6 +713,7 @@ void FakeCamera::set_portrait(bool on)
     opt_.portrait = on;
     cache_.clear();
     build_modes();
+    emu_.set_modes(modes_);
 }
 
 void FakeCamera::set_busy(bool on)
@@ -782,16 +782,8 @@ int FakeCamera::close(int fd)
     }
     if (fd != fd_ || fd_ < 0) return fail(EBADF);
     fd_ = -1;
-    streaming_ = false;
-    bufs_.clear();
-    queued_.clear();
-    done_.clear();
+    emu_.reset();
     return 0;
-}
-
-std::size_t FakeCamera::buf_size() const
-{
-    return static_cast<std::size_t>(w_) * h_ * 2 + 4096; /* uvcvideo: the frame's worst case */
 }
 
 const std::vector<std::vector<std::uint8_t>> &FakeCamera::frames_for(std::uint32_t f, int w, int h, int gain_q)
@@ -852,35 +844,30 @@ void FakeCamera::produce(std::int64_t now)
     const std::uint32_t seq = seq_++;
     if (skip_every_ > 0 && produced_ % static_cast<std::uint64_t>(skip_every_) == 0) ++seq_; /* a lost frame */
     /* a frame goes to the oldest buffer queued before its time; none: the frame is lost (as the driver does) */
-    if (queued_.empty() || queued_.front().second > now) return;
-    const int i = queued_.front().first;
-    queued_.pop_front();
-    Buf &b = bufs_[static_cast<std::size_t>(i)];
-    const auto &frames = frames_for(pf_, w_, h_, gain_q_now());
+    if (emu_.next_queued(now) < 0) return;
+    const int i = emu_.pop_queued();
+    std::uint8_t *mem = emu_.mem(i);
+    const std::size_t cap = emu_.mem_size(i);
+    const auto &frames = frames_for(emu_.pf(), emu_.w(), emu_.h(), gain_q_now());
     const auto &src = frames[static_cast<std::size_t>(produced_ - 1) % frames.size()];
-    std::size_t n = std::min(src.size(), b.mem.size());
-    std::memcpy(b.mem.data(), src.data(), n);
-    if (autofocus_ && hunt_left_ > 0 && pf_ == kMJPG) { /* the focus hunting: every other frame's size jumps (zeros after EOI) */
+    std::size_t n = std::min(src.size(), cap);
+    std::memcpy(mem, src.data(), n);
+    if (autofocus_ && hunt_left_ > 0 && emu_.pf() == kMJPG) { /* the focus hunting: every other frame's size jumps (zeros after EOI) */
         const std::size_t extra = (produced_ % 2) ? n / 3 : 0;
-        const std::size_t pad = std::min(extra, b.mem.size() - n);
-        std::memset(b.mem.data() + n, 0, pad);
+        const std::size_t pad = std::min(extra, cap - n);
+        std::memset(mem + n, 0, pad);
         n += pad;
         if (hunt_left_ < 1000000) --hunt_left_;
     }
-    b.bytes = static_cast<std::uint32_t>(n);
-    b.seq = seq;
-    b.ts_us = now;
-    b.flags = (error_every_ > 0 && produced_ % static_cast<std::uint64_t>(error_every_) == 0) ? V4L2_BUF_FLAG_ERROR : 0;
-    b.queued = false;
-    b.done = true;
-    done_.push_back(i);
+    emu_.complete(i, n, seq, now,
+                  (error_every_ > 0 && produced_ % static_cast<std::uint64_t>(error_every_) == 0) ? V4L2_BUF_FLAG_ERROR : 0);
 }
 
 void FakeCamera::advance(std::int64_t now)
 {
-    if (!streaming_ || unplugged_) return;
+    if (!emu_.streaming() || unplugged_) return;
     if (!opt_.realtime) {
-        if (done_.empty() && !queued_.empty() && now >= next_due_us_) produce(now);
+        if (!emu_.any_done() && emu_.any_queued() && now >= next_due_us_) produce(now);
         return;
     }
     const std::int64_t period = 1000000 / std::max(1, pace_fps());
@@ -904,11 +891,11 @@ int FakeCamera::poll_in(int fd, int timeout_ms)
             std::lock_guard<std::mutex> lock(m_);
             if (fd != fd_ || fd_ < 0) return fail(EBADF);
             if (unplugged_) return POLLERR | POLLHUP; /* uvcvideo after a disconnect */
-            if (!streaming_) return POLLERR;          /* vb2: poll while not streaming */
+            if (!emu_.streaming()) return POLLERR;    /* vb2: poll while not streaming */
             if (eio_) return POLLIN;                  /* DQBUF fails with EIO */
             const std::int64_t now = mono_us();
             advance(now);
-            if (!done_.empty()) return POLLIN;
+            if (emu_.any_done()) return POLLIN;
             if (now >= deadline) return 0;
             wake = opt_.realtime ? std::min(deadline, next_due_us_) : std::min(deadline, std::max(now + 2000, next_due_us_));
         }
@@ -920,16 +907,11 @@ int FakeCamera::poll_in(int fd, int timeout_ms)
 void *FakeCamera::map(std::size_t len, int fd, off_t offset)
 {
     std::lock_guard<std::mutex> lock(m_);
-    if (fd != fd_ || fd_ < 0 || offset % kOffsetStep != 0) {
+    if (fd != fd_ || fd_ < 0) {
         errno = EINVAL;
         return nullptr;
     }
-    const std::size_t i = static_cast<std::size_t>(offset / kOffsetStep);
-    if (i >= bufs_.size() || len > bufs_[i].mem.size()) {
-        errno = EINVAL;
-        return nullptr;
-    }
-    return bufs_[i].mem.data();
+    return emu_.map(len, offset);
 }
 
 int FakeCamera::unmap(void *addr, std::size_t len)
@@ -948,112 +930,18 @@ int FakeCamera::ioctl(int fd, unsigned long req, void *arg)
         req != VIDIOC_ENUM_FRAMEINTERVALS && req != VIDIOC_G_CTRL && req != VIDIOC_QUERYCTRL && req != VIDIOC_QUERYMENU)
         return fail(EBUSY);
     switch (req) {
-    case VIDIOC_QUERYCAP: {
-        auto *c = static_cast<struct v4l2_capability *>(arg);
-        std::memset(c, 0, sizeof *c);
-        copy_name(c->driver, sizeof c->driver, "uvcvideo");
-        copy_name(c->card, sizeof c->card, (opt_.card_name.empty() ? id_.product : opt_.card_name).c_str());
-        copy_name(c->bus_info, sizeof c->bus_info, "fake:usb-1.2");
-        c->version = 0x060c00;
-        c->device_caps = V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_STREAMING;
-        c->capabilities = c->device_caps | V4L2_CAP_DEVICE_CAPS;
+    case VIDIOC_QUERYCAP:
+        uvc_fill_cap(static_cast<struct v4l2_capability *>(arg), "uvcvideo",
+                     (opt_.card_name.empty() ? id_.product : opt_.card_name).c_str(), "fake:usb-1.2", 0x060c00);
         return 0;
-    }
-    case VIDIOC_ENUM_FMT: {
-        auto *f = static_cast<struct v4l2_fmtdesc *>(arg);
-        if (f->type != V4L2_BUF_TYPE_VIDEO_CAPTURE) return fail(EINVAL);
-        std::vector<std::uint32_t> fmts;
-        for (const CamMode &m : modes_)
-            if (std::find(fmts.begin(), fmts.end(), m.fourcc) == fmts.end()) fmts.push_back(m.fourcc);
-        if (f->index >= fmts.size()) return fail(EINVAL);
-        f->pixelformat = fmts[f->index];
-        f->flags = f->pixelformat == kMJPG ? V4L2_FMT_FLAG_COMPRESSED : 0;
-        copy_name(f->description, sizeof f->description, f->pixelformat == kMJPG ? "Motion-JPEG" : "YUYV 4:2:2");
-        return 0;
-    }
-    case VIDIOC_ENUM_FRAMESIZES: {
-        auto *s = static_cast<struct v4l2_frmsizeenum *>(arg);
-        std::uint32_t n = 0;
-        for (const CamMode &m : modes_) {
-            if (m.fourcc != s->pixel_format) continue;
-            if (n++ == s->index) {
-                s->type = V4L2_FRMSIZE_TYPE_DISCRETE;
-                s->discrete.width = static_cast<std::uint32_t>(m.w);
-                s->discrete.height = static_cast<std::uint32_t>(m.h);
-                return 0;
-            }
-        }
-        return fail(EINVAL);
-    }
-    case VIDIOC_ENUM_FRAMEINTERVALS: {
-        auto *iv = static_cast<struct v4l2_frmivalenum *>(arg);
-        for (const CamMode &m : modes_) {
-            if (m.fourcc != iv->pixel_format || m.w != static_cast<int>(iv->width) || m.h != static_cast<int>(iv->height))
-                continue;
-            if (iv->index >= m.fps.size()) return fail(EINVAL);
-            iv->type = V4L2_FRMIVAL_TYPE_DISCRETE;
-            iv->discrete.numerator = 1;
-            iv->discrete.denominator = static_cast<std::uint32_t>(m.fps[iv->index]);
-            return 0;
-        }
-        return fail(EINVAL);
-    }
+    case VIDIOC_ENUM_FMT: return emu_.enum_fmt(static_cast<struct v4l2_fmtdesc *>(arg));
+    case VIDIOC_ENUM_FRAMESIZES: return emu_.enum_framesizes(static_cast<struct v4l2_frmsizeenum *>(arg));
+    case VIDIOC_ENUM_FRAMEINTERVALS: return emu_.enum_frameintervals(static_cast<struct v4l2_frmivalenum *>(arg));
     case VIDIOC_G_FMT:
     case VIDIOC_S_FMT:
-    case VIDIOC_TRY_FMT: {
-        auto *f = static_cast<struct v4l2_format *>(arg);
-        if (f->type != V4L2_BUF_TYPE_VIDEO_CAPTURE) return fail(EINVAL);
-        if (req == VIDIOC_G_FMT) {
-            if (!pf_) return fail(EINVAL);
-        } else {
-            if (req == VIDIOC_S_FMT && (busy_ || streaming_ || !bufs_.empty())) return fail(EBUSY);
-            /* as uvcvideo: the nearest listed size of that format (the first format when it is not listed) */
-            const CamMode *best = nullptr;
-            for (const CamMode &m : modes_) {
-                if (m.fourcc != f->fmt.pix.pixelformat) continue;
-                if (!best || std::abs(m.w - static_cast<int>(f->fmt.pix.width)) + std::abs(m.h - static_cast<int>(f->fmt.pix.height)) <
-                                 std::abs(best->w - static_cast<int>(f->fmt.pix.width)) + std::abs(best->h - static_cast<int>(f->fmt.pix.height)))
-                    best = &m;
-            }
-            if (!best) best = &modes_.front();
-            if (req == VIDIOC_TRY_FMT) {
-                f->fmt.pix.pixelformat = best->fourcc;
-                f->fmt.pix.width = static_cast<std::uint32_t>(best->w);
-                f->fmt.pix.height = static_cast<std::uint32_t>(best->h);
-                return 0;
-            }
-            pf_ = best->fourcc;
-            w_ = best->w;
-            h_ = best->h;
-            fps_ = best->fps.empty() ? 30 : best->fps.back();
-            for (int f2 : best->fps)
-                if (f2 == 30) fps_ = 30;
-        }
-        f->fmt.pix.pixelformat = pf_;
-        f->fmt.pix.width = static_cast<std::uint32_t>(w_);
-        f->fmt.pix.height = static_cast<std::uint32_t>(h_);
-        f->fmt.pix.field = V4L2_FIELD_NONE;
-        f->fmt.pix.bytesperline = pf_ == kYUYV ? static_cast<std::uint32_t>(w_ * 2) : 0;
-        f->fmt.pix.sizeimage = static_cast<std::uint32_t>(buf_size());
-        f->fmt.pix.colorspace = V4L2_COLORSPACE_SRGB;
-        return 0;
-    }
+    case VIDIOC_TRY_FMT: return emu_.format(req, static_cast<struct v4l2_format *>(arg), busy_);
     case VIDIOC_S_PARM:
-    case VIDIOC_G_PARM: {
-        auto *p = static_cast<struct v4l2_streamparm *>(arg);
-        if (p->type != V4L2_BUF_TYPE_VIDEO_CAPTURE) return fail(EINVAL);
-        if (req == VIDIOC_S_PARM) {
-            const int want = interval_fps(p->parm.capture.timeperframe.numerator, p->parm.capture.timeperframe.denominator);
-            for (const CamMode &m : modes_)
-                if (m.fourcc == pf_ && m.w == w_ && m.h == h_)
-                    for (int f2 : m.fps)
-                        if (f2 == want) fps_ = want;
-        }
-        p->parm.capture.capability = V4L2_CAP_TIMEPERFRAME;
-        p->parm.capture.timeperframe.numerator = 1;
-        p->parm.capture.timeperframe.denominator = static_cast<std::uint32_t>(fps_);
-        return 0;
-    }
+    case VIDIOC_G_PARM: return emu_.parm(req, static_cast<struct v4l2_streamparm *>(arg));
     case VIDIOC_QUERYMENU: {
         auto *m = static_cast<struct v4l2_querymenu *>(arg);
         if (auto xi = xctl_.find(m->id); xi != xctl_.end()) {
@@ -1278,69 +1166,25 @@ int FakeCamera::ioctl(int fd, unsigned long req, void *arg)
         ctrl_sets_.fetch_add(1);
         return 0;
     }
-    case VIDIOC_REQBUFS: {
-        auto *r = static_cast<struct v4l2_requestbuffers *>(arg);
-        if (r->type != V4L2_BUF_TYPE_VIDEO_CAPTURE || r->memory != V4L2_MEMORY_MMAP) return fail(EINVAL);
-        if (streaming_) return fail(EBUSY);
-        if (busy_) return fail(EBUSY);
-        bufs_.clear();
-        queued_.clear();
-        done_.clear();
-        const std::uint32_t n = std::min<std::uint32_t>(r->count, kMaxBufs);
-        for (std::uint32_t i = 0; i < n; ++i) {
-            Buf b;
-            b.mem.assign(buf_size(), 0);
-            bufs_.push_back(std::move(b));
-        }
-        r->count = n;
-        return 0;
-    }
-    case VIDIOC_QUERYBUF:
-    case VIDIOC_QBUF:
+    case VIDIOC_REQBUFS: return emu_.reqbufs(static_cast<struct v4l2_requestbuffers *>(arg), busy_);
+    case VIDIOC_QUERYBUF: return emu_.querybuf(static_cast<struct v4l2_buffer *>(arg));
+    case VIDIOC_QBUF: return emu_.qbuf(static_cast<struct v4l2_buffer *>(arg), mono_us());
     case VIDIOC_DQBUF: {
         auto *b = static_cast<struct v4l2_buffer *>(arg);
-        if (b->type != V4L2_BUF_TYPE_VIDEO_CAPTURE || b->memory != V4L2_MEMORY_MMAP) return fail(EINVAL);
-        if (req == VIDIOC_DQBUF) {
-            if (!streaming_) return fail(EINVAL);
-            if (eio_) return fail(EIO);
-            advance(mono_us());
-            if (done_.empty()) return fail(EAGAIN);
-            const int i = done_.front();
-            done_.pop_front();
-            Buf &x = bufs_[static_cast<std::size_t>(i)];
-            x.done = false;
-            b->index = static_cast<std::uint32_t>(i);
-            b->bytesused = x.bytes;
-            b->sequence = x.seq;
-            b->flags = x.flags | V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC;
-            b->field = V4L2_FIELD_NONE;
-            b->timestamp.tv_sec = static_cast<time_t>(x.ts_us / 1000000);
-            b->timestamp.tv_usec = static_cast<suseconds_t>(x.ts_us % 1000000);
-            b->length = static_cast<std::uint32_t>(x.mem.size());
-            return 0;
-        }
-        if (b->index >= bufs_.size()) return fail(EINVAL);
-        Buf &x = bufs_[b->index];
-        if (req == VIDIOC_QUERYBUF) {
-            b->length = static_cast<std::uint32_t>(x.mem.size());
-            b->m.offset = static_cast<std::uint32_t>(b->index * kOffsetStep);
-            b->flags = (x.queued ? V4L2_BUF_FLAG_QUEUED : 0) | (x.done ? V4L2_BUF_FLAG_DONE : 0);
-            return 0;
-        }
-        if (x.queued || x.done) return fail(EINVAL);
-        x.queued = true;
-        queued_.emplace_back(static_cast<int>(b->index), mono_us());
-        return 0;
+        if (b->type != V4L2_BUF_TYPE_VIDEO_CAPTURE || b->memory != V4L2_MEMORY_MMAP || !emu_.streaming()) return fail(EINVAL);
+        if (eio_) return fail(EIO);
+        advance(mono_us());
+        return emu_.dqbuf(b);
     }
     case VIDIOC_STREAMON: {
-        if (bufs_.empty() || !pf_) return fail(EINVAL);
+        if (!emu_.can_stream()) return fail(EINVAL);
         if (busy_) return fail(EBUSY);
-        if (opt_.refuse_area > 0 && static_cast<long>(w_) * h_ > opt_.refuse_area)
+        if (opt_.refuse_area > 0 && static_cast<long>(emu_.w()) * emu_.h() > opt_.refuse_area)
             return fail(opt_.refuse_errno ? opt_.refuse_errno : ENOSPC);
-        if (!streaming_) {
+        if (!emu_.streaming()) {
             hunt_left_ = opt_.focus_hunt_frames;
-            frames_for(pf_, w_, h_, gain_q_now()); /* made (encoded) now, not inside the first frame's time slot */
-            streaming_ = true;
+            frames_for(emu_.pf(), emu_.w(), emu_.h(), gain_q_now()); /* made (encoded) now, not inside the first frame's time slot */
+            emu_.stream_on();
             streamons_.fetch_add(1);
             std::int64_t first = opt_.realtime ? 1000000 / std::max(1, pace_fps()) : 0;
             if (opt_.start_delay_ms > 0) first = static_cast<std::int64_t>(opt_.start_delay_ms) * 1000;
@@ -1350,13 +1194,9 @@ int FakeCamera::ioctl(int fd, unsigned long req, void *arg)
         }
         return 0;
     }
-    case VIDIOC_STREAMOFF: {
-        streaming_ = false;
-        for (Buf &x : bufs_) x.queued = x.done = false;
-        queued_.clear();
-        done_.clear();
+    case VIDIOC_STREAMOFF:
+        emu_.stream_off();
         return 0;
-    }
     default: return fail(ENOTTY);
     }
 }

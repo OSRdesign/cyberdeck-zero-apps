@@ -25,6 +25,13 @@
  * a size change (EVENT and the flagged frame), any EVENT, the stream's END, chunked answers, longer record headers,
  * and a camera that accepts but never answers (hang).
  *
+ * V3 (0.9.0): GET / POST /controls (the OV3660's list of the firmware's core/controls.c: {"sensor","controls":[{"id",
+ * "name","kind","min","max","step","default","value","menu"?}]}; a POST is a flat object, all checked first, all or nothing:
+ * 400 unknown_control / bad_value; every change is an EVENT control on the running stream) and GET / POST /settings (name,
+ * size, quality, fps_cap, mic_rate, video_bias_us; mode and ap_address answer restart_needed; Wi-Fi networks are refused
+ * usb_only). refuse_av() makes the next /av requests answer a refusal (409 camera_busy, 503 low_memory, 503 no_camera,
+ * 400 size_unsupported ...) and max_size lists the sizes up to that one, as a smaller sensor does.
+ *
  * Nothing here prints; the token is never written anywhere but the /pair answer.
  */
 #pragma once
@@ -61,6 +68,14 @@ struct FakeNetcamOptions {
     std::size_t header_extra = 0;        /* bytes past the 24 of every record header */
     int audio_ring_chunks = 64;          /* sound waiting to be sent; more is dropped and flagged lost */
     int pair_window_ms = 60000;
+    std::string max_size = "QXGA";       /* V3: /info lists the sizes up to this one (an OV2640: UXGA) */
+};
+
+/* V3: one of the fake's picture controls (the firmware's OV3660 descriptor). */
+struct FakeNetControl {
+    std::string id, name, kind; /* kind: number, switch, menu */
+    int min = 0, max = 0, step = 1, def = 0, value = 0;
+    std::vector<std::string> menu;
 };
 
 class FakeNetcam {
@@ -90,6 +105,15 @@ public:
     void hang(bool on);                           /* new connections are read, never answered */
     void open_pairing();
     void close_pairing();
+    /* V3: the next `times` /av requests (-1: until cleared with times 0) answer status {"error":code} */
+    void refuse_av(int status, const std::string &code, int times = 1);
+    /* V3: a control changed by someone else (the console, a browser): EVENT control on the running stream */
+    void set_control(const std::string &id, int value);
+    int control_value(const std::string &id) const; /* -1000000 when there is no such control */
+    int control_posts() const { return control_posts_.load(); }
+    std::string setting_name() const;
+    int setting_quality() const;
+    int setting_fps_cap() const;
 
     /* ---- what happened ---- */
     std::string boot_id() const;
@@ -121,6 +145,10 @@ private:
     void error(int fd, int status, const char *code, const char *message);
     std::string info_json();
     std::string status_json();
+    std::string controls_json(); /* under m_ */
+    std::string settings_json(bool restart_needed); /* under m_ */
+    void post_controls(int fd, const Request &rq);
+    void post_settings(int fd, const Request &rq);
     bool reopen_listener();
     void reap(bool all);
     void wake_acceptor();
@@ -166,6 +194,13 @@ private:
     std::map<std::string, std::vector<std::vector<std::uint8_t>>> cards_; /* "WxH" -> encoded test cards */
     std::vector<std::uint8_t> white_;  /* the clap frame of white_size_ */
     std::string white_size_;
+    /* V3: the controls and settings (under m_) */
+    std::vector<FakeNetControl> ctls_;
+    std::string name_;
+    int quality_ = 12, fps_cap_ = 15, mic_rate_ = 16000, bias_us_ = 0;
+    int refuse_status_ = 0, refuse_times_ = 0;
+    std::string refuse_code_;
+    std::atomic<int> control_posts_{0};
 
     std::atomic<bool> stream_busy_{false};
     std::atomic<int> streams_{0}, requests_{0};

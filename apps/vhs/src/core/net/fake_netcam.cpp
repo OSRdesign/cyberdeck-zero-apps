@@ -10,6 +10,7 @@
 #include "live/clock.hpp"
 #include "net/http_client.hpp"
 #include "net/proto.hpp"
+#include "scenes/json.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -144,6 +145,233 @@ FakeNetcam::FakeNetcam(FakeNetcamOptions o) : o_(std::move(o))
     boot_id_ = "boot-0001";
     boot_dev_ = o_.boot_dev_us;
     boot_host_ = mono_us();
+    name_ = o_.name;
+    quality_ = o_.quality;
+    fps_cap_ = o_.fps_cap;
+    mic_rate_ = o_.mic_rate;
+    /* the firmware's OV3660 descriptor (vhs-netcam src/core/controls.c), every control present */
+    auto add = [this](const char *id, const char *name, const char *kind, int lo, int hi, int def,
+                      std::vector<std::string> menu = {}) {
+        FakeNetControl c;
+        c.id = id;
+        c.name = name;
+        c.kind = kind;
+        c.min = lo;
+        c.max = hi;
+        c.def = c.value = def;
+        c.menu = std::move(menu);
+        ctls_.push_back(c);
+    };
+    add("brightness", "Brightness", "number", -3, 3, 0);
+    add("contrast", "Contrast", "number", -3, 3, 0);
+    add("saturation", "Saturation", "number", -4, 4, 0);
+    add("sharpness", "Sharpness", "number", -3, 3, 0);
+    add("denoise", "Noise reduction", "number", 0, 8, 0);
+    add("ae_level", "Exposure level", "number", -5, 5, 0);
+    add("aec", "Auto exposure", "switch", 0, 1, 1);
+    add("aec2", "Auto exposure (DSP)", "switch", 0, 1, 0);
+    add("aec_value", "Exposure", "number", 0, 1200, 300);
+    add("agc", "Auto gain", "switch", 0, 1, 1);
+    add("agc_gain", "Gain", "number", 0, 64, 0);
+    add("awb", "Auto white balance", "switch", 0, 1, 1);
+    add("awb_gain", "White balance gain", "switch", 0, 1, 1);
+    add("wb_mode", "White balance", "menu", 0, 4, 0, {"Auto", "Sunny", "Cloudy", "Office", "Home"});
+    add("special_effect", "Effect", "menu", 0, 6, 0,
+        {"None", "Negative", "Grayscale", "Red tint", "Green tint", "Blue tint", "Sepia"});
+    add("hmirror", "Mirror", "switch", 0, 1, 0);
+    add("vflip", "Flip", "switch", 0, 1, 0);
+    add("lenc", "Lens correction", "switch", 0, 1, 1);
+    add("bpc", "Black pixel correction", "switch", 0, 1, 0);
+    add("wpc", "White pixel correction", "switch", 0, 1, 1);
+    add("raw_gma", "Gamma", "switch", 0, 1, 1);
+    add("dcw", "Downsize", "switch", 0, 1, 1);
+    add("colorbar", "Test pattern", "switch", 0, 1, 0);
+}
+
+void FakeNetcam::refuse_av(int status, const std::string &code, int times)
+{
+    std::lock_guard<std::mutex> lk(m_);
+    refuse_status_ = status;
+    refuse_code_ = code;
+    refuse_times_ = times;
+}
+
+void FakeNetcam::set_control(const std::string &id, int value)
+{
+    std::lock_guard<std::mutex> lk(m_);
+    for (FakeNetControl &c : ctls_)
+        if (c.id == id) {
+            c.value = value;
+            if (stream_busy_.load())
+                events_.push_back("{\"event\":\"control\",\"id\":\"" + esc(id) + "\",\"value\":" + std::to_string(value) + "}");
+        }
+}
+
+int FakeNetcam::control_value(const std::string &id) const
+{
+    std::lock_guard<std::mutex> lk(m_);
+    for (const FakeNetControl &c : ctls_)
+        if (c.id == id) return c.value;
+    return -1000000;
+}
+
+std::string FakeNetcam::setting_name() const
+{
+    std::lock_guard<std::mutex> lk(m_);
+    return name_;
+}
+
+int FakeNetcam::setting_quality() const
+{
+    std::lock_guard<std::mutex> lk(m_);
+    return quality_;
+}
+
+int FakeNetcam::setting_fps_cap() const
+{
+    std::lock_guard<std::mutex> lk(m_);
+    return fps_cap_;
+}
+
+std::string FakeNetcam::controls_json()
+{
+    std::string j = "{\"sensor\":\"" + esc(o_.sensor) + "\",\"controls\":[";
+    for (std::size_t i = 0; i < ctls_.size(); ++i) {
+        const FakeNetControl &c = ctls_[i];
+        j += std::string(i ? "," : "") + "{\"id\":\"" + c.id + "\",\"name\":\"" + esc(c.name) + "\",\"kind\":\"" + c.kind +
+             "\",\"min\":" + std::to_string(c.min) + ",\"max\":" + std::to_string(c.max) + ",\"step\":" +
+             std::to_string(c.step) + ",\"default\":" + std::to_string(c.def) + ",\"value\":" + std::to_string(c.value);
+        if (c.kind == "menu") {
+            j += ",\"menu\":[";
+            for (std::size_t k = 0; k < c.menu.size(); ++k) j += std::string(k ? "," : "") + "\"" + esc(c.menu[k]) + "\"";
+            j += "]";
+        }
+        j += "}";
+    }
+    return j + "]}";
+}
+
+std::string FakeNetcam::settings_json(bool restart_needed)
+{
+    return "{\"name\":\"" + esc(name_) + "\",\"mode\":\"wifi\",\"ap_address\":\"10.44.0.1\",\"ap_ssid\":\"VHS-cam-b2c3\","
+           "\"size\":\"" + stored_size_ + "\",\"quality\":" + std::to_string(quality_) + ",\"fps_cap\":" +
+           std::to_string(fps_cap_) + ",\"mic_rate\":" + std::to_string(mic_rate_) + ",\"video_bias_us\":" +
+           std::to_string(bias_us_) + ",\"networks_stored\":1,\"restart_needed\":" + (restart_needed ? "true" : "false") +
+           "}";
+}
+
+void FakeNetcam::post_controls(int fd, const Request &rq)
+{
+    ++control_posts_;
+    json::Value v;
+    if (!json::parse(rq.body, v) || !v.is_obj()) {
+        error(fd, 400, "json", "Not a flat JSON object.");
+        return;
+    }
+    std::string body;
+    {
+        std::lock_guard<std::mutex> lk(m_);
+        /* all checked first: all or nothing */
+        for (const auto &kv : v.obj) {
+            const FakeNetControl *c = nullptr;
+            for (const FakeNetControl &x : ctls_)
+                if (x.id == kv.first) c = &x;
+            if (!c) {
+                body = "unknown_control";
+                break;
+            }
+            const json::Value &n = kv.second;
+            const bool num = n.type == json::Value::Num || n.type == json::Value::Bool;
+            const double d = n.type == json::Value::Bool ? (n.b ? 1 : 0) : n.n;
+            if (!num || d != std::floor(d) || d < c->min || d > c->max) {
+                body = "bad_value";
+                break;
+            }
+        }
+        if (body.empty()) {
+            for (const auto &kv : v.obj) {
+                const int val = static_cast<int>(kv.second.type == json::Value::Bool ? (kv.second.b ? 1 : 0) : kv.second.n);
+                for (FakeNetControl &x : ctls_)
+                    if (x.id == kv.first) x.value = val;
+                if (stream_busy_.load())
+                    events_.push_back("{\"event\":\"control\",\"id\":\"" + esc(kv.first) + "\",\"value\":" +
+                                      std::to_string(val) + "}");
+            }
+            body = controls_json();
+        }
+    }
+    if (body == "unknown_control") error(fd, 400, "unknown_control", "Unknown control.");
+    else if (body == "bad_value") error(fd, 400, "bad_value", "A whole number within the control's range.");
+    else answer(fd, 200, "application/json", body);
+}
+
+void FakeNetcam::post_settings(int fd, const Request &rq)
+{
+    json::Value v;
+    if (!json::parse(rq.body, v) || !v.is_obj()) {
+        error(fd, 400, "json", "Not a flat JSON object.");
+        return;
+    }
+    std::unique_lock<std::mutex> lk(m_);
+    std::string name = name_, size = stored_size_;
+    int quality = quality_, fps_cap = fps_cap_, mic = mic_rate_, bias = bias_us_;
+    bool restart = false;
+    const char *bad = nullptr;
+    for (const auto &kv : v.obj) {
+        const std::string &k = kv.first;
+        const json::Value &n = kv.second;
+        const bool num = n.type == json::Value::Num && n.n == std::floor(n.n);
+        if (k == "name") {
+            if (n.type != json::Value::Str || n.s.empty() || n.s.size() > 32) bad = "name";
+            else name = n.s;
+        } else if (k == "mode") {
+            if (n.type != json::Value::Str || (n.s != "wifi" && n.s != "ap")) bad = "mode";
+            else restart = restart || n.s != "wifi";
+        } else if (k == "ap_address") {
+            if (n.type != json::Value::Str) bad = "ap_address";
+            else restart = restart || n.s != "10.44.0.1";
+        } else if (k == "size") {
+            std::string s;
+            if (n.type != json::Value::Str || !size_name(n.s, s)) bad = "size";
+            else size = s;
+        } else if (k == "quality") {
+            if (!num || n.n < 4 || n.n > 63) bad = "quality";
+            else quality = static_cast<int>(n.n);
+        } else if (k == "fps_cap") {
+            if (!num || n.n < 0 || n.n > 30) bad = "fps_cap";
+            else fps_cap = static_cast<int>(n.n);
+        } else if (k == "mic_rate") {
+            if (!num || (n.n != 16000 && n.n != 32000)) bad = "mic_rate";
+            else mic = static_cast<int>(n.n);
+        } else if (k == "video_bias_us") {
+            if (!num || n.n < -200000 || n.n > 200000) bad = "video_bias_us";
+            else bias = static_cast<int>(n.n);
+        } else if (k == "ssid" || k == "password" || k == "networks") {
+            bad = "usb_only";
+        } else {
+            bad = "unknown_setting";
+        }
+        if (bad) break;
+    }
+    if (bad) {
+        lk.unlock();
+        error(fd, 400, bad, "Not a setting this camera takes.");
+        return;
+    }
+    if (mic != mic_rate_ && stream_busy_.load()) {
+        lk.unlock();
+        error(fd, 409, "mic_busy", "The sound rate changes only while no stream or recording runs.");
+        return;
+    }
+    name_ = name;
+    stored_size_ = size;
+    quality_ = quality;
+    fps_cap_ = fps_cap;
+    mic_rate_ = mic;
+    bias_us_ = bias;
+    const std::string body = settings_json(restart);
+    lk.unlock();
+    answer(fd, 200, "application/json", body);
 }
 
 FakeNetcam::~FakeNetcam() { stop(); }
@@ -659,7 +887,7 @@ bool FakeNetcam::allowed(int fd, const Request &rq)
 std::string FakeNetcam::info_json()
 {
     std::lock_guard<std::mutex> lk(m_);
-    std::string j = "{\"id\":\"" + esc(o_.id) + "\",\"name\":\"" + esc(o_.name) + "\",\"fw\":\"" + esc(o_.fw) +
+    std::string j = "{\"id\":\"" + esc(o_.id) + "\",\"name\":\"" + esc(name_) + "\",\"fw\":\"" + esc(o_.fw) +
                     "\",\"proto\":1,\"boot_id\":\"" + boot_id_ + "\",\"sensor\":\"" + esc(o_.sensor) +
                     "\",\"xclk_mhz\":20,\"sizes\":[";
     static const char *const names[] = {"QVGA", "VGA", "SVGA", "XGA", "HD", "SXGA", "UXGA", "FHD", "QXGA"};
@@ -671,10 +899,11 @@ std::string FakeNetcam::info_json()
         std::snprintf(b, sizeof(b), "%s{\"name\":\"%s\",\"w\":%d,\"h\":%d,\"fps_max\":%.1f}", i ? "," : "",
                       names[i], w, h, fps[i]);
         j += b;
+        if (o_.max_size == names[i]) break;
     }
-    j += "],\"defaults\":{\"size\":\"" + stored_size_ + "\",\"quality\":" + std::to_string(o_.quality) +
-         ",\"fps_cap\":" + std::to_string(o_.fps_cap) + ",\"video_bias_us\":0},\"audio\":{\"present\":" +
-         (o_.mic ? "true" : "false") + ",\"rate\":" + std::to_string(o_.mic_rate) +
+    j += "],\"defaults\":{\"size\":\"" + stored_size_ + "\",\"quality\":" + std::to_string(quality_) +
+         ",\"fps_cap\":" + std::to_string(fps_cap_) + ",\"video_bias_us\":" + std::to_string(bias_us_) +
+         "},\"audio\":{\"present\":" + (o_.mic ? "true" : "false") + ",\"rate\":" + std::to_string(mic_rate_) +
          ",\"channels\":1,\"format\":\"S16LE\",\"rates\":[16000,32000]},\"mode\":\"wifi\",\"active_mode\":\"wifi\","
          "\"fallback\":false,\"ip\":\"127.0.0.1\",\"host\":\"vhs-cam-b2c3\",\"rssi\":-48,\"uptime\":" +
          std::to_string(dev_at(mono_us()) / 1000000) +
@@ -697,9 +926,9 @@ std::string FakeNetcam::status_json()
                     "\"camera\":{\"state\":\"" +
                     std::string(busy ? "running" : "idle") + "\",\"sensor\":\"" + esc(o_.sensor) + "\",\"size\":\"" +
                     (busy ? stream_size_ : stored_size_) + "\",\"quality\":" +
-                    std::to_string(busy ? stream_quality_ : o_.quality) + ",\"fps_cap\":" + std::to_string(o_.fps_cap) +
+                    std::to_string(busy ? stream_quality_ : quality_) + ",\"fps_cap\":" + std::to_string(fps_cap_) +
                     "},\"audio\":{\"present\":" + (o_.mic ? "true" : "false") + ",\"running\":" +
-                    (busy ? "true" : "false") + ",\"rate\":" + std::to_string(o_.mic_rate) +
+                    (busy ? "true" : "false") + ",\"rate\":" + std::to_string(mic_rate_) +
                     "},\"stream\":{\"active\":" + (busy ? "true" : "false") + "},\"sd\":{\"mounted\":false},"
                     "\"memory\":{\"heap_int\":120000,\"psram\":4000000},\"pairing\":{\"open\":" +
                     (now < pair_until_ ? "true" : "false") + ",\"remaining_s\":" +
@@ -729,7 +958,7 @@ void FakeNetcam::route(int fd, const Request &rq)
         }
         if (open) {
             std::string body = "{\"token\":\"" + o_.token + "\",\"id\":\"" + esc(o_.id) + "\",\"name\":\"" +
-                               esc(o_.name) + "\"}";
+                               esc(setting_name()) + "\"}";
             answer(fd, 200, "application/json", body);
             wipe(body);
         } else if (slow_down) {
@@ -738,6 +967,22 @@ void FakeNetcam::route(int fd, const Request &rq)
             error(fd, 403, "pairing_closed", "Hold the camera's BOOT button for 3 seconds, then ask again within 60 "
                                              "seconds.");
         }
+        return;
+    }
+    if ((rq.method == "GET" || rq.method == "POST") && (rq.path == "/controls" || rq.path == "/settings")) {
+        if (!allowed(fd, rq)) return;
+        const bool ctl = rq.path == "/controls";
+        if (rq.method == "POST") {
+            if (ctl) post_controls(fd, rq);
+            else post_settings(fd, rq);
+            return;
+        }
+        std::string body;
+        {
+            std::lock_guard<std::mutex> lk(m_);
+            body = ctl ? controls_json() : settings_json(false);
+        }
+        answer(fd, 200, "application/json", body);
         return;
     }
     const bool get = rq.method == "GET";
@@ -807,6 +1052,29 @@ void FakeNetcam::route(int fd, const Request &rq)
         error(fd, 400, "nothing", "Ask for video, audio or both.");
         return;
     }
+    if (!mjpeg && !size.empty()) { /* a size above the sensor's largest */
+        static const char *const order[] = {"QVGA", "VGA", "SVGA", "XGA", "HD", "SXGA", "UXGA", "FHD", "QXGA"};
+        int at = -1, top = 8;
+        for (int i = 0; i < 9; ++i) {
+            if (size == order[i]) at = i;
+            if (o_.max_size == order[i]) top = i;
+        }
+        if (at > top) {
+            error(fd, 400, "size_unsupported", "This sensor does not make that size.");
+            return;
+        }
+    }
+    {
+        std::unique_lock<std::mutex> lk(m_);
+        if (!mjpeg && refuse_times_ != 0) {
+            const int status = refuse_status_;
+            const std::string code = refuse_code_;
+            if (refuse_times_ > 0) --refuse_times_;
+            lk.unlock();
+            error(fd, status, code.c_str(), "Refused (a fault of the fake camera).");
+            return;
+        }
+    }
     bool was = false;
     if (!stream_busy_.compare_exchange_strong(was, true)) {
         error(fd, 409, "busy", "Another stream runs (one at a time).");
@@ -823,7 +1091,8 @@ void FakeNetcam::run_av(int fd, bool mjpeg, const std::string &size_req, int q_r
     ++streams_;
     std::uint64_t sb_dev;
     std::int64_t sb_host;
-    std::string boot, size;
+    std::string boot, size, cam_name;
+    int fps_cap = 15, rate = 16000;
     {
         std::lock_guard<std::mutex> lk(m_);
         stream_fd_ = fd;
@@ -835,7 +1104,10 @@ void FakeNetcam::run_av(int fd, bool mjpeg, const std::string &size_req, int q_r
         boot = boot_id_;
         size = size_req.empty() ? stored_size_ : size_req;
         stream_size_ = size;
-        stream_quality_ = q_req >= 0 ? q_req : o_.quality;
+        stream_quality_ = q_req >= 0 ? q_req : quality_;
+        fps_cap = fps_cap_;
+        rate = mic_rate_;
+        cam_name = name_;
     }
     const double rate_k = 1.0 + o_.drift_ppm * 1e-6;
     auto dev = [&](std::int64_t h) {
@@ -844,11 +1116,11 @@ void FakeNetcam::run_av(int fd, bool mjpeg, const std::string &size_req, int q_r
     };
     int w = 0, h = 0;
     av_size_dims(size, w, h);
-    const int fps = fps_req > 0 ? std::min(fps_req, o_.fps_cap) : o_.fps_cap;
+    const int fps = fps_req > 0 ? std::min(fps_req, fps_cap) : fps_cap;
     const std::uint64_t period = static_cast<std::uint64_t>(1000000 / std::max(1, fps));
     const std::uint64_t start = dev(mono_us());
     const std::uint64_t clap_us = static_cast<std::uint64_t>(std::max(0, o_.clap_every_ms)) * 1000;
-    const int rate = o_.mic_rate, block = std::max(1, o_.block);
+    const int block = std::max(1, o_.block);
 
     std::uint32_t seq[kRecTypeMax + 1] = {};
     Lcg rng{12345u};
@@ -919,8 +1191,8 @@ void FakeNetcam::run_av(int fd, bool mjpeg, const std::string &size_req, int q_r
                       "\"fps_max\":27.8,\"video_bias_us\":0},"
                       "\"audio\":{\"on\":%s,\"rate\":%d,\"channels\":1,\"format\":\"S16LE\",\"block\":%d},"
                       "\"clock\":{\"unit\":\"us\",\"source\":\"esp_timer\",\"now\":%llu}}",
-                      esc(o_.id).c_str(), esc(o_.name).c_str(), esc(o_.fw).c_str(), esc(o_.sensor).c_str(),
-                      boot.c_str(), video ? "true" : "false", size.c_str(), w, h, stream_quality_, o_.fps_cap,
+                      esc(o_.id).c_str(), esc(cam_name).c_str(), esc(o_.fw).c_str(), esc(o_.sensor).c_str(),
+                      boot.c_str(), video ? "true" : "false", size.c_str(), w, h, stream_quality_, fps_cap,
                       audio ? "true" : "false", rate, block, static_cast<unsigned long long>(dev(mono_us())));
         const std::uint64_t now = dev(mono_us());
         record(RecType::Hello, 0, now, b);

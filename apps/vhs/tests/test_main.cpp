@@ -89,7 +89,8 @@ int main(int argc, char **argv)
                   {"editplan", test_edit_plan}, {"editcut", test_edit_cut}, {"editjoin", test_edit_join},
                   {"editcommit", test_edit_commit}, {"decstep", test_decoder_step},
                   {"editflow", test_edit_flow}, {"editui", test_editor_layout},
-                  {"mergeui", test_merge_layout}, {"net", test_net}, {"netfake", test_net_fake}};
+                  {"mergeui", test_merge_layout}, {"net", test_net}, {"netfake", test_net_fake},
+                  {"netcam", test_netcam}};
     for (const Group &g : groups) {
         if (argc > 1) {
             bool wanted = false;

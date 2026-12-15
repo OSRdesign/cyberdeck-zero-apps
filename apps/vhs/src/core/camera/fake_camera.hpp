@@ -39,6 +39,8 @@
  *
  * Timing: `realtime` delivers a frame every 1/fps s (a frame finding no queued buffer is lost and its sequence number
  * skipped, as the driver does); otherwise a frame is ready whenever a buffer is queued (tests).
+ * The mode lists, the format and the mmap buffers are the shared emulation core of uvc_emu.hpp (0.9.0, report 066 V3: the
+ * network camera answers the same way).
  * Fault injection: unplug / replug (ENODEV, then ENOENT at open; the finder reports nothing meanwhile), a turn
  * (set_portrait while unplugged), busy (EBUSY at S_FMT), no access (EACCES at open), a sequence gap every n frames, an
  * error-flagged buffer every n frames, EIO at DQBUF, a slow first frame after a replug (restart_delay_ms).
@@ -47,6 +49,7 @@
 
 #include "camera.hpp"
 #include "jpeg/turbojpeg.hpp"
+#include "uvc_emu.hpp"
 #include "v4l2_api.hpp"
 
 #include <atomic>
@@ -191,18 +194,10 @@ public:
     int fps_now() const;               /* the pace frames come at (15 for a C270 left at priority 1) */
 
 private:
-    struct Buf {
-        std::vector<std::uint8_t> mem;
-        bool queued = false;
-        bool done = false;
-        std::uint32_t bytes = 0, seq = 0, flags = 0;
-        std::int64_t ts_us = 0;
-    };
     void build_modes();
     const std::vector<std::vector<std::uint8_t>> &frames_for(std::uint32_t fourcc, int w, int h, int gain_q);
     void advance(std::int64_t now);
     void produce(std::int64_t now);
-    std::size_t buf_size() const;
     int pace_fps() const;
     int fail(int err) const;
 
@@ -246,15 +241,10 @@ private:
     bool x_inactive(const XCtl &x) const;
 
     int fd_ = -1;
-    bool streaming_ = false;
     bool unplugged_ = false, busy_ = false, no_access_ = false, eio_ = false;
     bool replugged_ = false; /* the next STREAMON is the first after a replug */
     int skip_every_ = 0, error_every_ = 0;
-    std::uint32_t pf_ = 0;
-    int w_ = 0, h_ = 0, fps_ = 30;
-    std::vector<Buf> bufs_;
-    std::deque<std::pair<int, std::int64_t>> queued_; /* buffers given to the "driver" and when, in order */
-    std::deque<int> done_;   /* filled, waiting for DQBUF */
+    UvcEmu emu_; /* report 066 V3: the lists, the format, the buffers (shared with the network camera) */
     std::uint32_t seq_ = 0;
     std::uint64_t produced_ = 0;
     std::int64_t next_due_us_ = 0;
