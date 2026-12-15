@@ -62,6 +62,8 @@
 #include "convert/targets.hpp"
 #include "modes/select.hpp"
 #include "modes/soc.hpp"
+#include "net/net_cams.hpp"
+#include "net/v4l2_router.hpp"
 #include "power/undervolt.hpp"
 #include "record/behind_watch.hpp"
 #include "record/recorder.hpp"
@@ -151,6 +153,10 @@ struct ControllerConfig {
      * edit_kbps: the save writes at most this many kB a second (the scenes' VHS_FAKE_EDIT_KBPS with the fake camera; 0 = full speed) */
     std::function<int(int index, std::uint64_t bytes)> edit_write_fault;
     long edit_kbps = 0;
+    /* 0.9.0 (066 V4/V7): the network cameras' searches and checks (tests: a fake mDNS, shorter periods). With the fake
+     * camera and no browse given, mDNS finds nothing (no packet leaves); network-cameras.json is read only when a settings
+     * file is named, as cameras.json */
+    net::NetCamsOptions net_opt;
 };
 
 struct Snapshot {
@@ -618,7 +624,42 @@ public:
     Selection selection() const;
     FakeCamera *fake() { return fake_.get(); }
 
+    /* 0.9.0 (report 066, V4/V7): network cameras. The Camera pick list is cameras(): the USB cameras, then the saved network
+     * cameras (CameraEntry::network, its row state `net`: WiFi, CameraNetwork, NotReachable, Refused, Checking; `bars`
+     * 0-4), kept up to date as checks come in; the "Add network camera" row is the page's own. The camera chip and C cycle
+     * through the usable ones (CameraEntry::usable()). The models of the other pages are net/net_cams.hpp's:
+     *   net_watch(on)        a page showing row states is open (checks every 10 s, one at once)
+     *   Add page             net_find_start() / net_find_stop() / net_find_again(), net_found() (rows New / Saved)
+     *   Pairing              net_pair_found(id), net_pair_address(address, token) (token "": the BOOT button; else checked),
+     *                        net_pair() (Waiting + remaining_s, Checking, Paired, NotPressed, NoAnswer, Refused + why,
+     *                        Cancelled), net_pair_retry(), net_pair_cancel(), net_pair_close() (the page left). Paired: the
+     *                        camera is saved and listed; the name field is net_rename(key, name)
+     *   Camera page          net_page(key); net_rename(), net_set_quality(), net_set_rate(); net_forget() (after the page's
+     *                        question): Busy while that camera records, counts down or runs a time-lapse; the remembered
+     *                        camera is cleared when it was this one, and a live camera that was this one is reopened on
+     *                        another. Each returns net::NetResult (Ok, Unknown, Invalid, Busy, Full, WriteFailed). */
+    net::NetCams &netcams() { return *net_; }
+    const net::NetCams &netcams() const { return *net_; }
+    net::NetRouter &net_router() { return *router_; }
+    void net_watch(bool on);
+    void net_find_start();
+    void net_find_stop();
+    void net_find_again();
+    net::NetFoundView net_found() const;
+    net::NetResult net_pair_found(const std::string &id);
+    net::NetResult net_pair_address(const std::string &address, const std::string &token);
+    bool net_pair_retry();
+    void net_pair_cancel();
+    void net_pair_close();
+    net::NetPairView net_pair() const;
+    net::NetCamPage net_page(const std::string &key) const;
+    net::NetResult net_rename(const std::string &key, const std::string &name);
+    net::NetResult net_set_quality(const std::string &key, net::NetQuality q);
+    net::NetResult net_set_rate(const std::string &key, net::NetRate r);
+    net::NetResult net_forget(const std::string &key);
+
 private:
+    void net_rows_sync(bool force);
     enum class PhotoStep { Idle, Countdown, Waiting, Saving };
     ModeReq choose(const std::vector<CamMode> &listed, const CamIdentity &id);
     void run_script(std::int64_t now_ms);
@@ -734,6 +775,11 @@ private:
     std::vector<std::unique_ptr<FakeCamera>> fake_more_; /* 0.1.2 */
     std::unique_ptr<FakeCameraBus> bus_;
     std::unique_ptr<V4l2Api> real_api_;
+    /* 0.9.0 (066 V4): the saved network cameras and the router in front of the camera API (both outlive the finder and the
+     * pipeline, declared after them) */
+    std::unique_ptr<net::NetCams> net_;
+    std::unique_ptr<net::NetRouter> router_;
+    int net_rows_seen_ = -1;
     std::unique_ptr<CameraFinder> finder_;
     SettingsStore store_;
     std::unique_ptr<Pipeline> pipe_;

@@ -45,6 +45,7 @@ NetCamera *NetRouter::add(const NetCamConfig &cfg)
         if (c->path() == p) {
             c->set_token(cfg.token);
             c->set_hold_ms(cfg.hold_ms);
+            if (!cfg.expect_id.empty()) c->set_saved(cfg.expect_id, cfg.name); /* V4: a rename or another camera here */
             return c.get();
         }
     if (static_cast<int>(cams_.size()) >= kMaxCameras) return nullptr;

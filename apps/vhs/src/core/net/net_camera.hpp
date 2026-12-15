@@ -169,6 +169,8 @@ public:
     int hold_ms() const;
     void set_token(const std::string &token); /* V7: after pairing (the old one is wiped) */
     void set_audio(bool on);      /* asked at the next STREAMON */
+    /* V4: the saved camera's id and name (a rename, a new pairing at this address); the id is checked at the next open */
+    void set_saved(const std::string &expect_id, const std::string &name);
     NetCamStatus status() const;
     NetAudioQueue &audio() { return audio_; }
     /* The identity the capture thread and the stores key by: stable "net:<id>" (the camera's id from pairing or /info,

@@ -146,6 +146,19 @@ bool CamMode::has_fps(int f) const
     return std::find(fps.begin(), fps.end(), f) != fps.end();
 }
 
+const char *net_row_state_name(NetRowState s)
+{
+    switch (s) {
+    case NetRowState::None: return "none";
+    case NetRowState::Checking: return "checking";
+    case NetRowState::WiFi: return "wifi";
+    case NetRowState::CameraNetwork: return "camera network";
+    case NetRowState::NotReachable: return "not reachable";
+    case NetRowState::Refused: return "refused";
+    }
+    return "?";
+}
+
 std::string fourcc_text(std::uint32_t f)
 {
     std::string s(4, ' ');

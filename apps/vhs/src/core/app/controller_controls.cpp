@@ -69,6 +69,9 @@ void Controller::controls_probe()
     for (const CameraEntry &e : cams_) {
         if (e.path.empty() || e.key.empty()) continue;
         if (streaming && e.key == cam.key) continue; /* the live status feeds it */
+        /* 0.9.0: a network camera is opened here (two requests on the LAN) only when it was last reached: one that is away
+         * would hold this thread for its timeouts */
+        if (e.network && e.net != NetRowState::WiFi && e.net != NetRowState::CameraNetwork) continue;
         CamCtl &c = camctl_[e.key];
         if (c.configured) continue;
         const int fd = api_->open(e.path.c_str());

@@ -40,6 +40,8 @@ struct NetInfo {
     int def_quality = -1, fps_cap = -1, video_bias_us = 0;
     bool audio = false;
     int audio_rate = 0;
+    int rssi = 0;         /* V4: dBm (negative); 0 = none (the camera's own network has no station signal) */
+    double temp = -1000;  /* V4: the chip's temperature, C; -1000 = none */
 };
 /* False when the text is not an object with an id and at least one usable size. */
 bool parse_info(const std::string &json, NetInfo &out);

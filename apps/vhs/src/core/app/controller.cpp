@@ -191,6 +191,21 @@ Controller::Controller(ControllerConfig cfg) : cfg_(std::move(cfg)), cstore_(pos
         finder_ = cfg_.device.empty() ? make_system_finder(*api, cfg_.dev_root, cfg_.sys_root)
                                       : make_fixed_finder(cfg_.device, cfg_.sys_root);
     }
+    {
+        /* 0.9.0 (066 V4): the saved network cameras (network-cameras.json next to settings.json; with the fake camera only when a
+         * settings file is named, as cameras.json). The router sends "net:" paths to them and every other one to the camera API;
+         * the finder lists and picks USB and network cameras as one */
+        net::NetCamsOptions no = cfg_.net_opt;
+        if (cfg_.fake && !no.browse) no.browse = [](const net::MdnsBrowseOptions &) { return net::MdnsBrowseResult(); };
+        net_ = std::make_unique<net::NetCams>(posix_file_ops(), no);
+        const bool no_nfile = cfg_.fake && cfg_.settings_path.empty() && !std::getenv("VHS_SETTINGS") && !std::getenv("VHS_NET_CAMERAS");
+        if (!no_nfile) net_->load(net::net_cameras_path(cfg_.settings_path.empty() ? settings_path() : cfg_.settings_path));
+        net_->set_read_only(!cfg_.persist);
+        router_ = std::make_unique<net::NetRouter>(api);
+        net_->set_router(router_.get());
+        finder_ = net::make_composite_finder(std::move(finder_), *net_);
+        api = router_.get();
+    }
     finder_->prefer(store_.get().camera_id);
     api_ = api;
     /* 0.4.0 (P2c): the controls each camera keeps (cameras.json next to settings.json); the fake camera reads one only when named */
@@ -473,7 +488,9 @@ Snapshot Controller::step(std::int64_t now_ms)
         }
     }
     scan_cameras_step(now_ms, cam_open && !rec_ && !timer_.active() && !tl_);
-    s.cameras = static_cast<int>(cams_.size());
+    net_->step(now_ms); /* 0.9.0: the network cameras' checks, searches and pairing */
+    net_rows_sync(false);
+    s.cameras = static_cast<int>(std::count_if(cams_.begin(), cams_.end(), [](const CameraEntry &e) { return e.usable(); }));
     s.camera_label = cam.key.empty() ? std::string() : camera_label_of(cam.key);
     /* notices */
     if (cam.losses > losses_seen_) {
@@ -693,7 +710,8 @@ void Controller::photo_step(std::int64_t now_ms, const CaptureStatus &cam)
     photo_want_ = ModeReq();
     ExifFields f;
     f.make = cam.id.manufacturer;
-    f.model = !cam.id.product.empty() ? cam.id.product : cam.card;
+    /* 0.9.0: a network camera's model is its board and sensor ("XIAO ESP32S3 Sense OV3660"), not the name it was given */
+    f.model = !cam.id.model.empty() ? cam.id.model : !cam.id.product.empty() ? cam.id.product : cam.card;
     f.software = kSoftware;
     const std::string folder = folder_;
     const bool sync = synced();
@@ -2377,12 +2395,16 @@ bool Controller::select_camera(const std::string &key)
 bool Controller::next_camera()
 {
     refresh_cameras();
-    if (cams_.size() < 2) return false;
+    /* 0.9.0: the cameras that are there (USB, and network cameras last reached) */
+    std::vector<CameraEntry> there;
+    for (const CameraEntry &e : cams_)
+        if (e.usable() || e.key == pipe_->camera().key) there.push_back(e);
+    if (there.size() < 2) return false;
     const std::string cur = pipe_->camera().key;
     std::size_t i = 0;
-    for (std::size_t k = 0; k < cams_.size(); ++k)
-        if (cams_[k].key == cur) i = k;
-    return select_camera(cams_[(i + 1) % cams_.size()].key);
+    for (std::size_t k = 0; k < there.size(); ++k)
+        if (there[k].key == cur) i = k;
+    return select_camera(there[(i + 1) % there.size()].key);
 }
 
 /* ------------------------------------------------------------------------------------------------ the review */

@@ -103,6 +103,10 @@ struct Candidate {
     bool qualifies() const { return capture && (mjpg || yuyv); }
 };
 
+/* 0.9.0 (066 V4): the state of a network camera's row (8.1.1): how it was last reached. None for a USB camera. */
+enum class NetRowState { None, Checking, WiFi, CameraNetwork, NotReachable, Refused };
+const char *net_row_state_name(NetRowState s);
+
 /* 0.1.2: a camera as the chooser lists it. `key` is the stable id (identity.hpp stable_key(): vid:pid + serial, else the USB
  * path, else the sysfs path: never /dev/videoN); `label` is distinct among the listed cameras. */
 struct CameraEntry {
@@ -112,6 +116,13 @@ struct CameraEntry {
     std::string path;     /* what to open (not stored) */
     std::string port;     /* "9.3" (the USB ports under the bus), "" when unknown */
     int orientation = -1; /* 0 front, 1 back, 2 external, -1 unknown */
+    /* 0.9.0 (066 V4): a saved network camera ("net:<id>" key, "net:<host>:<port>" path) and its row state; bars 1-4 from its
+     * Wi-Fi signal, 0 unknown (the camera's own network) */
+    bool network = false;
+    NetRowState net = NetRowState::None;
+    int bars = 0;
+    /* there now: a USB camera listed, or a network camera last reached (the chip and C cycle through these) */
+    bool usable() const { return !network || net == NetRowState::WiFi || net == NetRowState::CameraNetwork || net == NetRowState::Refused; }
     bool operator==(const CameraEntry &o) const { return key == o.key && label == o.label; }
 };
 

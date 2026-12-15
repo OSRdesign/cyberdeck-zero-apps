@@ -7,6 +7,7 @@
 
 #include "jpeg/turbojpeg.hpp"
 #include "live/clock.hpp"
+#include "net/net_store.hpp"
 
 #include <linux/videodev2.h>
 #include <poll.h>
@@ -225,6 +226,13 @@ void NetCamera::set_audio(bool on)
     cfg_.audio = on;
 }
 
+void NetCamera::set_saved(const std::string &expect_id, const std::string &name)
+{
+    std::lock_guard<std::mutex> lk(m_);
+    cfg_.expect_id = expect_id;
+    cfg_.name = name;
+}
+
 NetCamStatus NetCamera::status() const
 {
     std::lock_guard<std::mutex> lk(m_);
@@ -239,7 +247,8 @@ CamIdentity NetCamera::identity() const
     CamIdentity id;
     id.stable = "net:" + (cfg_.expect_id.empty() ? path_.substr(4) : cfg_.expect_id);
     id.product = !cfg_.name.empty() ? cfg_.name : have_info_ ? info_.name : std::string();
-    id.manufacturer = "Seeed Studio";
+    id.manufacturer = kNetMake;
+    id.model = net_exif_model(have_info_ ? info_.sensor : std::string());
     return id;
 }
 

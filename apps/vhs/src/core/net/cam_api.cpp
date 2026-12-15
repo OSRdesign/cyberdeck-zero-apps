@@ -95,6 +95,11 @@ bool parse_info(const std::string &text, NetInfo &out)
     out.ip = str_of(v, "ip");
     out.host = str_of(v, "host");
     out.proto = int_of(v, "proto", 0);
+    {
+        double d = 0;
+        if (num_of(v, "rssi", d) && d < 0 && d > -127) out.rssi = static_cast<int>(std::lround(d)); /* 0 in AP mode: none */
+        if (num_of(v, "temp", d) && d > -100 && d < 200) out.temp = d;
+    }
     if (const json::Value *s = member(v, "sizes")) {
         if (s->type == json::Value::Arr) {
             for (const json::Value &e : s->arr) {
