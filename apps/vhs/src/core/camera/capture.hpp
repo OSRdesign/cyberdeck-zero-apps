@@ -117,6 +117,9 @@ struct PhotoShot {
 /* Frames dropped after STREAMON before a photo (or a recording's first frame) is taken: the exposure settles in about
  * 15 frames (0.5 s, plan 1.2; brief 5.1 step 5). */
 constexpr int kWarmupFrames = 15;
+/* 0.9.0 (report 066 7.6): 15 frames are 3 s at the 5 fps of a network camera's photo size; its firmware drops its own
+ * settle frames after a size change, so a network camera ("net:" path) waits for 3 (CaptureConfig::warmup_for). */
+constexpr int kNetWarmupFrames = 3;
 
 /* The recorder's tap (brief 6.1): every good frame streamed at the mode asked for, after the warm-up, is handed over on
  * the capture thread; the receiver copies it and never blocks (a full ring drops the frame and counts it). */
@@ -136,7 +139,8 @@ struct StreamTiming {
     int controls_ms = -1;    /* exposure_auto_priority (an open only) */
     int bufs_ms = -1;        /* REQBUFS + mmap + QBUF + STREAMON */
     int first_ms = -1;       /* STREAMON to the first frame */
-    int warm_ms = -1;        /* the first frame to the end of the warm-up (kWarmupFrames more) */
+    int warm_ms = -1;        /* the first frame to the end of the warm-up (`warmup` more) */
+    int warmup = kWarmupFrames; /* 0.9.0: the warm-up of the camera open (CaptureConfig::warmup_for) */
 };
 
 /* The mode to stream for a camera's list (brief section 4), at every open; an invalid result means "the first MJPEG
@@ -157,6 +161,11 @@ struct CaptureConfig {
     /* 0.4.0 (P2c): the controls saved for the camera (true and `out` filled when it has any): written at every open, because a
      * UVC camera forgets them when it re-enumerates. Called on the capture thread. */
     std::function<bool(const CameraRef &ref, SavedControls &out)> saved_controls;
+    /* 0.9.0 (report 066 7.6): the frames dropped after each STREAMON before a photo or the recorder's tap take one, per
+     * camera: warmup_frames for a USB camera, net_warmup_frames for a network camera ("net:" path). */
+    int warmup_frames = kWarmupFrames;
+    int net_warmup_frames = kNetWarmupFrames;
+    int warmup_for(const CameraRef &ref) const { return ref.path.compare(0, 4, "net:") == 0 ? net_warmup_frames : warmup_frames; }
 };
 
 class Capture {
@@ -291,6 +300,7 @@ private:
     bool photo_ready_ = false;
     PhotoShot photo_;
     std::uint64_t since_on_ = 0; /* the thread's: good frames since STREAMON */
+    int warmup_ = kWarmupFrames; /* the thread's (0.9.0): the warm-up of the camera open (CaptureConfig::warmup_for) */
 
     /* the tap */
     void tap_from(const Frame &f);

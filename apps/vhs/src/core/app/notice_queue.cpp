@@ -7,6 +7,28 @@
 
 namespace vhs {
 
+Notice net_rec_notice(NetRecToast kind, const std::string &name, int hold_s)
+{
+    Notice n;
+    n.name = name.empty() ? std::string("The camera") : name;
+    switch (kind) {
+    case NetRecToast::Back:
+        n.id = kNoticeIdNetBack;
+        n.text = n.name + " is back.";
+        break;
+    case NetRecToast::Away:
+        n.id = kNoticeIdNetAway;
+        n.text = n.name + " was away for " + std::to_string(hold_s) + (hold_s == 1 ? " second" : " seconds") + ". The scene is saved.";
+        break;
+    case NetRecToast::Restarted:
+        n.id = kNoticeIdNetRestart;
+        n.text = n.name + " restarted. The scene is saved.";
+        break;
+    }
+    n.name = name;
+    return n;
+}
+
 void NoticeQueue::push(const Notice &n)
 {
     if (n.text.empty() || shown_.text == n.text) return;

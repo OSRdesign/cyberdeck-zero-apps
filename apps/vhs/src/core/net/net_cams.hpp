@@ -27,6 +27,7 @@
 
 #include "camera/camera.hpp"
 #include "net/mdns.hpp"
+#include "net/net_camera.hpp"
 #include "net/net_store.hpp"
 #include "net/pairing.hpp"
 
@@ -117,6 +118,7 @@ struct NetCamsOptions {
     int mdns_fallback_ms = 30000; /* a camera missing at its addresses is looked for by mDNS at most this often */
     int pair_connect_ms = 2000, pair_io_ms = 3000;
     std::function<std::int64_t()> wall_s; /* the "added" time (null: time()) */
+    int video_bias_us = kNetVideoBiasUs;  /* V5: every network camera's picture-time correction (net_camera.hpp, B138) */
 };
 
 class NetCams {

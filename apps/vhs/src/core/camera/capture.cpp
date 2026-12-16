@@ -256,7 +256,7 @@ bool Capture::take_photo(PhotoShot &out)
 
 void Capture::photo_from(const Frame &f)
 {
-    if (!photo_armed_.load() || since_on_ <= static_cast<std::uint64_t>(kWarmupFrames)) return;
+    if (!photo_armed_.load() || since_on_ <= static_cast<std::uint64_t>(warmup_)) return;
     bool refused;
     {
         std::lock_guard<std::mutex> lock(status_m_);
@@ -315,7 +315,7 @@ void Capture::clear_tap()
 
 void Capture::tap_from(const Frame &f)
 {
-    if (!tap_on_.load() || since_on_ <= static_cast<std::uint64_t>(kWarmupFrames)) return;
+    if (!tap_on_.load() || since_on_ <= static_cast<std::uint64_t>(warmup_)) return;
     std::lock_guard<std::mutex> lock(tap_m_);
     if (!tap_) return;
     const ModeReq &e = tap_expect_;
@@ -467,7 +467,7 @@ void Capture::run()
             ++since_on_;
             ++since_exp_;
             if (exp_caps_.autofocus && f.mode.fourcc == kMJPG) focus_.push(n);
-            if (since_on_ == 1 || since_on_ == static_cast<std::uint64_t>(kWarmupFrames) + 1) { /* the start's timing */
+            if (since_on_ == 1 || since_on_ == static_cast<std::uint64_t>(warmup_) + 1) { /* the start's timing */
                 std::lock_guard<std::mutex> lock(status_m_);
                 if (since_on_ == 1) {
                     t_first_us_ = now;
@@ -620,6 +620,7 @@ bool Capture::open_device(const CameraRef &ref)
     bool held = false;
     const ModeReq mode = pick_mode(listed, ref.id, &note, &held);
     if (!mode.valid()) return fail(CamState::Failed, "the camera lists no MJPG or YUYV mode");
+    warmup_ = cfg_.warmup_for(ref); /* 0.9.0 (066 7.6): per camera */
     StreamTiming t;
     t.close_ms = pending_close_ms_;
     t.open_ms = open_ms;
@@ -779,6 +780,7 @@ bool Capture::start_stream(const ModeReq &want_mode, bool controls, StreamTiming
         status_.gen = gen_;
         status_.exposure = exposure_;
         timing_ = t;
+        timing_.warmup = warmup_;
         if (exp_req_.manual) { /* written again: a stream may have started on a camera that forgot it */
             exp_dirty_ = true;
             exp_manual_ = false;

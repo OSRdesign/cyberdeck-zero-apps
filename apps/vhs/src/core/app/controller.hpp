@@ -47,6 +47,7 @@
 #include "audio/dsp/processing_sink.hpp"
 #include "audio/level.hpp"
 #include "audio/mic_level.hpp"
+#include "audio/net_capture.hpp"
 #include "audio/sound_input.hpp"
 #include "camera/camera_store.hpp"
 #include "camera/capture.hpp"
@@ -157,6 +158,9 @@ struct ControllerConfig {
      * camera and no browse given, mDNS finds nothing (no packet leaves); network-cameras.json is read only when a settings
      * file is named, as cameras.json */
     net::NetCamsOptions net_opt;
+    /* 0.9.0 (066 V6, N6): while a scene records from a network camera, a lost stream is held this long (the scene goes on,
+     * "Waiting for <name>"), then the scene ends and is saved; 3 s otherwise (NetCamConfig::hold_ms). Tests: shorter */
+    int net_rec_hold_ms = 10000;
 };
 
 struct Snapshot {
@@ -206,6 +210,15 @@ struct Snapshot {
     bool rec_h264 = false;     /* this scene goes through an encoder */
     bool rec_behind = false;   /* the "Recording is falling behind" question is open (behind_cancel / behind_switch answer it) */
     bool rec_photo_ok = true;  /* "Photo now" can take the recording's frame (a YUYV scene has no JPEG to keep) */
+    /* 0.9.0 (066 V6, owner ruling D5): a scene from a network camera. While its stream is lost (held, up to rec_net_hold_s) the
+     * scene goes on: the REC tag reads "Waiting for <rec_net_name>" (amber), the gap is filled with silence; back: the toast
+     * kNoticeIdNetBack; past the hold, or a camera restart: the scene ends and is saved (kNoticeIdNetAway, kNoticeIdNetRestart,
+     * notice_queue.hpp) */
+    bool rec_net = false;            /* the scene records from a network camera */
+    bool rec_net_away = false;       /* its stream is lost and held now */
+    std::int64_t rec_net_away_ms = 0; /* for this long */
+    int rec_net_hold_s = 10;         /* the hold */
+    std::string rec_net_name;        /* the camera's name ("Garden cam") */
     int scenes_recorded = 0;   /* in this run */
     std::string last_scene;    /* its first part's name */
     int scene_count = -1;      /* the folder's movies and photos (the Scenes button; -1: not counted yet) */
@@ -238,6 +251,8 @@ struct MicView {
     bool no_sound = false;     /* the chosen input is No sound */
     std::string input;         /* the chosen input's name */
     bool bt = false;           /* a Bluetooth headset: Input level is not applicable */
+    bool network = false;      /* 0.9.0 (066 V5): a network camera's microphone (no Input level either) */
+    bool waiting = false;      /* ... its sound connection is not up (yet): the camera is connecting, or busy */
     bool level_ok = false;     /* the card has a capture level control */
     int level = 0;             /* percent */
     int gain_db = 0;
@@ -464,7 +479,9 @@ public:
     void controls_extra_reset(std::uint32_t cid);          /* Default on its stepper page */
     CameraControlsStore &camera_store() { return cstore_; }
 
-    /* 0.4.0 (P2d): the Sound input chooser and the Microphone page. sound_choices(): the rows (camera microphone first, the other
+    /* 0.9.0 (066 V5): with a network camera in use, the first row is its microphone ("Garden cam microphone", trail "16 kHz", the
+     * Default; sound through its /av while recording, through a sound-only /av on the Microphone page, MicView::network).
+     * 0.4.0 (P2d): the Sound input chooser and the Microphone page. sound_choices(): the rows (camera microphone first, the other
      * capture cards, the Bluetooth headsets the sound server lists and the paired ones that are off, No sound; `bt` is asked of the
      * server when the chooser opens: bt_refresh()). set_sound_input(id) saves the choice. The Microphone page opens the microphone
      * while it shows (mic_open / mic_close: the meter, Input level, Soft gain, Mic mute, Low cut, Limiter apply live and are saved at
@@ -694,6 +711,11 @@ private:
     void switch_to_copy(std::int64_t now_ms, bool notify);
     std::uint64_t free_bytes(const std::string &folder) const;
     MicCard camera_mic_card(const CaptureStatus &cam) const;
+    /* 0.9.0 (066 V5): the network camera of a status (null for a USB camera) and its microphone as a sound input */
+    net::NetCamera *net_camera_of(const CaptureStatus &cam) const;
+    NetMic net_mic_of(const CaptureStatus &cam) const;
+    /* 0.9.0 (066 V6): the toast of a network scene's end by a loss (empty: none of D5's, the usual "Camera unplugged.") */
+    Notice net_rec_end_notice() const;
     void adopt_camera_sizes(const std::string &key);
     void scan_cameras_step(std::int64_t now_ms, bool want);
     /* 0.6.0 (P3b): the time-lapse */

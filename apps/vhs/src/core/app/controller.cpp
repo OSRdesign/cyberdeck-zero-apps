@@ -197,6 +197,14 @@ Controller::Controller(ControllerConfig cfg) : cfg_(std::move(cfg)), cstore_(pos
          * the finder lists and picks USB and network cameras as one */
         net::NetCamsOptions no = cfg_.net_opt;
         if (cfg_.fake && !no.browse) no.browse = [](const net::MdnsBrowseOptions &) { return net::MdnsBrowseResult(); };
+        if (const char *b = std::getenv("VHS_NET_VIDEO_BIAS_US")) { /* 066 V5: the B138 calibration hook (net_camera.hpp) */
+            char *end = nullptr;
+            const long v = std::strtol(b, &end, 10);
+            if (end != b && v > -1000000 && v < 1000000) {
+                no.video_bias_us = static_cast<int>(v);
+                std::fprintf(stderr, "[vhs] network cameras: picture times moved %ld us earlier (VHS_NET_VIDEO_BIAS_US)\n", v);
+            }
+        }
         net_ = std::make_unique<net::NetCams>(posix_file_ops(), no);
         const bool no_nfile = cfg_.fake && cfg_.settings_path.empty() && !std::getenv("VHS_SETTINGS") && !std::getenv("VHS_NET_CAMERAS");
         if (!no_nfile) net_->load(net::net_cameras_path(cfg_.settings_path.empty() ? settings_path() : cfg_.settings_path));
@@ -495,7 +503,10 @@ Snapshot Controller::step(std::int64_t now_ms)
     /* notices */
     if (cam.losses > losses_seen_) {
         losses_seen_ = cam.losses;
-        notices_.push(Notice{kNoticeUnplugged, false});
+        /* 0.9.0 (066 V6, D5): a network scene ended by its camera's absence or restart says so */
+        const Notice nn = rec_ && !rec_->stopping && cam.losses > rec_->losses ? net_rec_end_notice() : Notice();
+        if (!nn.text.empty()) std::fprintf(stderr, "[vhs] recording: %s (%s)\n", nn.id.c_str(), nn.text.c_str());
+        notices_.push(nn.text.empty() ? Notice{kNoticeUnplugged, false} : nn);
     }
     if (cam.state == CamState::Busy) notices_.set_standing(Notice{kNoticeBusy, false});
     else if (cam.state == CamState::NoAccess) notices_.set_standing(Notice{kNoticeNoAccess, false});
@@ -1097,11 +1108,28 @@ void Controller::start_recording(std::int64_t now_ms)
      * ("bt:AA:BB:..") is opened through the sound server at its call rate */
     const MicCard mc = camera_mic_card(cam);
     if (!bt_mac_of_id(st.sound_input).empty()) bt_list_ = bt_scan(); /* the headset's source as the server lists it now */
-    const SoundPlan plan = plan_sound_input(*alsa_, st.sound_input, mc, &bt_list_);
+    const NetMic nm = net_mic_of(cam); /* 0.9.0: a network camera's microphone (its /av) */
+    const SoundPlan plan = plan_sound_input(*alsa_, st.sound_input, mc, &bt_list_, &nm);
     rs->sound_name = plan.name.empty() ? plan.label : plan.name;
     if (!plan.note.empty()) notices_.push(Notice{plan.note, false});
+    net::NetAudioQueue *netq = nullptr;
+    if (net::NetCamera *nc = net_camera_of(cam)) { /* 0.9.0 (066 V6): a scene from a network camera (its hold: below) */
+        rs->net_cam = nc;
+        rs->net_name = nm.name;
+    }
     if (plan.chose_none) {
         std::fprintf(stderr, "[vhs] recording: sound input is No sound (chosen): video only\n");
+    } else if (plan.source == SoundSource::Network) {
+        if (rs->net_cam) {
+            have_mic = true;
+            a_rate = static_cast<std::uint32_t>(plan.net.rate);
+            a_ch = 1;
+            netq = &rs->net_cam->audio();
+            rs->mic = plan.net.name + " microphone over the network " + std::to_string(a_rate) + " Hz 1 ch (" + plan.net.path + ")";
+        } else {
+            std::fprintf(stderr, "[vhs] recording: the network camera's microphone is not there: video only\n");
+            notices_.push(Notice{kNoticeMicFailed, false});
+        }
     } else if (plan.source == SoundSource::None) {
         std::fprintf(stderr, "[vhs] recording: no sound card: video only\n");
         notices_.push(Notice{kNoticeNoMic, false});
@@ -1195,7 +1223,10 @@ void Controller::start_recording(std::int64_t now_ms)
         co.on_gap = [p](std::uint64_t lost) { p->rec->audio_gap(lost); };
         co.on_clock = [p](std::int64_t ns, std::uint64_t pos) { p->rec->audio_clock(ns, pos); };
         bool started = false;
-        if (btmic.ok) {
+        if (netq) { /* 0.9.0: the samples come with the pictures; the clock pairs from the same ClockMap */
+            rs->net_audio = std::make_unique<NetAudioCapture>(*netq, *rs->proc, co, static_cast<int>(a_rate));
+            started = rs->net_audio->start();
+        } else if (btmic.ok) {
             rs->bt_audio = std::make_unique<BtInputCapture>(std::move(btmic.cap), *rs->proc, co);
             started = rs->bt_audio->start();
         } else {
@@ -1204,12 +1235,16 @@ void Controller::start_recording(std::int64_t now_ms)
         }
         if (!started) {
             std::fprintf(stderr, "[vhs] recording: the microphone did not start: video only\n");
-            rs->audio.reset();
-            rs->bt_audio.reset();
+            rs->reset_audio();
             rs->rec->audio_end();
             rs->audio_ended = true;
             notices_.push(Notice{kNoticeMicFailed, false});
         }
+    }
+    if (rs->net_cam) { /* 0.9.0 (066 V6, D5): lost while the scene records, the camera is held 10 s (given back at its end) */
+        rs->net_hold_before = rs->net_cam->hold_ms();
+        rs->net_cam->set_hold_ms(cfg_.net_rec_hold_ms);
+        rs->net_holds = rs->net_cam->status().holds;
     }
     rs->losses = cam.losses;
     rs->gen = cam.gen;
@@ -1236,8 +1271,7 @@ void Controller::stop_recording(RecStop why, bool wait)
         rec_->stopping = true;
         pipe_->capture().clear_tap(); /* no frame after this */
         rec_->audio_ended = true;     /* our stop, not a lost microphone: nothing to log about it */
-        if (rec_->audio) rec_->audio->stop();
-        if (rec_->bt_audio) rec_->bt_audio->stop();
+        rec_->stop_audio();
         rec_->rec->request_stop(why);
         std::fprintf(stderr, "[vhs] recording: stop (%s)\n", rec_stop_name(why));
     }
@@ -1250,8 +1284,16 @@ void Controller::end_recording()
     rec_->rec->join();
     const RecorderStatus st = rec_->rec->status();
     CaptureStats as = rec_->audio_stats();
-    rec_->audio.reset();
-    rec_->bt_audio.reset();
+    if (rec_->net_audio) {
+        const NetCaptureCounters nc = rec_->net_audio->counters();
+        std::fprintf(stderr, "[vhs] recording: network sound: %llu chunks, %llu gap(s) of %llu samples filled with silence, %llu track(s), "
+                             "%llu dropped by the queue\n",
+                     static_cast<unsigned long long>(nc.chunks), static_cast<unsigned long long>(nc.gaps),
+                     static_cast<unsigned long long>(nc.gap_samples), static_cast<unsigned long long>(nc.tracks),
+                     static_cast<unsigned long long>(nc.queue_dropped));
+    }
+    rec_->reset_audio();
+    if (rec_->net_cam && rec_->net_hold_before >= 0) rec_->net_cam->set_hold_ms(rec_->net_hold_before); /* 0.9.0: 3 s again */
     if (rec_->held && !keep_hold_) pipe_->capture().release_hold(); /* back to the preview's mode */
     last_rec_ = st;
     behind_open_ = false;
@@ -1289,7 +1331,7 @@ void Controller::log_rec_start(std::int64_t now_ms, const RecorderStatus &st)
              std::to_string(rec_->mode.w) + "x" + std::to_string(rec_->mode.h) + (t.in_place ? " in place" : " by reopening") +
              ": stream close " + ms(t.close_ms) + ", reopen " + ms(t.open_ms) + ", mode set " + ms(t.set_ms) +
              ", controls " + ms(t.controls_ms) + ", buffers + STREAMON " + ms(t.bufs_ms) + ", first camera frame " +
-             ms(t.first_ms) + ", warm-up " + std::to_string(kWarmupFrames) + " frames " + ms(t.warm_ms);
+             ms(t.first_ms) + ", warm-up " + std::to_string(t.warmup) + " frames " + ms(t.warm_ms);
     } else {
         sw = "no switch (the Video size was streaming and warm)";
     }
@@ -1332,6 +1374,17 @@ void Controller::rec_step(std::int64_t now_ms, const CaptureStatus &cam, Snapsho
             const CaptureStats as = rec_->audio_stats();
             std::fprintf(stderr, "[vhs] recording: the microphone stopped (%s): video goes on\n",
                          as.message.empty() ? capture_error_name(as.stop_reason) : as.message.c_str());
+        }
+        if (rec_->net_cam && !rec_->stopping) { /* 0.9.0 (066 V6, D5): held, the scene goes on; back: the toast */
+            const net::NetCamStatus ns = rec_->net_cam->status();
+            rec_->net_away = ns.link == net::NetLink::Held;
+            rec_->net_away_ms = rec_->net_away ? ns.held_ms : 0;
+            if (ns.link == net::NetLink::Streaming && ns.holds > rec_->net_holds) {
+                rec_->net_holds = ns.holds;
+                std::fprintf(stderr, "[vhs] recording: %s is back after %lld ms: the scene goes on\n", rec_->net_name.c_str(),
+                             static_cast<long long>(ns.last_hold_ms));
+                notices_.push(net_rec_notice(NetRecToast::Back, rec_->net_name));
+            }
         }
         if (rec_->level.silence_event()) /* once per scene (D38); 0.4.0: with the input's name; never while muted (level.hpp) */
             notices_.push(Notice{std::string("No sound from ") + (rec_->sound_name.empty() ? "the sound input" : rec_->sound_name) + ".", false});
@@ -1391,6 +1444,11 @@ void Controller::rec_step(std::int64_t now_ms, const CaptureStatus &cam, Snapsho
             s.rec_h264 = rec_->h264;
             s.rec_behind = behind_open_ && !rec_->stopping;
             s.rec_photo_ok = rec_->photo_ok;
+            s.rec_net = rec_->net_cam != nullptr;
+            s.rec_net_away = rec_->net_away && !rec_->stopping;
+            s.rec_net_away_ms = s.rec_net_away ? rec_->net_away_ms : 0;
+            s.rec_net_hold_s = std::max(1, (cfg_.net_rec_hold_ms + 500) / 1000);
+            s.rec_net_name = rec_->net_name;
         }
     }
     s.scenes_recorded = scenes_recorded_;
@@ -2268,8 +2326,43 @@ void Controller::set_output(const std::string &key)
 
 /* ------------------------------------------------------------------------------------------------ the choosers (0.1.2) */
 
+net::NetCamera *Controller::net_camera_of(const CaptureStatus &cam) const
+{
+    if (!router_ || !net::is_net_path(cam.device)) return nullptr;
+    return router_->camera(cam.device);
+}
+
+NetMic Controller::net_mic_of(const CaptureStatus &cam) const
+{
+    NetMic m;
+    net::NetCamera *nc = net_camera_of(cam);
+    if (!nc) return m;
+    const net::NetCamStatus ns = nc->status();
+    m.found = ns.info.audio;
+    m.path = cam.device;
+    m.name = cam.key.empty() ? std::string() : camera_label_of(cam.key);
+    if (m.name.empty() && net_ && !cam.key.empty()) /* the pick list not read yet: the saved camera's name */
+        for (const CameraEntry &e : net_->entries())
+            if (e.key == cam.key) m.name = e.label;
+    if (m.name.empty()) m.name = ns.info.name;
+    if (ns.info.audio_rate > 0) m.rate = ns.info.audio_rate;
+    return m;
+}
+
+Notice Controller::net_rec_end_notice() const
+{
+    if (!rec_ || !rec_->net_cam) return Notice();
+    const net::NetCamStatus ns = rec_->net_cam->status();
+    if (ns.last == net::NetEvent::Restarted || (ns.last == net::NetEvent::Ended && ns.end_reason == "reboot"))
+        return net_rec_notice(NetRecToast::Restarted, rec_->net_name);
+    if (ns.last == net::NetEvent::Gone)
+        return net_rec_notice(NetRecToast::Away, rec_->net_name, std::max(1, (cfg_.net_rec_hold_ms + 500) / 1000));
+    return Notice(); /* END stop / token_changed, a refusal: the usual toast (report 066 V8 may word these) */
+}
+
 MicCard Controller::camera_mic_card(const CaptureStatus &cam) const
 {
+    if (net::is_net_path(cam.device)) return MicCard(); /* 0.9.0: a network camera's microphone is net_mic_of()'s */
     return fake_ ? camera_mic_by_port(*alsa_, cam.id.devpath)
                  : camera_mic(cfg_.sys_root, usb_device_dir(cfg_.sys_root, video_name_of(cam.device)));
 }

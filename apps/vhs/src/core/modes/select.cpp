@@ -80,11 +80,26 @@ bool parse_size(const std::string &text, Size &out)
     return true;
 }
 
+int mjpeg_video_rate(const std::vector<CamMode> &listed)
+{
+    int top = 0;
+    bool yuyv_view = false; /* the YUYV live view of a camera without MJPEG at 30 (select_modes): kept as it was */
+    for (const CamMode &m : listed) {
+        if (m.fourcc == kYUYV && m.has_fps(30) && std::max(m.w, m.h) <= 1280) yuyv_view = true;
+        if (m.fourcc != kMJPG) continue;
+        if (m.has_fps(30)) return 30;
+        for (int f : m.fps) top = std::max(top, f);
+    }
+    return top > 0 && yuyv_view ? 30 : top;
+}
+
 std::vector<Size> mjpeg30_sizes(const std::vector<CamMode> &listed)
 {
     std::vector<Size> out;
+    const int rate = mjpeg_video_rate(listed); /* 30, or (066 7.6) the camera's highest listed rate when none is at 30 */
+    if (rate <= 0) return out;
     for (const CamMode &m : listed) {
-        if (m.fourcc != kMJPG || !m.has_fps(30)) continue;
+        if (m.fourcc != kMJPG || !m.has_fps(rate)) continue;
         Size s{m.w, m.h};
         if (std::find(out.begin(), out.end(), s) == out.end()) out.push_back(s);
     }
@@ -185,6 +200,9 @@ Selection select_modes(const SelectInput &in)
         return r;
     }
     r.ok = true;
+    /* 0.9.0 (066 7.6): a camera with no 30 fps size streams its sizes at the rate they are listed at (30 as before otherwise) */
+    const bool at30 = mjpeg_video_rate(in.listed) == 30;
+    auto video_mode = [&](const Size &s) { return at30 ? mjpeg30(s) : mjpeg_mode_for(in.listed, s); };
     const bool cam_portrait = camera_portrait(in.listed);
     Size photo = remap_size(r.photo_sizes, in.photo_size, cam_portrait);
     if (!photo.valid()) photo = r.sizes.front(); /* nothing stored: the largest at 30 fps (as 0.1.1) */
@@ -202,7 +220,7 @@ Selection select_modes(const SelectInput &in)
         for (const Size &s : r.sizes)
             if (s.w >= in.box_w && s.h >= in.box_h && (!light || s.area() < light->area())) light = &s;
     }
-    r.light = mjpeg30(light ? *light : photo);
+    r.light = video_mode(light ? *light : photo);
     r.light_is_instant = r.light.same(r.photo);
     r.preview = (r.mode == PhotoMode::Light && !r.light_is_instant) ? r.light : r.photo;
 
@@ -211,7 +229,7 @@ Selection select_modes(const SelectInput &in)
         const Size hd = cam_portrait ? Size{720, 1280} : Size{1280, 720};
         video = std::find(r.sizes.begin(), r.sizes.end(), hd) != r.sizes.end() ? hd : Size{r.light.w, r.light.h};
     }
-    r.video = mjpeg30(video);
+    r.video = video_mode(video);
     return r;
 }
 

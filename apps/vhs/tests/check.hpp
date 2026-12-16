@@ -128,3 +128,5 @@ void test_netcam();       /* 0.9.0: the network camera behind the V4L2 seam, its
 void test_netstore();     /* 0.9.0: network-cameras.json, names, tokens, per-camera settings (066 V4) */
 void test_netfind();      /* 0.9.0: mDNS, the row states, the composite finder, the Controller (066 V4, V7) */
 void test_netpair();      /* 0.9.0: pairing: the machine, the session, the flows (066 V7) */
+void test_netaudio();     /* 0.9.0: the network camera's sound: NetAudioCapture, the Microphone page's link, the plan (066 V5) */
+void test_nethold();      /* 0.9.0: 7.6 fixes, the recording hold, network scenes end to end (066 V6) */

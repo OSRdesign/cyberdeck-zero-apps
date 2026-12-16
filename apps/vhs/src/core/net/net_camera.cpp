@@ -226,6 +226,22 @@ void NetCamera::set_audio(bool on)
     cfg_.audio = on;
 }
 
+void NetCamera::set_video_bias_us(int us)
+{
+    std::lock_guard<std::mutex> lk(m_);
+    cfg_.video_bias_us = us;
+}
+
+NetCamConfig NetCamera::link_config() const
+{
+    return snapshot_cfg();
+}
+
+void NetCamera::note_own_close()
+{
+    last_stop_us_ = mono_us();
+}
+
 void NetCamera::set_saved(const std::string &expect_id, const std::string &name)
 {
     std::lock_guard<std::mutex> lk(m_);
@@ -958,13 +974,14 @@ NetCamera::Handled NetCamera::handle(const Record &r, std::int64_t arrival)
 
 void NetCamera::deliver_jpeg(const Record &r)
 {
-    const std::int64_t ts = clock_.to_host(r.h.t_us);
+    const std::int64_t mapped = clock_.to_host(r.h.t_us);
     const auto *data = reinterpret_cast<const std::uint8_t *>(r.payload.data());
     int w = 0, h = 0;
     bool dht = false;
     const bool peek = jpeg_peek(data, r.payload.size(), w, h, dht);
     std::lock_guard<std::mutex> lk(m_);
     if (!emu_.streaming()) return;
+    const std::int64_t ts = mapped - cfg_.video_bias_us; /* V5: the B138 calibration (kNetVideoBiasUs) */
     const std::uint32_t seq = seq_++;
     const int i = emu_.pop_queued();
     if (i < 0) { /* no buffer queued: the frame is lost, its sequence number skipped (as the driver does) */

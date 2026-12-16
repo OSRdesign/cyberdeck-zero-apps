@@ -166,7 +166,9 @@ void Controller::bt_refresh()
 
 std::vector<SoundChoice> Controller::sound_choices() const
 {
-    return vhs::sound_choices(*alsa_, store_.get().sound_input, camera_mic_card(pipe_->camera()), bt_list_);
+    const CaptureStatus cam = pipe_->camera();
+    const NetMic nm = net_mic_of(cam);
+    return vhs::sound_choices(*alsa_, store_.get().sound_input, camera_mic_card(cam), bt_list_, &nm);
 }
 
 std::string Controller::sound_value() const
@@ -208,14 +210,29 @@ void Controller::mic_open()
     auto m = std::make_unique<MicProbe>();
     const Settings st = store_.get();
     if (!bt_mac_of_id(st.sound_input).empty()) bt_list_ = bt_scan();
-    m->plan = plan_sound_input(*alsa_, st.sound_input, camera_mic_card(pipe_->camera()), &bt_list_);
+    const CaptureStatus cam = pipe_->camera();
+    const NetMic nm = net_mic_of(cam);
+    m->plan = plan_sound_input(*alsa_, st.sound_input, camera_mic_card(cam), &bt_list_, &nm);
     const SoundPlan &plan = m->plan;
     m->none = plan.chose_none || plan.source == SoundSource::None;
     AudioFormat af;
     af.bits = 16;
     OpenResult oa;
     BtOpenResult ob;
-    if (plan.source == SoundSource::Bluetooth) {
+    if (plan.source == SoundSource::Network) {
+        /* 0.9.0 (066 V5): the camera is released while Settings shows: the page asks it for its sound alone (/av?video=0) */
+        m->net_cam = net_camera_of(cam);
+        if (!m->net_cam) {
+            m->problem = true;
+            notices_.push(Notice{kNoticeMicFailed, false});
+        } else {
+            net::NetCamConfig cc = m->net_cam->link_config();
+            m->link = std::make_unique<net::NetMicLink>(net::mic_link_config(cc));
+            net::wipe(cc.token);
+            af.rate = static_cast<std::uint32_t>(plan.net.rate);
+            af.channels = 1;
+        }
+    } else if (plan.source == SoundSource::Bluetooth) {
         PulseApi *pa = pulse_api();
         if (pa && plan.bt.usable) ob = open_bt_input(*pa, plan.bt);
         else ob.why = plan.bt.usable ? "the sound server is not running" : plan.bt.reason;
@@ -256,7 +273,10 @@ void Controller::mic_open()
         CaptureOptions co;
         co.on_period = [p](const void *f, size_t n, const AudioFormat &) { p->level.feed(static_cast<const std::int16_t *>(f), n); };
         bool ok = false;
-        if (ob.ok) {
+        if (m->link) {
+            m->net = std::make_unique<NetAudioCapture>(m->link->queue(), *m->proc, co, static_cast<int>(af.rate), m->link.get());
+            ok = m->net->start() && m->link->start();
+        } else if (ob.ok) {
             m->bt = std::make_unique<BtInputCapture>(std::move(ob.cap), *m->proc, co);
             ok = m->bt->start();
         } else {
@@ -275,6 +295,12 @@ void Controller::mic_close()
     if (!mic_) return;
     if (mic_->audio) mic_->audio->stop();
     if (mic_->bt) mic_->bt->stop();
+    if (mic_->net) mic_->net->stop();
+    if (mic_->link) {
+        const bool was_up = mic_->link->connections() > 0;
+        mic_->link->stop();
+        if (was_up && mic_->net_cam) mic_->net_cam->note_own_close(); /* the camera's next STREAMON may meet "busy" a moment */
+    }
     mic_.reset();
 }
 
@@ -292,6 +318,17 @@ MicView Controller::mic_view()
     v.no_sound = mic_->none;
     v.input = mic_->plan.name;
     v.bt = mic_->plan.source == SoundSource::Bluetooth;
+    v.network = mic_->plan.source == SoundSource::Network;
+    if (mic_->link) {
+        const net::NetMicState ls = mic_->link->state();
+        v.waiting = ls != net::NetMicState::Streaming && ls != net::NetMicState::Refused;
+        if (ls == net::NetMicState::Refused && !mic_->problem) { /* the camera no longer takes VHS's token */
+            mic_->problem = true;
+            notices_.push(Notice{"Sound input " + mic_->plan.name + " failed: the camera refused VHS.", false});
+        }
+        v.open = !mic_->problem && mic_->proc != nullptr;
+        v.problem = mic_->problem;
+    }
     v.level_ok = mic_->lvl && mic_->lvl->has() && mic_->pct >= 0;
     v.level = mic_->pct;
     if (mic_->proc) v.meter = mic_->proc->levels();

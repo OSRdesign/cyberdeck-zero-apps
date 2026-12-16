@@ -250,6 +250,7 @@ bool NetCams::ref_for(const std::string &key, CameraRef &out)
             cfg.token = c.token;
             cfg.expect_id = c.id;
             cfg.name = c.name;
+            cfg.video_bias_us = o_.video_bias_us;
             router_->add(cfg);
             wipe(cfg.token);
         }

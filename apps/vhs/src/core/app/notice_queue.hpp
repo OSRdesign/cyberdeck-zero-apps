@@ -61,8 +61,24 @@ struct Notice {
     std::string text; /* "" = none */
     bool red = false; /* the red toast (#e0553a) */
     int ms = 0;       /* 0.2.0: how long it shows (0: the queue's own, 4 s) */
+    /* 0.9.0 (066 V6): what a toast is about, for a page that words or draws it its own way: an id (kNoticeId*, "" for the
+     * older toasts) and the camera's name it carries */
+    std::string id = std::string();
+    std::string name = std::string();
     bool operator==(const Notice &o) const { return text == o.text && red == o.red; }
 };
+
+/* 0.9.0 (report 066 7.7, owner ruling D5): a network camera that went away while a scene recorded. The scene goes on while
+ * it is away (the REC tag "Waiting for <name>": Snapshot::rec_net_away); these are the toasts with their ids:
+ *   kNoticeIdNetBack      "<name> is back."                                    it came back within the hold
+ *   kNoticeIdNetAway      "<name> was away for 10 seconds. The scene is saved." the hold ran out: the scene ended
+ *   kNoticeIdNetRestart   "<name> restarted. The scene is saved."             a camera restart (a new boot) ended it */
+constexpr const char *kNoticeIdNetBack = "net-back";
+constexpr const char *kNoticeIdNetAway = "net-away-saved";
+constexpr const char *kNoticeIdNetRestart = "net-restarted";
+enum class NetRecToast { Back, Away, Restarted };
+/* The toast (its text, id and name); hold_s: the hold that ran out (Away). */
+Notice net_rec_notice(NetRecToast kind, const std::string &name, int hold_s = 10);
 
 class NoticeQueue {
 public:

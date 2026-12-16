@@ -221,13 +221,14 @@ void Controller::tl_step(std::int64_t now_ms, const CaptureStatus &cam, Snapshot
             } else if (!r.pending) {
                 const bool room = r.sched.stop.kind != TlStopKind::Frames || r.sched.frames + in_flight < r.sched.stop.value;
                 const std::int64_t gap = (r.sched.next_due_ms() - run) / speed; /* wall ms to the next shot */
+                const std::int64_t lead = tl_wake_lead_ms(net::is_net_path(cam.device)); /* 0.9.0: a network camera wakes 4 s early */
                 if (room && r.sched.due(run) && !r.sched.finished(run)) {
                     tl_request(now_ms, false);
-                } else if (r.asleep && tl_should_wake(gap)) {
+                } else if (r.asleep && tl_should_wake(gap, lead)) {
                     pipe_->capture().set_asleep(false);
                     r.asleep = false;
                     std::fprintf(stderr, "[vhs] time-lapse: the camera wakes, the next shot in %lld ms\n", static_cast<long long>(gap));
-                } else if (!r.asleep && r.saving == 0 && r.sched.frames > 0 && room && tl_should_sleep(r.sched.interval_s, gap)) {
+                } else if (!r.asleep && r.saving == 0 && r.sched.frames > 0 && room && tl_should_sleep(r.sched.interval_s, gap, lead)) {
                     pipe_->capture().set_asleep(true);
                     r.asleep = true;
                 }

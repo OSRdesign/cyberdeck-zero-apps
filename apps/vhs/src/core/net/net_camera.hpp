@@ -70,6 +70,14 @@ std::string net_path(const std::string &host, int port);
 bool parse_net_path(const std::string &path, std::string &host, int &port);
 bool is_net_path(const std::string &path);
 
+/* 4.4 (task V5): the deck's own correction of the picture times, in microseconds subtracted from every JPEG's deck time
+ * (a positive value moves the picture earlier against the sound). The camera already stamps the start of read-out and
+ * subtracts its own `video_bias_us` setting; what is left is measured once on the board with the clap test (board step
+ * B138: film a clap close to the camera, read the offset in the file, set this, repeat until it is under 20 ms). 0 until
+ * B138 has been run. The calibration hook: NetCamConfig::video_bias_us / set_video_bias_us(), from the app the
+ * environment variable VHS_NET_VIDEO_BIAS_US (controller.cpp), so B138 needs no rebuild. */
+constexpr int kNetVideoBiasUs = 0;
+
 struct NetCamConfig {
     std::string host = "127.0.0.1";
     int port = 80;
@@ -86,6 +94,7 @@ struct NetCamConfig {
     int info_timeout_ms = 3000;   /* /info and /controls, each */
     int control_timeout_ms = 3000; /* POST /controls */
     std::size_t audio_queue_chunks = 256; /* about 8 s at 16 kHz in 512-sample chunks; the oldest go first */
+    int video_bias_us = kNetVideoBiasUs;  /* V5: see kNetVideoBiasUs */
 };
 
 /* One chunk of the camera's sound (see the file comment). */
@@ -169,6 +178,13 @@ public:
     int hold_ms() const;
     void set_token(const std::string &token); /* V7: after pairing (the old one is wiped) */
     void set_audio(bool on);      /* asked at the next STREAMON */
+    void set_video_bias_us(int us); /* V5: the B138 calibration hook (kNetVideoBiasUs); the next frame on */
+    /* V5: a copy of the settings for a connection of its own (the Microphone page's /av?video=0, net_mic.hpp). The token
+     * is in it: the caller wipes it and never prints it. */
+    NetCamConfig link_config() const;
+    /* V5: VHS's own other connection to this camera (the microphone's) closed now: a STREAMON within the next 2 s that
+     * meets 409 busy asks again, as after its own stream closed. Any thread. */
+    void note_own_close();
     /* V4: the saved camera's id and name (a rename, a new pairing at this address); the id is checked at the next open */
     void set_saved(const std::string &expect_id, const std::string &name);
     NetCamStatus status() const;
@@ -222,7 +238,7 @@ private:
     std::int64_t quiet_since_ = 0; /* m_: the last record (the hold counts from it) */
     /* the transport */
     std::thread th_;
-    std::int64_t last_stop_us_ = 0; /* when this camera last closed its own /av (the camera may still say busy) */
+    std::atomic<std::int64_t> last_stop_us_{0}; /* when VHS last closed its own /av (the camera may still say busy) */
     std::atomic<bool> stop_{false};
     std::mutex io_m_;
     HttpStream *live_ = nullptr;   /* io_m_: the connection to cancel */

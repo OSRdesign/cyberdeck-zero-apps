@@ -22,10 +22,36 @@ struct Controller::RecSession : FrameTap {
     std::unique_ptr<ProcessingSink> proc;      /* 0.4.0 (P2d): gain, low cut, limiter, mute, the meter: between the capture and the recorder */
     std::unique_ptr<AudioCapture> audio;       /* an ALSA card */
     std::unique_ptr<BtInputCapture> bt_audio;  /* a Bluetooth headset through the sound server */
+    std::unique_ptr<NetAudioCapture> net_audio; /* 0.9.0: the network camera's microphone (its /av) */
     std::string sound_name;                    /* the input's name for the toast ("USB Audio Device") */
-    bool has_audio() const { return audio || bt_audio; }
-    bool audio_running() const { return audio ? audio->running() : (bt_audio && bt_audio->running()); }
-    CaptureStats audio_stats() const { return audio ? audio->stats() : (bt_audio ? bt_audio->stats() : CaptureStats()); }
+    bool has_audio() const { return audio || bt_audio || net_audio; }
+    bool audio_running() const
+    {
+        return audio ? audio->running() : bt_audio ? bt_audio->running() : (net_audio && net_audio->running());
+    }
+    CaptureStats audio_stats() const
+    {
+        return audio ? audio->stats() : bt_audio ? bt_audio->stats() : net_audio ? net_audio->stats() : CaptureStats();
+    }
+    void stop_audio()
+    {
+        if (audio) audio->stop();
+        if (bt_audio) bt_audio->stop();
+        if (net_audio) net_audio->stop();
+    }
+    void reset_audio()
+    {
+        audio.reset();
+        bt_audio.reset();
+        net_audio.reset();
+    }
+    /* 0.9.0 (066 V6): a scene from a network camera (the router's: it outlives the scene) and its hold */
+    net::NetCamera *net_cam = nullptr;
+    std::string net_name;       /* "Garden cam" */
+    int net_hold_before = -1;   /* the camera's hold before the scene (given back at its end) */
+    bool net_away = false;      /* held now */
+    std::int64_t net_away_ms = 0; /* for this long */
+    std::uint64_t net_holds = 0; /* the camera's holds counted so far (a new one that ended in a reconnect: "is back") */
     ModeReq mode;
     std::string mic;            /* "CM969 16000 Hz 2 ch" for the log */
     bool held = false;          /* the Video size is held on the capture thread */
@@ -100,6 +126,9 @@ struct Controller::MicProbe {
     std::unique_ptr<ProcessingSink> proc;
     std::unique_ptr<AudioCapture> audio;
     std::unique_ptr<BtInputCapture> bt;
+    std::unique_ptr<net::NetMicLink> link;  /* 0.9.0: a network camera's sound-only /av (declared before its reader) */
+    std::unique_ptr<NetAudioCapture> net;
+    net::NetCamera *net_cam = nullptr;      /* the camera the link belongs to (told when it closes) */
     std::unique_ptr<MicLevel> lvl;
     std::string desc;  /* the card's descriptor: the key of its saved level */
     int pct = -1;

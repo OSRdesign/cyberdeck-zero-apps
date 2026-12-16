@@ -110,14 +110,14 @@ bool TlSchedule::finished(std::int64_t run_ms) const
     return false;
 }
 
-bool tl_should_sleep(int interval_s, std::int64_t wall_gap_ms)
+bool tl_should_sleep(int interval_s, std::int64_t wall_gap_ms, std::int64_t lead_ms)
 {
-    return tl_sleeps(interval_s) && wall_gap_ms > kTlWakeEarlyMs + kTlSleepMarginMs;
+    return tl_sleeps(interval_s) && wall_gap_ms > lead_ms + kTlSleepMarginMs;
 }
 
-bool tl_should_wake(std::int64_t wall_gap_ms)
+bool tl_should_wake(std::int64_t wall_gap_ms, std::int64_t lead_ms)
 {
-    return wall_gap_ms <= kTlWakeEarlyMs;
+    return wall_gap_ms <= lead_ms;
 }
 
 /* ------------------------------------------------------------------------------------------------ the space */
