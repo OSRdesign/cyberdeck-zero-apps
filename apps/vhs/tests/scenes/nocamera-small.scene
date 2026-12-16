@@ -1,6 +1,6 @@
 # VHS M1: no camera was ever plugged in (the fake camera unplugged before the first look): the NoCamera page,
 # without the replug hint (that one is for a camera that went away on a dwc_otg bus, see canvas-*.scene).
-title VHS M1 without a camera (480x320 and 320x480 at 6.3 px/mm): the NoCamera page (canvas NoCamera-480x320), Scenes stays
+title VHS M1 without a camera (480x320 and 320x480 at 6.3 px/mm): the NoCamera page (canvas NoCamera-480x320), Scenes and Settings stay
 sizes 480x320 320x480
 ppmm 630
 env VHS_FAKE 1
@@ -19,7 +19,9 @@ expect text "Plug the camera into a USB port. VHS shows the picture as soon as i
 expect text "Scenes"
 expect key "Scenes" target
 expect notext "Photo | Video"
-expect notext "Settings"
+# 0.9.0 (the network camera's board test): Settings stays, the way to Add network camera by touch
+expect text "Settings"
+expect key "Settings" target
 expect notext "If you moved the camera's switch, unplug and replug it, or restart the board."
 key esc
 expect quit

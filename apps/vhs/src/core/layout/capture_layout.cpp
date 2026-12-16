@@ -198,6 +198,18 @@ CaptureLayout capture_layout(const CaptureLayoutIn &in)
         Rect x{cx - text_w / 2, t.bottom() + R(10), text_w, text_h};
         Rect hn{cx - text_w / 2, x.bottom() + R(8), text_w, hint_h};
         Rect b{cx - bw / 2, (with_hint ? hn.bottom() + R(14) : x.bottom() + R(22)), bw, bh};
+        /* 0.9.0 (the network camera's board test): Settings shows on the NoCamera page too, in its place; where Scenes would
+         * meet it (the hint's taller block in the Square and narrow classes), the block moves up, not above the panel's pad */
+        const Rect &st = o.settings;
+        if (b.x < st.right() && st.x < b.right() && b.y < st.bottom() && st.y < b.bottom()) {
+            const int dy = std::min(b.bottom() + R(8) - st.y, t.y - (o.panel.y + pad));
+            if (dy > 0) {
+                t.y -= dy;
+                x.y -= dy;
+                hn.y -= dy;
+                b.y -= dy;
+            }
+        }
         if (with_hint) {
             o.nch_title = t;
             o.nch_text = x;

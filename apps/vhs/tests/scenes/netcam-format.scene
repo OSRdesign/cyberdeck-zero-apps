@@ -2,7 +2,8 @@
 # saved cameras, the search, the pairing and the link are answered in memory (core/net/scene_net.hpp), no socket.
 title VHS 0.9.0 network camera in the undrawn classes: the Format page of a network camera: the head names it, each size says its rate over Wi-Fi, the note
 sizes 800x480 640x480 480x480 720x720 480x800 480x640
-env VHS_FAKE 1
+# 0.9.0: the fake camera lists the network camera's sizes at their own rates (scene_cam_info: 720p at 17, XGA at 20)
+env VHS_FAKE netcam
 env VHS_SOC bcm2837
 # RGB565 as on the 16-bit panels; the harness's own display is 32-bit
 env VHS_FORMAT rgb565

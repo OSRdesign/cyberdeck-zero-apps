@@ -30,6 +30,7 @@
 #include "cp0_font_service.hpp"
 #include "cp0_ui_metrics_lvgl.h"
 #include "input_keys.h"
+#include "net/net_store.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -344,6 +345,16 @@ void VhsApp::net_address_connect()
 {
     if (!net_dlg_ || net_dlg_name_ || !net_f1_ || !net_f2_) return;
     std::string address = net_f1_->text();
+    {
+        /* 0.9.0 (the board test: "192.168.68" started a pairing): an incomplete address is said here, nothing starts */
+        std::string host;
+        int port = 0;
+        if (!net::parse_net_address(address, host, port)) {
+            std::fprintf(stderr, "[vhs] network camera: pair at a typed address: the address is not whole\n");
+            net_dlg_->set_message("Check the address.", true); /* one line in every class (the dialog's message is cut, not wrapped) */
+            return;
+        }
+    }
     std::string token = net_f2_->text();
     const net::NetResult r = ctl_->net_pair_address(address, token);
     net::wipe(token);

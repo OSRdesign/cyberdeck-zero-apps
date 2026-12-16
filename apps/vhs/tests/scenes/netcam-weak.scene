@@ -8,10 +8,11 @@ env VHS_SOC bcm2837
 env VHS_FORMAT rgb565
 env VHS_CLOCK_SYNCED 0
 env VHS_SET format=mjpeg:1280x720
-env VHS_FAKE_NET "Garden cam:wifi:-52"
+env VHS_FAKE_NET "Garden cam:wifi:-72"
 env VHS_FAKE_NETCAM "Garden cam"
-env VHS_FAKE_SCRIPT netweak@3000,netweak@4000
+# 0.9.0: the skips count after the stream's 5 s warm-up, at a Fair signal (-72 dBm)
+env VHS_FAKE_SCRIPT netweak@7000,netweak@8000
 
-wait 5200
+wait 9200
 shot 01-weak
 expect text "Weak Wi-Fi: Garden cam is dropping frames."

@@ -119,6 +119,14 @@ std::vector<Size> mjpeg_sizes(const std::vector<CamMode> &listed)
     return out;
 }
 
+std::vector<Size> net_video_sizes(const std::vector<CamMode> &listed)
+{
+    std::vector<Size> out;
+    for (const Size &s : mjpeg_sizes(listed))
+        if (s.area() >= kNetVideoMinArea && s.area() <= kNetVideoMaxArea) out.push_back(s);
+    return out;
+}
+
 ModeReq mjpeg_mode_for(const std::vector<CamMode> &listed, const Size &s)
 {
     ModeReq m = mjpeg30(s);

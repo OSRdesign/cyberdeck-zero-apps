@@ -25,6 +25,9 @@
  *              as at `exp_nominal`), in quarter stops. `autofocus`: focus_automatic_continuous exists, and for
  *              `focus_hunt_frames` frames after every STREAMON the frame sizes jump about (the focus hunting); `refuse_area`:
  *              STREAMON fails with ENOSPC for a frame area above it (the USB bandwidth shared with another camera).
+ *   NetCam     0.9.0 (the scenes' network camera, VHS_FAKE=netcam): the MJPEG list a network camera's /info gives (net/cam_api.hpp
+ *              info_modes() of net/scene_net.hpp scene_cam_info(): the OV3660 at the cap of 20 fps), QXGA 2048x1536 down to QVGA,
+ *              each at its own top rate (HD 17, XGA 20, UXGA 13) and the lower ones; no YUYV
  * Draft 3: exposure cameras also have the gain control (0..128, default 64; multiplier 1 at 64 and `gain_mult` at 128, linear
  * between, G / 64 below), and a manual shutter longer than a frame period slows the frame rate (10000 / value fps), as UVC
  * cameras do; automatic exposure keeps the rate.
@@ -64,7 +67,7 @@
 
 namespace vhs {
 
-enum class FakeProfile { FineCam, C270, YuyvOnly, UsbFhd, Usb2, Back8mp };
+enum class FakeProfile { FineCam, C270, YuyvOnly, UsbFhd, Usb2, Back8mp, NetCam };
 
 /* The exposure_auto_priority control as the fake camera offers it. */
 enum class FakeCtrl { Absent, Present, Inactive, ReadOnly };
@@ -280,7 +283,8 @@ std::unique_ptr<CameraFinder> make_fake_bus_finder(std::vector<FakeCamera *> cam
 /* The finder of the fake camera: FakeCamera::kPath with its identity while it is plugged in. */
 std::unique_ptr<CameraFinder> make_fake_finder(FakeCamera &cam);
 
-/* "finecam", "portrait", "c270", "yuyv", "usbfhd", "usb2" (VHS_FAKE values; "1" = finecam) -> options; false when unknown. */
+/* "finecam", "portrait", "c270", "yuyv", "usbfhd", "usb2", "back8mp", "netcam" (VHS_FAKE values; "1" = finecam) -> options; false
+ * when unknown. */
 bool parse_fake_profile(const std::string &s, FakeOptions &out);
 
 } // namespace vhs

@@ -61,6 +61,13 @@ int mjpeg_video_rate(const std::vector<CamMode> &listed);
 std::vector<Size> mjpeg30_sizes(const std::vector<CamMode> &listed);
 /* 0.1.2: every MJPEG size listed at any rate, largest area first (the Photo size row). */
 std::vector<Size> mjpeg_sizes(const std::vector<CamMode> &listed);
+/* 0.9.0 (the network camera's board test): the video sizes of a NETWORK camera: every MJPEG size it lists from 640x480 to
+ * 1920x1080 (by area, the span of the format table's sizes), largest area first; each streams at the highest rate listed for
+ * it (mjpeg_mode_for). A network camera lists every size at the rate it really reaches (the OV3660's HD tops at 17.4 fps, XGA
+ * at the cap of 20): the rule of mjpeg30_sizes() would keep only the sizes at its top rate and drop 1280x720. USB cameras keep
+ * mjpeg30_sizes(). */
+std::vector<Size> net_video_sizes(const std::vector<CamMode> &listed);
+constexpr long kNetVideoMinArea = 640L * 480, kNetVideoMaxArea = 1920L * 1080;
 /* The MJPEG mode for a size: 30 fps when listed, else the highest rate listed for it (30 when the list says nothing). */
 ModeReq mjpeg_mode_for(const std::vector<CamMode> &listed, const Size &s);
 /* 0.1.2: the stream a held photo (hold_mode) asks for when the camera refused some sizes: `hold` itself unless its size is

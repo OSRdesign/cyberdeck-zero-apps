@@ -85,6 +85,13 @@ void pure()
     CHECK(!parse_net_address("192.168.1.50:99999", h, port));
     CHECK(!parse_net_address("my camera", h, port));
     CHECK(!parse_net_address("-bad.local", h, port));
+    /* 0.9.0 (the board test): a typed address must be whole */
+    for (const char *bad : {"192.168.68", "192.168.68.", "192.168.1.256", "1..2.3.4", "192.168.1.50.7", "1234.1.1.1", "cam-.local",
+                            "cam..local", ".cam", "cam.5", "192.168.1.5x0:80x"})
+        CHECK(!parse_net_address(bad, h, port));
+    for (const char *good : {"0.0.0.0", "255.255.255.255", "vhs-cam-7f3a", "garden.local", "10.0.0.x1", "cam5.lan", "192.168.068.010"})
+        CHECK(parse_net_address(good, h, port) && h == good);
+    CHECK(parse_net_address("192.168.68.7:8080", h, port) && h == "192.168.68.7" && port == 8080);
     CHECK(clean_net_token(" 00112233445566778899aabbccddeeff ", out) && out.size() == 32);
     CHECK(!clean_net_token("two words", out));
     CHECK(!clean_net_token(std::string(65, 'a'), out));

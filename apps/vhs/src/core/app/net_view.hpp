@@ -13,7 +13,10 @@
  *   Toasts         a lost stream's reason for a network camera (END stop, END token_changed, a later refusal) in the
  *                  owner's words; a plain loss says nothing (the picture area does), and never "Camera unplugged."
  *   Weak Wi-Fi     the camera's STATS counts the frames it skipped because the network was slower: 5 or more within 5 s
- *                  make the toast "Weak Wi-Fi: <name> is dropping frames.", at most once a minute.
+ *                  make the toast "Weak Wi-Fi: <name> is dropping frames.", at most once a minute. 0.9.0 (the board test: the
+ *                  toast came after every connect at -51 to -64 dBm): the first 5 s of a stream (a start, a reconnect) do not
+ *                  count, as every start skips a few frames; and a camera whose signal is Good or Very good (-65 dBm and
+ *                  better, the camera page's Signal) is not said to have weak Wi-Fi (its skips at HD are its own rate, B146).
  *   Words          the pick list's state ("Wi-Fi", "Camera network", "Not reachable", "Refused", "Checking..."), the camera
  *                  page's Mode, Signal, Speed and Temperature values, the Format page's rate note, the pairing page's lines.
  * LVGL-free.
@@ -95,13 +98,16 @@ public:
     static constexpr int kWindowMs = 5000;
     static constexpr int kSkipped = 5;
     static constexpr int kQuietMs = 60000;
-    /* The camera's skipped counter (-1 unknown) now; true when the toast is due. A new stream (the counter went back) starts
-     * again. */
-    bool feed(std::int64_t now_ms, long long skipped);
+    static constexpr int kWarmupMs = 5000; /* a stream's first seconds: not counted */
+    static constexpr int kWeakRssi = -65;  /* from this signal up (dBm) it is not weak Wi-Fi */
+    /* The camera's skipped counter (-1 unknown) and its signal (dBm; -1 or 0: unknown, the camera's own network) now; true when
+     * the toast is due. A new stream (the counter went back, or reset()) starts again with its warm-up. */
+    bool feed(std::int64_t now_ms, long long skipped, long long rssi = -1);
     void reset();
 
 private:
     std::deque<std::pair<std::int64_t, long long>> seen_;
+    std::int64_t start_ms_ = -1;
     std::int64_t told_ms_ = -1000000000;
 };
 std::string net_weak_text(const std::string &name);

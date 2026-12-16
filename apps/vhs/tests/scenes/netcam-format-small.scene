@@ -3,7 +3,8 @@
 title VHS 0.9.0 network camera at 480x320 (the deck, 6.3 px/mm): the Format page of a network camera: the head names it, each size says its rate over Wi-Fi, the note
 sizes 480x320
 ppmm 630
-env VHS_FAKE 1
+# 0.9.0: the fake camera lists the network camera's sizes at their own rates (scene_cam_info: 720p at 17, XGA at 20)
+env VHS_FAKE netcam
 env VHS_SOC bcm2837
 # RGB565 as on the 16-bit panels; the harness's own display is 32-bit
 env VHS_FORMAT rgb565

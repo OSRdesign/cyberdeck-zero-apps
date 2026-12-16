@@ -661,15 +661,16 @@ read the token from a file or `VHSNETCAM_TOKEN` and never print it.
   | `netcam-picklist` | the Camera page: USB, Wi-Fi, Camera network, Not reachable, Add | `VHS_FAKE_NET` three cameras |
   | `netcam-add`, `netcam-add-empty` | Add camera: found (New, Saved), and none found | `VHS_FAKE_MDNS` |
   | `netcam-address` | Enter an address, Connect | `keyboards 1`, `VHS_FAKE_PAIR wait` |
+  | `netcam-address-bad` | an incomplete address: "Check the address.", no pairing | `keyboards 1` |
   | `netcam-pair`, `netcam-pair-fail` | the ring, Paired with the name; not pressed in time, Try again | `VHS_FAKE_PAIR paired@6000`, `notpressed@3000` |
   | `netcam-page`, `netcam-forget` | the camera's page and Frame rate; Forget's question | `VHS_FAKE_NETCAM` |
   | `netcam-connecting`, `-reconnecting`, `-unreachable`, `-refused`, `-busy` | the capture page's states; Pair again | `VHS_FAKE_START_MS`, `nethold`, `off`, `netrefused`, `busy` |
   | `netcam-weak`, `netcam-chip` | the Weak Wi-Fi toast; the chip with the bars | `netweak`; `VHS_FAKE_CAMERAS` |
   | `netcam-rec-hold` | Waiting for, back, away too long | `nethold`, `netback`, `netaway` |
-  | `netcam-sound-input`, `netcam-format` | the camera's microphone and its note; the rate notes | `VHS_FAKE_NETCAM` |
+  | `netcam-sound-input`, `netcam-format` | the camera's microphone and its note; the camera's own sizes and their rate notes | `VHS_FAKE_NETCAM`; `VHS_FAKE netcam` (the network camera's list) |
   | `netcam-cjk` | a camera named in Chinese (the built-in font draws boxes; the layout is checked) | `VHS_FAKE_NET` |
 
-  76 files: 19 scenes in four size classes, 418 shots. `camera-two`, `-small` and `-square` take the other camera with one tap now
+  80 files: 20 scenes in four size classes, 429 shots. `camera-two`, `-small` and `-square` take the other camera with one tap now
   (the Camera page is a list of radio rows; the old choice page took a second tap).
 
 ## Build and test

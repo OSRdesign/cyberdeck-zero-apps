@@ -186,6 +186,32 @@ bool valid_host(const std::string &h)
     return std::all_of(h.begin(), h.end(), host_char);
 }
 
+/* 0.9.0 (the board test: "192.168.68" started a pairing): a typed host is a whole IPv4 address (four numbers 0-255) or a host
+ * name (labels of 1-63 letters, digits and hyphens, no hyphen at either end, no empty label); a name of numbers and dots alone
+ * is an address, so "192.168.68" and "192.168.1.256" are not names */
+bool typed_host(const std::string &h)
+{
+    if (!valid_host(h)) return false;
+    std::vector<std::string> labels;
+    std::size_t from = 0;
+    for (;;) {
+        const std::size_t dot = h.find('.', from);
+        labels.push_back(h.substr(from, dot == std::string::npos ? std::string::npos : dot - from));
+        if (dot == std::string::npos) break;
+        from = dot + 1;
+    }
+    auto digits = [](const std::string &l) { return !l.empty() && std::all_of(l.begin(), l.end(), [](char c) { return c >= '0' && c <= '9'; }); };
+    if (std::all_of(labels.begin(), labels.end(), digits)) {
+        if (labels.size() != 4) return false;
+        for (const std::string &l : labels)
+            if (l.size() > 3 || std::atoi(l.c_str()) > 255) return false;
+        return true;
+    }
+    for (const std::string &l : labels)
+        if (l.empty() || l.size() > 63 || l.front() == '-' || l.back() == '-') return false;
+    return !digits(labels.back()); /* "10.0.0.x1" is a name; "cam.5" is half an address */
+}
+
 /* an entry as read; false when it cannot be used (no address at all) */
 bool parse_cam(const std::string &id, const json::Value &e, SavedNetCam &c)
 {
@@ -282,7 +308,7 @@ bool parse_net_address(const std::string &text, std::string &host, int &port)
         if (p < 1 || p > 65535) return false;
         t = t.substr(0, colon);
     }
-    if (!valid_host(t)) return false;
+    if (!typed_host(t)) return false;
     host = t;
     port = p;
     return true;

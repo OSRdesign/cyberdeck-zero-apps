@@ -182,13 +182,23 @@ NetPairText net_pair_text(const net::NetPairView &v)
     return t;
 }
 
-bool NetWeakWatch::feed(std::int64_t now_ms, long long skipped)
+bool NetWeakWatch::feed(std::int64_t now_ms, long long skipped, long long rssi)
 {
     if (skipped < 0) return false;
-    if (!seen_.empty() && skipped < seen_.back().second) seen_.clear(); /* a new stream counts from 0 */
+    if (!seen_.empty() && skipped < seen_.back().second) { /* a new stream counts from 0 */
+        seen_.clear();
+        start_ms_ = -1;
+    }
+    if (start_ms_ < 0) start_ms_ = now_ms;
+    if (now_ms - start_ms_ < kWarmupMs) { /* the warm-up: what it skips is the start's, the count begins after it */
+        seen_.clear();
+        seen_.push_back({now_ms, skipped});
+        return false;
+    }
     seen_.push_back({now_ms, skipped});
     while (seen_.size() > 1 && now_ms - seen_.front().first > kWindowMs) seen_.pop_front();
     if (skipped - seen_.front().second < kSkipped || now_ms - told_ms_ < kQuietMs) return false;
+    if (rssi < -1 && rssi > -127 && rssi >= kWeakRssi) return false; /* a good signal: not the Wi-Fi's signal */
     told_ms_ = now_ms;
     seen_.clear();
     seen_.push_back({now_ms, skipped});
@@ -198,6 +208,7 @@ bool NetWeakWatch::feed(std::int64_t now_ms, long long skipped)
 void NetWeakWatch::reset()
 {
     seen_.clear();
+    start_ms_ = -1;
 }
 
 std::string net_weak_text(const std::string &name)

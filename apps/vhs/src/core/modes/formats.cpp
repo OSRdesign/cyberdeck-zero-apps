@@ -223,6 +223,21 @@ std::vector<FormatRow> format_rows(const BoardProfile &p, const CameraSizes &cam
         }
         rows.push_back(r);
     }
+    if (cam.known && cam.net) { /* 0.9.0: a network camera's own sizes, copied as they come (a copy needs no CPU) */
+        for (const Size &z : cam.mjpeg) {
+            RecFormat f;
+            f.codec = VideoCodec::Mjpeg;
+            f.size = landscape(z);
+            bool seen = false;
+            for (const FormatRow &r : rows) seen = seen || r.fmt == f;
+            if (seen) continue;
+            FormatRow r;
+            r.fmt = f;
+            r.enc = EncKind::Copy;
+            r.badge = Badge::Ok;
+            rows.push_back(r);
+        }
+    }
     if (current && current->valid()) {
         bool found = false;
         for (const FormatRow &r : rows) found = found || r.fmt == *current;
@@ -280,7 +295,7 @@ RecFormat effective_format(const std::string &stored_id, const std::vector<Forma
     return out;
 }
 
-ModeReq format_mode(const RecFormat &f, EncKind enc, const std::vector<CamMode> &listed)
+ModeReq format_mode(const RecFormat &f, EncKind enc, const std::vector<CamMode> &listed, bool net)
 {
     ModeReq none;
     if (enc == EncKind::Hardware && f.size == Size{640, 480}) {
@@ -294,7 +309,7 @@ ModeReq format_mode(const RecFormat &f, EncKind enc, const std::vector<CamMode> 
                 return r;
             }
     }
-    const std::vector<Size> sizes = mjpeg30_sizes(listed);
+    const std::vector<Size> sizes = net ? net_video_sizes(listed) : mjpeg30_sizes(listed);
     if (sizes.empty()) return none;
     const Size s = remap_size(sizes, f.size, camera_portrait(listed));
     if (!s.valid()) return none;

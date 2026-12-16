@@ -1013,7 +1013,10 @@ void CapturePage::update(const Snapshot &s)
     if (counting) lv_obj_add_flag(box_, LV_OBJ_FLAG_CLICKABLE);
     else lv_obj_remove_flag(box_, LV_OBJ_FLAG_CLICKABLE);
 
-    for (lv_obj_t *o : {box_, shutter_, settings_}) show(o, !nocam);
+    for (lv_obj_t *o : {box_, shutter_}) show(o, !nocam);
+    /* 0.9.0 (the network camera's board test): Settings stays on the No camera page too, in its usual place: by touch alone it is
+     * the way to Add network camera (and to the Camera row) when no camera is found */
+    show(settings_, true);
     /* 0.6.0: Set up and its places: Time-lapse mode before a run (and while its movie is made: board F) */
     const bool tl_ready = tl && !red && !nocam && !turned;
     place_buttons(tl_ready);

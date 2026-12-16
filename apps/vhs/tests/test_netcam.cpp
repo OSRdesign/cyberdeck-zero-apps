@@ -1183,6 +1183,44 @@ void capture()
     }
 }
 
+/* 0.9.0 (the board test: "Upside down" and Sharpness lost after a restart): the camera starts with its own vflip 1 and
+ * sharpness 1; the user sets both to the default (0, which VHS does not save); VHS lets the camera go and opens it again: the
+ * camera still has 0 (nothing was given back "as found"), and the next open reads 0 */
+void controls_kept()
+{
+    FakeNetcamOptions o = fake_opts();
+    o.real_jpeg = false;
+    NetRig r(o);
+    r.fake.set_control("vflip", 1);
+    r.fake.set_control("sharpness", 1);
+    auto extra = [](const CaptureStatus &st, std::uint32_t cid) {
+        const ExtraCtl *e = st.basic.find_extra(cid);
+        return e ? e->q.value : -1000;
+    };
+    {
+        LatestMailbox<Frame> box;
+        Capture cap(r.config("MJPG:320x240:15"), box);
+        cap.start();
+        CHECK(wait_for(4000, [&] { return cap.status().state == CamState::Streaming && cap.frames() >= 3; }));
+        CHECK(wait_for(2000, [&] { return extra(cap.status(), V4L2_CID_VFLIP) == 1; }));
+        cap.set_controls({{V4L2_CID_VFLIP, 0}, {kCidSharpness, 0}});
+        CHECK(wait_for(3000, [&] { return r.fake.control_value("vflip") == 0 && r.fake.control_value("sharpness") == 0; }));
+        cap.stop();
+    }
+    CHECK_EQ(r.fake.control_value("vflip"), 0);
+    CHECK_EQ(r.fake.control_value("sharpness"), 0);
+    {
+        LatestMailbox<Frame> box;
+        Capture cap(r.config("MJPG:320x240:15"), box);
+        cap.start();
+        CHECK(wait_for(4000, [&] { return cap.status().state == CamState::Streaming && cap.frames() >= 3; }));
+        CHECK(wait_for(2000, [&] { return extra(cap.status(), V4L2_CID_VFLIP) == 0 && extra(cap.status(), kCidSharpness) == 0; }));
+        cap.stop();
+    }
+    CHECK_EQ(r.fake.control_value("vflip"), 0);
+    CHECK_EQ(r.fake.control_value("sharpness"), 0);
+}
+
 /* ---- 20 s through the real recorder ----------------------------------------------------------------------------- */
 
 bool have_tool(const char *t) { return std::system(("command -v " + std::string(t) + " > /dev/null 2>&1").c_str()) == 0; }
@@ -1445,6 +1483,7 @@ void test_netcam()
     hold_and_sound();
     router();
     capture();
+    controls_kept();
     recordings();
     const std::string text = capturing ? log.end() : std::string();
     if (capturing) std::fputs(text.c_str(), stderr); /* what the group said, now that it is checked */

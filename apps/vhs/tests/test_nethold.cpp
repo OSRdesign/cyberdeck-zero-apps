@@ -666,6 +666,180 @@ void controller()
     rm_tree(dir);
 }
 
+/* ---- 0.9.0 (the board test): a network camera's sizes on the Format page, each recorded at its own size --------------- */
+
+std::vector<FormatRow>::const_iterator find_row(const std::vector<FormatRow> &rows, const std::string &id)
+{
+    return std::find_if(rows.begin(), rows.end(), [&](const FormatRow &r) { return r.fmt.id() == id; });
+}
+
+/* The fake camera's /info (HD 17.4 fps, XGA 27.8, UXGA 12, FHD 8) at the firmware's cap of 20, as NetCamera lists it */
+std::vector<CamMode> listed_at_20()
+{
+    FakeNetcamOptions o = fake_opts();
+    o.real_jpeg = false;
+    o.fps_cap = 20;
+    FakeNetcam f(o);
+    CHECK(f.start());
+    NetRouter router;
+    NetCamera *cam = router.add(cfg_for(f));
+    std::unique_ptr<CameraFinder> finder = make_net_finder(*cam);
+    CaptureConfig c;
+    c.api = &router;
+    c.finder = finder.get();
+    c.poll_ms = 50;
+    c.retry_ms = 100;
+    parse_mode("MJPG:640x480:20", c.want);
+    LatestMailbox<Frame> box;
+    Capture cap(c, box);
+    cap.start();
+    CHECK(wait_for(5000, [&] { return cap.status().state == CamState::Streaming; }));
+    const std::vector<CamMode> listed = cap.status().listed;
+    cap.stop();
+    f.stop();
+    return listed;
+}
+
+void net_formats()
+{
+    const std::vector<CamMode> listed = listed_at_20();
+    const CamMode *hd = nullptr;
+    for (const CamMode &m : listed)
+        if (m.fourcc == kMJPG && m.w == 1280 && m.h == 720) hd = &m;
+    CHECK(hd && hd->fps.front() == 17); /* 17.4 fps: 17 */
+    /* before: only the sizes at the camera's top rate (20): no 720p */
+    CHECK(mjpeg30_sizes(listed) == (std::vector<Size>{{1024, 768}, {800, 600}, {640, 480}, {320, 240}}));
+    /* now: every size from 640x480 to 1080p */
+    CHECK(net_video_sizes(listed) ==
+          (std::vector<Size>{{1920, 1080}, {1600, 1200}, {1280, 1024}, {1280, 720}, {1024, 768}, {800, 600}, {640, 480}}));
+    CameraSizes cam;
+    cam.known = true;
+    cam.net = true;
+    cam.mjpeg = net_video_sizes(listed);
+    /* a Pi 4 with the hardware encoder: H.264 720p (the Default) and 1080p, and MJPEG at every size the camera has */
+    const BoardProfile pi4{BoardClass::Pi4, true};
+    const std::vector<FormatRow> rows = format_rows(pi4, cam, nullptr);
+    for (const char *id : {"h264:1280x720", "h264:1920x1080", "mjpeg:640x480", "mjpeg:800x600", "mjpeg:1024x768", "mjpeg:1280x720",
+                           "mjpeg:1280x1024", "mjpeg:1600x1200", "mjpeg:1920x1080"}) {
+        const auto r = find_row(rows, id);
+        CHECK(r != rows.end() && r->selectable);
+        if (r == rows.end()) std::fprintf(stderr, "nethold formats: %s missing\n", id);
+    }
+    CHECK(find_row(rows, "mjpeg:320x240") == rows.end() && find_row(rows, "mjpeg:2048x1536") == rows.end());
+    CHECK(rows.front().fmt.id() == "h264:1280x720" && rows.front().is_default);
+    CHECK_EQ(find_row(rows, "mjpeg:1024x768")->detail, std::string("Up to 10.2 GB per hour"));
+    CHECK_EQ(effective_format("h264:1280x720", rows, pi4).id(), std::string("h264:1280x720"));
+    CHECK_EQ(effective_format("mjpeg:1280x720", rows, pi4).id(), std::string("mjpeg:1280x720"));
+    /* a chosen row records exactly its size, at the rate the camera lists for it */
+    struct Want {
+        const char *id;
+        EncKind enc;
+        int w, h, fps;
+    } wants[] = {{"h264:1280x720", EncKind::Hardware, 1280, 720, 17}, {"mjpeg:1280x720", EncKind::Copy, 1280, 720, 17},
+                 {"mjpeg:1024x768", EncKind::Copy, 1024, 768, 20},    {"mjpeg:640x480", EncKind::Copy, 640, 480, 20},
+                 {"h264:1920x1080", EncKind::Hardware, 1920, 1080, 8},  {"mjpeg:1600x1200", EncKind::Copy, 1600, 1200, 12}};
+    for (const Want &w : wants) {
+        RecFormat f;
+        CHECK(parse_format_id(w.id, f));
+        const ModeReq m = format_mode(f, w.enc, listed, true);
+        CHECK(m.valid() && m.fourcc == kMJPG && m.w == w.w && m.h == w.h && m.fps == w.fps);
+        if (!(m.w == w.w && m.h == w.h && m.fps == w.fps))
+            std::fprintf(stderr, "nethold formats: %s streams %dx%d at %d\n", w.id, m.w, m.h, m.fps);
+    }
+    /* a USB camera's rule is as before: the 30 fps sizes, and the same list without the flag remaps 720p onto 1024x768 */
+    RecFormat hd720;
+    CHECK(parse_format_id("mjpeg:1280x720", hd720));
+    const ModeReq old = format_mode(hd720, EncKind::Copy, listed);
+    CHECK(old.w == 1024 && old.h == 768 && old.fps == 20);
+    CameraSizes usb = cam;
+    usb.net = false;
+    usb.mjpeg = mjpeg30_sizes(listed);
+    for (const FormatRow &r : format_rows(pi4, usb, nullptr)) CHECK(r.fmt.size != (Size{1280, 720}));
+}
+
+/* the Controller: the stored H.264 720p is in force on a network camera (it was replaced by MJPEG 720p from 1024x768 on the
+ * board), streams 1280x720 at 17 and records it; MJPEG 1024x768 records 1024x768 */
+void net_format_controller()
+{
+    if (!TurboJpeg::get().can_encode()) {
+        SKIP("nethold formats: no libturbojpeg.so.0 (the fake camera's pictures)");
+        return;
+    }
+    std::string why;
+    const AvLibs *av = real_av_libs(&why);
+    if (!av) {
+        SKIP(("nethold formats: no FFmpeg libraries (" + why + ")").c_str());
+        return;
+    }
+    const bool probe_ok = have_tool("ffprobe");
+    const std::string dir = make_temp_dir("netfmt");
+    FakeNetcamOptions fo = fake_opts();
+    fo.fps_cap = 20;
+    FakeNetcam f(fo);
+    CHECK(f.start());
+    CHECK(write_file(dir + "/settings.json",
+                     "{\"camera_id\":\"net:a1b2c3\",\"camera_name\":\"Garden cam\",\"format\":\"h264:1280x720\",\"format_hint\":\"done\"}"));
+    {
+        NetCamStore s(posix_file_ops());
+        s.load(dir + "/network-cameras.json");
+        CHECK_EQ(s.put(saved_of(f)), 0);
+    }
+    {
+        ControllerConfig cc = ctl_config(dir);
+        cc.soc_override = "pi4"; /* no hardware encoder here: H.264 720p through x264, as the table says for a Pi 4 without it */
+        Controller ctl(cc);
+        ctl.start();
+        Driver d{ctl, Snapshot(), {}, false, 0};
+        /* (the preview streams the Photo size, Instant here: the recording switches to the Format's mode) */
+        CHECK(d.until(8000, [](const Snapshot &x) { return x.state == CamState::Streaming && x.camera_key == "net:a1b2c3"; }));
+        CHECK_EQ(ctl.format_in_force().id(), std::string("h264:1280x720"));
+        const Controller::FormatPlan fp = ctl.format_plan();
+        CHECK(fp.mode.w == 1280 && fp.mode.h == 720 && fp.mode.fps == 17 && fp.note.empty());
+        const std::vector<FormatRow> rows = ctl.format_rows();
+        for (const char *id : {"h264:1280x720", "mjpeg:640x480", "mjpeg:1024x768", "mjpeg:1280x720"})
+            CHECK(find_row(rows, id) != rows.end());
+        auto record = [&](int w, int h, const char *codec) {
+            d.run(1000);
+            ctl.record(mono_ms());
+            CHECK(d.until(6000, [](const Snapshot &x) { return x.recording && x.rec_started; }));
+            CHECK(d.s.rec_mode.w == w && d.s.rec_mode.h == h);
+            if (d.s.rec_mode.w != w) std::fprintf(stderr, "nethold formats: REC from %dx%d\n", d.s.rec_mode.w, d.s.rec_mode.h);
+            d.run(3000);
+            ctl.record(mono_ms());
+            CHECK(d.until(8000, [&](const Snapshot &x) { return !ctl.recording() && !x.recording; }));
+            const std::string file = scene_path(dir, d.s.last_scene);
+            if (!probe_ok) return;
+            CHECK_EQ(probe_field(file, "v:0", "codec_name"), std::string(codec));
+            CHECK_EQ(probe_field(file, "v:0", "width"), std::to_string(w));
+            CHECK_EQ(probe_field(file, "v:0", "height"), std::to_string(h));
+        };
+        record(1280, 720, "h264");
+        /* a row chosen on the Format page (Settings has the camera released; it opens again when Settings closes) */
+        auto choose = [&](const char *id, int w, int h, int fps) {
+            ctl.stop();
+            CHECK(ctl.set_format(id));
+            ctl.start();
+            const bool ok = d.until(8000, [&](const Snapshot &x) {
+                const ModeReq m = ctl.format_plan().mode;
+                return x.state == CamState::Streaming && x.camera_key == "net:a1b2c3" && m.w == w && m.h == h && m.fps == fps;
+            });
+            CHECK(ok);
+            if (!ok) {
+                const ModeReq m = ctl.format_plan().mode;
+                std::fprintf(stderr, "nethold formats: %s plans %dx%d at %d\n", id, m.w, m.h, m.fps);
+            }
+        };
+        choose("mjpeg:1024x768", 1024, 768, 20);
+        record(1024, 768, "mjpeg");
+        choose("mjpeg:640x480", 640, 480, 20);
+        choose("mjpeg:1280x720", 1280, 720, 17);
+        record(1280, 720, "mjpeg");
+        ctl.stop();
+    }
+    f.stop();
+    rm_tree(dir);
+}
+
 } // namespace
 
 void test_nethold()
@@ -675,6 +849,8 @@ void test_nethold()
     rate_rule();
     warmup_and_lead();
     timelapse_sleep();
+    net_formats();
+    net_format_controller();
     controller();
     const std::string text = capturing ? log.end() : std::string();
     if (capturing) std::fputs(text.c_str(), stderr);

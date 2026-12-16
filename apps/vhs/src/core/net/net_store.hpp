@@ -87,7 +87,8 @@ bool valid_net_id(const std::string &id);
 /* A name as VHS and the camera keep it: trimmed, 1-32 bytes of UTF-8, no control characters. False (out untouched) else. */
 bool clean_net_name(const std::string &text, std::string &out);
 /* A typed address: "192.168.1.50", "192.168.1.50:8080", "vhs-cam-7f3a.local", "http://10.44.0.1/" (the scheme and a final
- * slash are dropped). False for anything else (spaces, a path, a bad port). */
+ * slash are dropped). False for anything else (spaces, a path, a bad port; 0.9.0: an incomplete or out-of-range IPv4 address
+ * such as "192.168.68" or "192.168.1.256", an empty or bad name label such as "1..2.3.4" or "cam-.local"). */
 bool parse_net_address(const std::string &text, std::string &host, int &port);
 /* A typed token: trimmed, 1-64 printable ASCII characters without spaces. */
 bool clean_net_token(const std::string &text, std::string &out);

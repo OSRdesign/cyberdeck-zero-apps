@@ -239,7 +239,8 @@ private:
     void apply_exposure();
     void apply_controls();
     void publish_basic();
-    void restore_found_controls(); /* white balance, zoom and power line back to what the camera held at the first open (quit, camera released) */
+    void restore_found_controls(); /* white balance, zoom and power line back to what the camera held at the first open (quit, camera released);
+                                    * 0.9.0: not for a network camera ("net:" path), which keeps the user's values itself */
     bool start_stream(const ModeReq &mode, bool controls, StreamTiming t, std::string &why, CamState &bad);
     bool switch_in_place();
     void go_to_sleep();

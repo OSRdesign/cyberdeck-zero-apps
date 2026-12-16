@@ -191,27 +191,64 @@ void pair_words()
 
 void weak_watch()
 {
+    /* the stream's first 5 s are its warm-up: then 5 or more skipped within 5 s */
     NetWeakWatch w;
     CHECK(!w.feed(0, -1));
     CHECK(!w.feed(0, 0));
-    CHECK(!w.feed(1000, 2));
-    CHECK(!w.feed(2000, 4));
-    CHECK(w.feed(3000, 6));   /* 6 within 5 s */
-    CHECK(!w.feed(4000, 30)); /* told: a minute of quiet */
-    CHECK(!w.feed(30000, 80));
-    CHECK(!w.feed(63000, 115));
-    CHECK(w.feed(64000, 121)); /* the minute is over: 6 more within 5 s */
+    CHECK(!w.feed(5000, 0));
+    CHECK(!w.feed(6000, 2));
+    CHECK(!w.feed(7000, 4));
+    CHECK(w.feed(8000, 6));   /* 6 within 5 s */
+    CHECK(!w.feed(9000, 30)); /* told: a minute of quiet */
+    CHECK(!w.feed(35000, 80));
+    CHECK(!w.feed(68000, 115));
+    CHECK(w.feed(69000, 121)); /* the minute is over: 6 more within 5 s */
     /* slow skips spread out never add up to the toast */
     NetWeakWatch s;
     bool told = false;
     for (int i = 0; i < 60; ++i) told = told || s.feed(i * 1000, i / 2);
     CHECK(!told);
-    /* a new stream counts again */
+    /* the board test: 5 or 6 frames skipped as the stream starts (B146), then none: no toast */
+    NetWeakWatch b;
+    told = false;
+    for (int i = 0; i < 30; ++i) told = told || b.feed(i * 500, std::min(i, 6), -72);
+    CHECK(!told);
+    /* ... as many within the warm-up's last second: none either; after it they count */
+    NetWeakWatch e;
+    CHECK(!e.feed(0, 0));
+    CHECK(!e.feed(4000, 1));
+    CHECK(!e.feed(4900, 9));
+    CHECK(!e.feed(5500, 10));
+    CHECK(e.feed(6500, 14));
+    /* a new stream counts again, with its warm-up; reset() is a new stream too */
     NetWeakWatch r;
     CHECK(!r.feed(0, 100));
     CHECK(!r.feed(1000, 0));
-    CHECK(!r.feed(2000, 3));
-    CHECK(r.feed(3000, 7));
+    CHECK(!r.feed(2000, 7));
+    CHECK(!r.feed(6000, 7));
+    CHECK(r.feed(8000, 12));
+    NetWeakWatch q;
+    CHECK(!q.feed(0, 0));
+    CHECK(!q.feed(6000, 0));
+    q.reset();
+    CHECK(!q.feed(7000, 0));
+    CHECK(!q.feed(9000, 10)); /* the warm-up again */
+    CHECK(!q.feed(12000, 10));
+    CHECK(q.feed(13000, 16));
+    /* the signal: Good or Very good (-65 dBm and up) is not weak Wi-Fi; Fair, Weak and unknown are */
+    for (const long long rssi : {-40LL, -52LL, -64LL, -65LL}) {
+        NetWeakWatch g;
+        g.feed(0, 0, rssi);
+        g.feed(6000, 0, rssi);
+        CHECK(!g.feed(8000, 20, rssi));
+    }
+    for (const long long rssi : {-1LL, 0LL, -66LL, -72LL, -90LL}) {
+        NetWeakWatch g;
+        g.feed(0, 0, rssi);
+        g.feed(6000, 0, rssi);
+        CHECK(g.feed(8000, 20, rssi));
+    }
+    CHECK_EQ(NetWeakWatch::kWarmupMs, 5000);
     CHECK_EQ(net_weak_text("Garden cam"), std::string("Weak Wi-Fi: Garden cam is dropping frames."));
 }
 
@@ -506,8 +543,11 @@ void scene_controller()
     }
     const std::string dir = make_temp_dir("netui");
     {
-        /* in use: the network camera's name, key and bars; END stop in the owner's words, never "Camera unplugged." */
-        Controller ctl(scene_config(dir, "netweak@2500,netstop@3500"));
+        /* in use: the network camera's name, key and bars; END stop in the owner's words, never "Camera unplugged." The
+         * skipped frames count after the stream's 5 s warm-up, at a Fair signal (-72 dBm, 2 bars) */
+        ControllerConfig cc = scene_config(dir, "netweak@7500,netstop@8500");
+        cc.fake_net = "Garden cam:wifi:-72,Porch cam:ap";
+        Controller ctl(cc);
         ctl.start();
         Snapshot s;
         std::vector<std::string> toasts;
@@ -517,8 +557,8 @@ void scene_controller()
         CHECK_EQ(s.net_name, std::string("Garden cam"));
         CHECK_EQ(s.camera, std::string("Garden cam"));
         CHECK_EQ(s.camera_key, "net:" + scene_cam_id("Garden cam"));
-        CHECK_EQ(s.net_bars, 4);
-        CHECK(step_until(ctl, 6000, [](const Snapshot &x) { return x.state == CamState::Lost || x.state == CamState::NotBack; }, &s,
+        CHECK_EQ(s.net_bars, 2);
+        CHECK(step_until(ctl, 12000, [](const Snapshot &x) { return x.state == CamState::Lost || x.state == CamState::NotBack; }, &s,
                          &toasts));
         /* the toasts queue: the stop's shows once the weak one is over */
         step_until(ctl, 9000, [&](const Snapshot &) { return has(toasts, "Garden cam stopped the stream."); }, &s, &toasts);

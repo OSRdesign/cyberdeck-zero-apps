@@ -403,14 +403,16 @@ ModeReq Controller::choose(const std::vector<CamMode> &listed, const CamIdentity
         stored_format = sel_settings_.format;
     }
     std::vector<std::string> flog;
-    const FormatPlan fp = plan_format(listed, stored_format, &flog);
+    /* 0.9.0 (the network camera's board test): a network camera offers and records the sizes it lists, each at its own rate */
+    const bool net = !net::net_id_of_key(id.stable_key()).empty();
+    const FormatPlan fp = plan_format(listed, stored_format, &flog, net);
     if (s.ok && !s.yuyv_only && fp.mode.valid()) s.video = fp.mode;
     /* 0.6.0 (P3b): Time-lapse mode streams (and shoots) the Format's size as the camera's MJPEG (the pictures are its JPEGs) */
     ModeReq tl;
     if (s.ok && !s.yuyv_only && fp.fmt.valid()) {
         RecFormat f = fp.fmt;
         f.codec = VideoCodec::Mjpeg;
-        tl = format_mode(f, EncKind::Copy, listed);
+        tl = format_mode(f, EncKind::Copy, listed, net);
         if (tl.fourcc != kMJPG) tl = ModeReq();
     }
     for (const std::string &l : flog) std::fprintf(stderr, "[vhs] format: %s\n", l.c_str());
@@ -421,11 +423,13 @@ ModeReq Controller::choose(const std::vector<CamMode> &listed, const CamIdentity
     sel_ = s;
     fplan_ = fp;
     cam_sizes_.known = !listed.empty();
-    cam_sizes_.mjpeg = mjpeg30_sizes(listed);
+    cam_sizes_.net = net;
+    cam_sizes_.mjpeg = net ? net_video_sizes(listed) : mjpeg30_sizes(listed);
     cam_sizes_.yuyv.clear();
     for (const CamMode &m : listed)
         if (m.fourcc == kYUYV && m.has_fps(30)) cam_sizes_.yuyv.push_back(Size{m.w, m.h});
     listed_ = listed;
+    listed_net_ = net;
     tl_mode_ = tl;
     if (s.ok && tl_preview_.load() && tl.valid()) return tl;
     /* the owner's decision (2026-11-15): Video mode previews the Video size stream, Photo mode the Photo size (Instant)
@@ -589,10 +593,13 @@ Snapshot Controller::step(std::int64_t now_ms)
             weak_gen_ = cam.gen;
             weak_.reset();
         }
-        if (weak_.feed(now_ms, facts.stats.skipped)) {
-            std::fprintf(stderr, "[vhs] network camera %s: frames skipped (%lld): weak Wi-Fi\n", facts.key.c_str(), facts.stats.skipped);
+        if (weak_.feed(now_ms, facts.stats.skipped, facts.stats.rssi)) {
+            std::fprintf(stderr, "[vhs] network camera %s: frames skipped (%lld, %lld dBm): weak Wi-Fi\n", facts.key.c_str(),
+                         facts.stats.skipped, facts.stats.rssi);
             notices_.push(Notice{net_weak_text(facts.name), false});
         }
+    } else {
+        weak_.reset(); /* 0.9.0: not streaming (a reconnect, a hold): the next stream starts with its warm-up again */
     }
     const bool open = cam.state == CamState::Streaming || cam.state == CamState::Turned;
     if (pipe_->has_interval()) {
@@ -962,12 +969,13 @@ CameraSizes Controller::camera_sizes_now() const
 }
 
 Controller::FormatPlan Controller::plan_format(const std::vector<CamMode> &listed, const std::string &stored,
-                                               std::vector<std::string> *log) const
+                                               std::vector<std::string> *log, bool net) const
 {
     FormatPlan p;
     CameraSizes cam;
     cam.known = !listed.empty();
-    cam.mjpeg = mjpeg30_sizes(listed);
+    cam.net = net;
+    cam.mjpeg = net ? net_video_sizes(listed) : mjpeg30_sizes(listed);
     for (const CamMode &m : listed)
         if (m.fourcc == kYUYV && m.has_fps(30)) cam.yuyv.push_back(Size{m.w, m.h});
     RecFormat cur;
@@ -977,7 +985,7 @@ Controller::FormatPlan Controller::plan_format(const std::vector<CamMode> &liste
     const FormatCandidate *c = pick_candidate(profile_, p.fmt);
     p.enc = c ? c->enc : EncKind::Copy;
     p.plan = encoder_plan(profile_, p.fmt);
-    p.mode = format_mode(p.fmt, p.enc, listed);
+    p.mode = format_mode(p.fmt, p.enc, listed, net);
     p.known = cam.known;
     return p;
 }
@@ -986,10 +994,12 @@ Controller::FormatPlan Controller::format_plan() const
 {
     FormatPlan p;
     std::vector<CamMode> listed;
+    bool net = false;
     {
         std::lock_guard<std::mutex> lock(sel_m_);
         p = fplan_;
         listed = listed_;
+        net = listed_net_;
     }
     if (!p.fmt.valid()) { /* no camera opened yet: what the stored format says */
         const Settings &s = store_.get();
@@ -1000,7 +1010,7 @@ Controller::FormatPlan Controller::format_plan() const
         p.fmt.codec = VideoCodec::Mjpeg;
         p.enc = EncKind::Copy;
         p.plan = EncoderPlan();
-        p.mode = format_mode(p.fmt, EncKind::Copy, listed);
+        p.mode = format_mode(p.fmt, EncKind::Copy, listed, net);
     }
     return p;
 }
@@ -1387,6 +1397,9 @@ void Controller::end_recording()
                      static_cast<unsigned long long>(nc.gap_samples), static_cast<unsigned long long>(nc.tracks),
                      static_cast<unsigned long long>(nc.queue_dropped));
     }
+    /* 0.9.0 (the board test, B140a): a network camera's sound counts its gaps (filled with silence) where a sound card counts
+     * overruns (net_capture.hpp): the line below says which */
+    const bool net_sound = rec_->net_audio != nullptr;
     rec_->reset_audio();
     if (rec_->net_cam && rec_->net_hold_before >= 0) rec_->net_cam->set_hold_ms(rec_->net_hold_before); /* 0.9.0: 3 s again */
     if (rec_->held && !keep_hold_) pipe_->capture().release_hold(); /* back to the preview's mode */
@@ -1399,11 +1412,11 @@ void Controller::end_recording()
     recount();
     std::fprintf(stderr,
                  "[vhs] recording: finished %s: %llu frames, %.1f s, %d part(s), %llu bytes, %llu frames dropped (ring), "
-                 "%llu audio frames dropped, %llu lost in overruns, stop %s\n",
+                 "%llu audio frames dropped, %llu %s, stop %s\n",
                  st.stem.c_str(), static_cast<unsigned long long>(st.frames), static_cast<double>(st.written_ms) / 1000.0, st.parts,
                  static_cast<unsigned long long>(st.bytes), static_cast<unsigned long long>(st.ring_drops),
                  static_cast<unsigned long long>(st.audio_drops), static_cast<unsigned long long>(as.frames_lost_xrun),
-                 rec_stop_name(st.stop));
+                 net_sound ? "samples of gaps filled with silence" : "lost in overruns", rec_stop_name(st.stop));
     if (!st.encoder.empty())
         std::fprintf(stderr, "[vhs] recording: encoder %s, %llu frame(s) skipped (no decode or another size), queue %d of %d at the end\n",
                      st.encoder.c_str(), static_cast<unsigned long long>(st.skipped), st.queue_depth, st.queue_cap);

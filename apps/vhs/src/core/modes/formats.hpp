@@ -81,9 +81,12 @@ struct BoardProfile {
     bool hw_h264 = false;
 };
 
-/* The camera's 30 fps sizes (the Selection's lists); known = false: no camera listed yet, nothing is filtered. */
+/* The camera's 30 fps sizes (the Selection's lists); known = false: no camera listed yet, nothing is filtered. 0.9.0: net = a
+ * network camera: `mjpeg` holds its video sizes (net_video_sizes(), at their own rates) and each of them is also offered as an
+ * MJPEG copy row (format_rows()), so the page lists the sizes the camera really has (640x480, 1024x768, 1280x720 ...). */
 struct CameraSizes {
     bool known = false;
+    bool net = false;
     std::vector<Size> mjpeg;
     std::vector<Size> yuyv;
 };
@@ -124,8 +127,9 @@ RecFormat effective_format(const std::string &stored_id, const std::vector<Forma
                            std::string *note = nullptr);
 
 /* The camera mode a format records from: MJPEG at the (remapped) size, or YUYV 640x480 for the hardware 640x480 format when
- * the camera lists it at 30 fps. Invalid when the camera lists neither. */
-ModeReq format_mode(const RecFormat &f, EncKind enc, const std::vector<CamMode> &listed);
+ * the camera lists it at 30 fps. Invalid when the camera lists neither. 0.9.0: `net` (a network camera) remaps on its
+ * net_video_sizes(), so a chosen size records at exactly that size, at the rate the camera lists for it. */
+ModeReq format_mode(const RecFormat &f, EncKind enc, const std::vector<CamMode> &listed, bool net = false);
 
 /* The encoder parameters of a format on a board (FFmpeg names): empty name for MJPEG copy. */
 struct EncoderPlan {

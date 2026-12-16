@@ -184,6 +184,9 @@ bool parse_fake_profile(const std::string &s, FakeOptions &o)
     } else if (s == "back8mp") {
         o.profile = FakeProfile::Back8mp;
         o.portrait = false;
+    } else if (s == "netcam") {
+        o.profile = FakeProfile::NetCam;
+        o.portrait = false;
     } else {
         return false;
     }
@@ -552,6 +555,16 @@ void FakeCamera::build_modes()
                               std::make_pair(640, 480)})
             modes_.push_back(cm(kMJPG, s.first, s.second, {30}));
         modes_.push_back(cm(kYUYV, 640, 480, {10}));
+        break;
+    case FakeProfile::NetCam:
+        /* what NetCamera lists for the scenes' OV3660 (scene_cam_info: fps_max at the cap of 20, then 15, 10, 5 below it) */
+        modes_.push_back(cm(kMJPG, 2048, 1536, {11, 10, 5}));
+        modes_.push_back(cm(kMJPG, 1920, 1080, {17, 15, 10, 5}));
+        modes_.push_back(cm(kMJPG, 1600, 1200, {13, 10, 5}));
+        modes_.push_back(cm(kMJPG, 1280, 1024, {14, 10, 5}));
+        modes_.push_back(cm(kMJPG, 1280, 720, {17, 15, 10, 5}));
+        for (const auto &s : {std::make_pair(1024, 768), std::make_pair(800, 600), std::make_pair(640, 480), std::make_pair(320, 240)})
+            modes_.push_back(cm(kMJPG, s.first, s.second, {20, 15, 10, 5}));
         break;
     case FakeProfile::FineCam:
         if (opt_.portrait) {

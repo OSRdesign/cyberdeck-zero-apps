@@ -882,6 +882,10 @@ void Capture::apply_controls()
 void Capture::restore_found_controls()
 {
     if (fd_ < 0 || !found_valid_) return;
+    /* 0.9.0 (the network camera's board test): a network camera keeps its picture controls itself (its firmware stores every
+     * change and starts with it again): what the user set stays with it, and VHS reads it back at the next open. Given back
+     * "as found", a change to a value equal to the control's default was lost (nothing saved, the old value written back). */
+    if (found_path_.compare(0, 4, "net:") == 0) return;
     V4l2Api &api = *cfg_.api;
     const BasicControls &f = found_basic_;
     const BasicControls now = query_basic_controls(api, fd_);

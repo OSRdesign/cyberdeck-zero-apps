@@ -723,7 +723,8 @@ private:
     void end_recording();
     void rec_step(std::int64_t now_ms, const CaptureStatus &cam, Snapshot &s);
     ModeReq video_mode(const CaptureStatus &cam) const;
-    FormatPlan plan_format(const std::vector<CamMode> &listed, const std::string &stored, std::vector<std::string> *log) const;
+    FormatPlan plan_format(const std::vector<CamMode> &listed, const std::string &stored, std::vector<std::string> *log,
+                           bool net = false) const;
     CameraSizes camera_sizes_now() const;
     void switch_to_copy(std::int64_t now_ms, bool notify);
     std::uint64_t free_bytes(const std::string &folder) const;
@@ -807,6 +808,7 @@ private:
     BoardProfile profile_;           /* P2a: the board class and the hardware H.264 node */
     FormatPlan fplan_;               /* sel_m_: the plan of the last camera open */
     std::vector<CamMode> listed_;    /* sel_m_: that camera's modes */
+    bool listed_net_ = false;        /* sel_m_: 0.9.0: that camera is a network camera (its sizes at their own rates) */
     CameraSizes cam_sizes_;          /* sel_m_: that camera's 30 fps sizes (the Format page's filter) */
     bool copy_override_ = false;     /* the next scene is MJPEG copy (a switch from H.264): cleared when it starts */
     BehindWatch behind_;
