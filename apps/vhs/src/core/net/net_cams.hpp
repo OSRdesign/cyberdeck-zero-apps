@@ -119,6 +119,13 @@ struct NetCamsOptions {
     int pair_connect_ms = 2000, pair_io_ms = 3000;
     std::function<std::int64_t()> wall_s; /* the "added" time (null: time()) */
     int video_bias_us = kNetVideoBiasUs;  /* V5: every network camera's picture-time correction (net_camera.hpp, B138) */
+    /* V8: the headless scenes' cameras (scene_net.hpp), so that no socket is opened. info: GET /info at host:port (the token
+     * stays here): the HTTP status (0: no answer), the parsed /info for a 200, the error code ("lan_only") otherwise. post:
+     * POST /settings with this body (true: 200). pair: PairingSession::set_requester. Null: the network. */
+    std::function<int(const std::string &host, int port, NetInfo &info, std::string &code)> info;
+    std::function<bool(const std::string &host, int port, const std::string &body)> post;
+    PairingSession::Requester pair;
+    int pair_window_ms = kPairWindowMs, pair_no_answer_ms = kPairNoAnswerMs;
 };
 
 class NetCams {
@@ -164,6 +171,8 @@ public:
     bool pair_found(const std::string &id_or_name, std::int64_t now_ms);
     /* A typed address and token (empty: pair with the button). Invalid: the address or the token is not usable. */
     NetResult pair_address(const std::string &address, const std::string &token, std::int64_t now_ms);
+    /* V8: a saved camera again, at its address, with the button (the capture page's "Pair again"): Unknown when not saved. */
+    NetResult pair_saved(const std::string &key, std::int64_t now_ms);
     /* The last target again (Try again). False when there is none, or it was a typed token (typed again). */
     bool pair_retry(std::int64_t now_ms);
     void pair_cancel();
@@ -183,6 +192,8 @@ public:
      * refreshed then (LVGL thread). */
     int rows_gen() const { return rows_gen_.load(); }
 
+    /* 066 V8: the last check's /info of a saved camera (the Format page's rate notes while Settings has released it) */
+    bool last_info(const std::string &key, NetInfo &out) const;
     /* tests */
     int checks_done() const { return checks_; }
     int searches_done() const { return searches_; }
@@ -209,7 +220,7 @@ private:
         std::string id;
         std::future<bool> done;
     };
-    static ProbeOut probe_one(const SavedNetCam &c, int timeout_ms, const std::vector<MdnsService> *found);
+    ProbeOut probe_one(const SavedNetCam &c, int timeout_ms, const std::vector<MdnsService> *found) const;
     std::vector<MdnsService> browse_now(int wait_ms) const;
     void start_probe(std::int64_t now_ms);
     void take_probe(std::vector<ProbeOut> out);

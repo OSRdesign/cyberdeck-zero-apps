@@ -1,0 +1,20 @@
+# VHS 0.9.0 (report 066, task V8): the network camera, the owner's mockups (2026-12-15). Fake data only: the
+# saved cameras, the search, the pairing and the link are answered in memory (core/net/scene_net.hpp), no socket.
+title VHS 0.9.0 network camera on the square panels (6.68 px/mm): the capture page while the network camera reconnects (held): the last picture dimmed, Reconnecting...
+sizes 720x720 640x640 480x480
+ppmm 668
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_NET "Garden cam:wifi:-52"
+env VHS_FAKE_NETCAM "Garden cam"
+env VHS_FAKE_SCRIPT nethold@3500
+
+wait 5500
+shot 01-reconnecting
+expect esc
+expect text "Reconnecting..."
+expect text "Settings"

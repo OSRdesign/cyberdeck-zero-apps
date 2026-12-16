@@ -146,6 +146,7 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
         ctl_->rec_mute_toggle();
         on_status_timer();
     };
+    act.pair_again = [this] { capture_pair_again(); }; /* 0.9.0 (066 V8): a network camera refused VHS */
     capture_ = std::make_unique<CapturePage>(page_->root(), geo_, act);
     ScenesActions sa;
     sa.open = [this](int i) { scene_open(i); };
@@ -250,6 +251,19 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
     mic_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { mic_activate(id); });
     tl_setup_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { tl_setup_activate(id); }); /* 0.6.0 */
     tl_pick_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { tl_pick_choose(id); });
+    /* 0.9.0 (066 V8): the Camera pick list and the network camera's pages */
+    cam_pick_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { cam_pick_act(id); });
+    net_add_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { net_add_act(id); });
+    net_cam_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { net_cam_act(id); });
+    net_cam_pick_ = std::make_unique<RowsPage>(page_->root(), fgeo_, [this](const std::string &id) { net_cam_pick_act(id); });
+    net_pair_ = std::make_unique<NetPairPage>(
+        page_->root(), fgeo_, in.target, [this] { later([this] { close_net_pair(false); }); },
+        [this] {
+            if (ctl_->net_pair_retry()) net_pair_update();
+        });
+    cam_pick_->set_scrollbar_at_rest(true);
+    net_add_->set_scrollbar_at_rest(true);
+    net_cam_->set_scrollbar_at_rest(true);
     /* fix round 1 (2026-12-13): the long lists show their scrollbar at rest (24 rows of Camera controls; the set-up page and the
      * Interval list run past the panel on the smaller sizes) */
     controls_->set_scrollbar_at_rest(true);
@@ -372,6 +386,9 @@ VhsApp::~VhsApp()
         lv_obj_remove_event_cb_with_user_data(screen_, keyboard_cb, this);
     field_.reset();
     text_dlg_.reset();
+    net_f1_.reset(); /* 0.9.0 */
+    net_f2_.reset();
+    net_dlg_.reset();
     dlg_.reset();
     capture_.reset(); /* the images let go of the pictures first */
     scenes_.reset();
@@ -396,6 +413,11 @@ VhsApp::~VhsApp()
     queue_.reset();
     tl_pick_.reset();
     tl_setup_.reset();
+    net_pair_.reset(); /* 0.9.0 */
+    net_cam_pick_.reset();
+    net_cam_.reset();
+    net_add_.reset();
+    cam_pick_.reset();
     mic_.reset();
     sound_.reset();
     power_.reset();
@@ -566,7 +588,11 @@ void VhsApp::on_status_timer()
     else if (view_ == View::TlSetup) tl_setup_->set_notice(s.notice);
     else if (view_ == View::TlPick) tl_pick_->set_notice(s.notice);
     else if (camera_view()) controls_update(s);
-    else if (view_ == View::Capture) capture_->update(s);
+    else if (net_view()) net_status(s); /* 0.9.0 (066 V8) */
+    else if (view_ == View::Capture) {
+        cap_net_key_ = s.net ? s.net_key : std::string();
+        capture_->update(s);
+    }
     update_behind(s);
     update_tl_saved(s); /* 0.6.0 */
 }
@@ -979,11 +1005,8 @@ void VhsApp::settings_activate(const std::string &id)
             c.push_back({"split:on", split_text(on), "", cur.split});
             c.push_back({"split:off", "Off", "", !cur.split});
         } else if (id == "camera") {
-            head = "CAMERA";
-            std::string now = cur.camera_id;
-            if (ctl_->camera_label_of(now).empty()) now = ctl_->current_camera_key();
-            for (const CameraEntry &e : ctl_->cameras())
-                c.push_back({"camera:" + e.key, e.label, e.port.empty() ? std::string() : "USB " + e.port, e.key == now});
+            open_cam_pick(); /* 0.9.0 (066 V8, D2): its own page (the USB cameras, the network ones, Add network camera) */
+            return;
         } else if (id == "sound") {
             open_sound(); /* 0.4.0: the chooser is its own page, in the Format page's look */
             return;
@@ -1041,7 +1064,22 @@ void VhsApp::open_format()
     ctl_->format_hint_seen(); /* opening the page takes the hint row away for good */
     settings_->show(false);
     view_ = View::Format;
-    format_->set_rows(ctl_->format_rows());
+    {
+        /* 0.9.0 (066 V8, mockup screen 9): a network camera's sizes say the rate to expect over Wi-Fi; the head names the camera */
+        std::vector<FormatRow> rows = ctl_->format_rows();
+        std::string cam;
+        net::NetInfo info;
+        if (ctl_->net_format_info(cam, info)) {
+            for (FormatRow &r : rows) {
+                const std::string n = net_rate_note(info, r.fmt.size.w, r.fmt.size.h);
+                if (!n.empty()) r.detail = r.detail.empty() ? n : r.detail + kNetSep + n;
+            }
+            format_->set_head("Format (" + cam + ")", {kNetFormatFooter});
+        } else {
+            format_->set_head("", {});
+        }
+        format_->set_rows(rows);
+    }
     format_->show(true);
     page_->set_title({"Format"});
     format_opening_ = true; /* the Enter that opened the page must not also choose its first row */
@@ -1286,9 +1324,9 @@ void VhsApp::ask_rename()
 }
 
 void VhsApp::ask_text(const std::string &title, const std::string &label, const std::string &text,
-                      std::function<void(const std::string &)> done)
+                      std::function<void(const std::string &)> done, std::size_t max_bytes)
 {
-    if (dlg_ || text_dlg_) return;
+    if (dlg_ || text_dlg_ || net_dlg_) return;
     on_text_ = std::move(done);
     /* Cassette's text box: the toolkit's Dialog with a TextField (the keyboard policy applies: osk_policy) */
     cp0::ui::DialogSpec spec;
@@ -1305,7 +1343,7 @@ void VhsApp::ask_text(const std::string &title, const std::string &label, const 
     cp0::ui::TextFieldSpec fs;
     fs.label = label;
     fs.text = text;
-    fs.max_bytes = 24;
+    fs.max_bytes = max_bytes;
     cp0::ui::TextFieldEvents fe;
     fe.submit = [this](const std::string &t) {
         auto cb = on_text_;
@@ -1324,6 +1362,7 @@ void VhsApp::ask_text(const std::string &title, const std::string &label, const 
     /* the page goes while the box is up: nothing of it may lie under the toolkit's keyboard (Cassette) */
     if (view_ == View::Scenes) scenes_->show(false);
     if (view_ == View::Settings) settings_->show(false);
+    if (view_ == View::NetCam) net_cam_->show(false); /* 0.9.0: the camera's name */
 }
 
 void VhsApp::close_text()
@@ -1340,6 +1379,7 @@ void VhsApp::close_text()
     on_text_ = nullptr;
     if (view_ == View::Scenes) scenes_->show(true);
     if (view_ == View::Settings) settings_->show(true);
+    if (view_ == View::NetCam) net_cam_->show(true);
 }
 
 /* ------------------------------------------------------------------------------------------------ keys */
@@ -1364,8 +1404,13 @@ void VhsApp::on_back()
     }
     if (text_dlg_) {
         close_text();
+    } else if (net_dlg_) {
+        if (net_dlg_name_) later([this] { net_name_save(); }); /* Paired: its one button, Save (the name as it is) */
+        else close_net_dlg();
     } else if (dlg_) {
         dialog_choose(false);
+    } else if (net_view()) {
+        net_back(); /* 0.9.0 */
     } else if (view_ == View::Review) {
         close_review();
     } else if (view_ == View::Format) {
@@ -1463,7 +1508,7 @@ void VhsApp::playback_key(std::uint32_t code, char ch, bool shift)
 void VhsApp::on_key(const key_item &item)
 {
     if (item.key_state != KBD_KEY_PRESSED) return;
-    if (text_dlg_) return; /* the text field takes its keys itself */
+    if (text_dlg_ || net_dlg_) return; /* the text field takes its keys itself */
     const bool ctrl = (item.mods & KBD_MOD_CTRL) != 0;
     if (item.mods & (KBD_MOD_ALT | KBD_MOD_LOGO)) return;
     const std::uint32_t code = item.key_code;
@@ -1518,6 +1563,10 @@ void VhsApp::on_key(const key_item &item)
     }
     if (view_ == View::Format) {
         format_key(code);
+        return;
+    }
+    if (net_view()) { /* 0.9.0 (066 V8) */
+        net_key(code);
         return;
     }
     if (view_ == View::Convert) {

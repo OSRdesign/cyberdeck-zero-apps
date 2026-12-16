@@ -304,7 +304,8 @@ void plan()
     CHECK_EQ(rows.size(), std::size_t(4));
     CHECK_EQ(rows[0].id, std::string("auto"));
     CHECK_EQ(rows[0].label, std::string("Garden cam microphone"));
-    CHECK_EQ(rows[0].trail, std::string("16 kHz"));
+    CHECK_EQ(rows[0].trail, std::string("16 kHz - Wi-Fi")); /* 066 V8 */
+    CHECK(rows[0].network);
     CHECK(rows[0].is_default && rows[0].chosen);
     CHECK_EQ(rows[1].label, std::string("USB Audio Device"));
     CHECK(!rows[1].is_default && !rows[1].chosen);

@@ -54,6 +54,20 @@ constexpr std::uint32_t kEditCard = 0x1B1B1B;    /* the inline list's card (canv
 constexpr std::uint32_t kEditTitle = 0xE7A700;   /* the dialogs' title (canvas AM) */
 constexpr std::uint32_t kEditDimText = 0x666666; /* a dimmed choice's words (canvas) */
 constexpr std::uint32_t kEditDialogText = 0xDDDDDD; /* the dialogs' text (canvas) */
+/* 0.9.0 (066 V8): the network camera's screens, the owner's mockups of 2026-12-15 */
+constexpr std::uint32_t kNetBars = 0x9A9D9A;      /* the Wi-Fi bars glyph's lit bars in a list (mockup --dim) */
+constexpr std::uint32_t kNetBarsHi = 0xF0F0EE;    /* over a picture, the Signal row (mockup --txt) */
+constexpr std::uint32_t kNetBarsOff = 0x444444;
+constexpr std::uint32_t kNetTagNew = 0x2D4A33;    /* Add camera: the New tag */
+constexpr std::uint32_t kNetTagNewText = 0x9FE3AB;
+constexpr std::uint32_t kNetTagSaved = 0x333333;  /* the Saved tag */
+constexpr std::uint32_t kNetTagSavedText = 0xDDDDDD;
+constexpr std::uint32_t kNetDanger = 0xFF8A8E;    /* "Forget this camera" (the toolkit's Destructive red) */
+constexpr std::uint32_t kNetAmber = 0xF5B400;     /* the pairing ring, the spinner, the waiting REC tag (mockup --amber) */
+constexpr std::uint32_t kNetAwayBg = 0x3A2E08;    /* the REC tag while the camera is away (D5) */
+constexpr std::uint32_t kNetWarn = 0xE8A317;      /* the pairing page's "!" (mockup --warn) */
+constexpr std::uint32_t kNetSpinTrack = 0x444444;
+constexpr std::uint32_t kNetField = 0x0F1211;
 
 } // namespace col
 } // namespace ui

@@ -130,3 +130,4 @@ void test_netfind();      /* 0.9.0: mDNS, the row states, the composite finder, 
 void test_netpair();      /* 0.9.0: pairing: the machine, the session, the flows (066 V7) */
 void test_netaudio();     /* 0.9.0: the network camera's sound: NetAudioCapture, the Microphone page's link, the plan (066 V5) */
 void test_nethold();      /* 0.9.0: 7.6 fixes, the recording hold, network scenes end to end (066 V6) */
+void test_netui();        /* 0.9.0: the network screens' states and words, the scenes' network cameras (066 V8) */

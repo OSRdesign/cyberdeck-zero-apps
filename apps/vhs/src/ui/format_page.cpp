@@ -74,7 +74,76 @@ FormatPage::FormatPage(lv_obj_t *root, const FormatLayout &geo, std::function<vo
     lv_obj_set_scrollbar_mode(list_, LV_SCROLLBAR_MODE_ACTIVE);
     lv_obj_set_pos(list_, geo_.list.x, geo_.list.y);
     lv_obj_set_size(list_, geo_.list.w, geo_.list.h);
+    view_h_ = geo_.list.h;
     lv_obj_add_flag(root_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void FormatPage::set_head(const std::string &head, const std::vector<std::string> &footer)
+{
+    if (head_ && lv_obj_is_valid(head_)) lv_obj_delete(head_);
+    head_ = nullptr;
+    for (lv_obj_t *l : footer_)
+        if (l && lv_obj_is_valid(l)) lv_obj_delete(l);
+    footer_.clear();
+    if (footer_rule_ && lv_obj_is_valid(footer_rule_)) lv_obj_delete(footer_rule_);
+    footer_rule_ = nullptr;
+    int top = 0, bottom = 0;
+    cp0_ui_list_layout_t lay;
+    cp0_ui_list_layout(cp0_ui_metrics_get(), CP0_UI_LIST_COMFORTABLE, geo_.list.x, geo_.list.y, geo_.list.w, geo_.list.h, &lay);
+    const int pad = std::max(geo_.pad_l / 2, lay.inset);
+    if (!head.empty()) { /* the list pages' section head (rows_page.cpp) */
+        top = lay.section_h;
+        std::string up = head;
+        for (char &c : up)
+            if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+        head_ = label(root_, geo_.txt.section_px, col::kMuted);
+        lv_obj_set_style_text_letter_space(head_, std::max(1, geo_.txt.section_px / 10), 0);
+        lv_label_set_text(head_, up.c_str());
+        lv_obj_set_width(head_, geo_.list.w - 2 * pad);
+        lv_label_set_long_mode(head_, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_pos(head_, geo_.list.x + pad, geo_.list.y + std::max(0, top - line_of(geo_.txt.section_px) - 2));
+    }
+    if (!footer.empty()) { /* the list pages' note (RowsPage::set_footer): the value size, smaller only to keep each line one line */
+        int px = geo_.txt.value_px;
+        for (; px > geo_.txt.detail_floor(); --px) {
+            bool fits = true;
+            for (const std::string &l : footer) fits = fits && text_w(l.c_str(), px) + 2 * geo_.gap <= geo_.list.w;
+            if (fits) break;
+        }
+        std::vector<int> hs;
+        int total = 0;
+        for (const std::string &l : footer) {
+            int n = text_w(l.c_str(), px) + 2 * geo_.gap > geo_.list.w ? 2 : 1;
+            if (n > 1) { /* the lines it needs */
+                lv_point_t sz{0, 0};
+                lv_text_get_size(&sz, l.c_str(), cp0_ui_font_px(px), 0, 0, geo_.list.w - 2 * geo_.gap, LV_TEXT_FLAG_NONE);
+                n = std::max(n, static_cast<int>((sz.y + line_of(px) / 2) / std::max(1, line_of(px))));
+            }
+            hs.push_back(n * line_of(px));
+            total += n * line_of(px);
+        }
+        bottom = total + std::max(4, geo_.gap);
+        int y = geo_.list.y + geo_.list.h - bottom + std::max(2, geo_.gap / 2);
+        for (std::size_t i = 0; i < footer.size(); ++i) {
+            lv_obj_t *l = label(root_, px, col::kMuted);
+            lv_label_set_text(l, footer[i].c_str());
+            lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_size(l, geo_.list.w - 2 * geo_.gap, hs[i]);
+            lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+            lv_obj_set_pos(l, geo_.list.x + geo_.gap, y);
+            y += hs[i];
+            footer_.push_back(l);
+        }
+        footer_rule_ = lv_obj_create(root_);
+        plain(footer_rule_);
+        lv_obj_set_style_bg_color(footer_rule_, lv_color_hex(col::kDivider), 0);
+        lv_obj_set_style_bg_opa(footer_rule_, LV_OPA_COVER, 0);
+        lv_obj_set_pos(footer_rule_, geo_.list.x, geo_.list.y + geo_.list.h - bottom);
+        lv_obj_set_size(footer_rule_, geo_.list.w, geo_.divider);
+    }
+    view_h_ = std::max(1, geo_.list.h - top - bottom);
+    lv_obj_set_pos(list_, geo_.list.x, geo_.list.y + top);
+    lv_obj_set_size(list_, geo_.list.w, view_h_);
 }
 
 FormatPage::~FormatPage() = default;
@@ -286,7 +355,7 @@ void FormatPage::scroll_into_view(int index)
     const RowW &r = w_[static_cast<std::size_t>(index)];
     const int top = static_cast<int>(lv_obj_get_scroll_y(list_));
     if (r.y < top) lv_obj_scroll_to_y(list_, r.y, LV_ANIM_OFF);
-    else if (r.y + r.h > top + geo_.list.h) lv_obj_scroll_to_y(list_, r.y + r.h - geo_.list.h, LV_ANIM_OFF);
+    else if (r.y + r.h > top + view_h_) lv_obj_scroll_to_y(list_, r.y + r.h - view_h_, LV_ANIM_OFF);
 }
 
 bool FormatPage::choose_selected()

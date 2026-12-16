@@ -1,0 +1,34 @@
+# VHS 0.9.0 (report 066, task V8): the network camera, the owner's mockups (2026-12-15). Fake data only: the
+# saved cameras, the search, the pairing and the link are answered in memory (core/net/scene_net.hpp), no socket.
+title VHS 0.9.0 network camera at 320x480 (the narrow portrait panel, 6.67 px/mm): Sound input with a network camera: its microphone (16 kHz, Wi-Fi) and the note
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_NET "Garden cam:wifi:-52"
+env VHS_FAKE_NETCAM "Garden cam"
+
+wait 3000
+tap "Settings"
+wait 800
+# Camera, Folder, Name prefix, Photo, Photo size, Format, Self-timer, Split long scenes, Sound input
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key enter
+wait 1000
+shot 01-sound-input
+expect esc
+expect text "Garden cam microphone"
+expect text "16 kHz - Wi-Fi"
+expect text "The camera sends its sound with the picture, so they stay in step."
+expect text "Sound is mono, 16 kHz: fine for speech and room sound."

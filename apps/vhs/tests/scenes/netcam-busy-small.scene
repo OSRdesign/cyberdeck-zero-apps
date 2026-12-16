@@ -1,0 +1,21 @@
+# VHS 0.9.0 (report 066, task V8): the network camera, the owner's mockups (2026-12-15). Fake data only: the
+# saved cameras, the search, the pairing and the link are answered in memory (core/net/scene_net.hpp), no socket.
+title VHS 0.9.0 network camera at 480x320 (the deck, 6.3 px/mm): the capture page when another device views the network camera: the line, the rail kept
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_NET "Garden cam:wifi:-52"
+env VHS_FAKE_NETCAM "Garden cam"
+env VHS_FAKE_SCRIPT busy@0
+
+wait 3500
+shot 01-busy
+expect esc
+expect text "Garden cam is in use by another device."
+expect text "VHS connects when the other viewer closes."
+expect text "Settings"

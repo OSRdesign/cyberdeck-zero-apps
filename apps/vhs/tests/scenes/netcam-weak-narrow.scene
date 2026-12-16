@@ -1,0 +1,18 @@
+# VHS 0.9.0 (report 066, task V8): the network camera, the owner's mockups (2026-12-15). Fake data only: the
+# saved cameras, the search, the pairing and the link are answered in memory (core/net/scene_net.hpp), no socket.
+title VHS 0.9.0 network camera at 320x480 (the narrow portrait panel, 6.67 px/mm): Weak Wi-Fi: the toast over the live picture when the camera drops frames
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_NET "Garden cam:wifi:-52"
+env VHS_FAKE_NETCAM "Garden cam"
+env VHS_FAKE_SCRIPT netweak@3000,netweak@4000
+
+wait 5200
+shot 01-weak
+expect text "Weak Wi-Fi: Garden cam is dropping frames."

@@ -85,10 +85,11 @@ struct SoundChoice {
     std::string id;
     std::string label;
     std::string detail;     /* a grey line under the name ("Bluetooth headset - speech quality", "The headset microphone is off") */
-    std::string trail;      /* the grey word at the right ("16 kHz") */
+    std::string trail;      /* the grey word at the right ("16 kHz"; a network camera's "16 kHz - Wi-Fi") */
     bool chosen = false, is_default = false, dimmed = false;
+    bool network = false;   /* 0.9.0 (066 V8): a network camera's microphone (the page's note says how its sound comes) */
 };
-/* 0.9.0: `net` (may be null) found: its row is the first, the Default ("Garden cam microphone", trail "16 kHz"), in place of the
+/* 0.9.0: `net` (may be null) found: its row is the first, the Default ("Garden cam microphone", trail "16 kHz - Wi-Fi"), in place of the
  * camera's own card. */
 std::vector<SoundChoice> sound_choices(AlsaApi &api, const std::string &setting, const MicCard &cam_mic, const std::vector<BtInput> &bt,
                                        const NetMic *net = nullptr);

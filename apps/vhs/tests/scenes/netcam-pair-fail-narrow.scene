@@ -1,0 +1,36 @@
+# VHS 0.9.0 (report 066, task V8): the network camera, the owner's mockups (2026-12-15). Fake data only: the
+# saved cameras, the search, the pairing and the link are answered in memory (core/net/scene_net.hpp), no socket.
+title VHS 0.9.0 network camera at 320x480 (the narrow portrait panel, 6.67 px/mm): pairing that failed (the button not pressed in time): the line, Try again, Cancel; Try again waits again
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_MDNS "vhs-cam-7f3a"
+env VHS_FAKE_PAIR notpressed@3000
+
+wait 2500
+tap "Settings"
+wait 800
+tap "Camera"
+wait 1500
+tap "Add network camera"
+wait 2000
+tap "vhs-cam-7f3a"
+wait 4500
+shot 01-not-pressed
+expect text "!"
+expect text "The button was not pressed in time."
+expect text "Try again"
+expect text "Cancel"
+tap "Try again"
+wait 1200
+shot 02-again
+expect textpart "Hold the BOOT button on"
+tap "Cancel"
+wait 1200
+shot 03-cancelled
+expect text "FOUND ON THIS NETWORK"

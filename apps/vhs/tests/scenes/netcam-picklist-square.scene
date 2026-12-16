@@ -1,0 +1,52 @@
+# VHS 0.9.0 (report 066, task V8): the network camera, the owner's mockups (2026-12-15). Fake data only: the
+# saved cameras, the search, the pairing and the link are answered in memory (core/net/scene_net.hpp), no socket.
+title VHS 0.9.0 network camera on the square panels (6.68 px/mm): the Camera pick list: a USB camera, three saved network cameras (Wi-Fi, Camera network, Not reachable), Add network camera
+sizes 720x720 640x640 480x480
+ppmm 668
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_NET "Garden cam:wifi:-52,Porch cam:ap:-63,Workshop cam:off"
+env VHS_FAKE_NETCAM "Garden cam"
+env VHS_FAKE_CAMERAS usbfhd,c270
+
+# the network camera in use streams (the fake camera under its identity)
+wait 2500
+tap "Settings"
+wait 800
+tap "Camera"
+wait 1500
+shot 01-pick-list
+expect esc
+expect text "CAMERA"
+expect text "USB FHD Webcam"
+expect text "Garden cam"
+expect text "Wi-Fi"
+expect textpart "The marked row is in use."
+# the rows below: a narrow screen scrolls (and gives the name the room a state would take)
+expect wholeif "Porch cam" "Workshop cam" "Add network camera"
+key down
+key down
+key down
+wait 300
+shot 02-list-end
+expect text "Porch cam"
+expect textpart "Camera n"
+expect text "Workshop cam"
+expect textpart "Not re"
+expect text "Add network camera"
+# up to a USB camera's row: the highlight moves, nothing is chosen until Enter
+key up
+key up
+key up
+key up
+wait 300
+shot 03-highlight-usb
+key esc
+wait 600
+shot 04-settings
+expect text "Folder"
+expect text "Garden cam"

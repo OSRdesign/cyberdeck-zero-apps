@@ -85,7 +85,31 @@ net::NetPairView Controller::net_pair() const
 
 net::NetCamPage Controller::net_page(const std::string &key) const
 {
-    return net_->page(key);
+    net::NetCamPage p = net_->page(key);
+    if (p.found && !p.streaming && p.fps <= 0) { /* 066 V8: Settings releases the camera: the page shows its last stream's rate */
+        auto it = net_speed_.find(key);
+        if (it != net_speed_.end()) {
+            p.fps = it->second.first;
+            p.mbps = it->second.second;
+        }
+    }
+    return p;
+}
+
+net::NetResult Controller::net_pair_saved(const std::string &key)
+{
+    return net_->pair_saved(key, mono_ms());
+}
+
+bool Controller::net_format_info(std::string &name, net::NetInfo &info) const
+{
+    const CaptureStatus cam = pipe_->camera();
+    const NetFacts f = net_facts_of(cam);
+    if (!f.net) return false;
+    name = f.name;
+    info = f.have_info ? f.info : net::NetInfo(); /* the stream's /info (the router keeps it while Settings shows) */
+    if (!f.have_info) net_->last_info(f.key, info); /* else the last check's */
+    return true;
 }
 
 net::NetResult Controller::net_rename(const std::string &key, const std::string &name)

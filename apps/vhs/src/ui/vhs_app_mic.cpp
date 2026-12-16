@@ -29,7 +29,14 @@ void VhsApp::open_sound()
     if (view_ != View::Settings) return;
     ctl_->bt_refresh(); /* the headsets the sound server lists now, and the paired ones that are off */
     std::vector<PageRow> rows;
+    bool network = false;
+    std::string net_rate = "16 kHz";
     for (const SoundChoice &c : ctl_->sound_choices()) {
+        if (c.network) {
+            network = true;
+            const std::size_t dot = c.trail.find(kNetSep);
+            if (dot != std::string::npos && dot > 0) net_rate = c.trail.substr(0, dot); /* "16 kHz" (the camera's /info) */
+        }
         PageRow r;
         r.kind = PageRow::Radio;
         r.id = c.id;
@@ -42,6 +49,10 @@ void VhsApp::open_sound()
         rows.push_back(r);
     }
     std::vector<std::string> note;
+    if (network) { /* 0.9.0 (066 V8, the owner's mockup screen 8): a network camera's microphone */
+        note.push_back("The camera sends its sound with the picture, so they stay in step.");
+        note.push_back("Sound is mono, " + net_rate + ": fine for speech and room sound.");
+    }
     if (ctl_->bt_listed()) { /* Cassette's line, exact, and the call-mode line of the canvas */
         note.push_back("Bluetooth headsets record speech quality (16 kHz)");
         note.push_back("The headset switches to call mode while VHS records.");

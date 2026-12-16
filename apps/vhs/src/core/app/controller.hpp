@@ -63,7 +63,9 @@
 #include "convert/targets.hpp"
 #include "modes/select.hpp"
 #include "modes/soc.hpp"
+#include "app/net_view.hpp"
 #include "net/net_cams.hpp"
+#include "net/scene_net.hpp"
 #include "net/v4l2_router.hpp"
 #include "power/undervolt.hpp"
 #include "record/behind_watch.hpp"
@@ -161,6 +163,10 @@ struct ControllerConfig {
     /* 0.9.0 (066 V6, N6): while a scene records from a network camera, a lost stream is held this long (the scene goes on,
      * "Waiting for <name>"), then the scene ends and is saved; 3 s otherwise (NetCamConfig::hold_ms). Tests: shorter */
     int net_rec_hold_ms = 10000;
+    /* 0.9.0 (066 V8): the headless scenes' network cameras (the fake camera only; net/scene_net.hpp): VHS_FAKE_NET (the saved
+     * ones), VHS_FAKE_MDNS (found), VHS_FAKE_PAIR (how a pairing goes), VHS_FAKE_NETCAM (the one the fake camera plays). The
+     * fake script's steps nethold, netback, netaway, netrestart, netstop, nettoken, netrefused and netweak play its link. */
+    std::string fake_net, fake_mdns, fake_pair, fake_netcam;
 };
 
 struct Snapshot {
@@ -219,6 +225,13 @@ struct Snapshot {
     std::int64_t rec_net_away_ms = 0; /* for this long */
     int rec_net_hold_s = 10;         /* the hold */
     std::string rec_net_name;        /* the camera's name ("Garden cam") */
+    /* 0.9.0 (066 V8): the camera in use, or the one being opened, is a network camera: its name, its Wi-Fi bars (0-4, 0 on its
+     * own network or unknown) and the capture page's state for it (net_view.hpp) */
+    bool net = false;
+    std::string net_name;
+    std::string net_key;
+    int net_bars = 0;
+    NetCapState net_state = NetCapState::None;
     int scenes_recorded = 0;   /* in this run */
     std::string last_scene;    /* its first part's name */
     int scene_count = -1;      /* the folder's movies and photos (the Scenes button; -1: not counted yet) */
@@ -674,6 +687,10 @@ public:
     net::NetResult net_set_quality(const std::string &key, net::NetQuality q);
     net::NetResult net_set_rate(const std::string &key, net::NetRate r);
     net::NetResult net_forget(const std::string &key);
+    /* 0.9.0 (066 V8): the capture page's "Pair again" (a saved camera at its address, with the BOOT button) */
+    net::NetResult net_pair_saved(const std::string &key);
+    /* The Format page's head and notes for a network camera in use: its name ("" for a USB camera) and its /info */
+    bool net_format_info(std::string &name, net::NetInfo &info) const;
 
 private:
     void net_rows_sync(bool force);
@@ -716,6 +733,9 @@ private:
     NetMic net_mic_of(const CaptureStatus &cam) const;
     /* 0.9.0 (066 V6): the toast of a network scene's end by a loss (empty: none of D5's, the usual "Camera unplugged.") */
     Notice net_rec_end_notice() const;
+    /* 0.9.0 (066 V8): the network camera in use (or wanted), from the router's camera or the scenes' stand-in */
+    NetFacts net_facts_of(const CaptureStatus &cam) const;
+    void scene_link_step(const CaptureStatus &cam, std::int64_t now_ms);
     void adopt_camera_sizes(const std::string &key);
     void scan_cameras_step(std::int64_t now_ms, bool want);
     /* 0.6.0 (P3b): the time-lapse */
@@ -802,6 +822,23 @@ private:
     std::unique_ptr<net::NetCams> net_;
     std::unique_ptr<net::NetRouter> router_;
     int net_rows_seen_ = -1;
+    /* 0.9.0 (066 V8): the scenes' network cameras and the link of the one the fake camera plays (run_script's net* steps) */
+    net::SceneNetSpec scene_net_;
+    bool scene_net_on_ = false;
+    struct SceneLink {
+        net::NetLink link = net::NetLink::Streaming;
+        net::NetEvent last = net::NetEvent::Unreachable;
+        bool any_event = false;
+        std::string end_reason;
+        std::int64_t held_since = 0, last_hold_ms = 0;
+        std::uint64_t holds = 0;
+        long long skipped = 0;
+    };
+    SceneLink scene_link_;
+    NetWeakWatch weak_;
+    /* the last stream's rate of each network camera (the camera page's Speed: Settings releases the camera) */
+    std::map<std::string, std::pair<double, double>> net_speed_;
+    std::uint64_t weak_gen_ = 0;
     std::unique_ptr<CameraFinder> finder_;
     SettingsStore store_;
     std::unique_ptr<Pipeline> pipe_;

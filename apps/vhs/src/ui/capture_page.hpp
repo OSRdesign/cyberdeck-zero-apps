@@ -31,6 +31,11 @@
  * beside it, "Shot now" in the mode button's place, Scenes and Settings dimmed, "Next shot in 3 s" and the running note; while the
  * camera sleeps the last picture is dimmed under "Camera asleep / Wakes 1.5 s before the shot". "Saving" while the movie is made.
  * A photo taken flashes the picture once (D30; brief 12.4 item 2: provisional, a white veil fading out in 0.25 s).
+ * 0.9.0 (report 066, task V8; the owner's mockup screens 5 to 7): a network camera's states are messages in the picture area while the
+ * rail stays (Settings reachable): Connecting (the spinner), not reachable, refused (with Pair again), in use by another device; the
+ * picture dimmed under "Reconnecting..." while its stream is held or lost. The camera chip carries the Wi-Fi bars glyph before its name.
+ * While a scene records and the camera is away (D5) the picture is dimmed, the REC tag turns amber and reads "REC 02:14 - Waiting for
+ * Garden cam", and the note says the scene goes on.
  * Settings does nothing yet (M6). LVGL thread only.
  */
 #pragma once
@@ -63,6 +68,7 @@ struct CaptureActions {
     std::function<void()> mute;        /* 0.4.0: a tap on the lamp tag or the meter while recording: Mic muted, and back */
     std::function<void()> setup;       /* 0.6.0: Set up (Time-lapse mode): the set-up page */
     std::function<void(CaptureMode)> mode; /* 0.6.0: the Square class's mode buttons: that mode */
+    std::function<void()> pair_again;      /* 0.9.0 (066 V8): a network camera refused VHS: its pairing */
 };
 
 class CapturePage {
@@ -112,6 +118,12 @@ private:
     lv_obj_t *exp_text_ = nullptr;
     std::string cam_label_;
     int cam_w_ = 0;
+    /* 0.9.0 (066 V8): the camera chip's Wi-Fi bars; the network camera's message in the picture area; the waiting REC tag */
+    lv_obj_t *cam_bars_ = nullptr;
+    bool cam_net_ = false;
+    int cam_lit_ = -1;
+    lv_obj_t *net_msg_ = nullptr, *net_spin_ = nullptr, *net_title_ = nullptr, *net_small_ = nullptr, *net_pair_ = nullptr;
+    bool rec_away_ = false;
     lv_obj_t *rec_tag_ = nullptr, *rec_text_ = nullptr, *lamp_tag_ = nullptr;
     /* 0.4.0 (P2d): the level meter on a dark strip at the picture's bottom while a scene records with sound, the "Mic muted" tag in the
      * lamp's place, and the touch box over both (a tap mutes and unmutes) */

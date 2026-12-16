@@ -722,6 +722,12 @@ void FakeCamera::set_busy(bool on)
     busy_ = on;
 }
 
+void FakeCamera::set_stalled(bool on)
+{
+    std::lock_guard<std::mutex> lock(m_);
+    stalled_ = on;
+}
+
 void FakeCamera::set_no_access(bool on)
 {
     std::lock_guard<std::mutex> lock(m_);
@@ -865,7 +871,7 @@ void FakeCamera::produce(std::int64_t now)
 
 void FakeCamera::advance(std::int64_t now)
 {
-    if (!emu_.streaming() || unplugged_) return;
+    if (!emu_.streaming() || unplugged_ || stalled_) return;
     if (!opt_.realtime) {
         if (!emu_.any_done() && emu_.any_queued() && now >= next_due_us_) produce(now);
         return;

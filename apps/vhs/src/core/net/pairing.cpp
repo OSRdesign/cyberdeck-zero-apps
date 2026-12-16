@@ -63,14 +63,15 @@ const char *pair_answer_name(PairAnswer::Kind k)
 
 /* ---- the machine ---------------------------------------------------------------------------------------------- */
 
-void PairMachine::start(std::int64_t now_ms, bool typed_token)
+void PairMachine::start(std::int64_t now_ms, bool typed_token, int window_ms, int no_answer_ms)
 {
     st_ = typed_token ? PairState::Checking : PairState::Waiting;
     why_ = PairWhy::None;
     typed_ = typed_token;
     flight_ = false;
     expired_ = false;
-    deadline_ = now_ms + kPairWindowMs;
+    no_answer_ms_ = no_answer_ms > 0 ? no_answer_ms : kPairNoAnswerMs;
+    deadline_ = now_ms + (window_ms > 0 ? window_ms : kPairWindowMs);
     next_ = now_ms;
     last_reply_ = now_ms;
     slow_ = 0;
@@ -137,7 +138,7 @@ void PairMachine::answer(std::int64_t now_ms, const PairAnswer &a)
         return;
     case K::Other: finish(PairState::Refused, PairWhy::NotACamera); return;
     case K::NoReply:
-        if (now_ms - last_reply_ >= kPairNoAnswerMs) {
+        if (now_ms - last_reply_ >= no_answer_ms_) {
             finish(PairState::NoAnswer);
             return;
         }
@@ -152,7 +153,7 @@ void PairMachine::tick(std::int64_t now_ms)
     if (st_ != PairState::Waiting && st_ != PairState::Checking) return;
     if (st_ == PairState::Waiting && now_ms >= deadline_) {
         expired_ = true;     /* no new poll; one in flight may still bring the token */
-        if (!flight_) finish(now_ms - last_reply_ >= kPairNoAnswerMs ? PairState::NoAnswer : PairState::NotPressed);
+        if (!flight_) finish(now_ms - last_reply_ >= no_answer_ms_ ? PairState::NoAnswer : PairState::NotPressed);
     }
 }
 
@@ -331,7 +332,7 @@ void PairingSession::start(const PairTarget &t, std::int64_t now_ms)
     target_.token.clear();
     typed_ = !typed_token_.empty();
     requests_ = 0;
-    m_.start(now_ms, typed_);
+    m_.start(now_ms, typed_, window_ms_, no_answer_ms_);
     std::fprintf(stderr, "[vhs] pairing: %s %s:%d\n", typed_ ? "checking a typed token at" : "waiting for BOOT at",
                  target_.host.c_str(), target_.port);
 }
@@ -374,7 +375,16 @@ void PairingSession::step(std::int64_t now_ms)
         live_ = std::make_shared<HttpStream>();
         std::shared_ptr<HttpStream> st = live_;
         const PairTarget t = target_;
-        if (typed_) {
+        if (ask_) { /* V8: the scenes' answers (no socket) */
+            std::string tok = typed_ ? typed_token_ : std::string();
+            const Requester ask = ask_;
+            job_ = std::async(std::launch::async, [t, tok, ask]() mutable {
+                PairAnswer a = ask(t, tok);
+                wipe(tok);
+                return a;
+            });
+            wipe(tok);
+        } else if (typed_) {
             std::string tok = typed_token_;
             job_ = std::async(std::launch::async, [t, tok, st]() mutable {
                 PairAnswer a = info_request(t, tok, *st);

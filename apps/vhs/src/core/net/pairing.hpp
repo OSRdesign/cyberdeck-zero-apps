@@ -24,6 +24,7 @@
 #include "net/http_client.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -71,8 +72,9 @@ const char *pair_answer_name(PairAnswer::Kind k);
 
 class PairMachine {
 public:
-    /* Pairing (typed_token false: Waiting) or checking a typed token (Checking). */
-    void start(std::int64_t now_ms, bool typed_token);
+    /* Pairing (typed_token false: Waiting) or checking a typed token (Checking). V8: the window and the silence that ends it
+     * as NoAnswer (the scenes shorten them; kPairWindowMs and kPairNoAnswerMs otherwise). */
+    void start(std::int64_t now_ms, bool typed_token, int window_ms = kPairWindowMs, int no_answer_ms = kPairNoAnswerMs);
     /* A request is due now (none in flight, the state wants one). */
     bool poll_due(std::int64_t now_ms) const;
     void sent(std::int64_t now_ms);
@@ -93,6 +95,7 @@ private:
     bool flight_ = false, typed_ = false, expired_ = false;
     std::int64_t deadline_ = 0, next_ = 0, last_reply_ = 0;
     int slow_ = 0;
+    int no_answer_ms_ = kPairNoAnswerMs;
 };
 
 struct PairTarget {
@@ -121,6 +124,16 @@ public:
     ~PairingSession();
     PairingSession(const PairingSession &) = delete;
     PairingSession &operator=(const PairingSession &) = delete;
+
+    /* V8 (the headless scenes): the requests answered by `ask` instead of the network (token "": POST /pair, else GET /info
+     * with it), on the same short-lived threads; and the window and silence of the machine. Before start(). */
+    using Requester = std::function<PairAnswer(const PairTarget &t, const std::string &token)>;
+    void set_requester(Requester ask) { ask_ = std::move(ask); }
+    void set_timing(int window_ms, int no_answer_ms)
+    {
+        window_ms_ = window_ms;
+        no_answer_ms_ = no_answer_ms;
+    }
 
     /* A new session (an old one is cancelled first). */
     void start(const PairTarget &t, std::int64_t now_ms);
@@ -154,6 +167,8 @@ private:
     PairResult result_;
     bool have_result_ = false;
     int requests_ = 0;
+    Requester ask_;
+    int window_ms_ = kPairWindowMs, no_answer_ms_ = kPairNoAnswerMs;
 };
 
 } // namespace net

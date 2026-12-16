@@ -47,6 +47,7 @@ struct Controller::RecSession : FrameTap {
     }
     /* 0.9.0 (066 V6): a scene from a network camera (the router's: it outlives the scene) and its hold */
     net::NetCamera *net_cam = nullptr;
+    bool net = false;           /* 0.9.0 (066 V8): from a network camera (the router's, or the scenes' stand-in: net_cam null) */
     std::string net_name;       /* "Garden cam" */
     int net_hold_before = -1;   /* the camera's hold before the scene (given back at its end) */
     bool net_away = false;      /* held now */

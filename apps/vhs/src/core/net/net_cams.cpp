@@ -144,7 +144,11 @@ std::string strip_local(const std::string &h)
 
 } // namespace
 
-NetCams::NetCams(FileOps &ops, NetCamsOptions o) : ops_(ops), o_(std::move(o)), store_(ops) {}
+NetCams::NetCams(FileOps &ops, NetCamsOptions o) : ops_(ops), o_(std::move(o)), store_(ops)
+{
+    if (o_.pair) pair_.set_requester(o_.pair);
+    pair_.set_timing(o_.pair_window_ms, o_.pair_no_answer_ms);
+}
 
 NetCams::~NetCams()
 {
@@ -261,7 +265,7 @@ bool NetCams::ref_for(const std::string &key, CameraRef &out)
 
 /* ---- checks ----------------------------------------------------------------------------------------------------- */
 
-NetCams::ProbeOut NetCams::probe_one(const SavedNetCam &c, int timeout_ms, const std::vector<MdnsService> *found)
+NetCams::ProbeOut NetCams::probe_one(const SavedNetCam &c, int timeout_ms, const std::vector<MdnsService> *found) const
 {
     ProbeOut p;
     p.id = c.id;
@@ -278,7 +282,14 @@ NetCams::ProbeOut NetCams::probe_one(const SavedNetCam &c, int timeout_ms, const
         addrs = more;
     }
     for (const std::string &a : addrs) {
-        const InfoTry t = try_info(a, c.port, c.token, timeout_ms);
+        InfoTry t;
+        if (o_.info) { /* V8: the scenes' cameras */
+            t.status = o_.info(a, c.port, t.info, t.code);
+            t.answered = t.status != 0;
+            t.parsed = t.status == 200;
+        } else {
+            t = try_info(a, c.port, c.token, timeout_ms);
+        }
         if (!t.answered) continue;
         if (t.status == 200) {
             if (!t.parsed || t.info.id != c.id) continue; /* another camera (or something else) has this address now */
@@ -293,7 +304,8 @@ NetCams::ProbeOut NetCams::probe_one(const SavedNetCam &c, int timeout_ms, const
                 body += "\"quality\":" + std::to_string(net_quality_value(c.quality));
             if (c.have_rate && t.info.fps_cap >= 0 && t.info.fps_cap != net_rate_cap(c.rate))
                 body += std::string(body.empty() ? "" : ",") + "\"fps_cap\":" + std::to_string(net_rate_cap(c.rate));
-            if (!body.empty()) p.applied = post_settings(a, c.port, c.token, "{" + body + "}", timeout_ms) ? 1 : -1;
+            if (!body.empty())
+                p.applied = (o_.post ? o_.post(a, c.port, "{" + body + "}") : post_settings(a, c.port, c.token, "{" + body + "}", timeout_ms)) ? 1 : -1;
             return p;
         }
         if (t.status == 401 || (t.status == 403 && t.code == "lan_only")) {
@@ -626,6 +638,31 @@ NetResult NetCams::pair_address(const std::string &address, const std::string &t
     return NetResult::Ok;
 }
 
+NetResult NetCams::pair_saved(const std::string &key, std::int64_t now_ms)
+{
+    SavedNetCam c;
+    const std::string id = net_id_of_key(key);
+    if (id.empty() || !store_.get(id, c)) return NetResult::Unknown;
+    PairTarget t;
+    {
+        std::lock_guard<std::mutex> lk(m_);
+        auto it = reach_.find(id);
+        t.host = it != reach_.end() && !it->second.address.empty() ? it->second.address : std::string();
+    }
+    if (t.host.empty()) t.host = !c.address.empty() ? c.address : !c.ap_address.empty() ? c.ap_address : c.host + ".local";
+    t.port = c.port;
+    t.name = c.name;
+    t.connect_timeout_ms = o_.pair_connect_ms;
+    t.io_timeout_ms = o_.pair_io_ms;
+    wipe(c.token);
+    last_target_ = t;
+    last_typed_ = false;
+    paired_key_.clear();
+    paired_error_ = 0;
+    pair_.start(t, now_ms);
+    return NetResult::Ok;
+}
+
 bool NetCams::pair_retry(std::int64_t now_ms)
 {
     if (last_target_.host.empty() || last_typed_) return false;
@@ -726,6 +763,17 @@ NetPairView NetCams::pair_view(std::int64_t now_ms) const
 
 /* ---- the camera page -------------------------------------------------------------------------------------------- */
 
+bool NetCams::last_info(const std::string &key, NetInfo &out) const
+{
+    const std::string id = net_id_of_key(key);
+    if (id.empty()) return false;
+    std::lock_guard<std::mutex> lk(m_);
+    auto it = reach_.find(id);
+    if (it == reach_.end() || !it->second.have_info) return false;
+    out = it->second.info;
+    return true;
+}
+
 NetCamPage NetCams::page(const std::string &key) const
 {
     NetCamPage p;
@@ -806,8 +854,9 @@ void NetCams::send_settings(const SavedNetCam &c, const std::string &body)
     const int timeout = o_.pair_connect_ms;
     ApplyJob j;
     j.id = c.id;
-    j.done = std::async(std::launch::async, [host, port, token, body, timeout]() mutable {
-        const bool ok = post_settings(host, port, token, body, timeout);
+    const auto post = o_.post;
+    j.done = std::async(std::launch::async, [host, port, token, body, timeout, post]() mutable {
+        const bool ok = post ? post(host, port, body) : post_settings(host, port, token, body, timeout);
         wipe(token);
         return ok;
     });

@@ -324,7 +324,9 @@ MicView Controller::mic_view()
         v.waiting = ls != net::NetMicState::Streaming && ls != net::NetMicState::Refused;
         if (ls == net::NetMicState::Refused && !mic_->problem) { /* the camera no longer takes VHS's token */
             mic_->problem = true;
-            notices_.push(Notice{"Sound input " + mic_->plan.name + " failed: the camera refused VHS.", false});
+            /* 066 V8: the owner's words for a refusal, as the capture page's ("Garden cam refused VHS. Pair it again.") */
+            const std::string cam_name = mic_->plan.net.name.empty() ? std::string("The camera") : mic_->plan.net.name;
+            notices_.push(Notice{cam_name + " refused VHS. Pair it again.", false});
         }
         v.open = !mic_->problem && mic_->proc != nullptr;
         v.problem = mic_->problem;

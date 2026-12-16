@@ -62,6 +62,8 @@ struct Options {
     std::string fake_mic;        /* VHS_FAKE_MIC (the fake camera): tone | quiet | silent | busy | none; "" = tone */
     long fake_free_mb = -1;      /* VHS_FAKE_FREE_MB (the fake camera): the free space the recorder sees */
     std::string demo_scenes;     /* VHS_DEMO_SCENES (the fake camera): "1" or "cjk": a demo scenes folder */
+    /* 0.9.0 (066 V8, the fake camera): the scenes' network cameras (net/scene_net.hpp) */
+    std::string fake_net, fake_mdns, fake_pair, fake_netcam;
 };
 
 struct Cli {

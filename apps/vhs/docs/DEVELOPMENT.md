@@ -534,6 +534,41 @@ targets are 56 px at 720 and never under the launcher's TARGET. Below 720 the si
   | `merge-done` | the done toast, the new scene selected | demo `1` |
   | `sheet-with-merge` | the sheet's eight rows, M from the sheet | demo `1` |
 
+## The network camera's screens (0.9.0, task V8 of report 066)
+
+- Design: the owner's mockups of 2026-12-15 (screens 1 to 9, D1 to D5). `src/core/app/net_view.*` (LVGL-free, group `netui`,
+  `tests/test_netui.cpp`) holds the words and the states: `net_capture_state` / `net_capture_text` (Connecting, Reconnecting, Not
+  reachable, Refused, Busy), the loss toasts, `net_rate_note` ("About 16 fps over Wi-Fi": the size's `fps_max` from `/info`, capped by
+  `fps_cap`, times 0.92), the pairing lines, `NetWeakWatch`, the away tag. Two facts on one line are joined with `kNetSep` (" - "): the
+  toolkit's built-in Montserrat has no middle dot.
+- `src/ui/vhs_app_net.cpp`: Settings > Camera is its own page (`View::CamPick`: the USB cameras, the saved network cameras with their
+  state, the bars and a chevron, "Add network camera"), Add camera (`NetAdd`), the pairing page (`NetPair`, `src/ui/net_pair_page.*`),
+  the camera's page (`NetCam`) and its two pick lists (`NetCamPick`); Enter an address and Paired are the toolkit's dialogs.
+  `RowsPage` gained the Radio row's own chevron (`#open`), the bars, a tag pill, a lead glyph, a red row and a centred note row; a
+  network row's state gives way to its name. `CapturePage` draws the states in the picture area, the bars in the chip, and the amber
+  REC tag while the camera is away. `FormatPage::set_head` names the camera over the rows and puts the note under them.
+- The scenes play a network camera without a socket (`src/core/net/scene_net.hpp`): `VHS_FAKE_NET` (the saved cameras),
+  `VHS_FAKE_MDNS` (found ones), `VHS_FAKE_PAIR` (how a pairing goes), `VHS_FAKE_NETCAM` (the saved camera the fake camera plays), and
+  the fake script's `nethold`, `netback`, `netweak`, `netaway`, `netrestart`, `netstop`, `nettoken`, `netrefused`.
+- Scenes (each also `-small` at 480x320, `-narrow` at 320x480 and `-square` at 720x720, 640x640, 480x480; the main file at 800x480,
+  640x480, 480x480, 720x720, 480x800, 480x640):
+
+  | Scene | Shows | Hook |
+  |---|---|---|
+  | `netcam-picklist` | the Camera page: USB, Wi-Fi, Camera network, Not reachable, Add | `VHS_FAKE_NET` three cameras |
+  | `netcam-add`, `netcam-add-empty` | Add camera: found (New, Saved), and none found | `VHS_FAKE_MDNS` |
+  | `netcam-address` | Enter an address, Connect | `keyboards 1`, `VHS_FAKE_PAIR wait` |
+  | `netcam-pair`, `netcam-pair-fail` | the ring, Paired with the name; not pressed in time, Try again | `VHS_FAKE_PAIR paired@6000`, `notpressed@3000` |
+  | `netcam-page`, `netcam-forget` | the camera's page and Frame rate; Forget's question | `VHS_FAKE_NETCAM` |
+  | `netcam-connecting`, `-reconnecting`, `-unreachable`, `-refused`, `-busy` | the capture page's states; Pair again | `VHS_FAKE_START_MS`, `nethold`, `off`, `netrefused`, `busy` |
+  | `netcam-weak`, `netcam-chip` | the Weak Wi-Fi toast; the chip with the bars | `netweak`; `VHS_FAKE_CAMERAS` |
+  | `netcam-rec-hold` | Waiting for, back, away too long | `nethold`, `netback`, `netaway` |
+  | `netcam-sound-input`, `netcam-format` | the camera's microphone and its note; the rate notes | `VHS_FAKE_NETCAM` |
+  | `netcam-cjk` | a camera named in Chinese (the built-in font draws boxes; the layout is checked) | `VHS_FAKE_NET` |
+
+  76 files: 19 scenes in four size classes, 418 shots. `camera-two`, `-small` and `-square` take the other camera with one tap now
+  (the Camera page is a list of radio rows; the old choice page took a second tap).
+
 ## Build and test
 
 ```sh

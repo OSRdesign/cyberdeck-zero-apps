@@ -91,7 +91,8 @@ int main(int argc, char **argv)
                   {"editflow", test_edit_flow}, {"editui", test_editor_layout},
                   {"mergeui", test_merge_layout}, {"net", test_net}, {"netfake", test_net_fake},
                   {"netcam", test_netcam}, {"netstore", test_netstore}, {"netfind", test_netfind},
-                  {"netpair", test_netpair}, {"netaudio", test_netaudio}, {"nethold", test_nethold}};
+                  {"netpair", test_netpair}, {"netaudio", test_netaudio}, {"nethold", test_nethold},
+                  {"netui", test_netui}};
     for (const Group &g : groups) {
         if (argc > 1) {
             bool wanted = false;

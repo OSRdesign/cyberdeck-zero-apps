@@ -109,6 +109,12 @@ ControllerConfig controller_config(const Options &o)
     c.fake_mic = o.fake_mic;
     c.fake_free_mb = o.fake_free_mb;
     c.demo_scenes = o.demo_scenes;
+    if (o.fake) { /* 0.9.0 (066 V8): the scenes' network cameras */
+        c.fake_net = o.fake_net;
+        c.fake_mdns = o.fake_mdns;
+        c.fake_pair = o.fake_pair;
+        c.fake_netcam = o.fake_netcam;
+    }
     return c;
 }
 
@@ -314,6 +320,10 @@ Options options_from_env(std::string *warnings)
     o.stats = !getenv_s("VHS_STATS").empty() && getenv_s("VHS_STATS") != "0";
     o.fake_mic = getenv_s("VHS_FAKE_MIC");
     o.demo_scenes = getenv_s("VHS_DEMO_SCENES");
+    o.fake_net = getenv_s("VHS_FAKE_NET"); /* 0.9.0 (066 V8) */
+    o.fake_mdns = getenv_s("VHS_FAKE_MDNS");
+    o.fake_pair = getenv_s("VHS_FAKE_PAIR");
+    o.fake_netcam = getenv_s("VHS_FAKE_NETCAM");
     if (!getenv_s("VHS_FAKE_FREE_MB").empty()) o.fake_free_mb = std::atol(getenv_s("VHS_FAKE_FREE_MB").c_str());
     return o;
 }

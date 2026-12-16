@@ -151,6 +151,7 @@ public:
     void set_portrait(bool on);        /* the switch: takes effect at the next open (call it while unplugged) */
     void set_busy(bool on);
     void set_no_access(bool on);
+    void set_stalled(bool on);         /* 0.9.0 (066 V8): no frame while on, and no error (a network camera's held link) */
     void skip_sequence_every(int n);   /* 0: never */
     void error_flag_every(int n);      /* 0: never */
     void eio_every_dqbuf(bool on);     /* every DQBUF fails with EIO */
@@ -241,7 +242,7 @@ private:
     bool x_inactive(const XCtl &x) const;
 
     int fd_ = -1;
-    bool unplugged_ = false, busy_ = false, no_access_ = false, eio_ = false;
+    bool unplugged_ = false, busy_ = false, no_access_ = false, eio_ = false, stalled_ = false;
     bool replugged_ = false; /* the next STREAMON is the first after a replug */
     int skip_every_ = 0, error_every_ = 0;
     UvcEmu emu_; /* report 066 V3: the lists, the format, the buffers (shared with the network camera) */

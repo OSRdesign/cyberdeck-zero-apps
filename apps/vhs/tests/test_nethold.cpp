@@ -558,7 +558,7 @@ void controller()
         std::vector<SoundChoice> rows;
         const bool row_ok = d.until(3000, [&](const Snapshot &) {
             rows = ctl.sound_choices();
-            return !rows.empty() && rows[0].label == "Garden cam microphone" && rows[0].trail == "16 kHz" && rows[0].chosen;
+            return !rows.empty() && rows[0].label == "Garden cam microphone" && rows[0].trail == "16 kHz - Wi-Fi" && rows[0].chosen;
         });
         CHECK(row_ok);
         if (!row_ok)

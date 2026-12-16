@@ -191,7 +191,8 @@ std::vector<SoundChoice> sound_choices(AlsaApi &api, const std::string &setting,
         SoundChoice c;
         c.id = "auto";
         c.label = net_mic_label(*net);
-        c.trail = net_mic_trail(*net);
+        c.trail = net_mic_trail(*net) + " - Wi-Fi"; /* 066 V8 (owner's mockup, screen 8): the source after the rate */
+        c.network = true;
         c.is_default = true;
         c.chosen = deflt;
         default_given = true;
