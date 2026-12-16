@@ -69,6 +69,8 @@ struct FakeNetcamOptions {
     int audio_ring_chunks = 64;          /* sound waiting to be sent; more is dropped and flagged lost */
     int pair_window_ms = 60000;
     std::string max_size = "QXGA";       /* V3: /info lists the sizes up to this one (an OV2640: UXGA) */
+    /* 0.9.0: the sensor's own frame period at any size (57416 us: the OV3660's HD at 17.4 fps); 0: 1 s / the rate asked */
+    std::int64_t frame_period_us = 0;
 };
 
 /* V3: one of the fake's picture controls (the firmware's OV3660 descriptor). */
@@ -99,6 +101,9 @@ public:
     void garbage(std::size_t bytes);              /* before the next record */
     void slow(int kbps);                          /* 0: off */
     void dribble(bool on);
+    /* 0.9.0: every `every`-th frame of the sensor's grid is not made (the sensor missed it; 0: off), so the stream has the
+     * double intervals of a real camera's first seconds */
+    void skip_frames(int every);
     void set_size(const std::string &size);       /* stream and stored size; EVENT size, flagged frame */
     void event(const std::string &json);          /* an EVENT record */
     void end_stream(const std::string &reason = "stop"); /* END {"reason"}, then close */
@@ -185,7 +190,8 @@ private:
     std::size_t garbage_ = 0;
     int slow_kbps_ = 0;
     bool dribble_ = false, hang_ = false;
-    int kill_ = 0;                     /* 1 drop, 2 restart (END reboot), 3 restart silent, 4 end_stream */
+    int skip_every_ = 0;
+    int kill_ = 0;                    /* 1 drop, 2 restart (END reboot), 3 restart silent, 4 end_stream */
     std::string end_reason_;
     std::string new_size_;
     std::deque<std::string> events_;

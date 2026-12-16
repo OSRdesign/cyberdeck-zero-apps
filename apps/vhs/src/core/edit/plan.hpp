@@ -18,7 +18,7 @@
  *                 merge_check() adds the count and the space
  *   space         the bytes kept (size x kept time / duration + 10 %) plus the disk floor (500 MB); a merge: the sizes + 5 %
  *                 plus the floor; "<free> free, <need> needed." when short
- *   helpers       nominal_fps (the median interval rounded to 15 / 24 / 25 / 30 / 50 / 60), extradata_hash, the time texts
+ *   helpers       nominal_fps (the regular intervals' mean, snapped to 15 / 24 / 25 / 30 / 50 / 60), extradata_hash, the time texts
  */
 #pragma once
 
@@ -63,10 +63,14 @@ struct SourceFacts {
     int tl_frames = 0;       /* a time-lapse's frames (its journal) */
     bool joinable_known = false; /* the join facts (sound, fps, extradata) were probed */
     bool damaged = false, in_queue = false, locked = false;
+    /* 0.9.0: one frame measured from the file's timestamps (the Edit page: the player's measure of a file that declares no
+     * rate, 57 ms for a network camera's 17.4 fps, where 1000 / 17 = 58 would take the frame after the End mark in); 0: from
+     * fps */
+    std::int64_t period_ms = 0;
 
     bool keyframe_cuts() const { return keyframe_ms > 0; }
-    /* one frame at the nominal rate (33 ms at 30 fps; 33 when unknown) */
-    std::int64_t frame_ms() const { return fps > 0 ? 1000 / fps : 33; }
+    /* one frame at the nominal rate (33 ms at 30 fps; 33 when unknown); the measured period when there is one */
+    std::int64_t frame_ms() const { return period_ms > 0 ? period_ms : fps > 0 ? 1000 / fps : 33; }
     /* the shortest piece: one frame, or one key-frame interval */
     std::int64_t min_piece_ms() const { return keyframe_cuts() ? keyframe_ms : frame_ms(); }
 };
@@ -206,9 +210,21 @@ std::string space_short_text(std::int64_t free_bytes, std::uint64_t need_bytes);
 
 /* ------------------------------------------------------------------------------------------------ helpers */
 
-/* The nominal rate from the video's packet intervals (ms) of the first 2 s: the median, rounded to 15, 24, 25, 30, 50 or
- * 60 when within 8 % of one, else 1000 / median rounded; 0 when no interval. */
+/* The nominal rate from the video's packet intervals (ms) of the first 2 s: 15, 24, 25, 30, 50 or 60 when within 8 % of
+ * one, else the rate as measured; 0 when no interval. 0.9.0 (the board test of the network camera, phase C: a cut scene
+ * said "18 fps", its source and its siblings 17): the mean of the regular intervals, not their median. Timestamps in ms
+ * make a 17.4 fps camera's intervals 57 and 58 ms, so the median was 57 (17.5, rounded 18) or 58 (17.2, rounded 17) by
+ * where the 2 s began, and its skipped frames (115 ms) moved it too; the mean of the intervals within half and one and a
+ * half times the lower quartile (a skipped frame's double interval is not one) is 57.4 wherever they begin. */
+double nominal_rate(std::vector<std::int64_t> intervals_ms);
+/* nominal_rate() rounded to whole frames per second (17.4: 17); 0 when no interval. */
 int nominal_fps(std::vector<std::int64_t> intervals_ms);
+/* A rate (frames per second) as nominal_rate() gives it: snapped to 15, 24, 25, 30, 50 or 60 within 8 %, else unchanged;
+ * fps_of_rate() rounds it (0 for none). */
+double snap_rate(double fps);
+int fps_of_rate(double fps);
+/* 15, 24, 25, 30, 50 or 60 (a rate nominal_fps() snaps to: the same by the rule of 0.8.0 and of 0.9.0) */
+bool standard_fps(int fps);
 /* FNV-1a 64 of the bytes as 16 hex digits; "" for none. */
 std::string extradata_hash(const std::uint8_t *data, std::size_t n);
 /* "00:12.40" (minutes:seconds.hundredths), "1:02:03.40" past an hour */

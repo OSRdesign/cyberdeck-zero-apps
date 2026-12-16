@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -1312,6 +1313,7 @@ void Controller::start_recording(std::int64_t now_ms)
         rc.free_space = [fb] { return fb; };
     }
     rc.started_unix = static_cast<std::int64_t>(std::time(nullptr));
+    rc.hold_gaps = rs->net; /* 0.9.0: the camera's hold does not count in the time left */
     rs->rec = std::make_unique<Recorder>(rc);
     rs->rec->start();
     if (have_mic) {
@@ -1537,7 +1539,13 @@ void Controller::rec_step(std::int64_t now_ms, const CaptureStatus &cam, Snapsho
             s.rec_started = st.started;
             s.rec_starting = !st.started && !rec_->stopping;
             s.rec_since_ms = rec_->pressed_ms;
-            s.rec_ms = st.written_ms;
+            if (rec_->net) { /* 0.9.0: the scene's own duration, its camera's hold included (net_view.hpp) */
+                rec_->net_timer_ms =
+                    net_rec_timer_ms(st.written_ms, st.latest_pts_ms, rec_->stopping ? 0 : st.latest_at_ms, now_ms, rec_->net_timer_ms);
+                s.rec_ms = rec_->net_timer_ms;
+            } else {
+                s.rec_ms = st.written_ms;
+            }
             s.rec_bytes = st.bytes;
             s.rec_left_s = st.seconds_left;
             s.rec_audio = rec_->has_audio() && !rec_->audio_ended;
@@ -1968,8 +1976,15 @@ void Controller::playback_open(const std::string &name, int box_w, int box_h)
     shown_pts_ = -1;
     shown_n_ = stats_shown0_ = stats_late0_ = stats_unshown0_ = 0;
     const MovieStatus ms = movie_->status();
+    /* 0.9.0: the rate the player uses (a file without a declared one: measured from its frames, 17.4 for a network camera) */
+    char rate[32] = "?";
+    if (ms.frame_ms > 0) {
+        const double r = 1000.0 / ms.frame_ms;
+        if (std::fabs(r - std::round(r)) < 0.05) std::snprintf(rate, sizeof rate, "%.0f fps", r);
+        else std::snprintf(rate, sizeof rate, "%.1f fps", r);
+    }
     std::fprintf(stderr, "[vhs] playback: %s: %s %dx%d, %s, %s\n", name.c_str(), ms.codec.c_str(), ms.w, ms.h,
-                 duration_text(ms.duration_ms).c_str(), ms.frame_ms > 0 ? (std::to_string(static_cast<int>(1000.0 / ms.frame_ms + 0.5)) + " fps").c_str() : "?");
+                 duration_text(ms.duration_ms).c_str(), rate);
     play_t0_us_ = mono_us();
     play_cpu0_ = process_cpu_ms();
     send_dim(true);

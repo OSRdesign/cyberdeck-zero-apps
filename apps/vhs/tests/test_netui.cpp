@@ -111,6 +111,14 @@ void capture_words()
     CHECK(net_capture_text(NetCapState::None, "Garden cam").title.empty());
     CHECK_EQ(net_capture_text(NetCapState::NotReachable, "").title, std::string("The camera is not reachable."));
     CHECK_EQ(net_away_tag("02:14", "Garden cam"), std::string("REC 02:14 - Waiting for Garden cam"));
+    /* 0.9.0 (the board test, phase C): the REC timer runs on through a hold (the newest frame at 16.2 s on the timeline,
+     * captured at t 100000; 16.1 s written) */
+    CHECK_EQ(net_rec_timer_ms(0, 0, 0, 100000, 0), 0ll);                        /* nothing yet */
+    CHECK_EQ(net_rec_timer_ms(16100, 16200, 100000, 100100, 0), 16100ll);       /* frames come: the last frame's end */
+    CHECK_EQ(net_rec_timer_ms(16100, 16200, 100000, 100000 + kNetTimerStallMs, 0), 16200ll + kNetTimerStallMs);
+    CHECK_EQ(net_rec_timer_ms(16257, 16200, 100000, 107000, 0), 23200ll);       /* 7 s away: 7 s on, late writes or not */
+    CHECK_EQ(net_rec_timer_ms(23100, 23150, 107050, 107100, 23200), 23200ll);   /* the first frame after the gap: never back */
+    CHECK_EQ(net_rec_timer_ms(23300, 23350, 107250, 107300, 23200), 23300ll);
     /* a name in CJK is passed through whole */
     CHECK_EQ(net_capture_text(NetCapState::Busy, "\xE5\xBA\xAD\xE5\x9B\xAD").title, std::string("\xE5\xBA\xAD\xE5\x9B\xAD is in use by another device."));
 }

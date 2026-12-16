@@ -33,6 +33,7 @@ bool Movie::open(const std::string &path, int box_w, int box_h, PixFmt fmt, std:
         if (why) *why = err;
         return false;
     }
+    dec_.measure_rate(path); /* 0.9.0: a file without a declared rate (VHS's MKV): its packets' */
     {
         std::lock_guard<std::mutex> lock(m_);
         st_ = MovieStatus();
@@ -42,6 +43,7 @@ bool Movie::open(const std::string &path, int box_w, int box_h, PixFmt fmt, std:
         st_.w = dec_.width();
         st_.h = dec_.height();
         st_.frame_ms = dec_.frame_ms();
+        st_.frame_measured = dec_.rate_measured();
         stop_ = false;
         seek_to_ = -1;
         seek_gen_ = seek_req_gen_ = 0;

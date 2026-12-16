@@ -22,6 +22,7 @@
 
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -181,6 +182,32 @@ void disk_guard()
     w.step(0, 1, 0);
     for (int i = 1; i <= 30; ++i) w.step(i * 1000, 5000 * MB, (i <= 15 ? 100 : 1500 + (i - 15) * 1) * MB);
     CHECK(w.rate() < 2.0 * MB);
+    /* 0.9.0 (the board test, phase C: a network scene's time left went from about 4 h to 11 h while its camera was away):
+     * 16 s at 1 MB/s, 7 s with nothing written (the hold), then 1 MB/s again. skip_idle: the rate stays 1 MB/s through
+     * the hold and after it; without it (USB, as before) the hold lowers the rate */
+    for (const bool skip : {true, false}) {
+        DiskGuard h(500 * MB, skip);
+        std::uint64_t wr = 0;
+        std::int64_t t_ms = 0;
+        for (int i = 0; i <= 16; ++i, t_ms += 1000, wr += MB) h.step(t_ms, 50000 * MB, wr);
+        CHECK_NEAR(h.rate(), 1.0 * MB, 1.0);
+        const std::int64_t left0 = h.seconds_left();
+        double lowest = h.rate();
+        for (int i = 0; i < 7; ++i, t_ms += 1000) {
+            h.step(t_ms, 50000 * MB, wr); /* nothing written */
+            lowest = std::min(lowest, h.rate());
+        }
+        for (int i = 0; i < 5; ++i, t_ms += 1000, wr += MB) {
+            h.step(t_ms, 50000 * MB, wr);
+            lowest = std::min(lowest, h.rate());
+        }
+        if (skip) {
+            CHECK_NEAR(lowest, 1.0 * MB, 0.15 * MB);
+            CHECK(h.seconds_left() > left0 * 9 / 10 && h.seconds_left() < left0 * 12 / 10);
+        } else {
+            CHECK(lowest < 0.5 * MB); /* the readings of the hold count, as before */
+        }
+    }
     /* the split rule */
     CHECK(!split_due(0, 900 * MB, 1024 * MB));            /* a part holds at least one frame */
     CHECK(!split_due(100 * MB, 1 * MB, 0));               /* Split off */

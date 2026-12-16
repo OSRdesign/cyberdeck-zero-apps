@@ -124,5 +124,14 @@ constexpr const char *kNetPairAgain = "Pair again";
 /* D5: the REC tag while the camera is away ("REC 02:14 - Waiting for Garden cam") and the note under the picture */
 std::string net_away_tag(const std::string &clock, const std::string &name);
 constexpr const char *kNetAwayNote = "Recording. The scene keeps going; the gap is silent.";
+/* 0.9.0 (the board test, phase C: while "Waiting for" the camera the REC timer stood at 00:00:16, then jumped to 00:00:24):
+ * the REC timer of a network camera's scene is the scene's own duration, its gap included (the gap is in the file, silent):
+ * the last frame's end on the scene's timeline (written_ms); once no frame has come for kNetTimerStallMs, where the timeline
+ * is now: the newest frame received (latest_pts_ms on the timeline, captured at latest_at_ms, monotonic ms; 0: none yet) plus
+ * the time since; never below shown_before (the timer does not go back when the first frame after the gap lands a little
+ * before the time counted). A USB scene's timer stays written_ms. */
+constexpr std::int64_t kNetTimerStallMs = 250;
+std::int64_t net_rec_timer_ms(std::int64_t written_ms, std::int64_t latest_pts_ms, std::int64_t latest_at_ms, std::int64_t now_ms,
+                              std::int64_t shown_before);
 
 } // namespace vhs

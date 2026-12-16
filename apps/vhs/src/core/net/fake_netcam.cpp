@@ -553,6 +553,12 @@ void FakeNetcam::end_and_wait(std::unique_lock<std::mutex> &lk, int kill, bool c
     cv_.wait_for(lk, std::chrono::seconds(5), [this] { return !stream_busy_.load() || stop_.load(); });
 }
 
+void FakeNetcam::skip_frames(int every)
+{
+    std::lock_guard<std::mutex> lk(m_);
+    skip_every_ = std::max(0, every);
+}
+
 void FakeNetcam::stall(int ms, bool burst)
 {
     std::lock_guard<std::mutex> lk(m_);
@@ -1117,7 +1123,8 @@ void FakeNetcam::run_av(int fd, bool mjpeg, const std::string &size_req, int q_r
     int w = 0, h = 0;
     av_size_dims(size, w, h);
     const int fps = fps_req > 0 ? std::min(fps_req, fps_cap) : fps_cap;
-    const std::uint64_t period = static_cast<std::uint64_t>(1000000 / std::max(1, fps));
+    const std::uint64_t period = o_.frame_period_us > 0 ? static_cast<std::uint64_t>(o_.frame_period_us)
+                                                         : static_cast<std::uint64_t>(1000000 / std::max(1, fps));
     const std::uint64_t start = dev(mono_us());
     const std::uint64_t clap_us = static_cast<std::uint64_t>(std::max(0, o_.clap_every_ms)) * 1000;
     const int block = std::max(1, o_.block);
@@ -1215,6 +1222,7 @@ void FakeNetcam::run_av(int fd, bool mjpeg, const std::string &size_req, int q_r
 
     while (alive && !stop_.load()) {
         bool stalled, burst;
+        int skip_every;
         std::size_t garb;
         std::deque<std::string> evs;
         std::string resize;
@@ -1225,6 +1233,7 @@ void FakeNetcam::run_av(int fd, bool mjpeg, const std::string &size_req, int q_r
             const std::int64_t now = mono_us();
             stalled = now < stall_until_;
             burst = stall_burst_;
+            skip_every = skip_every_;
             garb = garbage_;
             garbage_ = 0;
             evs.swap(events_);
@@ -1284,6 +1293,11 @@ void FakeNetcam::run_av(int fd, bool mjpeg, const std::string &size_req, int q_r
             stream_size_ = size;
         }
         while (video && next_frame <= now_d) {
+            if (skip_every > 0 && frame_n % static_cast<std::uint64_t>(skip_every) == static_cast<std::uint64_t>(skip_every - 1)) {
+                ++frame_n; /* the sensor missed this one */
+                next_frame += period;
+                continue;
+            }
             const std::uint64_t rel = next_frame - start;
             const bool clap = clap_us && rel >= clap_us && rel % clap_us < period;
             if (stalled && burst) {

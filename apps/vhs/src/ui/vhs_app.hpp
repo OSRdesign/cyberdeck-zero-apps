@@ -95,6 +95,7 @@ private:
     void ask_net_address(const std::string &address);
     lv_obj_t *build_net_address(const std::string &address, int label_w); /* the dialog and its fields; returns the note */
     void net_address_connect();
+    void net_address_edited(); /* 0.9.0: a field of Enter an address changed: its message goes */
     void ask_net_name();
     void net_name_save();
     void close_net_dlg();
@@ -276,6 +277,7 @@ private:
     std::unique_ptr<cp0::ui::Dialog> net_dlg_;              /* Enter an address, or Paired (the name) */
     std::unique_ptr<cp0::ui::TextField> net_f1_, net_f2_;   /* Address and Token, or Name */
     bool net_dlg_name_ = false;                             /* the dialog is the Paired one */
+    bool net_dlg_msg_ = false;                              /* 0.9.0: Enter an address shows a message (an edit clears it) */
     std::string net_cam_key_;                               /* the camera page's camera */
     bool net_pick_quality_ = true;                          /* NetCamPick: Picture quality (else Frame rate) */
     View net_pair_back_ = View::NetAdd;                     /* where the pairing page goes back to */

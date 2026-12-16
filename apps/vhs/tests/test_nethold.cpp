@@ -24,6 +24,7 @@
 #include "jpeg/turbojpeg.hpp"
 #include "live/clock.hpp"
 #include "modes/formats.hpp"
+#include "movie/video_decoder.hpp"
 #include "modes/select.hpp"
 #include "net/fake_netcam.hpp"
 #include "net/mdns.hpp"
@@ -840,6 +841,174 @@ void net_format_controller()
     rm_tree(dir);
 }
 
+/* ---- 0.9.0 (the board test, phase C): a 17.4 fps camera's scenes, cut and merged; the REC timer and the time left through
+ * a hold ------------------------------------------------------------------------------------------------------------- */
+
+void rate_cut_merge_timer()
+{
+    if (!TurboJpeg::get().can_encode()) {
+        SKIP("nethold rate: no libturbojpeg.so.0 (the fake camera's pictures)");
+        return;
+    }
+    std::string why;
+    const AvLibs *av = real_av_libs(&why);
+    if (!av) {
+        SKIP(("nethold rate: no FFmpeg libraries (" + why + ")").c_str());
+        return;
+    }
+    const bool probe_ok = have_tool("ffprobe") && have_tool("ffmpeg");
+    const std::string dir = make_temp_dir("netrate");
+    FakeNetcamOptions fo = fake_opts();
+    fo.fps_cap = 20;
+    fo.frame_period_us = 57416; /* the OV3660's HD: 209/12 = 17.4 fps */
+    FakeNetcam f(fo);
+    CHECK(f.start());
+    CHECK(write_file(dir + "/settings.json",
+                     "{\"camera_id\":\"net:a1b2c3\",\"camera_name\":\"Garden cam\",\"format\":\"mjpeg:640x480\",\"format_hint\":\"done\"}"));
+    {
+        NetCamStore s(posix_file_ops());
+        s.load(dir + "/network-cameras.json");
+        CHECK_EQ(s.put(saved_of(f)), 0);
+    }
+    std::string scene_a, scene_b;
+    {
+        Controller ctl(ctl_config(dir));
+        ctl.start();
+        Driver d{ctl, Snapshot(), {}, false, 0};
+        CHECK(d.until(8000, [](const Snapshot &x) { return x.state == CamState::Streaming && x.camera_key == "net:a1b2c3"; }));
+        d.run(1000);
+
+        /* scene A: every third frame skipped in its first seconds (the board's recording), then none; a 4 s drop */
+        f.skip_frames(3);
+        ctl.record(mono_ms());
+        CHECK(d.until(6000, [](const Snapshot &x) { return x.recording && x.rec_started; }));
+        d.run(2500);
+        f.skip_frames(0);
+        d.run(3500);
+        const std::int64_t left_before = d.s.rec_left_s;
+        std::int64_t last = d.s.rec_ms, max_jump = 0, left_max = left_before;
+        std::int64_t away_t0 = 0, away_t1 = 0, away_rec0 = -1, away_rec1 = -1;
+        int backwards = 0;
+        f.drop(4000);
+        const bool back = d.until(15000, [&](const Snapshot &x) {
+            if (x.recording) {
+                if (x.rec_ms < last) ++backwards;
+                max_jump = std::max(max_jump, x.rec_ms - last);
+                last = std::max(last, x.rec_ms);
+                if (x.rec_left_s > 0) left_max = std::max(left_max, x.rec_left_s);
+                if (x.rec_net_away) {
+                    if (away_rec0 < 0) {
+                        away_t0 = mono_ms();
+                        away_rec0 = x.rec_ms;
+                    }
+                    away_t1 = mono_ms();
+                    away_rec1 = x.rec_ms;
+                }
+            }
+            return d.toast(kNoticeIdNetBack) != nullptr;
+        });
+        CHECK(back);
+        d.run(3000); /* the rate's window has the hold in it */
+        if (d.s.rec_left_s > 0) left_max = std::max(left_max, d.s.rec_left_s);
+        std::fprintf(stderr, "nethold timer: away %lld ms, the timer moved %lld ms meanwhile; largest step %lld ms, %d back; time left %lld s "
+                             "before, at most %lld s after\n",
+                     static_cast<long long>(away_t1 - away_t0), static_cast<long long>(away_rec1 - away_rec0), static_cast<long long>(max_jump),
+                     backwards, static_cast<long long>(left_before), static_cast<long long>(left_max));
+        CHECK(away_rec0 >= 0);
+        CHECK_EQ(backwards, 0);
+        CHECK(max_jump < 1000);                                         /* 0.9.0 beta: stood still, then jumped the gap */
+        CHECK(away_rec1 - away_rec0 >= (away_t1 - away_t0) - 400);      /* the timer runs while the camera is away */
+        CHECK(left_before > 0 && left_max < left_before + left_before / 4); /* 0.9.0 beta: about twice as much */
+        ctl.record(mono_ms());
+        CHECK(d.until(8000, [&](const Snapshot &x) { return !ctl.recording() && !x.recording; }));
+        scene_a = scene_path(dir, d.s.last_scene);
+        CHECK(d.until(8000, [](const Snapshot &x) { return x.state == CamState::Streaming && x.camera_key == "net:a1b2c3"; }));
+
+        /* scene B: a sibling with no frame skipped */
+        d.run(1500);
+        ctl.record(mono_ms());
+        CHECK(d.until(6000, [](const Snapshot &x) { return x.recording && x.rec_started; }));
+        d.run(5000);
+        ctl.record(mono_ms());
+        CHECK(d.until(8000, [&](const Snapshot &x) { return !ctl.recording() && !x.recording; }));
+        scene_b = scene_path(dir, d.s.last_scene);
+        ctl.stop();
+    }
+    if (probe_ok && !scene_a.empty() && !scene_b.empty()) {
+        CHECK(plays(scene_a));
+        CHECK(plays(scene_b));
+        /* the rates Merge reads: 17 for both (the median rule: 12 for A, 18 for B) */
+        const SourceFacts fa = facts_of(*av, scene_a), fb = facts_of(*av, scene_b);
+        std::fprintf(stderr, "nethold rate: A %d fps, B %d fps\n", fa.fps, fb.fps);
+        CHECK_EQ(fa.fps, 17);
+        CHECK_EQ(fb.fps, 17);
+        CHECK(join_reason(fa, fb).ok());
+        /* the playback's rate: 17.4 (it said 30) */
+        VideoDecoder vd;
+        CHECK(vd.open(*av, scene_a, 160, 120, PixFmt::RGB565, &why) && vd.measure_rate(scene_a));
+        CHECK(std::fabs(vd.frame_ms() - 57.4) < 0.4);
+        vd.close();
+        /* Edit: A from 4 s on (past its skipped frames), as on the board */
+        CutRequest cq;
+        cq.src_path = scene_a;
+        cq.facts = fa;
+        cq.facts.period_ms = 57;
+        StatInfo st;
+        posix_file_ops().stat(scene_a, st);
+        cq.src_mtime = st.mtime;
+        Piece p;
+        p.start_ms = 4000;
+        p.end_ms = fa.duration_ms;
+        cq.pieces = {p};
+        cq.names = {"scene_095_20261216-120000-cut1.mkv"};
+        cq.floor_bytes = 0;
+        const CutResult cr = run_cut(CutEnv{av, nullptr, nullptr, nullptr}, cq);
+        CHECK(cr.ok && cr.pieces.size() == 1u);
+        if (!cr.ok) std::fprintf(stderr, "nethold rate cut: %s %s\n", cr.text.c_str(), cr.detail.c_str());
+        if (cr.ok && cr.pieces.size() == 1u) {
+            const std::string cut = cr.pieces[0].temp_path;
+            CHECK(plays(cut));
+            const SourceFacts fc = facts_of(*av, cut);
+            std::fprintf(stderr, "nethold rate: the cut %d fps\n", fc.fps);
+            CHECK_EQ(fc.fps, 17);
+            /* Merge: the cut with its sibling, and with its source */
+            CHECK(join_reason(fc, fb).ok());
+            CHECK(join_reason(fb, fc).ok());
+            CHECK(join_reason(fa, fc).ok());
+            JoinRequest jq;
+            JoinSource sc, sb;
+            sc.path = cut;
+            sc.facts = fc;
+            StatInfo stc, stb;
+            posix_file_ops().stat(cut, stc);
+            sc.mtime = stc.mtime;
+            posix_file_ops().stat(scene_b, stb);
+            sb.path = scene_b;
+            sb.facts = fb;
+            sb.mtime = stb.mtime;
+            jq.scenes = {sc, sb};
+            jq.name = "scene_096_20261216-120100.mkv";
+            jq.floor_bytes = 0;
+            const JoinResult jr = run_join(JoinEnv{av, nullptr, nullptr, nullptr}, jq);
+            CHECK(jr.ok);
+            if (!jr.ok) std::fprintf(stderr, "nethold rate merge: %s %s\n", jr.text.c_str(), jr.detail.c_str());
+            if (jr.ok && jr.parts.size() == 1u) {
+                CHECK(plays(jr.parts[0].temp_path));
+                CHECK(std::llabs(jr.parts[0].duration_ms - (fc.duration_ms + fb.duration_ms)) < 600);
+            }
+            for (const JoinPart &x : jr.parts) posix_file_ops().unlink(x.temp_path);
+            posix_file_ops().unlink(cut);
+            /* a really different rate is still refused: B at 15 fps */
+            SourceFacts f15 = fb;
+            f15.fps = 15;
+            const JoinCheck jc = join_reason(fc, f15);
+            CHECK(jc.reason == JoinReason::FrameRate && jc.text == "Different frame rate: 15 fps");
+        }
+    }
+    f.stop();
+    rm_tree(dir);
+}
+
 } // namespace
 
 void test_nethold()
@@ -852,6 +1021,7 @@ void test_nethold()
     net_formats();
     net_format_controller();
     controller();
+    rate_cut_merge_timer();
     const std::string text = capturing ? log.end() : std::string();
     if (capturing) std::fputs(text.c_str(), stderr);
     CHECK(capturing);

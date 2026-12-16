@@ -19,14 +19,25 @@ namespace vhs {
 class DiskGuard {
 public:
     enum class Verdict { Ok, Floor, TwoMinutes };
-    explicit DiskGuard(std::uint64_t min_free_bytes = 500ull << 20) : min_free_(min_free_bytes) {}
+    /* 0.9.0: skip_idle (a network camera's scene): a reading with nothing written since the one before (the camera held, no
+     * frame for a second or more) does not count in the rate, so the hold neither lowers the rate nor swells the time left
+     * (the board test: about 4 h left became 11 h while waiting for the camera); the default counts every reading, as
+     * before */
+    explicit DiskGuard(std::uint64_t min_free_bytes = 500ull << 20, bool skip_idle = false)
+        : min_free_(min_free_bytes), skip_idle_(skip_idle) {}
     static bool refuse_at_rec(std::uint64_t free_bytes, std::uint64_t min_free_bytes) { return free_bytes < min_free_bytes; }
 
     /* One reading: the free space and the bytes written so far. */
     Verdict step(std::int64_t now_ms, std::uint64_t free_bytes, std::uint64_t written)
     {
-        samples_.push_back(Sample{now_ms, written});
-        while (samples_.size() > 2 && now_ms - samples_.front().ms > 10000) samples_.pop_front();
+        const bool idle = skip_idle_ && have_last_ && written == last_written_;
+        if (idle) idle_ms_ += now_ms - last_ms_; /* the rate's clock stands still while nothing is written */
+        have_last_ = true;
+        last_ms_ = now_ms;
+        last_written_ = written;
+        const std::int64_t t = now_ms - idle_ms_;
+        if (!idle) samples_.push_back(Sample{t, written});
+        while (samples_.size() > 2 && t - samples_.front().ms > 10000) samples_.pop_front();
         free_ = free_bytes;
         if (free_bytes < min_free_) return Verdict::Floor;
         const double r = rate();
@@ -58,6 +69,9 @@ private:
     std::uint64_t min_free_;
     std::uint64_t free_ = 0;
     std::deque<Sample> samples_;
+    bool skip_idle_ = false, have_last_ = false;
+    std::int64_t last_ms_ = 0, idle_ms_ = 0;
+    std::uint64_t last_written_ = 0;
 };
 
 /* The split rule (brief 6.5); split_bytes 0 = Split Off. */

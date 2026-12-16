@@ -249,4 +249,12 @@ std::string net_away_tag(const std::string &clock, const std::string &name)
     return "REC " + clock + kNetSep + "Waiting for " + (name.empty() ? std::string("the camera") : name);
 }
 
+std::int64_t net_rec_timer_ms(std::int64_t written_ms, std::int64_t latest_pts_ms, std::int64_t latest_at_ms, std::int64_t now_ms,
+                              std::int64_t shown_before)
+{
+    std::int64_t t = written_ms;
+    if (latest_at_ms > 0 && now_ms - latest_at_ms >= kNetTimerStallMs) t = std::max(t, latest_pts_ms + (now_ms - latest_at_ms));
+    return std::max(t, shown_before);
+}
+
 } // namespace vhs

@@ -53,6 +53,7 @@ struct Controller::RecSession : FrameTap {
     bool net_away = false;      /* held now */
     std::int64_t net_away_ms = 0; /* for this long */
     std::uint64_t net_holds = 0; /* the camera's holds counted so far (a new one that ended in a reconnect: "is back") */
+    std::int64_t net_timer_ms = 0; /* 0.9.0: the REC timer shown last (it never goes back: rec_timer_ms) */
     ModeReq mode;
     std::string mic;            /* "CM969 16000 Hz 2 ch" for the log */
     bool held = false;          /* the Video size is held on the capture thread */

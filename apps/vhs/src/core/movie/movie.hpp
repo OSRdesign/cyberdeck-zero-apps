@@ -45,6 +45,7 @@ struct MovieStatus {
     std::string codec;
     int w = 0, h = 0;
     double frame_ms = 33.3;
+    bool frame_measured = false; /* 0.9.0: frame_ms is the packets' (the file declares no rate: VideoDecoder::measure_rate) */
     std::uint64_t decoded = 0, dropped = 0, shown_dropped = 0;
     double decode_ms = 0;        /* the mean time to decode and fit one frame */
     bool drops_notice = false;   /* 2 s of drops happened (DropWindow) */

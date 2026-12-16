@@ -6,6 +6,7 @@
 #include "index.hpp"
 
 #include "atomic_file.hpp"
+#include "edit/plan.hpp"
 #include "fileops.hpp"
 #include "json.hpp"
 #include "locks.hpp"
@@ -31,6 +32,9 @@ std::string lower_ext(const std::string &name)
     for (char &c : e) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
     return e;
 }
+
+/* 0.9.0: the join facts' "fps_rule": 2, the rate by the mean of the regular intervals (absent: the median rule of 0.8.0) */
+constexpr int kFpsRule = 2;
 
 bool movie_ext(const std::string &e) { return e == "mkv" || e == "mp4" || e == "mov"; }
 bool photo_ext(const std::string &e) { return e == "jpg" || e == "jpeg"; }
@@ -320,6 +324,15 @@ void MetaCache::load(FileOps &ops, const std::string &path)
             it.meta.sound_channels = std::max(0, jnum("channels"));
             it.meta.fps = std::max(0, jnum("fps"));
             it.meta.extradata_hash = jstr("extradata");
+            /* 0.9.0: a rate the median rule of 0.8.0 gave off the standard ones (a network camera's 17 or 18, by where its
+             * first 2 s began) is probed again by the mean rule (plan.hpp nominal_rate); the standard ones are the same by
+             * both rules and stay */
+            if (jnum("fps_rule") < kFpsRule && !standard_fps(it.meta.fps)) {
+                it.meta.join_facts = false;
+                it.meta.sound_codec.clear();
+                it.meta.sound_rate = it.meta.sound_channels = it.meta.fps = 0;
+                it.meta.extradata_hash.clear();
+            }
         }
         it.meta.ok = true;
         items_[kv.first] = it;
@@ -370,6 +383,7 @@ int MetaCache::save(FileOps &ops)
             jf.set("rate", json::Value::number(m.sound_rate));
             jf.set("channels", json::Value::number(m.sound_channels));
             jf.set("fps", json::Value::number(m.fps));
+            jf.set("fps_rule", json::Value::number(kFpsRule));
             jf.set("extradata", json::Value::string(m.extradata_hash));
             o.set("join", jf);
         }

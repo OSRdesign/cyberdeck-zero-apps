@@ -61,6 +61,9 @@ struct RecorderConfig {
     int audio_stall_ms = 600;       /* no audio for this long: video is written without waiting */
     std::function<std::uint64_t()> free_space; /* null: statvfs of the folder */
     std::int64_t started_unix = 0;  /* for the journal */
+    /* 0.9.0: a network camera's scene, which goes on through its camera's hold (no frames): the disk guard's rate leaves the
+     * readings with nothing written out (DiskGuard skip_idle) */
+    bool hold_gaps = false;
 };
 
 struct RecorderStatus {
@@ -68,6 +71,10 @@ struct RecorderStatus {
     bool started = false;   /* the first frame is written (the REC timer runs from it) */
     bool finished = false;  /* the writer ended (by a stop, the disk guard or an error): join() it */
     std::int64_t written_ms = 0; /* the last frame's end on the scene's timeline */
+    /* 0.9.0: the newest frame the writer received, on the scene's timeline (latest_pts_ms) and when it was captured
+     * (latest_at_ms, monotonic ms; 0: none yet): where the scene's timeline is now while no frame comes (the REC timer
+     * through a network camera's hold) */
+    std::int64_t latest_pts_ms = 0, latest_at_ms = 0;
     std::uint64_t bytes = 0;     /* all parts */
     std::uint64_t frames = 0, ring_drops = 0, audio_drops = 0, gap_frames = 0;
     int parts = 0;

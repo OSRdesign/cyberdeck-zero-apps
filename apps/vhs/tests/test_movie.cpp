@@ -275,7 +275,9 @@ std::vector<std::string> jpegs()
     return out;
 }
 
-bool make_mjpeg_mkv(const AvLibs &av, const std::vector<std::string> &js, const std::string &folder, const std::string &stem, int n)
+/* n frames, one every period_us (a camera's driver times); skip_every > 0: every skip_every-th frame not there (a skipped frame) */
+bool make_mjpeg_mkv(const AvLibs &av, const std::vector<std::string> &js, const std::string &folder, const std::string &stem, int n,
+                    std::int64_t period_us = 33333, int skip_every = 0)
 {
     RecorderConfig rc;
     rc.av = &av;
@@ -287,14 +289,17 @@ bool make_mjpeg_mkv(const AvLibs &av, const std::vector<std::string> &js, const 
     rc.ring_seconds = 60;
     Recorder r(rc);
     r.start();
+    int pushed = 0;
     for (int i = 0; i < n; ++i) {
+        if (skip_every > 0 && i % skip_every == skip_every - 1) continue;
         const std::string &f = js[static_cast<std::size_t>(i) % js.size()];
-        r.push_video(reinterpret_cast<const std::uint8_t *>(f.data()), f.size(), 9000000 + i * 33333LL);
+        r.push_video(reinterpret_cast<const std::uint8_t *>(f.data()), f.size(), 9000000 + i * period_us);
+        ++pushed;
     }
-    wait_for(10000, [&] { return r.status().frames == static_cast<std::uint64_t>(n); });
+    wait_for(10000, [&] { return r.status().frames == static_cast<std::uint64_t>(pushed); });
     r.request_stop(RecStop::User);
     r.join();
-    return r.status().frames == static_cast<std::uint64_t>(n);
+    return r.status().frames == static_cast<std::uint64_t>(pushed);
 }
 
 double cpu_s()
@@ -392,7 +397,31 @@ void decoders()
     CHECK(dec.seek(0));
     CHECK_EQ(dec.next(p, pts, true), static_cast<int>(VideoDecoder::Skipped));
     CHECK(dec.dropped() >= 1);
+    /* 0.9.0: a 30 fps scene keeps exactly the period it had: FFmpeg's probe already gives it 30 (then nothing is measured),
+     * else the measure says 30 */
+    if (dec.measure_rate(f)) CHECK(dec.rate_measured());
+    CHECK(std::fabs(dec.frame_ms() - 1000.0 / 30) < 1e-9);
     dec.close();
+
+    /* 0.9.0 (the board test, phase C: a network camera's 17.4 fps scenes played as "30 fps"): a 17.4 fps scene with skipped
+     * frames is measured at 17.4; the decoder still starts on its first frame; Movie says so (the Edit page's period) */
+    {
+        CHECK(make_mjpeg_mkv(*av, js, d, "scene_002_nodate", 90, 57416, 5));
+        const std::string g = d + "/scene_002_nodate.mkv";
+        VideoDecoder nd;
+        CHECK(nd.open(*av, g, 352, 198, PixFmt::RGB565, &why));
+        CHECK(std::fabs(nd.frame_ms() - 1000.0 / 30) < 1e-9); /* not measured yet: the default */
+        CHECK(nd.measure_rate(g));
+        CHECK(std::fabs(nd.frame_ms() - 57.4) < 0.3);
+        CHECK_EQ(nd.next(p, pts, false), static_cast<int>(VideoDecoder::Picture_));
+        CHECK_EQ(pts, 0ll); /* the reader was not moved by the measure */
+        nd.close();
+        Movie nm(*av, [] { return std::int64_t(0); }, [] { return false; });
+        CHECK(nm.open(g, 352, 198, PixFmt::RGB565, &why));
+        const MovieStatus ns = nm.status();
+        CHECK(ns.frame_measured && std::fabs(ns.frame_ms - 57.4) < 0.3);
+        nm.close();
+    }
 
     /* the movie thread: a clock that jumps ahead makes frames drop; a seek empties the presenter and lands there */
     std::atomic<std::int64_t> clk{0};

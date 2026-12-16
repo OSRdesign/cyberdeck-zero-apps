@@ -182,7 +182,10 @@ bool Controller::edit_begin(const SceneRow &row, bool from_playback)
     SourceFacts f = facts_of(row);
     const MovieStatus ms = movie_->status();
     if (f.duration_ms <= 0 && ms.duration_ms > 0) f.duration_ms = ms.duration_ms;
-    if (f.fps <= 0 && ms.frame_ms > 0) f.fps = nominal_fps({static_cast<std::int64_t>(std::llround(ms.frame_ms))});
+    if (f.fps <= 0 && ms.frame_ms > 0) f.fps = fps_of_rate(1000.0 / ms.frame_ms);
+    /* 0.9.0: a file without a declared rate (the player measured it): one frame is its measured period, whole ms down (57 at
+     * 17.4 fps; 1000 / 17 = 58 would keep the frame 57 ms after the End mark); a USB camera's 30 fps gives 33 as before */
+    if (ms.frame_measured && ms.frame_ms >= 1 && !f.keyframe_cuts()) f.period_ms = static_cast<std::int64_t>(ms.frame_ms);
     edit_.facts = f;
     edit_.model = std::make_unique<EditModel>(f);
     edit_refresh_keys();

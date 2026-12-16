@@ -308,6 +308,7 @@ lv_obj_t *VhsApp::build_net_address(const std::string &address, int label_w)
     spec.buttons.push_back({"Cancel", cp0::ui::ButtonRole::Cancel, [this] { later([this] { close_net_dlg(); }); }});
     net_dlg_ = std::make_unique<cp0::ui::Dialog>(page_->root(), page_->layout(), spec);
     net_dlg_name_ = false;
+    net_dlg_msg_ = false;
     cp0::ui::TextFieldSpec a;
     a.label = "Address";
     a.text = address;
@@ -324,6 +325,9 @@ lv_obj_t *VhsApp::build_net_address(const std::string &address, int label_w)
     };
     ae.escape = [this] { later([this] { close_net_dlg(); }); };
     ae.back = ae.escape;
+    /* 0.9.0 (the board test, phase C: "Check the address." stayed while the address was being corrected): an edit of either
+     * field clears the dialog's message; Connect checks the address again */
+    ae.changed = [this](const std::string &) { net_address_edited(); };
     net_f1_ = std::make_unique<cp0::ui::TextField>(net_dlg_->body(), net_dlg_->field_layout(), a, ae);
     cp0::ui::TextFieldSpec t;
     t.label = "Token";
@@ -335,10 +339,18 @@ lv_obj_t *VhsApp::build_net_address(const std::string &address, int label_w)
     te.submit = [this](const std::string &) { later([this] { net_address_connect(); }); };
     te.escape = ae.escape;
     te.back = ae.escape;
+    te.changed = ae.changed;
     net_f2_ = std::make_unique<cp0::ui::TextField>(net_dlg_->body(), net_dlg_->field_layout(), t, te);
     lv_obj_t *note = net_dlg_->add_text(kAddressNote);
     net_dlg_->relayout();
     return note;
+}
+
+void VhsApp::net_address_edited()
+{
+    if (!net_dlg_ || net_dlg_name_ || !net_dlg_msg_) return;
+    net_dlg_msg_ = false;
+    net_dlg_->set_message("", false);
 }
 
 void VhsApp::net_address_connect()
@@ -351,6 +363,7 @@ void VhsApp::net_address_connect()
         int port = 0;
         if (!net::parse_net_address(address, host, port)) {
             std::fprintf(stderr, "[vhs] network camera: pair at a typed address: the address is not whole\n");
+            net_dlg_msg_ = true;
             net_dlg_->set_message("Check the address.", true); /* one line in every class (the dialog's message is cut, not wrapped) */
             return;
         }
@@ -360,10 +373,12 @@ void VhsApp::net_address_connect()
     net::wipe(token);
     std::fprintf(stderr, "[vhs] network camera: pair at a typed address: %s\n", net::net_result_name(r)); /* never the token */
     if (r == net::NetResult::Invalid) {
+        net_dlg_msg_ = true;
         net_dlg_->set_message("Check the address, for example 192.168.1.50, and the token.", true);
         return;
     }
     if (r == net::NetResult::Full) {
+        net_dlg_msg_ = true;
         net_dlg_->set_message("VHS keeps 16 network cameras: forget one first.", true);
         return;
     }
