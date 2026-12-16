@@ -7,11 +7,11 @@ How the app behaves in detail. [Back to the README](../README.md).
 | Page | What |
 |---|---|
 | **Capture** (the root) | the live picture inside its box: the whole frame, letterboxed or pillarboxed where the shapes differ, decoded at a JPEG scale and fitted in one pass. A chip with the size and rate ("WxH 30 fps"); the **Photo / Video** toggle (Tab; 0.6.0: Time-lapse is the third mode, below; 0.8.0: VHS opens in the mode used last), the shutter (Space), **Scenes** (with the number of scenes) and **Settings**. The preview follows the mode: Video mode streams the Video size (default 1280x720), Photo mode the Photo size (the largest mode the camera lists: 1920x1080 on the FineCam, 1280x960 on the C270) with **Instant**, or a lighter stream with **Light** (see Settings). The camera is open only while this page shows. |
-| **Camera** (0.1.2) | VHS lists every usable capture camera (a USB camera with a video capture node; the metadata node and the second node of a device are skipped; MJPEG or YUYV). Each is known by a stable id (vendor, product and serial, else the USB port; a node that is not USB by its sysfs device path), never by `/dev/videoN`, and shown by its name; two cameras of one name are told apart by "(front)" / "(back)" when the kernel says where each looks, else the USB port ("(USB 9.3)"), else "#1", "#2". **Settings > Camera** lists them (a tap selects, a second tap chooses). With two or more cameras a chip with the camera's name sits at the picture's top right while the live view runs; a tap, or **C**, switches to the next camera (the old one is closed, the new one opened; nothing switches while recording or counting down: a toast says so). The choice is remembered by id. A remembered camera that is not plugged in gives way to the first one, with two or more present, and a toast says so ("<name> is not plugged in: using <name>."); with one camera that camera is used and remembered silently, as before. The Photo and Video sizes are kept per camera (a camera with none stored takes its best mode). |
+| **Camera** (0.1.2) | VHS lists every usable capture camera (a USB camera with a video capture node; the metadata node and the second node of a device are skipped; MJPEG or YUYV). Each is known by a stable id (vendor, product and serial, else the USB port; a node that is not USB by its sysfs device path), never by `/dev/videoN`, and shown by its name; two cameras of one name are told apart by "(front)" / "(back)" when the kernel says where each looks, else the USB port ("(USB 9.3)"), else "#1", "#2". **Settings > Camera** lists them (a tap selects, a second tap chooses). With two or more cameras a chip with the camera's name sits at the picture's top right while the live view runs; a tap, or **C**, switches to the next camera (the old one is closed, the new one opened; nothing switches while recording or counting down: a toast says so). The choice is remembered by id. A remembered camera that is not plugged in gives way to the first one, with two or more present, and a toast says so ("<name> is not plugged in: using <name>."); with one camera that camera is used and remembered silently, as before. The Photo and Video sizes are kept per camera (a camera with none stored takes its best mode). 0.9.0: **Settings > Camera** is a page of its own: the USB cameras, then the saved network cameras, then **Add network camera**; one tap on a row uses that camera ([Network camera](#network-camera-090-not-published)). |
 | **Exposure** (0.1.2) | In Photo mode, with a camera that can do manual exposure (V4L2 `auto_exposure` with Manual Mode and a writable `exposure_time_absolute`: the tablet's back camera, not its front one), a row **[-] Exposure Auto [+]** sits over the picture's bottom while the live view runs: **-2, -1, Auto, +1, +2** stops around what the camera's automatic exposure picks (0 is Auto: the least confusing set). A UVC camera in automatic mode does not report the exposure it chose, so the stops are made in software: when you leave Auto, the mean luma of the live picture is measured once (L0); the camera goes to Manual and its shutter is driven by a small feedback loop (at most 6 steps, about a second or two) until the picture's luma is within 8 % of L0 x 2^stop (kept in 8..245); the base is not measured again while a stop is on. The preview follows live, a photo uses the same shutter (written again after the stream is switched to the Photo size, so it is as bright as the preview), and the setting stays through Photo / Video, the Photo size switch and a reopen; it is per camera and per run: another camera opening, or closing VHS, brings Auto (the camera is always left on Aperture Priority). In Video mode the row is not shown; the format chip says "EV +1" while a stop is on. A camera without these controls (no row) behaves as before. The preview never uses a shutter longer than 66 ms (about 15 frames a second), whatever the stop: what the stop asks beyond it the preview makes up with the camera's gain control when it has one (else it is as bright as the cap allows), so it stays smooth but is an approximation (about one stop beyond the cap at most); the **photo** uses the true, longer shutter, written when it is taken (a second or two longer at +2), and the preview's setting comes back at once. |
 | **Photo** | Space or the shutter. Instant takes the next good frame of the stream; Light switches the stream to the Photo size for the shot and back. The file is the camera's JPEG with an EXIF block (make and model from the camera's USB names, orientation 1, Software "VHS 0.4.0", the pixel size, and the date only when the clock is synchronised) and with the standard Huffman tables added only when a frame has none. Photo size (0.1.2): **Settings > Photo size lists every MJPEG size the camera offers, at any frame rate**, labelled with its megapixels from 3 MP up ("3264x2448 (8 MP)"; the tablet's back camera offers 3264x2448, 2592x1944 and 2048x1536 at 15 fps); the default stays the largest at 30 fps. With Light (the tablet's default) the stream is switched to that size for the shot (in place, controls kept, the exposure written again) and back; with Instant the preview itself runs at that size and rate. A size the camera refuses when asked (a STREAMON error such as ENOSPC, the USB bandwidth shared with the other camera, or EBUSY or no memory) falls back to the next smaller size at once and the toast says so ("3264x2448 not available now: photo taken at 2592x1944."); the photo is never lost and the preview comes back. **Focus** (0.1.2): a camera with continuous autofocus (`focus_automatic_continuous`) gets time to settle: the photo is taken once the frames' sizes (a JPEG's size follows its sharpness) stop changing, at most 1.5 s after the first frame that would do; an already settled stream (Instant) loses no time, a camera with fixed focus never waits, and there is no manual focus. The file is `photo_<number>_<date and time>.jpg` in `~/VHS`. A camera that sends no MJPEG gets "Photos need a camera that sends MJPEG." |
 | **Self-timer** | Settings > Self-timer: Off, 3, 5 or 10 s, for photos and for video. A big countdown runs over the live picture ("Photo in 3 s", "Video in 10 s"); a tap on the picture, Cancel, Esc or the Stop key cancels it and nothing is taken; no beep. At zero a video starts recording and a photo flashes once. |
-| **Recording** | R (either mode), Space in Video mode or the red button starts a scene; the same stops it and asks nothing. The scene is in the **format** of Settings > Format (below): **H.264** in a fragmented MP4 (the board's hardware encoder where it has one, else x264; the file is `scene_NNN_<date>.mp4`) or **MJPEG copy** in MKV (the camera's frames written as they are, large), plus sound as AAC (**Settings > Sound input**, below), the sound as the clock the picture is matched to. A **format chip** beside the timer ("H.264 720p", "MJPEG 1080p") says what the scene is written in. **Recording is falling behind** (H.264 only): when the encoder's input queue keeps growing, or the camera's frames are being dropped, a question comes up over the picture while the scene keeps recording: **Cancel** (the focus is on it when it opens, so Enter alone cancels) keeps recording in the same format, and the question may come back **once**, about a minute later; **Switch** finishes the scene and goes on in full quality (MJPEG copy, the same size) as a new scene, with the notice "Fell behind: new scene now in full quality" for 5 s and the chip reading MJPEG. VHS never switches by itself when you do not answer. If the encoder cannot start or stops with an error, the scene goes on as MJPEG copy in the same way (the notice only when a scene was cut). **Photo now** is dimmed in a scene recorded from YUYV (the Zero 2 W's 640x480 default: there is no JPEG to keep). From the press until the first frame is written the red dot of the REC tag blinks; then the tag shows the running time, the **Sound on** lamp lights while the microphone delivers a signal above a noise floor (no lamp without a microphone), and a line shows the size written and the time left on the disk. **Photo now** takes the current recording frame. Scenes and Settings are dimmed while recording. **Sound input** (0.1.2): Automatic (the default) uses the camera's own microphone when it has one (found by its USB parent, opened as `hw:`, the level left as found), else the first ALSA capture card, else no sound; or choose any capture card (USB, HDA and built-in, as Cassette lists them; remembered by name, by-id and USB id, never by index) or **No sound**. A card is opened as Cassette opens one (`hw:`, its own rate, mono or stereo, 16-bit; a card with only 24 or 32-bit formats is cut to 16 bits); a card that refuses what it lists is opened as `plughw:` at 48 kHz stereo; a card a sound server holds is reached through the server's `default` device. A card you chose that cannot be opened is shown ("Sound input <name> failed: <reason>.") and nothing is recorded; Automatic never blocks a recording. A microphone that is busy or missing records video only, with a notice; 3 s of exact silence says "No sound from the camera microphone." once per scene. A scene is cut into parts at 4 GiB (`_p2`, `_p3`...; Settings > Split long scenes: Off for one file); the disk guard stops it when less than 500 MB is free, or less than 2 minutes at the rate written, with the red notice "Disk almost full: recording stopped.". A journal is kept from the first byte, and a scene cut short by a crash or a power loss is repaired at the next start (the row says "repaired"): an MKV is remuxed up to the cut, an MP4 is trimmed to its last complete fragment (a fragment is about 2 s, so a cut loses up to about 5 s; tested on the PC with truncated files, the power pull on a board is board tests B15 and B31). |
+| **Recording** | R (either mode), Space in Video mode or the red button starts a scene; the same stops it and asks nothing. The scene is in the **format** of Settings > Format (below): **H.264** in a fragmented MP4 (the board's hardware encoder where it has one, else x264; the file is `scene_NNN_<date>.mp4`) or **MJPEG copy** in MKV (the camera's frames written as they are, large), plus sound as AAC (**Settings > Sound input**, below), the sound as the clock the picture is matched to. A **format chip** beside the timer ("H.264 720p", "MJPEG 1080p") says what the scene is written in. **Recording is falling behind** (H.264 only): when the encoder's input queue keeps growing, or the camera's frames are being dropped, a question comes up over the picture while the scene keeps recording: **Cancel** (the focus is on it when it opens, so Enter alone cancels) keeps recording in the same format, and the question may come back **once**, about a minute later; **Switch** finishes the scene and goes on in full quality (MJPEG copy, the same size) as a new scene, with the notice "Fell behind: new scene now in full quality" for 5 s and the chip reading MJPEG. VHS never switches by itself when you do not answer. If the encoder cannot start or stops with an error, the scene goes on as MJPEG copy in the same way (the notice only when a scene was cut). **Photo now** is dimmed in a scene recorded from YUYV (the Zero 2 W's 640x480 default: there is no JPEG to keep). From the press until the first frame is written the red dot of the REC tag blinks; then the tag shows the running time, the **Sound on** lamp lights while the microphone delivers a signal above a noise floor (no lamp without a microphone), and a line shows the size written and the time left on the disk. **Photo now** takes the current recording frame. Scenes and Settings are dimmed while recording. **Sound input** (0.1.2): Automatic (the default) uses the camera's own microphone when it has one (found by its USB parent, opened as `hw:`, the level left as found; 0.9.0: a network camera's own microphone), else the first ALSA capture card, else no sound; or choose any capture card (USB, HDA and built-in, as Cassette lists them; remembered by name, by-id and USB id, never by index) or **No sound**. A card is opened as Cassette opens one (`hw:`, its own rate, mono or stereo, 16-bit; a card with only 24 or 32-bit formats is cut to 16 bits); a card that refuses what it lists is opened as `plughw:` at 48 kHz stereo; a card a sound server holds is reached through the server's `default` device. A card you chose that cannot be opened is shown ("Sound input <name> failed: <reason>.") and nothing is recorded; Automatic never blocks a recording. A microphone that is busy or missing records video only, with a notice; 3 s of exact silence says "No sound from the camera microphone." once per scene. A scene is cut into parts at 4 GiB (`_p2`, `_p3`...; Settings > Split long scenes: Off for one file); the disk guard stops it when less than 500 MB is free, or less than 2 minutes at the rate written, with the red notice "Disk almost full: recording stopped.". A journal is kept from the first byte, and a scene cut short by a crash or a power loss is repaired at the next start (the row says "repaired"): an MKV is remuxed up to the cut, an MP4 is trimmed to its last complete fragment (a fragment is about 2 s, so a cut loses up to about 5 s; tested on the PC with truncated files, the power pull on a board is board tests B15 and B31). |
 | **Camera states** | no camera: "No camera found" with "Plug the camera into a USB port. VHS shows the picture as soon as it appears." (VHS looks again every second; Scenes stays); unplugged: "Camera unplugged.", the last frame stays dimmed for up to 5 s and then the NoCamera page shows; the camera's switch moved: "Camera turned. Restarting..." and the picture back upright at the sizes the camera now offers; busy: "Camera busy: another program uses it."; no access: "No access to the camera: add your user to the video group."; weak supply on a Raspberry Pi: "Power too weak for the camera." (at most once a minute). A recording ends at an unplug; it never stops for the supply. VHS never resets the USB bus. |
 | **Scenes** | one list of movies and photos, newest first, with the filter All / Movies / Photos (Tab): a thumbnail, the name, "12:34 - 1.4 GB - H.264 720p" or "12:34 - 1.4 GB - MJPEG 720p" (time, size, format; the old MJPEG scenes show theirs too; the portrait rows add the day) or "1920x1080 - 98 KB", the date and a "locked" mark; a row of the landscape layouts ends in a chevron. Each auto-split part is a row of its own. Any `.mkv`, `.mp4`, `.mov`, `.jpg` or `.jpeg` in the folder is listed; a name outside VHS's grammar cannot be renamed. A **1.5 s hold** on a row (or Ctrl+O) opens the options sheet. |
 | **Options sheet** | **Play** (Enter: a movie opens playback, a photo the review), **Rename** (N: the prefix of a movie, `scene` by default; a photo keeps the name `photo`), **Lock** (L; "Unlock" on a locked file), **Copy to a USB drive** (U), **Delete** (Del: asks first, "Y = Delete, Enter or Esc = Cancel"; refused on a locked file; removes the thumbnail, the journal and the lock entry with it). 0.5.0 adds **Convert** (C); 0.8.0 adds **Edit** (T) and **Merge** (M) after Play, so a movie's sheet has eight rows (Play, Edit, Merge, Rename, Lock, Convert, Copy, Delete; it scrolls where they do not fit). |
@@ -32,7 +32,11 @@ How the app behaves in detail. [Back to the README](../README.md).
 | Capture: the time-lapse's set-up page | S in Time-lapse mode | Set up, or Settings > Time-lapse |
 | Time-lapse set-up page and its lists | Up / Down move, Enter, Right or Space open a row or pick a value (and go back), Left or Esc back | one tap on a row |
 | "Time-lapse saved" | Enter or Esc = OK, Left / Right / Tab move the ring | OK / Play |
-| Capture: next camera (two or more cameras) | C | the camera chip at the picture's top right |
+| Capture: next camera (two or more cameras) | C (0.9.0: USB and network cameras in turn) | the camera chip at the picture's top right |
+| Settings > Camera (0.9.0) | Up / Down move; Enter or Space use the camera and go back to Settings; Right opens a network camera's page (on Add network camera it opens Add camera); Left or Esc back | one tap on a row uses that camera (before 0.9.0: a tap selected, a second tap chose); the chevron of a network row opens its page |
+| Add camera, a network camera's page and its lists (0.9.0) | Up / Down move, Enter, Right or Space open or pick, Left or Esc back | one tap on a row |
+| Pairing (0.9.0) | Left / Up and Right / Down / Tab move between the buttons, Enter presses; Esc cancels | Cancel, Try again |
+| Capture: a network camera that refused VHS (0.9.0) | | Pair again |
 | Capture: exposure a stop darker / brighter / Auto (Photo mode, a camera with manual exposure) | - / + (or =) / 0 | the Exposure row over the picture's bottom: [-], the label (a tap brings Auto back), [+] |
 | Capture: mute while recording (0.4.0) | M | a tap on the Sound on lamp / the Mic muted tag or on the meter strip |
 | Capture: Settings | S | Settings |
@@ -128,7 +132,8 @@ H.264 scene still decodes at its own size (the picture is then fitted, never sca
 - A screen of any size: the `.desktop` has no `X-MinSize`; `X-Portrait=320x480` gives the portrait layout.
 - CyberdeckZero Launcher with the app contract; built at the shared pin (`apps/_common/LAUNCHER_REF`, launcher `a19b03ee`; Copy, Cut and
   Paste in the text boxes need a launcher with the clipboard, 0.10.12 or later). Permissions asked
-  (`app.json`): camera, microphone, additional hardware; no network. Your user needs the `video` group for the camera.
+  (`app.json`): camera, microphone, additional hardware, and network (0.9.0: only for the network cameras you pair, on the local
+  network; VHS opens no other connection). Your user needs the `video` group for the camera.
 - Packages (Debian 13 names, all Depends): libstdc++6, libgcc-s1, libfreetype6, libinput10, libxkbcommon0, libturbojpeg0
   (Ubuntu: libturbojpeg), libasound2t64, libpulse0, libavformat61, libavcodec61, libavutil59, libswresample5 (Ubuntu
   26.04: libavformat62, libavcodec62, libavutil60, libswresample6). TurboJPEG, alsa-lib, libpulse and FFmpeg are opened at
@@ -158,6 +163,7 @@ the dependencies), `sudo dpkg -r vhs` to remove it.
 | `~/VHS/<scene stem>/frame_00001.jpg` ... | 0.6.0: a time-lapse's pictures during the run (deleted once the movie is checked, unless Keep the single pictures is On) |
 | `~/.config/vhs/settings.json` | the Settings rows and the hidden keys (`split_mib`, `min_free_mb`, `camera_id`, `camera_name`, `camera_sizes`); written atomically and only when a value changed, read tolerantly |
 | `~/.config/vhs/queue.json` | the convert queue (0.5.0); the unfinished result of a running job is `~/VHS/.<result>.part.mp4` |
+| `~/.config/vhs/network-cameras.json` (mode 0600) | 0.9.0: the paired network cameras, each with its token; Forget this camera removes an entry |
 | `~/VHS/.<name>.edit.mkv` (`.mp4`), `.<name>.merge.mkv` (`.mp4`), `~/VHS/.edit-commit.json` | 0.8.0: an edit's or a merge's files while it is written, and its record while the new scenes take their names; gone when it ends, finished or undone at the next start after a crash |
 | `~/.config/vhs/output-levels` | the volume state per playback output |
 | `~/.cache/vhs/index.json`, `~/.cache/vhs/thumbs/` | the scenes' details and the row thumbnails; rebuilt when missing, a thumbnail deleted with its file |
@@ -186,8 +192,10 @@ the panel while it plays or records and lets it dim again at the stop.
 
 ## Privacy
 
-The recordings are private: the app has no network code, sends nothing anywhere and keeps the scenes and photos in the
-folder you chose (`~/VHS`). The camera and the microphone are open only while the Capture page shows (and, for the
+The recordings are private: VHS sends nothing anywhere and keeps the scenes and photos in the folder you chose (`~/VHS`).
+Its only network use (0.9.0, not published) is the network cameras you paired: it asks them for their picture and sound, their
+state and their settings, and looks for cameras with mDNS on the local network while the Add camera page is open; it never
+contacts anything outside your network. The camera and the microphone are open only while the Capture page shows (and, for the
 microphone, while a scene is recorded); Scenes, Settings, playback and a hide release them. The EXIF block of a photo holds
 the camera's make and model, the program's name, the pixel size and the date; no location. The test fixtures of the
 repository are synthetic (generated frames and tones); no real recording is part of it.
@@ -436,6 +444,167 @@ shows the new scene selected. A failure or a cancel leaves merge mode open with 
 
 In the merge box, Up / Down choose, Enter merges and Esc goes back to merge mode. In the question, Left / Right / Tab move the ring and Enter
 presses. During the merge, Enter or Esc cancel.
+
+## Network camera (0.9.0, not published)
+
+**Status:** built and tested on the PC against a fake camera (unit tests, headless scenes); not tested with the real camera or on a
+board yet (board tests B132 to B152 in [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md)). The texts below are the ones the app shows.
+
+### What it is
+
+A network camera is a **Seeed XIAO ESP32S3 Sense** (the ESP32-S3 board with its camera board: an OV3660 sensor, up to 2048x1536, and
+a PDM microphone) running **`vhs-netcam`**, a firmware of the same author (MIT, a separate repository, not yet published; version
+0.1.0). It sends JPEG frames, 16 kHz mono sound and its own clock on one connection; VHS maps the camera's clock onto the deck's, so
+picture and sound of a recording stay in step. In VHS it is a camera like a USB one: the live picture, photos, recording (H.264 or
+MJPEG copy), time-lapse, Scenes, Edit and Merge, Camera controls and the Microphone page all work with it. Fit the camera's antenna
+and a heat sink: an HD stream warms the chip to about 60 C.
+
+### Set-up on the camera (once, over USB)
+
+The camera learns the Wi-Fi over its USB serial console; **VHS never asks for a Wi-Fi password**.
+
+1. Plug the camera into a PC (a terminal such as `pio device monitor`) or into the deck and open it in the **Serial Console** app.
+2. Type `wifi add`: the console asks the network name and the password and shows neither. Up to 3 networks; the camera joins the
+   strongest in reach. It needs a **2.4 GHz** network.
+3. Optional: `name Garden cam` gives the camera its name (VHS asks for a name at pairing anyway). `info` shows its state and address.
+
+The console's other commands (`mode ap`, `ap show`, `token show`, `token new` ...) are in the firmware's README. When no stored network
+is joined within 30 s of a start, the camera opens **its own network** (`VHS-CAM-XXXX`, WPA2, at 10.44.0.1 by default); see
+"Without a router" below.
+
+### Adding a camera in VHS
+
+1. Settings > **Camera** > **Add network camera** (the last row). The **Add camera** page lists the cameras **found on this network**
+   (by mDNS, searched every 5 s while the page is open): each with its model ("XIAO ESP32S3") and **New** or **Saved**. The note says
+   "Searching... - USB set-up: see the camera help". When none is found: "No network camera found." / "Check that the camera is on
+   and on the same Wi-Fi.", with **Search again**.
+2. A tap on a found camera starts the pairing. Or **Enter an address**: the address (for example `192.168.1.50`) and, if you have
+   it, the token ("No token yet? Leave it empty and pair with the BOOT button."); **Connect**. A token typed here (from the console's
+   `token show`) is checked at once and no button press is needed. A wrong address or token says "Check the address, for example
+   192.168.1.50, and the token.".
+3. **Pairing** (the page's title): a 60 s countdown and "Hold the BOOT button on <name> for 3 seconds." / "It is the small button next
+   to the USB socket.". Hold BOOT for 3 s: the camera's LED blinks fast and the camera hands VHS its token once. VHS then shows
+   **Paired.** with a **Name** field (1 to 32 characters) and **Save**; the camera is on the Camera page. Failures, each with
+   **Try again**: "The button was not pressed in time.", "<name> did not answer." / "Check its power and the Wi-Fi.", "<name> refused
+   VHS." (with the reason: it asked VHS to wait, it takes a pairing only from its own network, the token is not this camera's, or it
+   does not answer as a VHS camera). Cancel (or Esc) stops the pairing.
+
+VHS keeps 16 network cameras at most ("VHS keeps 16 network cameras: forget one first."). Pairing a camera again keeps its name and
+its picture settings and stores the new token.
+
+### The Camera page and the network camera's page
+
+**Settings > Camera** lists the USB cameras (with their USB port), then the saved network cameras, then **+ Add network camera**. A
+network row shows its state at the right: **Wi-Fi** (on your home network) or **Camera network** (on its own network), each with the
+Wi-Fi bars, or **Not reachable** (the row is dimmed and does nothing; its chevron still opens the page), and a chevron. The marked row
+(the radio ring) is the camera in use. One tap on a row uses that camera and goes back to Settings; the chevron (or Right) opens the
+network camera's page. With a network camera saved, the note under the list reads "The marked row is in use. Tap a row to use that
+camera, the chevron to open its page.". The states are checked every 10 s while the page is open.
+
+**The network camera's page** (its title is the camera's name):
+
+- CAMERA: **Name** (a chevron: rename it, 1 to 32 characters; the camera's own name changes too), **Address**, **Mode** (Home Wi-Fi or
+  Camera network), **Signal** (Very good, Good, Fair, Weak, with the bars), **Speed** ("16 fps - 4.5 Mbit/s", while it streams),
+  **Temperature**. Each shows only when known.
+- PICTURE: **Picture quality** (High, Normal, Low; the JPEG quality the camera sends) and **Frame rate** (Fastest, 15 fps, 10 fps,
+  5 fps). Both are kept per camera in VHS and sent to the camera.
+- **Forget this camera** (in red) asks "Forget <name>?" / "VHS deletes its saved token. You can pair it again later. Your scenes
+  stay." with **Cancel** and **Forget**. The camera's controls stay stored, in case you pair it again.
+
+### Picture, frame rate and the Format page
+
+The picture size follows **Settings > Format** and the Photo size, as for a USB camera; the camera offers its sizes with the frame
+rates it measured. On the **Format** page the section reads "FORMAT (<name>)", each row adds "About N fps over Wi-Fi", and the note
+says "Rates are measured with this camera and depend on the Wi-Fi.". Measured with firmware 0.1.0 on a good network: about 18-19
+frames a second at XGA (1024x768) and 16-17 at HD (1280x720); larger sizes are slower, a weak network lower still. A photo at the
+Photo size works as with a USB camera (Light switches the stream to the Photo size for the shot).
+
+**Camera controls** lists the camera's own controls (exposure, white balance, brightness, contrast, saturation, gain, mirror, flip and
+others) on the same pages as a USB camera's; a change goes to the camera and is kept per camera.
+
+### Sound
+
+With a network camera in use, **Settings > Sound input** has its microphone as the first row ("<name> microphone", 16 kHz, mono): "The
+camera sends its sound with the picture, so they stay in step.". The Microphone page (meter, Soft gain, Low cut, Limiter, Mic mute)
+works with it (VHS asks the camera for its sound alone while the page shows). You can also record the network camera's picture with another sound input (a USB sound
+card, a headset).
+
+### On the capture page
+
+- The **chip** at the picture's top right shows the Wi-Fi bars before the name; **C** or a tap goes to the next camera, USB or network.
+- "Connecting to <name>..." while VHS connects; "Reconnecting..." over the dimmed last picture when the stream stops for a moment (up to
+  3 s when not recording); "<name> is not reachable." / "Check that it has power and the same Wi-Fi."; "<name> refused VHS." / "Pair it
+  again." with **Pair again**; "<name> is in use by another device." / "VHS connects when the other viewer closes.".
+- A saved camera that is not reachable at start gives way to another camera with the toast "<name> is not reachable: using <name>.".
+- **Weak Wi-Fi:** when the camera skips many frames because the network is slower than the camera, the toast "Weak Wi-Fi: <name> is
+  dropping frames." (5 frames skipped within 5 s; at most once a minute). The live signal and frame rate are on the camera's page only.
+- Other toasts: "<name> stopped the stream.", "<name> was paired again. Pair VHS again.", "<name> refused VHS. Pair it again.".
+
+### When the camera goes away during a recording
+
+- VHS **holds the scene for up to 10 s**: the picture is dimmed, the REC tag turns amber and reads "REC 00:02:14 - Waiting for <name>",
+  and the line under the picture says "Recording. The scene keeps going; the gap is silent." No beep.
+- Back within 10 s: the toast "<name> is back.", the scene goes on; the gap is **silence of the right length**, so the sound after the gap
+  is still in step with the picture.
+- Away longer: "<name> was away for 10 seconds. The scene is saved." The scene ends and is saved.
+- A **restart** of the camera (power, a reset) ends the scene at once: "<name> restarted. The scene is saved.".
+
+A **time-lapse** with a network camera lets the camera sleep between shots as with a USB camera; it wakes 4 s before a shot (1.5 s for
+a USB camera) and sleeps only when the next shot is more than 5.5 s away. The 4 s lead is to be measured on the board (B142).
+
+### Limits
+
+- **One viewer at a time:** while a browser, VLC or another deck shows the camera's stream, VHS waits ("<name> is in use by another
+  device."). The camera's snapshot and state answer anyone with the token.
+- The frame rates above; a camera far from the router drops frames rather than queueing them.
+- **Heat:** the firmware halves the frame rate at 65 C and pauses the picture at 70 C (the sound goes on; it resumes below 62 C). Fit
+  the heat sink.
+- The camera can record to its own microSD card (a firmware feature); VHS does not use it yet.
+- A camera named in Chinese, Japanese or Korean shows boxes in VHS (VHS has no CJK fallback font; a later fix for all of VHS).
+- The picture-to-sound offset of a real camera is still to be calibrated on the board (B138); until then a small constant offset is
+  possible.
+
+### Privacy and security
+
+- **Privacy:** a camera you place somewhere else with its microphone on records the people there. Tell them, and follow the rules where
+  you use it. The camera's LED is on while it streams or records.
+- **Security (LAN-grade):** the token is 128 random bits made on the camera and given only by the BOOT pairing. VHS keeps it in
+  `~/.config/vhs/network-cameras.json` (mode 0600) and never writes it to a log. There is **no TLS**: anyone on the same Wi-Fi who can
+  read the traffic can read the token and the pictures. The camera serves local (private) addresses only. A viewer URL such as
+  `http://<camera>/stream?t=<token>` (for a browser, VLC or Home Assistant) puts the token in browser history and logs: use it only on
+  devices you trust. `token new` on the camera's console makes a new token; every deck must pair again then.
+
+### Without a router: the camera's own network and a second Wi-Fi adapter
+
+**Tested only after board test B151 (not run yet).** A deck with a second Wi-Fi adapter (a USB Wi-Fi stick on wlan1) can join the
+camera's own network while its built-in Wi-Fi keeps the home network and the internet. The launcher's Wi-Fi settings handle one adapter
+only, so this is a one-time manual step with `nmcli` on the deck. The camera's network name and passphrase come from its console
+(`ap show`); **type the passphrase yourself**: it belongs in no file, chat or note.
+
+1. On the camera's console: `mode ap` (always its own network, from the next start), restart it, then `ap show` for the network name
+   and passphrase. Its address is 10.44.0.1 unless changed with `ap address`.
+2. On the deck, find the two adapters' MAC addresses (`nmcli -g GENERAL.HWADDR device show wlan0`, the same for wlan1) and the name of
+   the home profile (`nmcli -t -f NAME,DEVICE connection show --active`).
+3. Pin the home profile to the built-in adapter:
+   ```
+   nmcli con modify '<home profile>' 802-11-wireless.mac-address <wlan0 MAC>
+   ```
+4. Make the camera's profile for the second adapter, with no default route and no DNS from the camera:
+   ```
+   nmcli con add type wifi con-name vhs-cam ifname '*' 802-11-wireless.mac-address <wlan1 MAC> \
+     ssid <VHS-CAM-XXXX> wifi-sec.key-mgmt wpa-psk wifi-sec.psk '<passphrase>' \
+     ipv4.method auto ipv4.never-default yes ipv4.ignore-auto-dns yes ipv6.method disabled \
+     connection.autoconnect yes
+   ```
+   Replace `<passphrase>` with the one `ap show` printed, typed by hand. NetworkManager keeps it readable by root only (under
+   `/etc/NetworkManager/system-connections`). The typed line stays in the shell's history: start it with a space (Raspberry Pi OS's
+   bash then keeps it out of the history) or clear the history afterwards.
+5. In VHS: Add network camera > **Enter an address** > `10.44.0.1`, and pair. A saved camera is also tried at its own network's address
+   by itself.
+
+`ip route get 10.44.0.1` should name wlan1, and the default route stays on wlan0 or Ethernet. The camera's network must not overlap the
+home network's addresses (change it with `ap address` if it does). The launcher's Wi-Fi indicator may show either adapter. A deck with
+one Wi-Fi radio cannot keep its home network meanwhile.
 
 ## Format (Settings > Format, 0.2.0)
 

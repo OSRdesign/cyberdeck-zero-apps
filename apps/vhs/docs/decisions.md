@@ -6,6 +6,51 @@ owner's words are quoted exactly; everything else says who decided. The study be
 section of the P1 build brief of 2026-11-15. The settings and the files the app keeps are in
 [`SETTINGS.md`](SETTINGS.md).
 
+## Network camera (0.9.0, report 066, 2026-12-16; not published)
+
+The study is the launcher repo's `docs/dev/reports/066-vhs-network-camera.md` ("plan 066 n.n" below). Its decisions **N1 to N22**
+(plan 066 section 12.2: the firmware repository `vhs-netcam` and its licence, ESP-IDF through PlatformIO, the `/av` protocol, the picture
+defaults, the sound format, the 10 s hold while recording, the USB serial set-up and BOOT pairing, plain viewers with `?t=`, the
+connection modes and the second-adapter step, one client at a time, the LED, the release numbers VHS 0.9.0 and firmware 0.1.0, and the
+order of the work) are listed there with the plan's recommendation for each; this file does not repeat them. Owner rulings recorded
+here are the ones given in the briefs; where a point below is the worker's own, it says so.
+
+### Owner rulings of 2026-12-15 and 2026-12-16 (his words in quotes)
+
+| Id | Point | Owner's ruling | What stands |
+|---|---|---|---|
+| 066 D1-D5 | The mockups of the network camera's screens (plan 066 12.1, screens 1 to 9) and the five design questions of plan 066 8.2 | Mockups approved with all five recommendations: "go with your recommendations" | **D1:** the network camera has a page of its own (from the chevron of its row), not rows under Camera controls. **D2:** "Add network camera" is the last row of the Camera pick list. **D3:** the Wi-Fi bars glyph marks a network camera (chip and pick list); Scenes rows show no camera. **D4:** the capture page shows only the weak-signal toast ("Weak Wi-Fi: <name> is dropping frames."); signal and frame rate are on the camera's page. **D5:** while recording and the camera is away, the REC tag turns amber and reads "Waiting for <name>", no beep, and the scene ends after 10 s |
+| D-45 | The row-marker rule: the network rows of the Camera pick list carry both a radio ring and a chevron (a tap on the row selects the camera, the chevron opens its page) | "Accept the exception" | Network pick-list rows keep the radio and the chevron; USB rows have the radio only |
+| D-55 | Camera names in Chinese, Japanese or Korean draw boxes: VHS has no CJK fallback font (scene `netcam-cjk` checks the layout only) | "Waive for 0.9.0" | Waived for 0.9.0; a fix later for all of VHS, not only the network screens |
+| D-47 | The red "Forget this camera" label on the network camera's page | "Accept the red" | The label stays red; Forget asks first ("Forget <name>?", Cancel / Forget) |
+
+D-45, D-47 and D-55 are the design QA's finding numbers (the launcher's app-design checklist), as in the earlier design-QA rulings of
+this file. D1 to D5 here are plan 066's design questions, not the D1-D38 of plan 062.
+
+### The worker's choices (V8; not owner rulings)
+
+- **The pairing page's title is the fixed word "Pairing"**: short, never cut at any size; the page's own text names the camera ("Hold
+  the BOOT button on <name> for 3 seconds.").
+- Two facts on one line are joined with " - " (the mockups' middle dot is not in the toolkit's built-in Montserrat).
+- The Format page's rate note is "About N fps over Wi-Fi": the size's `fps_max` from `/info`, capped by `fps_cap`, times 0.92, rounded
+  down (`net_rate_note`).
+
+## Edit and Merge: the design-QA points left as the worker's choices (owner ruling of 2026-12-16)
+
+Five points of the 0.8.0 Edit and Merge design QA (2026-12) were still labelled "worker choices" in the sections "Edit: the page and its
+dialogs" and "Merge: the merge mode and its dialogs" below. The owner ruled on them on 2026-12-16: **"Accept 3, 4 and 5, keep the rest"**.
+
+- **Accepted (points 3, 4 and 5):**
+  - the dialog scrim dims the header too;
+  - the Edit page's step arrows are the toolkit's chevrons (LV_SYMBOL_LEFT / RIGHT), not the canvas's triangles;
+  - the layout deviations from the canvas at 800x480 (Save in the Start / Split / End row, the narrower picture) and at 480x320
+    (five buttons in the action row, with Pieces (n)).
+- **Kept as built (the rest):**
+  - merge mode's pick rows with the numbered badge (a blue number, or an empty ring when dimmed) as the row's affordance;
+  - Up / Down seek ten seconds back and on, on the Edit page.
+
+Nothing in the build changes with this ruling; the points are owner decisions now.
+
 ## Release 0.8.0 (2026-12-14)
 
 The owner's go for the release came on 2026-12-14 through the Controller. 0.8.0 bundles three parts: **Edit and Merge** (E1 to E10,

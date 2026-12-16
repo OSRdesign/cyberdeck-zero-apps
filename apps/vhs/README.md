@@ -8,6 +8,10 @@ screen size (portrait layout from 320x480); needs a UVC camera that sends MJPEG.
 Logitech C270 is tested too. The board test of 0.1.3 was OK on the `ee524a5` build (owner, 2026-11-29); the published
 `a19b03ee` packages have no recorded board test.
 
+**In preparation for 0.9.0 (not published, not board-tested):** a **network camera**, a Seeed XIAO ESP32S3 Sense running
+the `vhs-netcam` firmware, as a camera source beside the USB cameras ([below](#network-camera-090-not-published)). The
+version in `app.json` stays 0.8.0 until the release.
+
 ## Screenshots
 
 Rendered on a PC by the headless harness with a fake camera (a synthetic test picture); not board screenshots. The two playback frames are from 0.3.0, the list pages (Format, Settings, controls, microphone, sound input) and the recording with the meter from 0.4.0 (rebuilt on 2026-12-04 with one text size per kind of row, see `docs/decisions.md`), the others from 0.1.1 to 0.2.0 builds.
@@ -36,6 +40,22 @@ Settings, portrait 480x640.
 ![Sound input, 320x480](docs/img/sound-input-320x480.png)
 
 0.4.0: Settings > Sound input on a 320x480 screen (the 480x320 panel turned upright).
+
+**Network camera (0.9.0, not published).** The same headless harness, with a fake network camera and made-up names and
+addresses (Garden cam, Porch cam, 192.168.1.50); not board screenshots.
+
+| | |
+|---|---|
+| ![Camera page, 800x480](docs/img/camera-picklist-800x480.png) | ![Add camera, 800x480](docs/img/netcam-add-800x480.png) |
+| Settings > Camera: USB cameras, saved network cameras with their state, 800x480 | Add camera: cameras found on the network, 800x480 |
+| ![Pairing, 800x480](docs/img/netcam-pairing-800x480.png) | ![Network camera page, 800x480](docs/img/netcam-page-800x480.png) |
+| Pairing: the 60 s countdown while you hold BOOT, 800x480 | A network camera's own page, 800x480 |
+| ![The chip with the Wi-Fi bars](docs/img/netcam-chip-800x480.png) | ![Recording while the camera is away](docs/img/netcam-rec-waiting-800x480.png) |
+| The camera chip of a network camera, 800x480 | Recording while the camera is away: the amber tag, 800x480 |
+
+![Format page for a network camera, 640x480](docs/img/format-network-640x480.png)
+
+Settings > Format with a network camera: the rate note on each row, 640x480.
 
 ## Key features
 
@@ -66,7 +86,39 @@ Settings, portrait 480x640.
   the camera sleeps between shots. Needs a camera that sends MJPEG; VHS must stay in front. 0.8.0: **Screen off during the run** (a
   set-up switch, where the launcher can switch the screen off) darkens the screen during a run every 30 s or more; a touch or a key lights it.
 - **The mode is remembered (0.8.0)**: VHS opens in the mode you used last (Photo, Video or Time-lapse); a time-lapse never starts by itself.
-- **Private**: no network code. The camera and microphone are open only while needed.
+- **Network camera (0.9.0, not published)**: a Seeed XIAO ESP32S3 Sense with the `vhs-netcam` firmware sends picture and
+  sound over Wi-Fi; VHS lists it beside the USB cameras, and photos, recording, time-lapse, Scenes, Edit and Merge work as with
+  a USB camera. Paired by holding the camera's BOOT button; the Wi-Fi password is typed into the camera over USB, never into VHS.
+  [Set-up and limits](docs/USER-GUIDE.md#network-camera-090-not-published).
+- **Private**: VHS talks only to the network cameras you paired, on your local network, and sends nothing anywhere else.
+  The camera and microphone are open only while needed.
+
+## Network camera (0.9.0, not published)
+
+The camera is a **Seeed XIAO ESP32S3 Sense** (OV3660 sensor, PDM microphone) running **`vhs-netcam`**, a firmware of the same
+author (MIT, a separate repository, not yet published). It streams JPEG frames, 16 kHz mono sound and its own clock on one
+connection, so a recording keeps picture and sound in step.
+
+1. **Wi-Fi, once, on the camera:** plug it into a PC (or the deck's Serial Console app), open its USB serial console and type
+   `wifi add`; the network name and password are asked there and never shown. VHS never asks for a Wi-Fi password.
+2. **Add it in VHS:** Settings > Camera > **Add network camera**. Pick the camera from the list found on the network, or
+   **Enter an address**.
+3. **Pair:** VHS shows a 60 s countdown; hold the camera's **BOOT** button for 3 seconds. VHS stores the camera's token and
+   asks for a name.
+
+Then the camera is a row of Settings > Camera (with its state: Wi-Fi, Camera network or Not reachable) and has its own page
+(name, address, signal, speed, temperature, **Picture quality**, **Frame rate**, **Forget this camera**). If the camera drops off
+the network during a recording, VHS waits up to 10 s ("Waiting for <name>"), fills the gap with silence and goes on; longer, or a
+restart of the camera, ends the scene, which is saved.
+
+**Limits:** one viewer at a time (a browser or another deck makes VHS wait: "<name> is in use by another device."); measured
+with firmware 0.1.0, about 18-19 frames a second at XGA (1024x768) and 16-17 at HD (1280x720), less on a weak network; the
+camera's own microSD recording is not used by VHS yet. A camera named in Chinese, Japanese or Korean shows boxes (VHS has no CJK
+fallback font yet). **Privacy:** a remote camera with a microphone records other people: tell them. The camera's LED is lit while
+it streams. **Security:** LAN-grade. The token is 128 random bits, sent on every request without TLS, so anyone on the same
+Wi-Fi who can read the traffic can read it; a viewer URL with `?t=<token>` lands in browser history and logs.
+Without a router, a deck with a second USB Wi-Fi adapter can join the camera's own network (two `nmcli` steps; untested until
+board test B151). [Full guide](docs/USER-GUIDE.md#network-camera-090-not-published).
 
 ## Install
 
@@ -87,6 +139,8 @@ launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
 | Time-lapse: leave during a run | Esc asks "Stop the time-lapse and save it?": Enter or Esc = Keep going, Right then Enter = Stop and save (VHS quits) | Keep going / Stop and save |
 | "Time-lapse saved": close, or play the movie | Enter or Esc = OK, Left / Right / Tab move the ring | OK / Play |
 | Next camera | C | the camera chip |
+| Settings > Camera (0.9.0, not published): use a camera, open a network camera's page | Up / Down, Enter or Space use the camera and go back; Right opens the page (on Add network camera: opens it); Left or Esc back | one tap on a row uses it (one tap, no longer two); the chevron of a network row opens its page |
+| Pairing a network camera | Left / Right / Tab move between the buttons, Enter presses (Cancel, Try again); Esc cancels | Cancel, Try again |
 | Exposure darker / brighter / Auto | `-` / `+` / 0 | the Exposure row |
 | Mute the microphone while recording (0.4.0) | M | a tap on the Sound on lamp or the meter |
 | Settings | S | Settings |
@@ -139,6 +193,10 @@ launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
   scene is cut at its key frames (about every second); H.265, AV1 and `.mov` scenes cannot be edited or merged; a middle piece cannot be
   dropped in one save (split around it, save, delete that piece); only scenes of the same format, size, frame rate and sound merge; with
   Split long scenes Off, a merge over 4 GiB on a FAT card or drive is not refused beforehand (it fails at 4 GiB and keeps nothing).
+- **The network camera (0.9.0, not published)** is tested on the PC only, against a fake camera in the process (unit tests and the
+  headless scenes); its board tests B132 to B152 ([BOARD-TESTS](tests/BOARD-TESTS.md)) have not been run. The picture-to-sound
+  offset (B138) and the time-lapse wake lead (B142) are still to be calibrated on the board; the routerless set-up with a second
+  Wi-Fi adapter is untested until B151.
 - A camera that sends YUYV only gives a live view and nothing else. Raspberry Pi CSI cameras are not listed.
 - On the Pi 3A+ and Zero 2 W, moving the FineCam's switch needs a replug or a restart.
 - Several board tests have not been run ([status](docs/USER-GUIDE.md#requirements)).
@@ -161,5 +219,8 @@ source package `ffmpeg`); since 0.2.0 the H.264 encoder is the system library's 
 libavcodec as Debian builds it) or its V4L2 hardware encoder, and VHS ships no codec code. Programs run when present: `udisksctl` (udisks2) for the drives and `vcgencmd` (Raspberry Pi
 firmware tools) for the supply flags. Fonts: the launcher's, read at run time, none shipped. The camera code, the
 conversions and the pages are the app's own; the sound output, drive and copy code come from this repository's Vinyl
-0.3.0, the naming, journal, repair, ALSA capture and file helpers from Cassette (same author, MIT); since 0.4.0 also Cassette's audio processing (gain, high-pass, limiter, level meter). Full text:
+0.3.0, the naming, journal, repair, ALSA capture and file helpers from Cassette (same author, MIT); since 0.4.0 also Cassette's audio processing (gain, high-pass, limiter, level meter). The network
+camera code (0.9.0: the stream reader, the HTTP client, mDNS, pairing, the fake camera of the tests) is the app's own, written to
+the `/av` protocol and HTTP API of the `vhs-netcam` firmware (`PROTOCOL.md` and README of that repository; same author, MIT); no
+code of the firmware is copied and no new library is linked. Full text:
 `root/usr/share/doc/vhs/copyright`.
