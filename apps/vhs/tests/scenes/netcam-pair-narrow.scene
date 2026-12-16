@@ -28,6 +28,7 @@ expect esc
 expect text "Hold the BOOT button on vhs-cam-7f3a for 3 seconds."
 expect text "It is the small button next to the USB socket."
 expect text "Cancel"
+expect whole "Cancel"
 wait 6000
 shot 02-paired
 expect text "Paired."

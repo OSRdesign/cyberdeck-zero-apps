@@ -118,6 +118,7 @@ private:
     lv_obj_t *exp_text_ = nullptr;
     std::string cam_label_;
     int cam_w_ = 0;
+    int cam_room_ = 0; /* V8 design QA: the chip's room, short of the stats chip */
     /* 0.9.0 (066 V8): the camera chip's Wi-Fi bars; the network camera's message in the picture area; the waiting REC tag */
     lv_obj_t *cam_bars_ = nullptr;
     bool cam_net_ = false;

@@ -751,23 +751,41 @@ void CapturePage::update(const Snapshot &s)
         const bool cam_on = live && !red && !counting_now && s.cameras >= 2 && !s.camera_label.empty();
         const bool net_chip = s.net && !s.net_key.empty() && s.net_key == s.camera_key;
         const int lit = net_chip ? std::max(0, s.net_bars) : -1;
-        if (cam_on && (s.camera_label != cam_label_ || net_chip != cam_net_ || lit != cam_lit_)) {
+        /* V8 design QA: a network camera's chip never runs into the stats chip at the picture's top left (640x480: "Garden cam" with
+         * the bars); its room ends a chip inset after that chip. A USB camera's chip is as before (non-network screens unchanged). */
+        int room = geo_.cam_chip.w;
+        if (cam_on && net_chip && !lv_obj_has_flag(chip_, LV_OBJ_FLAG_HIDDEN)) {
+            lv_point_t cs{0, 0};
+            lv_text_get_size(&cs, lv_label_get_text(chip_), lv_obj_get_style_text_font(chip_, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            const int stats_end = geo_.picture.x + geo_.chip_x + cs.x + 2 * geo_.chip_pad_h;
+            room = std::max(1, std::min(room, geo_.cam_chip.x + geo_.cam_chip.w - stats_end - geo_.chip_x));
+        }
+        if (cam_on && (s.camera_label != cam_label_ || net_chip != cam_net_ || lit != cam_lit_ || room != cam_room_)) {
             cam_label_ = s.camera_label;
             cam_net_ = net_chip;
             cam_lit_ = lit;
-            const lv_font_t *font = cp0_ui_font_px(geo_.cam_chip_px);
-            lv_point_t sz{0, 0};
-            lv_text_get_size(&sz, cam_label_.c_str(), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            cam_room_ = room;
             const int pad = std::max(4, geo_.cam_chip_px * 7 / 10);
             /* 0.9.0: the bars glyph and a gap before the name */
             const int bars_h = std::max(8, geo_.cam_chip_px * 80 / 100);
             const int gap = std::max(4, geo_.cam_chip_px * 4 / 10);
             const int glyph = net_chip ? wifi_bars_w(bars_h) + gap : 0;
-            const int w = std::max(std::min(geo_.cam_chip.w, 2 * pad + 8 + glyph), std::min(geo_.cam_chip.w, sz.x + glyph + 2 * pad + 2));
+            /* a network camera's name too wide for the room takes a font up to 20 % smaller (fit_label's rule), then ends with dots on
+             * its one line */
+            const int px_floor = net_chip ? std::max(10, geo_.cam_chip_px * 8 / 10) : geo_.cam_chip_px;
+            int px = geo_.cam_chip_px;
+            lv_point_t sz{0, 0};
+            for (;; --px) {
+                lv_text_get_size(&sz, cam_label_.c_str(), cp0_ui_font_px(px), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+                if (px <= px_floor || sz.x + glyph + 2 * pad + 2 <= room) break;
+            }
+            const lv_font_t *font = cp0_ui_font_px(px);
+            const int w = std::max(std::min(room, 2 * pad + 8 + glyph), std::min(room, sz.x + glyph + 2 * pad + 2));
             cam_w_ = w;
             lv_obj_set_size(cam_, w, geo_.cam_chip.h);
             lv_obj_set_pos(cam_, geo_.cam_chip.x + geo_.cam_chip.w - w, geo_.cam_chip.y);
-            lv_obj_set_width(cam_text_, std::max(8, w - 2 * pad - glyph));
+            lv_obj_set_style_text_font(cam_text_, font, 0);
+            lv_obj_set_size(cam_text_, std::max(8, w - 2 * pad - glyph), net_chip ? lv_font_get_line_height(font) : LV_SIZE_CONTENT);
             lv_label_set_text(cam_text_, cam_label_.c_str());
             if (net_chip) { /* the glyph and the name in a row, centred as the name alone is */
                 lv_obj_set_flex_flow(cam_, LV_FLEX_FLOW_ROW);

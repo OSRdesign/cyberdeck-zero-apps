@@ -30,12 +30,14 @@ expect text "Token"
 expect text "Connect"
 expect text "Cancel"
 expect text "No token yet? Leave it empty and pair with the BOOT button."
+expect whole "No token yet? Leave it empty and pair with the BOOT button."
 type 192.168.1.50
 wait 300
 key enter
 wait 300
 shot 02-address-typed
 expect text "192.168.1.50"
+expect whole "No token yet? Leave it empty and pair with the BOOT button."
 key enter
 wait 1200
 shot 03-pairing

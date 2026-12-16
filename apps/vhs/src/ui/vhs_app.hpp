@@ -93,6 +93,7 @@ private:
     void net_add_refresh(bool fresh);
     void net_add_act(const std::string &id);
     void ask_net_address(const std::string &address);
+    lv_obj_t *build_net_address(const std::string &address, int label_w); /* the dialog and its fields; returns the note */
     void net_address_connect();
     void ask_net_name();
     void net_name_save();

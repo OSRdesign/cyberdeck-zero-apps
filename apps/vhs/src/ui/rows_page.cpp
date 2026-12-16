@@ -251,20 +251,29 @@ void RowsPage::build()
         const int bars_h = std::max(8, line_h(value_px_) * 70 / 100);
         const int bars_space = f.bars >= 0 && (f.kind == PageRow::Radio || f.kind == PageRow::Item) ? wifi_bars_w(bars_h) + std::max(4, geo_.gap * 6 / 10) : 0;
         const int radio_end = list_w - pad - open_slot - (f.kind == PageRow::Radio ? bars_space : 0); /* where the value ends */
+        bool radio_vdrop = false;
         if (f.kind == PageRow::Radio) {
             radio_rx = radio_end - (open_slot || bars_space ? geo_.gap : 0);
             if (!f.value.empty()) {
                 radio_vw = text_w(f.value, geo_.txt.badge_px());
-                if (f.open) { /* 0.9.0: a network camera's state ("Camera network") gives way to its name (half the room, and its longest
-                               * word whole): smaller, then cut */
-                    const int room = radio_end - geo_.gap - rx0;
+                auto longest_word = [&](int px) {
                     int word = 0;
                     for (std::size_t w0 = 0; w0 < f.label.size();) {
                         std::size_t w1 = f.label.find(' ', w0);
                         if (w1 == std::string::npos) w1 = f.label.size();
-                        word = std::max(word, text_w(f.label.substr(w0, w1 - w0), geo_.txt.text_px));
+                        word = std::max(word, text_w(f.label.substr(w0, w1 - w0), px));
                         w0 = w1 + 1;
                     }
+                    return word;
+                };
+                /* V8 design QA: any radio row whose name has a word that would not fit beside the value even at the label floor (it
+                 * would break inside the word and run out of the row: "Garden cam microphone" beside "16 kHz - Wi-Fi" at 480x480 and
+                 * 320x480) lets the value give way as a network camera's state does */
+                const bool word_over = !f.open && longest_word(geo_.txt.label_floor()) + 2 > radio_end - radio_vw - 2 - geo_.gap - rx0;
+                if (f.open || word_over) { /* 0.9.0: a network camera's state ("Camera network") gives way to its name (half the room, and
+                                            * its longest word whole): smaller, then cut */
+                    const int room = radio_end - geo_.gap - rx0;
+                    const int word = longest_word(geo_.txt.text_px);
                     const int cap = std::max(8, room - std::max(room / 2, std::min(word + 4, room - 24)));
                     if (radio_vw + 2 > cap) {
                         radio_vpx = fit_text_px(f.value, geo_.txt.badge_px(), geo_.txt.detail_floor(), cap);
@@ -272,7 +281,10 @@ void RowsPage::build()
                         radio_vcut = text_w(f.value, radio_vpx) + 2 > cap;
                     }
                 }
-                radio_rx = radio_end - radio_vw - 2 - geo_.gap;
+                /* V8 design QA: a state that would be cut beside the Wi-Fi bars ("Wi..." at 320x480) is left out: the bars say it */
+                radio_vdrop = radio_vcut && bars_space > 0;
+                if (radio_vdrop) radio_vw = 0;
+                radio_rx = radio_vdrop ? radio_end - geo_.gap : radio_end - radio_vw - 2 - geo_.gap;
             }
             radio_avail = std::max(8, radio_rx - rx0);
             radio_mark_w = f.is_default ? text_w("Default", geo_.txt.badge_px()) + 2 * geo_.mark_pad + 2 * geo_.mark_border : 0;
@@ -435,7 +447,7 @@ void RowsPage::build()
             const int detail_h = two ? std::max(geo_.detail_line, df.lines * line_h(df.px)) : (mark_below ? geo_.detail_line : 0);
             const int lines = name_h + detail_h + mark_extra;
             const int vpad = std::max(0, (r.h - lines) / 2);
-            if (!f.value.empty()) { /* the trailing text ("16 kHz"), bold grey in the canvas */
+            if (!f.value.empty() && !radio_vdrop) { /* the trailing text ("16 kHz"), bold grey in the canvas */
                 lv_obj_t *v = label(r.row, radio_vpx, col::kMuted);
                 lv_label_set_text(v, f.value.c_str());
                 lv_obj_set_size(v, radio_vw + 2, line_h(radio_vpx));

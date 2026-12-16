@@ -13,11 +13,12 @@
  * Add camera (title "Add camera"): FOUND ON THIS NETWORK, each camera with "XIAO ESP32S3" and its New or Saved tag (a tap pairs it),
  * then "Enter an address"; the note "Searching... - USB set-up: see the camera help". When a search found none: "No network camera
  * found." with its line, "Search again", "Enter an address". Enter an address is the toolkit's dialog with Address and Token (the
- * token hidden) and the note "No token yet? Leave it empty and pair with the BOOT button."; Connect pairs (the keyboard first; the
+ * token hidden) and the note "No token yet? Leave it empty and pair with the BOOT button." (the labels beside the fields where the
+ * note would not show whole under labels above them: 640x480, 480x480); Connect pairs (the keyboard first; the
  * on-screen keyboard only when none is connected: the toolkit's policy).
  *
- * Pairing (title "Pair <name>"): NetPairPage. Paired: the dialog "Paired." with the Name field and Save; then back to the Camera page
- * (or to the capture page when "Pair again" started it there).
+ * Pairing (title "Pairing", fixed; the page's text names the camera): NetPairPage. Paired: the dialog "Paired." with the Name field
+ * and Save; then back to the Camera page (or to the capture page when "Pair again" started it there).
  *
  * The camera's page (title its name): CAMERA (Name with a chevron: the rename field; Address; Mode; Signal with the bars; Speed;
  * Temperature: each only when known), PICTURE (Picture quality, Frame rate: their pick lists), "Forget this camera" in red with its
@@ -26,6 +27,8 @@
 #include "vhs_app.hpp"
 
 #include "app.hpp"
+#include "cp0_font_service.hpp"
+#include "cp0_ui_metrics_lvgl.h"
 #include "input_keys.h"
 
 #include <algorithm>
@@ -266,6 +269,36 @@ void VhsApp::close_net_dlg()
 void VhsApp::ask_net_address(const std::string &address)
 {
     if (dlg_ || text_dlg_ || net_dlg_) return;
+    /* the labels above the fields where the note shows whole under them; else (V8 design QA: 640x480, 480x480, where the toolkit's
+     * dialog is at its full height and its body would cut the note) the labels beside the fields, as on the SSH form: one column as
+     * wide as the wider label at the BODY size and a gap */
+    lv_obj_t *note = build_net_address(address, 0);
+    lv_obj_update_layout(net_dlg_->body());
+    if (note && lv_obj_get_y(note) + lv_obj_get_height(note) > net_dlg_->geometry().body_h) {
+        int label_w = 0;
+        if (const lv_font_t *font = cp0_fonts().get("Montserrat-Medium.ttf", static_cast<uint16_t>(cp0_ui_metrics_get()->text_px[CP0_TEXT_BODY])))
+            for (const char *l : {"Address", "Token"}) {
+                lv_point_t size{0, 0};
+                lv_text_get_size(&size, l, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+                label_w = std::max(label_w, static_cast<int>(size.x) + net_dlg_->field_layout().gap);
+            }
+        /* nothing of it was shown or focused yet: the fields go first (their objects are in the dialog's body), then the dialog */
+        net_f2_.reset();
+        net_f1_.reset();
+        net_dlg_.reset();
+        build_net_address(address, label_w);
+    }
+    if (lv_group_t *g = cdk::input_group()) {
+        lv_group_add_obj(g, net_f1_->focus_object());
+        lv_group_add_obj(g, net_f2_->focus_object());
+        lv_group_focus_obj(net_f1_->focus_object());
+    }
+    net_f1_->begin_edit();
+    net_add_->show(false); /* nothing of the page under the toolkit's keyboard */
+}
+
+lv_obj_t *VhsApp::build_net_address(const std::string &address, int label_w)
+{
     cp0::ui::DialogSpec spec;
     spec.title = "Enter an address";
     spec.page = page_.get();
@@ -279,6 +312,7 @@ void VhsApp::ask_net_address(const std::string &address)
     a.text = address;
     a.placeholder = "192.168.1.50";
     a.max_bytes = 64;
+    a.label_w = label_w;
     cp0::ui::TextFieldEvents ae;
     ae.submit = [this](const std::string &) { /* Enter: on to the token */
         if (net_f1_ && net_f1_->editing()) net_f1_->end_edit();
@@ -295,20 +329,15 @@ void VhsApp::ask_net_address(const std::string &address)
     t.type = cp0::ui::TextType::Password;
     t.max_bytes = 64;
     t.clipboard_keys = true;
+    t.label_w = label_w;
     cp0::ui::TextFieldEvents te;
     te.submit = [this](const std::string &) { later([this] { net_address_connect(); }); };
     te.escape = ae.escape;
     te.back = ae.escape;
     net_f2_ = std::make_unique<cp0::ui::TextField>(net_dlg_->body(), net_dlg_->field_layout(), t, te);
-    net_dlg_->add_text(kAddressNote);
+    lv_obj_t *note = net_dlg_->add_text(kAddressNote);
     net_dlg_->relayout();
-    if (lv_group_t *g = cdk::input_group()) {
-        lv_group_add_obj(g, net_f1_->focus_object());
-        lv_group_add_obj(g, net_f2_->focus_object());
-        lv_group_focus_obj(net_f1_->focus_object());
-    }
-    net_f1_->begin_edit();
-    net_add_->show(false); /* nothing of the page under the toolkit's keyboard */
+    return note;
 }
 
 void VhsApp::net_address_connect()
@@ -397,7 +426,7 @@ void VhsApp::net_pair_update()
     if (view_ != View::NetPair) return;
     const net::NetPairView v = ctl_->net_pair();
     net_pair_->set(v.state, net_pair_text(v), v.remaining_s);
-    if (!net_dlg_) page_->set_title({"Pair " + (v.name.empty() ? v.address : v.name)});
+    if (!net_dlg_) page_->set_title({"Pairing"}); /* fixed and short, never cut: the text names the camera */
     if (v.state == net::PairState::Paired && !net_paired_asked_ && !v.key.empty()) {
         net_paired_asked_ = true;
         std::fprintf(stderr, "[vhs] network camera: paired %s (%s)\n", v.key.c_str(), v.known ? "saved before" : "new");
