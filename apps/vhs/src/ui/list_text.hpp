@@ -58,11 +58,18 @@ inline WrapFit fit_wrap(const std::string &text, int px, int floor_px, int room)
     const int lo = std::min(px, floor_px);
     auto width = [](const std::string &s, int p) { return text_width_px(s, p); };
     auto lines_at = [&](int p) { return wrap_at_spaces(width, text, p, std::max(8, room - 2)); };
+    /* 0.9.1: two lines hold it only when each fits (a word wider than the room has a line of its own in wrap_at_spaces, and LVGL
+     * then lost its last letters: "microphon" beside "16 kHz - link" at 320x480) */
+    auto all_fit = [&](const std::vector<std::string> &l, int p) {
+        for (const std::string &s : l)
+            if (width(s, p) + 2 > room) return false;
+        return true;
+    };
     f.px = lo;
     f.lines = 2;
     for (int p = px; p >= lo; --p) {
         const std::vector<std::string> l = lines_at(p);
-        if (l.size() <= 2) {
+        if (l.size() <= 2 && all_fit(l, p)) {
             f.px = p;
             f.lines = std::max(2, static_cast<int>(l.size()));
             f.wrapped = join_lines(l);

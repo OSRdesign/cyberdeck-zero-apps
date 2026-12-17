@@ -671,7 +671,7 @@ read the token from a file or `VHSNETCAM_TOKEN` and never print it.
   | `netcam-rec-hold` | Waiting for, back, away too long | `nethold`, `netback`, `netaway` |
   | `netcam-sound-input`, `netcam-format` | the camera's microphone and its note; the camera's own sizes and their rate notes | `VHS_FAKE_NETCAM`; `VHS_FAKE netcam` (the network camera's list) |
   | `netcam-cjk` | a camera named in Chinese (the built-in font draws boxes; the layout is checked) | `VHS_FAKE_NET` |
-  | `netcam-chip-ap`, `netcam-sound-input-ap`, `netcam-format-ap` | 0.9.1: the camera on its own network: the chip without bars, "16 kHz - direct", "over the camera network" and the note "depend on the camera network." | `VHS_FAKE_NET "Porch cam:ap"` |
+  | `netcam-chip-ap`, `netcam-sound-input-ap`, `netcam-format-ap` | 0.9.1: the camera on its own network: the chip without bars, "16 kHz - link", "over the camera network" and the note "depend on the camera network." | `VHS_FAKE_NET "Porch cam:ap"` |
 
   84 files: 21 scenes in four size classes, 462 shots. `camera-two`, `-small` and `-square` take the other camera with one tap now
   (the Camera page is a list of radio rows; the old choice page took a second tap).

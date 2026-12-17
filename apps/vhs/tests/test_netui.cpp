@@ -651,7 +651,7 @@ void scene_controller()
         CHECK(!has(toasts, "Weak Wi-Fi: Porch cam is dropping frames."));
         /* its microphone's row says the camera network; the Format note too */
         const std::vector<SoundChoice> rows = ctl.sound_choices();
-        CHECK(!rows.empty() && rows[0].trail == "16 kHz - direct");
+        CHECK(!rows.empty() && rows[0].trail == "16 kHz - link");
         std::string name;
         NetInfo info;
         CHECK(ctl.net_format_info(name, info));

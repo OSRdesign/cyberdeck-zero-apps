@@ -8,7 +8,7 @@ Version history, newest first. [Back to the README](../README.md).
   the toast now speaks of that switch only. A fix in the sound queue found by the new tests (the network camera's queue read a dropped
   chunk after freeing it when it overflowed). **The camera's own network** (its `/info` says `active_mode` "ap"): the chip shows the
   camera's name without bars, the Weak Wi-Fi toast never comes and the journal says "frames skipped (N): camera network" (it said "(N,
-  0 dBm): weak Wi-Fi"), Sound input says "16 kHz - direct", the Format rows "About N fps over the camera network" and its note "...
+  0 dBm): weak Wi-Fi"), Sound input says "16 kHz - link", the Format rows "About N fps over the camera network" and its note "...
   depend on the camera network.". **Guide:** "Without a router" says how to reconnect when the deck stays "connected" without traffic
   after a camera restart (`nmcli con up vhs-cam`), and that a camera in a warm room reaches 65 C and halves its frame rate by design.
   Decisions: docs/decisions.md "Network camera after the routerless board test".

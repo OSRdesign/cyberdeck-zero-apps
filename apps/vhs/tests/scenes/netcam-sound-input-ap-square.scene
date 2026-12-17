@@ -1,6 +1,6 @@
 # VHS 0.9.1 (the routerless board test, 2026-12-17): the camera on its own network (its /info active_mode "ap", rssi 0).
 # Fake data only: the saved camera and its link are answered in memory (core/net/scene_net.hpp), no socket.
-title VHS 0.9.1 network camera on the square panels (6.68 px/mm): Sound input with a network camera on its own network: its microphone (16 kHz - direct) and the note
+title VHS 0.9.1 network camera on the square panels (6.68 px/mm): Sound input with a network camera on its own network: its microphone (16 kHz - link) and the note
 sizes 720x720 640x640 480x480
 ppmm 668
 env VHS_FAKE 1
@@ -29,6 +29,6 @@ wait 1000
 shot 01-sound-input
 expect esc
 expect text "Porch cam microphone"
-expect text "16 kHz - direct"
+expect text "16 kHz - link"
 expect text "The camera sends its sound with the picture, so they stay in step."
 expect text "Sound is mono, 16 kHz: fine for speech and room sound."

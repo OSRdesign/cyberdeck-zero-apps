@@ -529,7 +529,7 @@ others) on the same pages as a USB camera's; a change goes to the camera and is 
 ### Sound
 
 With a network camera in use, **Settings > Sound input** has its microphone as the first row ("<name> microphone", "16 kHz - Wi-Fi",
-or "16 kHz - direct" when the camera runs its own network; mono): "The
+or "16 kHz - link" when the camera runs its own network; mono): "The
 camera sends its sound with the picture, so they stay in step.". The Microphone page (meter, Soft gain, Low cut, Limiter, Mic mute)
 works with it (VHS asks the camera for its sound alone while the page shows). You can also record the network camera's picture with another sound input (a USB sound
 card, a headset).
@@ -630,7 +630,7 @@ nmcli con up vhs-cam
 (the profile's name from step 4), or switch the Wi-Fi stick off and on (unplug it and plug it in again).
 
 On the camera's own network the camera has no Wi-Fi signal to report: its chip shows its name without bars, Sound input says
-"16 kHz - direct", the Format page "over the camera network" and "depend on the camera network", and the Weak Wi-Fi toast never comes (0.9.1).
+"16 kHz - link", the Format page "over the camera network" and "depend on the camera network", and the Weak Wi-Fi toast never comes (0.9.1).
 
 ## Format (Settings > Format, 0.2.0)
 
