@@ -1,0 +1,38 @@
+# VHS 0.9.0 (report 066, task V8): the network camera, the owner's mockups (2026-12-15). Fake data only: the
+# saved cameras, the search, the pairing and the link are answered in memory (core/net/scene_net.hpp), no socket.
+title VHS 0.9.0 network camera at 480x320 (the deck, 6.3 px/mm): Enter an address: an incomplete address (192.168.68) is said in the dialog, Connect starts no pairing (0.9.0 board test)
+sizes 480x320
+ppmm 630
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_MDNS none
+env VHS_FAKE_PAIR wait
+
+# a keyboard is connected: no on-screen keyboard (the keyboard rule)
+keyboards 1
+wait 2500
+tap "Settings"
+wait 800
+tap "Camera"
+wait 1500
+tap "Add network camera"
+wait 1500
+tap "Enter an address"
+wait 600
+# the board test: an incomplete address is said in the dialog, no pairing starts
+type 192.168.68
+wait 300
+key enter
+wait 300
+key enter
+wait 1200
+shot 01-address-bad
+expect text "192.168.68"
+expect text "Check the address."
+expect whole "Check the address."
+expect text "Connect"
+expect notext "Hold the BOOT button on"

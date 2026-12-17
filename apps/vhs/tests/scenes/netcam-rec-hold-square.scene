@@ -1,0 +1,31 @@
+# VHS 0.9.0 (report 066, task V8): the network camera, the owner's mockups (2026-12-15). Fake data only: the
+# saved cameras, the search, the pairing and the link are answered in memory (core/net/scene_net.hpp), no socket.
+title VHS 0.9.0 network camera on the square panels (6.68 px/mm): recording while the network camera is away: the amber tag Waiting for, back, away too long (the scene saved)
+sizes 720x720 640x640 480x480
+ppmm 668
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET sound_input=none,format=mjpeg:1280x720
+env VHS_FAKE_NET "Garden cam:wifi:-52"
+env VHS_FAKE_NETCAM "Garden cam"
+env VHS_FAKE_SCRIPT nethold@6000,netback@9500,nethold@14000,netaway@15000
+
+wait 2500
+key tab
+wait 900
+key r
+wait 4500
+shot 01-away
+expect textpart "Waiting for"
+expect textpart "REC "
+expect text "Recording. The scene keeps going; the gap is silent."
+wait 2000
+shot 02-back
+expect text "Garden cam is back."
+wait 6300
+shot 03-away-too-long
+expect text "Garden cam was away for 10 seconds. The scene is saved."
+expect notext "Camera unplugged."

@@ -31,7 +31,8 @@ namespace vhs {
 namespace ui {
 
 struct PageRow {
-    enum Kind { Section, Item, Radio, Switch, Stepper };
+    /* 0.9.0 (066 V8): Note, a centred line and a grey one under it (the Add camera page's "No network camera found."): not actable */
+    enum Kind { Section, Item, Radio, Switch, Stepper, Note };
     enum Mark { Chevron, Dot, None };
     Kind kind = Item;
     std::string id;       /* the app's own key, given back to act() */
@@ -43,6 +44,15 @@ struct PageRow {
     bool is_default = false; /* Radio: the gold "Default" mark after the name */
     bool on = false;      /* Switch */
     bool dimmed = false;  /* 45 %: it takes the highlight and does nothing */
+    /* 0.9.0 (066 V8, the owner's mockups): the network camera's rows */
+    bool open = false;    /* Radio: a chevron at the right edge with a touch area of its own: it (and open_selected()) calls
+                             act(id + "#open"); the row itself picks. A dimmed row's chevron still opens. */
+    int bars = -1;        /* Radio: the Wi-Fi bars glyph after the value; Item: before it (the Signal row). 0-4 lit, -1 none */
+    bool bars_hi = false; /* the lit bars white (the Signal row) */
+    std::string lead;     /* Item: a glyph in the radio column before the label ("+": Add network camera) */
+    std::string tag;      /* Item: a pill after the value ("New", "Saved") */
+    bool tag_new = false; /* the green New pill (else the grey Saved one) */
+    bool danger = false;  /* Item: the label in red ("Forget this camera") */
 };
 
 class RowsPage {
@@ -74,6 +84,8 @@ public:
     void select_id(const std::string &id);
     void move(int delta);
     bool act_selected();
+    /* 0.9.0: the selected row's chevron (PageRow::open): act(id + "#open"); false when it has none */
+    bool open_selected();
     /* The block the app fills (the meter): the area at the top of the list, in screen coordinates. */
     Rect header_rect() const { return header_; }
     lv_obj_t *root() const { return root_; }
@@ -97,6 +109,9 @@ private:
     static void async_cb(void *p);
     static void step_cb(lv_event_t *e);
     static void step_async_cb(void *p);
+    static void open_cb(lv_event_t *e); /* 0.9.0: a Radio row's chevron */
+    static void open_async_cb(void *p);
+    std::string pending_open_;          /* the chevron's id, acted on the next cycle */
 
     lv_obj_t *root_ = nullptr, *panel_ = nullptr, *list_ = nullptr, *footer_rule_ = nullptr;
     std::vector<lv_obj_t *> footer_;  /* one label per line of the note */

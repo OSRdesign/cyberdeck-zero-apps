@@ -54,6 +54,7 @@
 #include "merge_page.hpp"
 #include "meter_view.hpp"
 #include "rows_page.hpp"
+#include "net_pair_page.hpp"
 
 #include "cp0_ui_roller.h"
 #include "cp0_ui_widgets.hpp"
@@ -78,7 +79,42 @@ public:
 
 private:
     enum class View { Capture, Scenes, Review, Playback, Settings, Format, Controls, ControlEdit, PowerPick, SoundPick, Mic, Convert, Queue,
-                      TlSetup, TlPick, Edit, Merge };
+                      TlSetup, TlPick, Edit, Merge, CamPick, NetAdd, NetPair, NetCam, NetCamPick };
+    /* 0.9.0 (report 066, task V8): the Camera pick list and the network camera's pages, the owner's mockups (vhs_app_net.cpp):
+     * Settings > Camera (CamPick) > Add network camera (NetAdd) > the pairing page (NetPair) with its dialogs (Enter an address,
+     * Paired: the name); a camera's chevron > its page (NetCam) > Picture quality / Frame rate (NetCamPick), Forget's question */
+    bool net_view() const;
+    void open_cam_pick();
+    void close_cam_pick();
+    void capture_cam_pick(); /* a lone network camera's chip: the Camera pick list, back to the Capture page (owner 2026-12-17) */
+    std::vector<PageRow> cam_pick_rows() const;
+    void cam_pick_act(const std::string &id);
+    void open_net_add();
+    void close_net_add();
+    void net_add_refresh(bool fresh);
+    void net_add_act(const std::string &id);
+    void ask_net_address(const std::string &address);
+    lv_obj_t *build_net_address(const std::string &address, int label_w); /* the dialog and its fields; returns the note */
+    void net_address_connect();
+    void net_address_edited(); /* 0.9.0: a field of Enter an address changed: its message goes */
+    void ask_net_name();
+    void net_name_save();
+    void close_net_dlg();
+    void open_net_pair(View back);
+    void close_net_pair(bool paired);
+    void net_pair_update();
+    void open_net_cam(const std::string &key);
+    void close_net_cam();
+    std::vector<PageRow> net_cam_rows() const;
+    void net_cam_act(const std::string &id);
+    void open_net_cam_pick(bool quality);
+    void close_net_cam_pick();
+    void net_cam_pick_act(const std::string &id);
+    void ask_net_forget();
+    void net_status(const Snapshot &s);
+    void net_key(std::uint32_t code);
+    void net_back();
+    void capture_pair_again();
     /* 0.8.0 (E10): merge mode on the Scenes list and its dialogs (vhs_app_merge.cpp) */
     void open_merge(const std::string &name);   /* from Scenes: M, the sheet's Merge */
     void merge_update(const Snapshot &s);
@@ -179,7 +215,7 @@ private:
     std::vector<SettingsItem> settings_rows();
     void settings_activate(const std::string &id);
     void ask_text(const std::string &title, const std::string &label, const std::string &text,
-                  std::function<void(const std::string &)> done);
+                  std::function<void(const std::string &)> done, std::size_t max_bytes = 24);
     void open_playback(const std::string &name);
     void close_playback();
     void enter_fullscreen();
@@ -236,6 +272,22 @@ private:
     std::unique_ptr<FormatPage> format_;
     std::unique_ptr<RowsPage> controls_, power_, sound_, mic_;
     std::unique_ptr<RowsPage> tl_setup_, tl_pick_;  /* 0.6.0 */
+    /* 0.9.0 (066 V8) */
+    std::unique_ptr<RowsPage> cam_pick_, net_add_, net_cam_, net_cam_pick_;
+    std::unique_ptr<NetPairPage> net_pair_;
+    std::unique_ptr<cp0::ui::Dialog> net_dlg_;              /* Enter an address, or Paired (the name) */
+    std::unique_ptr<cp0::ui::TextField> net_f1_, net_f2_;   /* Address and Token, or Name */
+    bool net_dlg_name_ = false;                             /* the dialog is the Paired one */
+    bool net_dlg_msg_ = false;                              /* 0.9.0: Enter an address shows a message (an edit clears it) */
+    std::string net_cam_key_;                               /* the camera page's camera */
+    bool net_pick_quality_ = true;                          /* NetCamPick: Picture quality (else Frame rate) */
+    View net_pair_back_ = View::NetAdd;                     /* where the pairing page goes back to */
+    std::string net_paired_key_;                            /* the camera the Paired dialog names */
+    bool net_paired_asked_ = false;
+    std::string net_add_footer_;
+    std::string cap_net_key_;                               /* the capture page's network camera (Pair again) */
+    CamChip cap_chip_ = CamChip::Hidden;                    /* the capture page's camera chip: what a tap does (0.9.0) */
+    bool cam_pick_from_chip_ = false;                       /* the Camera pick list goes back to the Capture page (a lone network camera's chip) */
     TlPickKind tl_pick_kind_ = TlPickKind::Interval;
     bool tl_from_settings_ = false;               /* the set-up page goes back to Settings (else to the Capture page) */
     std::unique_ptr<BehindDialog> tl_saved_;      /* "Time-lapse saved": OK / Play (board F) */

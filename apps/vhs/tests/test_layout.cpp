@@ -108,6 +108,9 @@ void common(const CaptureLayout &l, int w, int h, int target, bool expect_target
     CHECK(l.nc_scenes.h >= target);
     CHECK(l.nc_scenes.y >= l.nc_text.bottom());
     CHECK(l.nch_scenes.y >= l.nc_hint.bottom());
+    /* 0.9.0: Settings shows on the NoCamera page: nothing of the page under it */
+    for (const Rect &r : {l.nc_title, l.nc_text, l.nc_scenes, l.nch_title, l.nch_text, l.nc_hint, l.nch_scenes})
+        CHECK(!overlap(r, l.settings));
 }
 
 void canvas_sizes()
@@ -204,6 +207,9 @@ void common_square(const CaptureLayout &l, int w, int h, int target)
     CHECK(l.nc_scenes.h >= target && l.nch_scenes.h >= target);
     CHECK(l.nc_scenes.y >= l.nc_text.bottom());
     CHECK(l.nch_scenes.y >= l.nc_hint.bottom());
+    /* 0.9.0: Settings shows on the NoCamera page: nothing of the page under it */
+    for (const Rect &r : {l.nc_title, l.nc_text, l.nc_scenes, l.nch_title, l.nch_text, l.nc_hint, l.nch_scenes})
+        CHECK(!overlap(r, l.settings));
 }
 
 void square_pages(int w, int h, int body_y, int target, int row, int list_row)

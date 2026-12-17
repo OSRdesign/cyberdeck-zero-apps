@@ -21,6 +21,7 @@
 #include "lvgl/lvgl.h"
 
 #include <functional>
+#include <string>
 #include <vector>
 
 namespace vhs {
@@ -44,6 +45,9 @@ public:
     void move(int delta);
     /* The selected row taken: true when it was selectable (choose() ran). */
     bool choose_selected();
+    /* 0.9.0 (066 V8, mockup screen 9): a network camera's page: the section head over the rows ("FORMAT (GARDEN CAM)", drawn upper
+     * case) and the note lines under them. Empty: the page as before. Set before set_rows(). */
+    void set_head(const std::string &head, const std::vector<std::string> &footer);
 
 private:
     struct RowW {
@@ -56,6 +60,9 @@ private:
     static void row_cb(lv_event_t *e);
 
     lv_obj_t *root_ = nullptr, *panel_ = nullptr, *list_ = nullptr;
+    lv_obj_t *head_ = nullptr, *footer_rule_ = nullptr; /* 0.9.0 */
+    std::vector<lv_obj_t *> footer_;
+    int view_h_ = 0;
     FormatLayout geo_;
     std::function<void(int)> choose_;
     std::vector<FormatRow> rows_;

@@ -1,0 +1,43 @@
+# VHS 0.9.0: the owner's ruling of 2026-12-17 ("chip always shown for a lone network camera"). Fake data only: the
+# saved camera and its link are answered in memory (core/net/scene_net.hpp), no socket. No USB camera: the network camera is
+# the only one (a lone USB camera keeps no chip: camera-*, main-* scenes).
+title VHS 0.9.0 network camera at 320x480 (the narrow portrait panel, 6.67 px/mm): a lone network camera keeps the camera chip (the Wi-Fi bars and its name); a tap opens the Camera pick list (the camera, Add network camera last); Esc goes back to the live view
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_NET "Garden cam:wifi:-52"
+env VHS_FAKE_NETCAM "Garden cam"
+
+wait 3000
+shot 01-lone-chip
+expect esc
+# the chip: its name whole (never under the stats chip at the top left), TARGET high
+expect text "Garden cam"
+expect whole "Garden cam"
+expect key "Garden cam" target
+expect textpart "MJPEG"
+# one camera: C changes nothing, so no hint for it
+expect notextpart "C changes the camera"
+expect notextpart "- C camera"
+tap "Garden cam"
+wait 1500
+shot 02-pick-list
+expect noquit
+expect text "CAMERA"
+expect text "Garden cam"
+expect text "Wi-Fi"
+expect text "Add network camera"
+expect textpart "The marked row is in use."
+key esc
+wait 3000
+shot 03-back-live
+expect noquit
+expect notext "CAMERA"
+expect notext "Add network camera"
+expect text "Garden cam"
+expect textpart "MJPEG"

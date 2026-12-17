@@ -1,0 +1,66 @@
+# VHS 0.9.0 (report 066, task V8): the network camera, the owner's mockups (2026-12-15). Fake data only: the
+# saved cameras, the search, the pairing and the link are answered in memory (core/net/scene_net.hpp), no socket.
+title VHS 0.9.0 network camera on the square panels (6.68 px/mm): the network camera's page: Name, Address, Mode, Signal, Speed, Temperature, Picture quality, Frame rate, Forget this camera
+sizes 720x720 640x640 480x480
+ppmm 668
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_NET "Garden cam:wifi:-60,Porch cam:ap,Workshop cam:off"
+env VHS_FAKE_NETCAM "Garden cam"
+
+wait 3500
+tap "Settings"
+wait 800
+tap "Camera"
+wait 1500
+# Right on the marked row (the camera in use) opens its page, as its chevron does
+key right
+wait 1200
+shot 01-page
+expect esc
+expect text "Garden cam"
+expect text "CAMERA"
+expect text "Name"
+expect text "Address"
+expect text "192.168.1.50"
+expect text "Mode"
+expect text "Home Wi-Fi"
+expect text "Signal"
+expect text "Good"
+# down to Temperature (Speed above it: both in view wherever the list scrolls)
+key down
+key down
+key down
+key down
+key down
+wait 300
+expect text "Speed"
+expect textpart "fps - "
+expect textpart "Mbit/s"
+expect text "Temperature"
+expect text "55 °C"
+key down
+key down
+key down
+wait 300
+shot 02-picture
+expect text "PICTURE"
+expect text "Picture quality"
+expect text "Frame rate"
+expect text "Forget this camera"
+key up
+wait 200
+key enter
+wait 800
+shot 03-frame-rate
+expect text "Fastest"
+expect text "15 fps"
+expect text "10 fps"
+expect text "5 fps"
+key esc
+wait 600
+expect text "Frame rate"

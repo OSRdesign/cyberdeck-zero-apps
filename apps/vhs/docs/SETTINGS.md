@@ -30,7 +30,7 @@ are kept when it writes the file again.
 | `output` | Playback output | Vinyl's output target: `""` Automatic, `bt:<MAC>`, `pulse:<sink>`, `alsa:<device>` | `""` |
 | `split_mib` | hidden | 64..4096 (board test B26) | `4096` |
 | `min_free_mb` | hidden | 100..100000: the disk floor (board test B30) | `500` |
-| `camera_id` | Camera (0.1.2) | the camera remembered, by its stable id: `vid:pid:serial`, else `vid:pid@usb-path`, for a node that is not USB `sys:<sysfs device path>`; written by Settings > Camera, by the quick switch (chip, C) and, for a lone camera, as it is plugged in. A remembered camera that is not plugged in is not overwritten while two or more cameras are present (the first one is used and a toast says so) | none |
+| `camera_id` | Camera (0.1.2) | the camera remembered, by its stable id: `vid:pid:serial`, else `vid:pid@usb-path`, for a node that is not USB `sys:<sysfs device path>`, for a network camera (0.9.0) `net:<camera id>`; written by Settings > Camera, by the quick switch (chip, C) and, for a lone camera, as it is plugged in. A remembered camera that is not plugged in is not overwritten while two or more cameras are present (the first one is used and a toast says so) | none |
 | `camera_name` | hidden | the remembered camera's name, for the "not plugged in" toast | none |
 | `camera_sizes` | hidden | per camera id: `{"<id>": {"photo": "WxH", "video": "WxH"}}`, at most 16 (the oldest goes first). `photo_size` and `video_size` above are the sizes of the camera in use; a file of 0.1.1 (the one pair, no `camera_sizes`) keeps working: the pair belongs to the camera in use until a second camera is chosen, then it is stored for the camera that is left. A camera with no entry takes its best mode | none |
 | `sound_input` | Sound input (0.1.2; the chooser page in 0.4.0) | `""` the Default (the camera's own microphone, else the first capture card, else none), `none` for No sound, `bt:AA:BB:CC:DD:EE:FF` for a Bluetooth headset (0.4.0: by its address), else Cassette's card descriptor `name|usb by-id|vid:pid` (the card's number is never stored; `0000:0000` is left out). A stored card or headset that is not there falls back to the Default with the toast "Sound input X is not here: using Default." | `""` |
@@ -41,7 +41,8 @@ are kept when it writes the file again.
 | `mic_levels` | Microphone > Input level | `{"<card key>": 80}`: the percent (0..100; a press moves 5 % or one step of the card, whichever is more) of that card's own capture control, written only for a card whose level you changed (at most 16), and written to the card again when it opens; a card never touched keeps the level it has. A headset has none | none |
 
 Settings rows (0.1.2): **Camera** first, **Sound input** before Playback output. Camera opens a pick list (a tap selects, a second
-tap chooses), scanned when Settings opens (the camera is released then). 0.4.0 adds **Camera controls** under Camera (only on a camera
+tap chooses), scanned when Settings opens (the camera is released then); 0.9.0: a page of its own with the network cameras and Add
+network camera, where one tap uses a camera. 0.4.0 adds **Camera controls** under Camera (only on a camera
 that has a control; Default or Changed), and **Microphone** under Sound input (Default or Changed); **Sound input** is a page of its
 own (the Format page's look: one tap picks a row and goes back).
 
@@ -77,6 +78,48 @@ The key of the camera: `vendor:product:serial`; a camera without a serial is key
 its keys; an entry found under another key is moved to the first one at the next save (the migration of an entry written before the
 camera showed its serial). An entry without `version` is read as version 1. Delete the file (or one entry) to forget the changes:
 **Reset** on the Controls page does the same for the camera in use.
+
+## `~/.config/vhs/network-cameras.json` (0.9.0)
+
+The paired network cameras, next to `settings.json` (`$XDG_CONFIG_HOME/vhs/` when set; `VHS_NET_CAMERAS` names another file, tests).
+**The token of each camera is kept here and nowhere else**: never in `settings.json`, never in a log line (the unit tests grep the
+captured stderr for it). Written atomically with mode **0600**, and only when something changed. Read tolerantly: a missing or damaged
+file means no cameras; an entry without an id or an address is left out of the list but kept in the file untouched; a bad value means
+that field's default; keys VHS does not know are kept, at the top and in an entry. At most 16 cameras.
+
+```json
+{ "version": 1,
+  "cameras": { "a1b2c3": { "name": "Garden cam", "host": "vhs-cam-b2c3", "address": "192.168.1.50", "port": 80,
+                           "ap_address": "10.44.0.1", "token": "<32 hex digits>", "model": "XIAO ESP32S3 Sense",
+                           "sensor": "OV3660", "fw": "0.1.0", "mode": "wifi", "added": 1765000000,
+                           "quality": "normal", "frame_rate": 0 } } }
+```
+
+| Key of an entry | Values |
+|---|---|
+| (the entry's key) | the camera's own id (from `/info`, `POST /pair`, the mDNS TXT `id`); VHS knows the camera as `net:<id>`, the key `camera_id`, `camera_sizes` and `cameras.json` use, so its sizes and controls follow the camera whatever its address |
+| `name` | the name given at pairing or on the camera's page (1 to 32 characters) |
+| `host`, `address`, `port` | the camera's mDNS host name, its last address (updated when mDNS finds it elsewhere), the HTTP port (80) |
+| `ap_address` | the address of the camera's own network (default 10.44.0.1), tried when the last address does not answer |
+| `token` | the pairing token (128 bits as 32 hex digits); sent only in the `Authorization` header |
+| `model`, `sensor`, `fw`, `mode` | facts from `/info`: the board, the sensor, the firmware version, `wifi` or `ap` (the row's state) |
+| `added` | the time of the pairing (seconds since 1970) |
+| `quality` | Picture quality: `high`, `normal`, `low` (absent: the camera's own value, else Normal) |
+| `frame_rate` | Frame rate: `0` Fastest, `15`, `10`, `5` (absent: Fastest) |
+
+Forget this camera removes the entry and its token; the camera's controls in `cameras.json` stay. Delete the file to forget every
+network camera (each must then be paired again).
+
+In `settings.json`, `camera_id` is `net:<id>` while a network camera is the remembered one; `camera_name` keeps its name for the "is
+not reachable: using ..." toast.
+
+**Permission:** `app.json` declares `"network": true` since 0.9.0 (with camera, microphone and additional hardware). VHS uses the
+network only for the network cameras: HTTP to the saved cameras on the local network and one-shot mDNS queries while Add camera is
+open. Nothing else.
+
+**Calibration hook (board test B138, not a setting):** the environment variable `VHS_NET_VIDEO_BIAS_US` (microseconds) moves every
+network-camera picture time earlier against the sound by that amount; the start-up line `[vhs] network cameras: picture times moved
+N us earlier (VHS_NET_VIDEO_BIAS_US)` confirms it. Unset: 0.
 
 ## `~/.config/vhs/output-levels`
 

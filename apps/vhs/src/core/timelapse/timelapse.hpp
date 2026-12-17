@@ -10,7 +10,8 @@
  *     (the next one due after it is); "Shot now" adds a picture without moving the schedule; a run with a duration ends after
  *     the last shot that fits it (10 min at 5 s = 120 frames), one with a count when that many pictures are saved;
  *   - the camera's sleep: from a 30 s interval the camera stops streaming after a picture when the next one is more than
- *     3 s away, and wakes 1.5 s before it is due (a streaming webcam draws about 1 W; plan 14.1);
+ *     3 s away, and wakes 1.5 s before it is due (a streaming webcam draws about 1 W; plan 14.1); 0.9.0: a network camera
+ *     wakes 4 s before (kTlWakeEarlyNetMs) and sleeps only when the shot is more than 5.5 s away;
  *   - the space: about 100 KB a frame until the run has measured its own; the movie is made by copying the pictures, so a
  *     run needs twice its pictures; a run with a stop refuses to start without that much above the disk floor, a run by
  *     hand warns under 100 MB;
@@ -76,10 +77,17 @@ struct TlSchedule {
     bool finished(std::int64_t run_ms) const;
 };
 
-/* After a picture: sleep when the interval sleeps and the next shot is far enough (in wall ms). */
-bool tl_should_sleep(int interval_s, std::int64_t wall_gap_ms);
-/* Asleep: wake when the next shot is this close (in wall ms). */
-bool tl_should_wake(std::int64_t wall_gap_ms);
+/* 0.9.0 (report 066 7.5, 7.6): a network camera's wake is a connection, its sensor's start and its warm-up: it wakes 4 s
+ * before a shot (to be measured on the board: B142). */
+constexpr std::int64_t kTlWakeEarlyNetMs = 4000;
+/* The wake lead of the camera open: kTlWakeEarlyNetMs for a network camera, else kTlWakeEarlyMs. */
+inline std::int64_t tl_wake_lead_ms(bool network) { return network ? kTlWakeEarlyNetMs : kTlWakeEarlyMs; }
+
+/* After a picture: sleep when the interval sleeps and the next shot is far enough (in wall ms): more than the wake lead plus
+ * kTlSleepMarginMs. */
+bool tl_should_sleep(int interval_s, std::int64_t wall_gap_ms, std::int64_t lead_ms = kTlWakeEarlyMs);
+/* Asleep: wake when the next shot is this close (in wall ms): the wake lead. */
+bool tl_should_wake(std::int64_t wall_gap_ms, std::int64_t lead_ms = kTlWakeEarlyMs);
 
 /* ------------------------------------------------------------------------------------------------ the space */
 

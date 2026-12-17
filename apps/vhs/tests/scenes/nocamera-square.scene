@@ -18,7 +18,8 @@ expect text "No camera found"
 expect text "Plug the camera into a USB port. VHS shows the picture as soon as it appears."
 expect text "Scenes"
 expect notext "Video"
-expect notext "Settings"
+# 0.9.0 (the network camera's board test): Settings stays, the way to Add network camera by touch
+expect text "Settings"
 expect notext "If you moved the camera's switch, unplug and replug it, or restart the board."
 key esc
 expect quit

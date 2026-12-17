@@ -1,0 +1,29 @@
+# VHS 0.9.0 (report 066, task V8): the network camera, the owner's mockups (2026-12-15). Fake data only: the
+# saved cameras, the search, the pairing and the link are answered in memory (core/net/scene_net.hpp), no socket.
+title VHS 0.9.0 network camera at 320x480 (the narrow portrait panel, 6.67 px/mm): a network camera named in Chinese: the chip, the Camera pick list, its page
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_CAMERAS usbfhd,c270
+env VHS_FAKE_NET "庭园摄像头:wifi:-60,Porch cam:ap"
+env VHS_FAKE_NETCAM "庭园摄像头"
+
+wait 3000
+shot 01-chip
+expect text "庭园摄像头"
+tap "Settings"
+wait 800
+tap "Camera"
+wait 1500
+shot 02-pick-list
+expect text "庭园摄像头"
+key right
+wait 1200
+shot 03-page
+expect text "庭园摄像头"
+expect text "Home Wi-Fi"

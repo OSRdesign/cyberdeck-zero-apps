@@ -238,6 +238,78 @@ row). B106 and B107 are the main path.
 | B110 | A choice and a switch, where the camera has them (FineCam firmwares may list a colour effect or a mirror; skip if none): pick another entry; flip the switch | one tap on the entry sets it and goes back, the picture changes; a tap on the switch row flips it at once |
 | B111 | Reset, then quit VHS | every control back to the camera default (`v4l2-ctl -l` values = default), the Settings row says Default; after quit the camera has the values it had when VHS opened it |
 
+### 0.9.0: the network camera (owner; seveninch and the XIAO ESP32S3 Sense; about 90 minutes)
+
+**Result (2026-12-16 and 2026-12-17, seveninch with the owner's camera, run by the Controller without the owner by the camera; the
+test packages 0.9.0~net1, ~net2 and ~net3): PASS** for B132 (check_cam 34 of 34; about 19.6 fps at XGA, 16.5 at HD), B133 (the
+pairing window opened by the console's `pair`, not by the BOOT button), B134, B135,
+B137 (plays; the sync not checked: no clap), B140 to B142 (B142: the camera woke in about 0.65 s, so the 4 s lead stays), B143 by key,
+B144 to B146 (B146: no disconnect in 30 min, the camera at 65.3 C at most, VHS's memory flat) and B150 (the RTL8192EU stick is
+driven by `rtl8xxxu`). The defects found on ~net1 and ~net2 were fixed and retested on ~net3 (CHANGELOG 0.9.0, "Fixed after the
+board tests"). **Still open (the owner's):** the clap sync of B136, B137 and B139 and the calibration B138 (`kNetVideoBiasUs` stays
+0), B143 by touch, B148, B149, B151 and B152 (the routerless set-up), and B153 (added after the run). B147 is not applicable. Plan: report 066 of the launcher repo, sections 9.3 and 9.4, updated here to the build of branch `vhs-net`
+(V1 to V8). PC coverage: unit groups `net`, `netfake`, `netcam`, `netstore`, `netfind`, `netpair`, `netaudio`, `nethold`, `netui`
+and the `netcam-*` scenes (docs/DEVELOPMENT.md). Every network text below is from the build (`src/core/app/net_view.cpp`,
+`src/ui/vhs_app_net.cpp`); note any word on screen that differs.
+
+**Hardware.** seveninch (Pi 4B, 800x480 DSI, touch) with the VHS draft package; the owner's **XIAO ESP32S3 Sense (OV3660)** with
+`vhs-netcam` 0.1.0, **its U.FL antenna and the heat sink fitted**; a USB-C data cable; a USB charger or power bank to place the
+camera; the home **2.4 GHz** Wi-Fi without client isolation. For B149 the C270 (or the FineCam) on seveninch; for B139 a USB sound
+card or a headset; for B145 a PC browser; for B150 to B152 the USB Wi-Fi stick 2357:0109 (TP-Link TL-WN823N v2/v3, RTL8192EU, driver
+`rtl8xxxu`) on seveninch; optional: a LiPo cell (B148).
+
+**The camera-side steps the owner does by hand (before B132):**
+
+1. Flash `vhs-netcam` 0.1.0 from the PC (`pio run -t upload --upload-port COMx` in the firmware repository; if it does not connect:
+   hold B, tap R, release B). An agent can run the upload once the board is plugged in.
+2. Open the console (`pio device monitor -p COMx`, or the deck's Serial Console app) and type **`wifi add`**: the network name and the
+   password, typed by the owner, never shown, never in a chat, file or report. Wait for `NC wifi state=connected ip=...`.
+3. `name Garden cam` (or any name), `info` for the address. Unplug from the PC and power the camera from the charger near seveninch.
+4. For B132 only: a token file for the firmware's tools. Either `token show` on the console and the owner writes it to a file on the
+   PC himself (`%USERPROFILE%\vhs-cam.token`, never in a repository), or let VHS pair first (B133) and copy the token from
+   `~/.config/vhs/network-cameras.json` on seveninch to a file without printing it.
+
+**Order.** The set-up above; B150 (read-only, any time); B132; B133 (pairing); B134 to B137; **B138 (calibration)**, then B136 and B137
+again if the constant changed; B139 to B141, B143 to B146, B148, B149, B153; **B142 (calibration)**; B151 and B152 last (they change the
+deck's and the camera's network set-up). B147 is not applicable (below).
+
+**What an agent can do (deck-verifier) and what only the owner can:**
+
+| Owner, by hand | Agent |
+|---|---|
+| Plug the camera into the PC (and seveninch for B150 to B152); fit antenna and heat sink | Build and install the VHS draft on seveninch; read the journal (`[vhs] network camera`, `[vhs] netcam`, `[vhs] netmic`, `[vhs] recording:` lines) |
+| Type every Wi-Fi password and the camera network's passphrase himself (`wifi add`, `nmcli` on seveninch) | The firmware upload from the PC once plugged in; `tools/check_cam.py` and `tools/av_client.py` (firmware repository) with a token file |
+| Hold BOOT for pairing; claps, walking out of range, unplugging the camera's power, watching the LED; touch on the deck | `ffprobe` of the recordings for the picture-sound offsets; screenshots; `stat` of `network-cameras.json`; the token grep of the journal (count only) |
+| `sudo apt install firmware-realtek` if B150 finds the firmware missing; the `nmcli` profile of B151 | B150 (read-only commands); the route checks of B151 |
+
+| # | Step | Pass |
+|---|---|---|
+| B132 | **The camera alone, from the PC.** In the firmware repository: `python tools/check_cam.py --host <address> --token-file <file> --mdns`; then `python tools/av_client.py --host <address> --token-file <file> --secs 30 --size XGA` and the same with `--size HD` (and `--q 10`, `--q 15` if time allows) | `check_cam.py` passes every check (401 without the token, then 429; `/info` lists OV3660 and the sizes; `/pair` outside the window 403; snapshot, `/stream`, `/av` HELLO first, a second stream 409; the mDNS answer) and exits 0. `av_client.py` exits 0: about 18-19 fps at XGA, 16-17 at HD (firmware README, F1 measurements), Mbit/s, no sequence gaps, the sound continuous, CLOCK every second, times rising. Keep the JSON summaries for the docs |
+| B133 | **Add and pair in VHS.** Settings > Camera > **Add network camera** (the last row); wait for the found list; tap the camera (**New**). On the Pairing page hold BOOT 3 s. Type a name in **Paired.**, Save. Then on seveninch: `stat -c %a ~/.config/vhs/network-cameras.json`; the agent greps the journal for the stored token and prints only the count | The camera is found by mDNS ("FOUND ON THIS NETWORK", the model "XIAO ESP32S3", tag New); else **Enter an address** works with its address. The Pairing page shows the 60 s ring, "Hold the BOOT button on <name> for 3 seconds." / "It is the small button next to the USB socket."; the camera's LED blinks fast while the window is open; **Paired.** with the Name field; back on the Camera page the camera is a row with **Wi-Fi**, the bars and a chevron. `stat` prints `600`; the grep count is 0. Journal: `[vhs] network camera: paired net:<id> (new)`. Also once: let the countdown run out without BOOT: "The button was not pressed in time." with **Try again** |
+| B134 | **Live view.** Tap the camera's row (it is used; Settings stays open: Esc goes back to the picture); live view for 1 min each at Format MJPEG 720p, H.264 720p and a Photo size of 1600x1200 (Photo mode, Instant) | "Connecting to <name>..." then the picture; the chip shows the bars and the name; the picture smooth; the stats line's fps close to B132's; latency by eye (film a phone stopwatch next to the screen): about 150-300 ms expected |
+| B135 | **Photos**, Settings > Photo Instant, then Light | Each photo in Scenes; Light gives the Photo size (2048x1536 at most) with EXIF Make "Seeed Studio" and Model "XIAO ESP32S3 Sense OV3660"; the preview is back within 3 s |
+| B136 | **2 min MJPEG copy 720p** with Sound input Default (the first row "<name> microphone", 16 kHz); clap close to the camera at 0:05 and at 1:55 | Plays in VHS and on a PC; the clap in sync at both ends within 40 ms (`ffprobe -show_frames` frame and sound times, or by eye frame by frame); the Scenes row normal |
+| B137 | **2 min H.264 720p** (seveninch's hardware encoder), the same claps | Plays; the same sync |
+| B138 | **Calibration: the picture-sound offset** (`kNetVideoBiasUs`, plan 066 4.4). Film a clap close to the camera, read the offset in the file (the white of the hands against the sound onset), set it with `VHS_NET_VIDEO_BIAS_US=<us>` in VHS's environment (positive: the picture earlier), record again; repeat | The offset is under 20 ms after calibration; the journal shows `[vhs] network cameras: picture times moved N us earlier (VHS_NET_VIDEO_BIAS_US)`. **Write down the value**: it becomes `kNetVideoBiasUs` in `net_camera.hpp` (a code change after this test) |
+| B139 | The network camera's picture with seveninch's USB sound card (or a headset) as Sound input; 1 min with a clap | Sync within 40 ms |
+| B140 | (a) Recording: carry the camera out of range (or switch the router's 2.4 GHz off) for 5 s, then back. (b) Recording: unplug the camera's power for 5 s and plug it back. (c) Recording: keep it away 15 s | (a) The REC tag turns amber: "REC 00:01:23 - Waiting for <name>", the picture dimmed, "Recording. The scene keeps going; the gap is silent.", no beep; back: the toast "<name> is back."; the scene goes on with silence of the right length; the clap after the gap in sync. Journal: `[vhs] recording: <name> is back after N ms: the scene goes on`. (b) "<name> restarted. The scene is saved."; the file plays. (c) after 10 s "<name> was away for 10 seconds. The scene is saved."; the file plays |
+| B141 | Settings > **Camera controls** with the network camera: each row; the Exposure stops; Mirror and the vertical flip | Each change shows in the picture; values kept after quitting and reopening VHS (stored per camera, `cameras.json` under `net:<id>`) |
+| B142 | **Calibration: the time-lapse wake lead** (`kTlWakeEarlyNetMs`, 4 s). Time-lapse at 30 s, 5 shots; then at 1 s, 20 shots. Read the journal's `time-lapse: the camera wakes, the next shot in N ms` and the first frame after each wake | Sleep and wake between the 30 s shots (the camera's LED off between them); every shot in the movie; **write down the time from the wake to the first frame**: the lead must exceed it with margin (else change `kTlWakeEarlyNetMs`, a code change after this test). At 1 s the camera keeps streaming |
+| B143 | Edit a network scene across the gap of B140 (a); Merge two network scenes | As for USB scenes (B122, B127): the pieces play, the merge plays across the join |
+| B144 | Settings > **Microphone** with the network camera | The meter moves (the camera's sound alone while the page shows: `[vhs] netmic ...: sound only, streaming`); Soft gain, Low cut and Mic mute act |
+| B145 | **Plain viewer:** `http://<address>/stream?t=<token>` in a PC browser while VHS is closed (the owner types the token); then open VHS; then close the browser tab | The browser shows the stream; VHS shows "<name> is in use by another device." / "VHS connects when the other viewer closes."; after the tab closes VHS shows the picture. Afterwards clear the URL from the browser history |
+| B146 | 30 min stream at 720p (the owner by the camera) | The camera's page shows the temperature; no disconnect; at 65 C the firmware halves the rate (frame rate drops, no error), at 70 C the picture pauses (sound goes on); note the highest temperature |
+| B147 | **Not applicable in 0.9.0:** plan 066's OTA step; firmware 0.1.0 has no update endpoint (flash over USB) | - |
+| B148 | (Optional) the camera on a LiPo cell for a recording | It runs; note the time |
+| B149 | VHS with the C270 (or FineCam) also plugged in | Both in Settings > Camera (USB row with "USB <port>", the network row with its state); **C** and the chip switch between them; each keeps its own controls and sizes |
+| B150 | **Dongle check (seveninch, read-only):** `lsusb \| grep 2357:0109`; `lsusb -t` (Driver=rtl8xxxu); `dmesg \| grep -i -E 'rtl8xxxu\|8192eu'`; `ls /lib/firmware/rtlwifi/rtl8192eu_nic.bin*`; `dpkg -S rtl8192eu_nic.bin`; `uname -r`; `iw dev`; `iw phy <phyN> info`; `nmcli device status`; `ip route` | Driver and firmware present (else the owner runs `sudo apt install firmware-realtek`), two Wi-Fi devices, wlan1 not used yet, one default route |
+| B151 | **Camera network** (the routerless set-up of docs/USER-GUIDE.md, "Without a router"): on the camera's console `mode ap`, restart, `ap show`; on seveninch the two `nmcli` steps (the owner types the passphrase); then `ip route get 10.44.0.1`; `ping -c3 10.44.0.1`; `curl -s -o /dev/null -w '%{http_code}' http://10.44.0.1/info` (401 without the token); `ping -c3 1.1.1.1`. In VHS: the saved camera's row, or Enter an address `10.44.0.1` and pair; record 2 min with a clap | The route to 10.44.0.1 goes through wlan1, the default route is unchanged and the internet works through wlan0 or Ethernet; the row says **Camera network**; VHS records with sound in sync; note which adapter the launcher's Wi-Fi indicator shows. **Until this passes, the USER-GUIDE's routerless steps are untested** |
+| B152 | **Auto-fallback:** `mode wifi` on the console; switch the home 2.4 GHz off (or carry the camera out of range) and restart the camera | After 30 s the camera's own network comes up; seveninch's wlan1 joins it by itself; VHS finds the camera at its own network's address (the row changes to Camera network) |
+| B153 | **Chip with the camera alone** (owner ruling 2026-12-17). Only the network camera (no USB camera plugged in): live view; tap the chip; Esc; tap the chip again and tap the camera's row. Then plug in the C270 and unplug it again | The chip (bars and name) shows with the network camera alone; a tap opens the Camera page (the camera, "Add network camera" last); Esc and the row both come back to the live view with the picture; journal `[vhs] camera: pick list opened from the chip (a lone network camera)`. With the C270 too the chip switches cameras (B149); with the C270 alone after the network camera is forgotten or off, no chip (B43) |
+
+After the tests: `mode wifi` on the camera if it should go back to the home network; on seveninch keep or delete the `vhs-cam` profile
+(`nmcli con delete vhs-cam`); delete any token file on the PC.
+
 ### 0.8.0~draft.1: Edit and Merge (owner; seveninch, about 30 minutes)
 
 **Result: PASS on seveninch (the 7-inch Pi 4B, C270), 2026-12-14, with the 0.8.0~draft.1 package:** B122 to B131. Not tested
@@ -344,6 +416,7 @@ The lines VHS writes, by test. A frame count, a duration or a sync check on the 
 | B106 to B111 | `[vhs] controls: more: brightness 0..255, ... focus_absolute 0..250 inactive, focus_automatic_continuous (on)` at every open (and "N left out: the list holds 24 rows" past the cap); `[vhs] controls: saved ones written (N), refused (M)`; `[vhs] controls: given back as found (written N, refused M)` at the stop |
 | B99 to B105, B112 | `[vhs] Esc during a time-lapse: asking (stop and save?)`, `... Keep going` or `... Stop and save, the movie is made, then VHS quits`; `[vhs] time-lapse: start <stem>, every N s, stop ...`; `time-lapse: the camera wakes, the next shot in N ms`; `time-lapse: end of <stem> (<why>): N picture(s) saved ...`; `time-lapse: <stem>: N frames, P part(s), N bytes, N ms at 30 fps, checked; pictures deleted` (or `kept`); `time-lapse: refused, N MB free ...` |
 | B114 to B121 | `[vhs] screen: off asked (no input for a while)`, `[vhs] screen: off: ok`; `[vhs] screen: woken by a touch (the cover stays until the light is back and the finger lifts)` or `woken by key N (it does nothing else)` / `(it goes on)`; `[vhs] screen: on asked (<why>)`; `[vhs] screen: the black cover is up` / `down`; at exit `[vhs] screen: on at exit: ok`; a refusal: `[vhs] screen: it could not be switched off: it stays on for the rest of the run`; B121: `[vhs] screen: on: ok after N tries`, or `on: refused after 5 tries` and `[vhs] screen: the light could not be confirmed back on: the page is shown anyway ...` |
+| B132 to B153 | `[vhs] network cameras: N saved (...)` at start; `[vhs] network camera: Add camera opened (searching)`, `... pair a found camera: ok`, `... paired net:<id> (new)` or `(saved before)`; `[vhs] network camera net:<id>: found by mDNS at <address>`; `[vhs] netcam <host>: lost (<why>), holding`, `... back`, `... gone (...)`; `[vhs] recording: <name> is back after N ms: the scene goes on`; `[vhs] network camera net:<id>: frames skipped (N): weak Wi-Fi`; `[vhs] netmic <host>:80: sound only, streaming`; B138: `[vhs] network cameras: picture times moved N us earlier (VHS_NET_VIDEO_BIAS_US)`. No line ever holds the token |
 
 ## Findings so far
 
@@ -398,6 +471,11 @@ Only what was measured or seen on a board; the numbers are from the builds named
 - **0.8.0~draft.1 (Edit and Merge):** B122 to B131 passed on seveninch with the C270, 2026-12-14 (the 0.8.0~draft.1 package; the clap
   sync, the 1080p merge refusal and a disk full during a save not tested; observations in the section above). The 0.8.0 release
   (2026-12-14) carries Edit and Merge, Screen off and the remembered mode with these board results; its own packages are not board-tested.
+- **0.9.0 (the network camera):** unit groups `net` to `netui` and the `netcam-*` scenes on the PC; **B132 to B153** are the
+  protocol. B132 to B152 passed on seveninch with the 0.9.0~net1 to ~net3 test packages (2026-12-16 and 2026-12-17), except the
+  owner's steps still open: the clap sync (B136, B137, B139) and the calibration B138, B143 by touch, B148, B149, B151, B152, and B153
+  (B147 is not applicable with firmware 0.1.0). The 0.9.0 release (2026-12-17) carries these results; its own packages are not
+  board-tested.
 - Everything else: not run yet.
 
 ## Cleanup

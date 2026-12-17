@@ -25,6 +25,9 @@
  *              as at `exp_nominal`), in quarter stops. `autofocus`: focus_automatic_continuous exists, and for
  *              `focus_hunt_frames` frames after every STREAMON the frame sizes jump about (the focus hunting); `refuse_area`:
  *              STREAMON fails with ENOSPC for a frame area above it (the USB bandwidth shared with another camera).
+ *   NetCam     0.9.0 (the scenes' network camera, VHS_FAKE=netcam): the MJPEG list a network camera's /info gives (net/cam_api.hpp
+ *              info_modes() of net/scene_net.hpp scene_cam_info(): the OV3660 at the cap of 20 fps), QXGA 2048x1536 down to QVGA,
+ *              each at its own top rate (HD 17, XGA 20, UXGA 13) and the lower ones; no YUYV
  * Draft 3: exposure cameras also have the gain control (0..128, default 64; multiplier 1 at 64 and `gain_mult` at 128, linear
  * between, G / 64 below), and a manual shutter longer than a frame period slows the frame rate (10000 / value fps), as UVC
  * cameras do; automatic exposure keeps the rate.
@@ -39,6 +42,8 @@
  *
  * Timing: `realtime` delivers a frame every 1/fps s (a frame finding no queued buffer is lost and its sequence number
  * skipped, as the driver does); otherwise a frame is ready whenever a buffer is queued (tests).
+ * The mode lists, the format and the mmap buffers are the shared emulation core of uvc_emu.hpp (0.9.0, report 066 V3: the
+ * network camera answers the same way).
  * Fault injection: unplug / replug (ENODEV, then ENOENT at open; the finder reports nothing meanwhile), a turn
  * (set_portrait while unplugged), busy (EBUSY at S_FMT), no access (EACCES at open), a sequence gap every n frames, an
  * error-flagged buffer every n frames, EIO at DQBUF, a slow first frame after a replug (restart_delay_ms).
@@ -47,6 +52,7 @@
 
 #include "camera.hpp"
 #include "jpeg/turbojpeg.hpp"
+#include "uvc_emu.hpp"
 #include "v4l2_api.hpp"
 
 #include <atomic>
@@ -61,7 +67,7 @@
 
 namespace vhs {
 
-enum class FakeProfile { FineCam, C270, YuyvOnly, UsbFhd, Usb2, Back8mp };
+enum class FakeProfile { FineCam, C270, YuyvOnly, UsbFhd, Usb2, Back8mp, NetCam };
 
 /* The exposure_auto_priority control as the fake camera offers it. */
 enum class FakeCtrl { Absent, Present, Inactive, ReadOnly };
@@ -148,6 +154,7 @@ public:
     void set_portrait(bool on);        /* the switch: takes effect at the next open (call it while unplugged) */
     void set_busy(bool on);
     void set_no_access(bool on);
+    void set_stalled(bool on);         /* 0.9.0 (066 V8): no frame while on, and no error (a network camera's held link) */
     void skip_sequence_every(int n);   /* 0: never */
     void error_flag_every(int n);      /* 0: never */
     void eio_every_dqbuf(bool on);     /* every DQBUF fails with EIO */
@@ -191,18 +198,10 @@ public:
     int fps_now() const;               /* the pace frames come at (15 for a C270 left at priority 1) */
 
 private:
-    struct Buf {
-        std::vector<std::uint8_t> mem;
-        bool queued = false;
-        bool done = false;
-        std::uint32_t bytes = 0, seq = 0, flags = 0;
-        std::int64_t ts_us = 0;
-    };
     void build_modes();
     const std::vector<std::vector<std::uint8_t>> &frames_for(std::uint32_t fourcc, int w, int h, int gain_q);
     void advance(std::int64_t now);
     void produce(std::int64_t now);
-    std::size_t buf_size() const;
     int pace_fps() const;
     int fail(int err) const;
 
@@ -246,15 +245,10 @@ private:
     bool x_inactive(const XCtl &x) const;
 
     int fd_ = -1;
-    bool streaming_ = false;
-    bool unplugged_ = false, busy_ = false, no_access_ = false, eio_ = false;
+    bool unplugged_ = false, busy_ = false, no_access_ = false, eio_ = false, stalled_ = false;
     bool replugged_ = false; /* the next STREAMON is the first after a replug */
     int skip_every_ = 0, error_every_ = 0;
-    std::uint32_t pf_ = 0;
-    int w_ = 0, h_ = 0, fps_ = 30;
-    std::vector<Buf> bufs_;
-    std::deque<std::pair<int, std::int64_t>> queued_; /* buffers given to the "driver" and when, in order */
-    std::deque<int> done_;   /* filled, waiting for DQBUF */
+    UvcEmu emu_; /* report 066 V3: the lists, the format, the buffers (shared with the network camera) */
     std::uint32_t seq_ = 0;
     std::uint64_t produced_ = 0;
     std::int64_t next_due_us_ = 0;
@@ -289,7 +283,8 @@ std::unique_ptr<CameraFinder> make_fake_bus_finder(std::vector<FakeCamera *> cam
 /* The finder of the fake camera: FakeCamera::kPath with its identity while it is plugged in. */
 std::unique_ptr<CameraFinder> make_fake_finder(FakeCamera &cam);
 
-/* "finecam", "portrait", "c270", "yuyv", "usbfhd", "usb2" (VHS_FAKE values; "1" = finecam) -> options; false when unknown. */
+/* "finecam", "portrait", "c270", "yuyv", "usbfhd", "usb2", "back8mp", "netcam" (VHS_FAKE values; "1" = finecam) -> options; false
+ * when unknown. */
 bool parse_fake_profile(const std::string &s, FakeOptions &out);
 
 } // namespace vhs

@@ -651,10 +651,66 @@ void space_and_texts()
     CHECK_EQ(nominal_fps({66, 67, 67}), 15);
     CHECK_EQ(nominal_fps({16, 17, 17}), 60);
     CHECK_EQ(nominal_fps({20, 20}), 50);
-    CHECK_EQ(nominal_fps({100, 100, 300}), 10); /* a dropped frame does not move the median */
+    CHECK_EQ(nominal_fps({100, 100, 300}), 10); /* a dropped frame does not move the rate */
     CHECK_EQ(nominal_fps({33, 33, 33, 500}), 30);
     CHECK_EQ(nominal_fps({}), 0);
     CHECK_EQ(nominal_fps({0, -5}), 0);
+    /* 0.9.0 (the board test, phase C): the first 2 s of three network scenes at 17.4 fps (the camera's frame times in ms):
+     * the recording (frames skipped), a sibling, and a cut of the recording from 10 s on (none skipped). The median rule said
+     * 17, 17 and 18 (57 and 58 ms intervals, the median 58 / 58 / 57): Merge refused the cut, "Different frame rate: 18 fps".
+     * The mean of the regular intervals says 17 for all three. */
+    auto intervals = [](const std::vector<std::int64_t> &pts) {
+        std::vector<std::int64_t> iv;
+        for (std::size_t i = 1; i < pts.size(); ++i) iv.push_back(pts[i] - pts[i - 1]);
+        return iv;
+    };
+    const std::vector<std::int64_t> rec = {0,   57,  115, 172, 287,  345,  459,  517,  574,  632,  689,  804,  861,
+                                           976, 1034, 1149, 1206, 1321, 1378, 1493, 1551, 1723, 1780, 1895, 1952, 2010};
+    const std::vector<std::int64_t> sib = {0,    115,  172,  230,  287,  345,  402,  459,  517,  574,  689,  747,  861,  976, 1091,
+                                           1149, 1206, 1263, 1321, 1378, 1436, 1493, 1551, 1608, 1665, 1723, 1780, 1895, 1953, 2067};
+    const std::vector<std::int64_t> cut = {0,    58,   115,  173,  230,  288,  345,  402,  460,  517,  575,  632,
+                                           690,  747,  804,  862,  919,  977,  1034, 1092, 1149, 1206, 1264, 1321,
+                                           1379, 1436, 1494, 1551, 1608, 1723, 1781, 1838, 1896, 1953, 2010};
+    CHECK_EQ(nominal_fps(intervals(rec)), 17);
+    CHECK_EQ(nominal_fps(intervals(sib)), 17);
+    CHECK_EQ(nominal_fps(intervals(cut)), 17);
+    CHECK(std::fabs(nominal_rate(intervals(cut)) - 17.42) < 0.1);
+    CHECK(std::fabs(nominal_rate(intervals(rec)) - 17.42) < 0.1);
+    /* a 17.4 fps camera's intervals alone, from any start: 17 */
+    for (int start = 0; start < 12; ++start) {
+        std::vector<std::int64_t> pts;
+        for (int i = start; i < start + 36; ++i) pts.push_back(static_cast<std::int64_t>(i * 12000.0 / 209.0)); /* 209/12 fps */
+        CHECK_EQ(nominal_fps(intervals(pts)), 17);
+        /* every third frame skipped: half the intervals are double (the median rule said 12) */
+        std::vector<std::int64_t> sk;
+        for (std::size_t i = 0; i < pts.size(); ++i)
+            if (i % 3 != 2) sk.push_back(pts[i]);
+        CHECK_EQ(nominal_fps(intervals(sk)), 17);
+    }
+    /* the network camera's other rates at its cap of 20 (net_view.hpp): 20, 12, 8; 27.8 within 8 % of 30 snaps */
+    CHECK_EQ(nominal_fps({50, 50, 50, 100, 50}), 20);
+    CHECK_EQ(nominal_fps({83, 84, 83, 167}), 12);
+    CHECK_EQ(nominal_fps({125, 125, 250, 125}), 8);
+    CHECK_EQ(nominal_fps({36, 36, 36, 72}), 30);
+    /* really different rates stay different: 15 and 17, 17 and 20 */
+    CHECK_EQ(nominal_fps({66, 67, 67, 133}), 15);
+    CHECK(nominal_fps({66, 67, 67}) != nominal_fps(intervals(cut)));
+    CHECK(nominal_fps({50, 50, 50}) != nominal_fps(intervals(cut)));
+    CHECK_EQ(fps_of_rate(17.42), 17);
+    CHECK_EQ(fps_of_rate(29.97), 30);
+    CHECK_EQ(fps_of_rate(0), 0);
+    CHECK(std::fabs(snap_rate(29.0) - 30.0) < 1e-9);
+    CHECK(std::fabs(snap_rate(17.42) - 17.42) < 1e-9);
+    CHECK(standard_fps(30) && standard_fps(15) && standard_fps(24) && !standard_fps(17) && !standard_fps(18) && !standard_fps(20));
+    /* the Edit page's frame: the measured period when there is one (57 ms at 17.4 fps, not 1000 / 17 = 58) */
+    SourceFacts pf = mjpeg(10000);
+    pf.fps = 17;
+    CHECK_EQ(pf.frame_ms(), 58);
+    pf.period_ms = 57;
+    CHECK_EQ(pf.frame_ms(), 57);
+    pf.fps = 30;
+    pf.period_ms = 0;
+    CHECK_EQ(pf.frame_ms(), 33);
 
     const std::uint8_t x[] = {1, 0x64, 0, 0x1f};
     const std::uint8_t y[] = {1, 0x64, 0, 0x20};
@@ -759,6 +815,32 @@ void meta_cache()
     se.meta = jm;
     const SourceFacts f = source_facts(se, false);
     CHECK(f.joinable_known && f.fps == 30 && f.sound.rate == 48000 && f.extradata_hash == "0123456789abcdef");
+    CHECK(text.find("\"fps_rule\": 2") != std::string::npos); /* 0.9.0: written with the rule that made it */
+
+    /* 0.9.0: join facts stored by 0.8.0's median rule (no "fps_rule"): a standard rate stays, another (a network scene's 18
+     * or 17) is probed again (not known), and one written with the rule stays whatever its rate */
+    const std::string p2 = d + "/index2.json";
+    CHECK(write_file(p2, "{\"entries\": {\n"
+                         " \"a.mkv\": {\"size\": 1, \"mtime\": 1, \"duration_ms\": 5000, \"codec\": \"MJPEG\", \"w\": 1280, \"h\": 720,"
+                         " \"join\": {\"sound\": \"AAC\", \"rate\": 16000, \"channels\": 1, \"fps\": 30, \"extradata\": \"\"}},\n"
+                         " \"b.mkv\": {\"size\": 2, \"mtime\": 2, \"duration_ms\": 5000, \"codec\": \"MJPEG\", \"w\": 1280, \"h\": 720,"
+                         " \"join\": {\"sound\": \"AAC\", \"rate\": 16000, \"channels\": 1, \"fps\": 18, \"extradata\": \"\"}},\n"
+                         " \"c.mkv\": {\"size\": 3, \"mtime\": 3, \"duration_ms\": 5000, \"codec\": \"MJPEG\", \"w\": 1280, \"h\": 720,"
+                         " \"join\": {\"sound\": \"AAC\", \"rate\": 16000, \"channels\": 1, \"fps\": 17, \"extradata\": \"\", \"fps_rule\": 2}}\n"
+                         "}}\n"));
+    MetaCache old;
+    old.load(ops, p2);
+    auto entry = [](const char *n, std::uint64_t sz, std::int64_t mt) {
+        SceneEntry x;
+        x.name = n;
+        x.size = sz;
+        x.mtime = mt;
+        return x;
+    };
+    SceneMeta om;
+    CHECK(old.get(entry("a.mkv", 1, 1), om) && om.join_facts && om.fps == 30 && om.sound_rate == 16000);
+    CHECK(old.get(entry("b.mkv", 2, 2), om) && om.ok && om.w == 1280 && !om.join_facts && om.fps == 0 && om.sound_codec.empty());
+    CHECK(old.get(entry("c.mkv", 3, 3), om) && om.join_facts && om.fps == 17);
     rm_tree(d);
 }
 

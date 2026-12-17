@@ -499,26 +499,61 @@ std::string space_short_text(std::int64_t free_bytes, std::uint64_t need_bytes)
 
 /* ------------------------------------------------------------------------------------------------ helpers */
 
-int nominal_fps(std::vector<std::int64_t> iv)
+namespace {
+const int kStandardRates[] = {15, 24, 25, 30, 50, 60};
+}
+
+bool standard_fps(int fps)
 {
-    iv.erase(std::remove_if(iv.begin(), iv.end(), [](std::int64_t x) { return x <= 0; }), iv.end());
-    if (iv.empty()) return 0;
-    std::sort(iv.begin(), iv.end());
-    const std::size_t n = iv.size();
-    const double med = n % 2 ? static_cast<double>(iv[n / 2]) : (static_cast<double>(iv[n / 2 - 1]) + static_cast<double>(iv[n / 2])) / 2.0;
-    const double fps = 1000.0 / med;
-    static const int kRates[] = {15, 24, 25, 30, 50, 60};
+    for (int r : kStandardRates)
+        if (fps == r) return true;
+    return false;
+}
+
+double snap_rate(double fps)
+{
+    if (!(fps > 0)) return 0;
     int best = 0;
     double best_d = 1e9;
-    for (int r : kRates) {
+    for (int r : kStandardRates) {
         const double d = std::fabs(fps - r);
         if (d < best_d) {
             best_d = d;
             best = r;
         }
     }
-    if (best_d / best <= 0.08) return best;
-    return std::max(1, static_cast<int>(std::lround(fps)));
+    return best_d / best <= 0.08 ? best : fps;
+}
+
+int fps_of_rate(double fps)
+{
+    if (!(fps > 0)) return 0;
+    return std::max(1, static_cast<int>(std::lround(snap_rate(fps))));
+}
+
+double nominal_rate(std::vector<std::int64_t> iv)
+{
+    iv.erase(std::remove_if(iv.begin(), iv.end(), [](std::int64_t x) { return x <= 0; }), iv.end());
+    if (iv.empty()) return 0;
+    std::sort(iv.begin(), iv.end());
+    /* one frame: the lower quartile (a network camera's skipped frames, twice the period, can be half the intervals: 9 of
+     * 25 in the board test's first 2 s), then the mean of the intervals within half and one and a half times it (a skipped
+     * frame or a pause is not one) */
+    const double one = static_cast<double>(iv[iv.size() / 4]);
+    double sum = 0;
+    std::size_t k = 0;
+    for (std::int64_t x : iv)
+        if (static_cast<double>(x) >= one * 0.5 && static_cast<double>(x) <= one * 1.5) {
+            sum += static_cast<double>(x);
+            ++k;
+        }
+    const double mean = k ? sum / static_cast<double>(k) : one;
+    return snap_rate(1000.0 / mean);
+}
+
+int nominal_fps(std::vector<std::int64_t> iv)
+{
+    return fps_of_rate(nominal_rate(std::move(iv)));
 }
 
 std::string extradata_hash(const std::uint8_t *d, std::size_t n)

@@ -22,6 +22,7 @@ struct CamIdentity {
     std::string product;
     std::string hc_driver;     /* the host controller's driver: "xhci_hcd", "xhci-hcd", "dwc_otg", "dwc2"; "" unknown */
     std::string stable;        /* 0.1.2: for a node that is not a USB device (a platform / ISP camera): "sys:<sysfs device path>" */
+    std::string model;         /* 0.9.0 (066 V4): EXIF Model when set (a network camera: "XIAO ESP32S3 Sense OV3660"); else the product */
 
     bool valid() const { return !vid.empty() && !pid.empty(); }
     /* "a108:2240:SERIAL", else "a108:2240@1-1.2"; "" when not valid. The settings key camera_id. */

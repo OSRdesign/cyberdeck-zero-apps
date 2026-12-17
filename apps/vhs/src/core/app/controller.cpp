@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -190,6 +191,47 @@ Controller::Controller(ControllerConfig cfg) : cfg_(std::move(cfg)), cstore_(pos
         api = real_api_.get();
         finder_ = cfg_.device.empty() ? make_system_finder(*api, cfg_.dev_root, cfg_.sys_root)
                                       : make_fixed_finder(cfg_.device, cfg_.sys_root);
+    }
+    {
+        /* 0.9.0 (066 V4): the saved network cameras (network-cameras.json next to settings.json; with the fake camera only when a
+         * settings file is named, as cameras.json). The router sends "net:" paths to them and every other one to the camera API;
+         * the finder lists and picks USB and network cameras as one */
+        net::NetCamsOptions no = cfg_.net_opt;
+        /* 0.9.0 (066 V8): the scenes' network cameras: answered in memory, no socket (net/scene_net.hpp) */
+        if (cfg_.fake && (!cfg_.fake_net.empty() || !cfg_.fake_mdns.empty() || !cfg_.fake_pair.empty() || !cfg_.fake_netcam.empty())) {
+            std::string warn;
+            net::parse_scene_net(cfg_.fake_net, cfg_.fake_mdns, cfg_.fake_pair, cfg_.fake_netcam, scene_net_, &warn);
+            if (!warn.empty()) std::fprintf(stderr, "[vhs] fake network cameras: %s\n", warn.c_str());
+            scene_net_on_ = true;
+            net::scene_net_options(scene_net_, no);
+        }
+        if (cfg_.fake && !no.browse) no.browse = [](const net::MdnsBrowseOptions &) { return net::MdnsBrowseResult(); };
+        if (const char *b = std::getenv("VHS_NET_VIDEO_BIAS_US")) { /* 066 V5: the B138 calibration hook (net_camera.hpp) */
+            char *end = nullptr;
+            const long v = std::strtol(b, &end, 10);
+            if (end != b && v > -1000000 && v < 1000000) {
+                no.video_bias_us = static_cast<int>(v);
+                std::fprintf(stderr, "[vhs] network cameras: picture times moved %ld us earlier (VHS_NET_VIDEO_BIAS_US)\n", v);
+            }
+        }
+        net_ = std::make_unique<net::NetCams>(posix_file_ops(), no);
+        const bool no_nfile = cfg_.fake && cfg_.settings_path.empty() && !std::getenv("VHS_SETTINGS") && !std::getenv("VHS_NET_CAMERAS");
+        if (!no_nfile) net_->load(net::net_cameras_path(cfg_.settings_path.empty() ? settings_path() : cfg_.settings_path));
+        net_->set_read_only(!cfg_.persist);
+        if (scene_net_on_) net::scene_net_seed(scene_net_, net_->store());
+        router_ = std::make_unique<net::NetRouter>(api);
+        net_->set_router(router_.get());
+        CameraFinder *usb = finder_.get();
+        finder_ = net::make_composite_finder(std::move(finder_), *net_);
+        if (scene_net_on_) finder_ = net::make_scene_net_finder(std::move(finder_), usb, scene_net_, *net_);
+        api = router_.get();
+        if (scene_net_on_ && !scene_net_.netcam.empty()) { /* the camera the fake camera plays is the one in use (in memory) */
+            Settings st = store_.get();
+            st.camera_id = net::scene_net_key(scene_net_, scene_net_.netcam);
+            st.camera_name = scene_net_.netcam;
+            store_.set_read_only(true);
+            store_.set(st);
+        }
     }
     finder_->prefer(store_.get().camera_id);
     api_ = api;
@@ -362,14 +404,16 @@ ModeReq Controller::choose(const std::vector<CamMode> &listed, const CamIdentity
         stored_format = sel_settings_.format;
     }
     std::vector<std::string> flog;
-    const FormatPlan fp = plan_format(listed, stored_format, &flog);
+    /* 0.9.0 (the network camera's board test): a network camera offers and records the sizes it lists, each at its own rate */
+    const bool net = !net::net_id_of_key(id.stable_key()).empty();
+    const FormatPlan fp = plan_format(listed, stored_format, &flog, net);
     if (s.ok && !s.yuyv_only && fp.mode.valid()) s.video = fp.mode;
     /* 0.6.0 (P3b): Time-lapse mode streams (and shoots) the Format's size as the camera's MJPEG (the pictures are its JPEGs) */
     ModeReq tl;
     if (s.ok && !s.yuyv_only && fp.fmt.valid()) {
         RecFormat f = fp.fmt;
         f.codec = VideoCodec::Mjpeg;
-        tl = format_mode(f, EncKind::Copy, listed);
+        tl = format_mode(f, EncKind::Copy, listed, net);
         if (tl.fourcc != kMJPG) tl = ModeReq();
     }
     for (const std::string &l : flog) std::fprintf(stderr, "[vhs] format: %s\n", l.c_str());
@@ -380,11 +424,13 @@ ModeReq Controller::choose(const std::vector<CamMode> &listed, const CamIdentity
     sel_ = s;
     fplan_ = fp;
     cam_sizes_.known = !listed.empty();
-    cam_sizes_.mjpeg = mjpeg30_sizes(listed);
+    cam_sizes_.net = net;
+    cam_sizes_.mjpeg = net ? net_video_sizes(listed) : mjpeg30_sizes(listed);
     cam_sizes_.yuyv.clear();
     for (const CamMode &m : listed)
         if (m.fourcc == kYUYV && m.has_fps(30)) cam_sizes_.yuyv.push_back(Size{m.w, m.h});
     listed_ = listed;
+    listed_net_ = net;
     tl_mode_ = tl;
     if (s.ok && tl_preview_.load() && tl.valid()) return tl;
     /* the owner's decision (2026-11-15): Video mode previews the Video size stream, Photo mode the Photo size (Instant)
@@ -411,6 +457,44 @@ void Controller::run_script(std::int64_t now_ms)
             CamIdentity id = fake_->identity();
             id.hc_driver = "dwc_otg";
             fake_->set_identity(id);
+        } else if (s.action.compare(0, 3, "net") == 0 && scene_net_on_) {
+            /* 0.9.0 (066 V8): the link of the network camera the fake camera plays (the errno map's events, net_camera.hpp) */
+            SceneLink &l = scene_link_;
+            if (s.action == "nethold") { /* lost, held: no frames, no error */
+                l.link = net::NetLink::Held;
+                l.held_since = now_ms;
+                fake_->set_stalled(true);
+            } else if (s.action == "netback") { /* back within the hold */
+                if (l.link == net::NetLink::Held) {
+                    l.last_hold_ms = now_ms - l.held_since;
+                    ++l.holds;
+                }
+                l.link = net::NetLink::Streaming;
+                fake_->set_stalled(false);
+            } else if (s.action == "netweak") { /* the camera skips frames: the network is slower than it */
+                l.skipped += 20;
+            } else {
+                l.any_event = true;
+                l.end_reason.clear();
+                if (s.action == "netaway") l.last = net::NetEvent::Gone; /* past the hold */
+                else if (s.action == "netrestart") l.last = net::NetEvent::Restarted;
+                else if (s.action == "netstop") {
+                    l.last = net::NetEvent::Ended;
+                    l.end_reason = "stop";
+                } else if (s.action == "nettoken") {
+                    l.last = net::NetEvent::Ended;
+                    l.end_reason = "token_changed";
+                } else if (s.action == "netrefused") {
+                    l.last = net::NetEvent::RefusedLater;
+                    fake_->set_no_access(true); /* the next open is refused (401) */
+                } else {
+                    std::fprintf(stderr, "[vhs] fake camera: %s unknown\n", s.action.c_str());
+                    continue;
+                }
+                l.link = net::NetLink::Gone;
+                fake_->set_stalled(false);
+                fake_->unplug(); /* ENODEV at the next DQBUF, as NetCamera answers these */
+            }
         }
     }
 }
@@ -421,6 +505,7 @@ Snapshot Controller::step(std::int64_t now_ms)
     worker_.drain(); /* the scenes worker's completions (photo saved, review list and picture) */
     if (copy_) copy_->step();
     const CaptureStatus cam = pipe_->camera();
+    scene_link_step(cam, now_ms);
     if (timer_.active() && timer_.kind() == TimerKind::Video) { /* the video's self-timer */
         if (cam.state != CamState::Streaming && cam.state != CamState::Turned) cancel_countdown();
         else if (timer_.fire(now_ms)) start_recording(now_ms);
@@ -457,7 +542,9 @@ Snapshot Controller::step(std::int64_t now_ms)
                 told_wanted_ = cam.wanted;
                 const std::string &was = store_.get().camera_name;
                 const std::string now = camera_label_of(cam.key);
-                notices_.push(Notice{(was.empty() ? std::string("The remembered camera") : was) + " is not plugged in: using " +
+                /* 0.9.0 (066 7.2): a network camera "is not reachable" */
+                notices_.push(Notice{(was.empty() ? std::string("The remembered camera") : was) +
+                                         (net::net_id_of_key(cam.wanted).empty() ? " is not plugged in: using " : " is not reachable: using ") +
                                          (now.empty() ? s.camera : now) + ".",
                                      false});
                 std::fprintf(stderr, "[vhs] camera: %s is not plugged in, using %s\n", cam.wanted.c_str(), cam.key.c_str());
@@ -473,16 +560,48 @@ Snapshot Controller::step(std::int64_t now_ms)
         }
     }
     scan_cameras_step(now_ms, cam_open && !rec_ && !timer_.active() && !tl_);
-    s.cameras = static_cast<int>(cams_.size());
+    net_->step(now_ms); /* 0.9.0: the network cameras' checks, searches and pairing */
+    net_rows_sync(false);
+    s.cameras = static_cast<int>(std::count_if(cams_.begin(), cams_.end(), [](const CameraEntry &e) { return e.usable(); }));
     s.camera_label = cam.key.empty() ? std::string() : camera_label_of(cam.key);
+    /* 0.9.0 (066 V8): a network camera in use or being opened (its state is the picture area's message) */
+    const NetFacts facts = net_facts_of(cam);
+    s.net = facts.net;
+    s.net_name = facts.name;
+    s.net_key = facts.key;
+    s.net_bars = facts.bars;
     /* notices */
     if (cam.losses > losses_seen_) {
         losses_seen_ = cam.losses;
-        notices_.push(Notice{kNoticeUnplugged, false});
+        /* 0.9.0 (066 V6, D5): a network scene ended by its camera's absence or restart says so */
+        Notice nn = rec_ && !rec_->stopping && cam.losses > rec_->losses ? net_rec_end_notice() : Notice();
+        if (!nn.text.empty()) std::fprintf(stderr, "[vhs] recording: %s (%s)\n", nn.id.c_str(), nn.text.c_str());
+        /* 0.9.0 (066 V8): a network camera's loss in its own words (END stop, token_changed, a refusal); a plain loss says nothing
+         * here (the picture area says Reconnecting, then not reachable): never "Camera unplugged." */
+        if (nn.text.empty() && facts.net) nn = net_loss_notice(facts);
+        if (!nn.text.empty()) notices_.push(nn);
+        else if (!facts.net) notices_.push(Notice{kNoticeUnplugged, false});
     }
-    if (cam.state == CamState::Busy) notices_.set_standing(Notice{kNoticeBusy, false});
-    else if (cam.state == CamState::NoAccess) notices_.set_standing(Notice{kNoticeNoAccess, false});
+    /* a network camera's Busy and refusal are the picture area's messages (066 V8), not the standing toast */
+    if (cam.state == CamState::Busy && !facts.net) notices_.set_standing(Notice{kNoticeBusy, false});
+    else if (cam.state == CamState::NoAccess && !facts.net) notices_.set_standing(Notice{kNoticeNoAccess, false});
     else notices_.set_standing(Notice());
+    if (facts.net && facts.have_link && facts.link == net::NetLink::Streaming && cam.state == CamState::Streaming && facts.stats.fps > 0)
+        net_speed_[facts.key] = {facts.stats.fps, facts.stats.mbps};
+    /* 0.9.0 (066 V8): Weak Wi-Fi (net_view.hpp) */
+    if (facts.net && facts.have_link && facts.link == net::NetLink::Streaming && cam.state == CamState::Streaming) {
+        if (cam.gen != weak_gen_) {
+            weak_gen_ = cam.gen;
+            weak_.reset();
+        }
+        if (weak_.feed(now_ms, facts.stats.skipped, facts.stats.rssi)) {
+            std::fprintf(stderr, "[vhs] network camera %s: frames skipped (%lld, %lld dBm): weak Wi-Fi\n", facts.key.c_str(),
+                         facts.stats.skipped, facts.stats.rssi);
+            notices_.push(Notice{net_weak_text(facts.name), false});
+        }
+    } else {
+        weak_.reset(); /* 0.9.0: not streaming (a reconnect, a hold): the next stream starts with its warm-up again */
+    }
     const bool open = cam.state == CamState::Streaming || cam.state == CamState::Turned;
     if (pipe_->has_interval()) {
         const Interval iv = pipe_->last_interval();
@@ -493,6 +612,10 @@ Snapshot Controller::step(std::int64_t now_ms)
         }
     }
     rec_step(now_ms, cam, s);
+    {
+        const StreamTiming tm = pipe_->capture().stream_timing();
+        s.net_state = net_capture_state(cam.state, facts, tm.gen == cam.gen && tm.first_ms >= 0, rec_ != nullptr);
+    }
     tl_step(now_ms, cam, s); /* 0.6.0 */
     play_step();
     edit_sync_step(); /* 0.8.0: a step of the Edit page landed */
@@ -693,7 +816,8 @@ void Controller::photo_step(std::int64_t now_ms, const CaptureStatus &cam)
     photo_want_ = ModeReq();
     ExifFields f;
     f.make = cam.id.manufacturer;
-    f.model = !cam.id.product.empty() ? cam.id.product : cam.card;
+    /* 0.9.0: a network camera's model is its board and sensor ("XIAO ESP32S3 Sense OV3660"), not the name it was given */
+    f.model = !cam.id.model.empty() ? cam.id.model : !cam.id.product.empty() ? cam.id.product : cam.card;
     f.software = kSoftware;
     const std::string folder = folder_;
     const bool sync = synced();
@@ -846,12 +970,13 @@ CameraSizes Controller::camera_sizes_now() const
 }
 
 Controller::FormatPlan Controller::plan_format(const std::vector<CamMode> &listed, const std::string &stored,
-                                               std::vector<std::string> *log) const
+                                               std::vector<std::string> *log, bool net) const
 {
     FormatPlan p;
     CameraSizes cam;
     cam.known = !listed.empty();
-    cam.mjpeg = mjpeg30_sizes(listed);
+    cam.net = net;
+    cam.mjpeg = net ? net_video_sizes(listed) : mjpeg30_sizes(listed);
     for (const CamMode &m : listed)
         if (m.fourcc == kYUYV && m.has_fps(30)) cam.yuyv.push_back(Size{m.w, m.h});
     RecFormat cur;
@@ -861,7 +986,7 @@ Controller::FormatPlan Controller::plan_format(const std::vector<CamMode> &liste
     const FormatCandidate *c = pick_candidate(profile_, p.fmt);
     p.enc = c ? c->enc : EncKind::Copy;
     p.plan = encoder_plan(profile_, p.fmt);
-    p.mode = format_mode(p.fmt, p.enc, listed);
+    p.mode = format_mode(p.fmt, p.enc, listed, net);
     p.known = cam.known;
     return p;
 }
@@ -870,10 +995,12 @@ Controller::FormatPlan Controller::format_plan() const
 {
     FormatPlan p;
     std::vector<CamMode> listed;
+    bool net = false;
     {
         std::lock_guard<std::mutex> lock(sel_m_);
         p = fplan_;
         listed = listed_;
+        net = listed_net_;
     }
     if (!p.fmt.valid()) { /* no camera opened yet: what the stored format says */
         const Settings &s = store_.get();
@@ -884,7 +1011,7 @@ Controller::FormatPlan Controller::format_plan() const
         p.fmt.codec = VideoCodec::Mjpeg;
         p.enc = EncKind::Copy;
         p.plan = EncoderPlan();
-        p.mode = format_mode(p.fmt, EncKind::Copy, listed);
+        p.mode = format_mode(p.fmt, EncKind::Copy, listed, net);
     }
     return p;
 }
@@ -1079,11 +1206,36 @@ void Controller::start_recording(std::int64_t now_ms)
      * ("bt:AA:BB:..") is opened through the sound server at its call rate */
     const MicCard mc = camera_mic_card(cam);
     if (!bt_mac_of_id(st.sound_input).empty()) bt_list_ = bt_scan(); /* the headset's source as the server lists it now */
-    const SoundPlan plan = plan_sound_input(*alsa_, st.sound_input, mc, &bt_list_);
+    const NetMic nm = net_mic_of(cam); /* 0.9.0: a network camera's microphone (its /av) */
+    const SoundPlan plan = plan_sound_input(*alsa_, st.sound_input, mc, &bt_list_, &nm);
     rs->sound_name = plan.name.empty() ? plan.label : plan.name;
     if (!plan.note.empty()) notices_.push(Notice{plan.note, false});
+    net::NetAudioQueue *netq = nullptr;
+    if (net::NetCamera *nc = net_camera_of(cam)) { /* 0.9.0 (066 V6): a scene from a network camera (its hold: below) */
+        rs->net_cam = nc;
+        rs->net = true;
+        rs->net_name = nm.name;
+    } else if (scene_net_on_) { /* 0.9.0 (066 V8): the scenes' network camera (the fake camera under its identity) */
+        const NetFacts f = net_facts_of(cam);
+        if (f.net && f.have_link) {
+            rs->net = true;
+            rs->net_name = f.name;
+            rs->net_holds = f.holds;
+        }
+    }
     if (plan.chose_none) {
         std::fprintf(stderr, "[vhs] recording: sound input is No sound (chosen): video only\n");
+    } else if (plan.source == SoundSource::Network) {
+        if (rs->net_cam) {
+            have_mic = true;
+            a_rate = static_cast<std::uint32_t>(plan.net.rate);
+            a_ch = 1;
+            netq = &rs->net_cam->audio();
+            rs->mic = plan.net.name + " microphone over the network " + std::to_string(a_rate) + " Hz 1 ch (" + plan.net.path + ")";
+        } else {
+            std::fprintf(stderr, "[vhs] recording: the network camera's microphone is not there: video only\n");
+            notices_.push(Notice{kNoticeMicFailed, false});
+        }
     } else if (plan.source == SoundSource::None) {
         std::fprintf(stderr, "[vhs] recording: no sound card: video only\n");
         notices_.push(Notice{kNoticeNoMic, false});
@@ -1161,6 +1313,7 @@ void Controller::start_recording(std::int64_t now_ms)
         rc.free_space = [fb] { return fb; };
     }
     rc.started_unix = static_cast<std::int64_t>(std::time(nullptr));
+    rc.hold_gaps = rs->net; /* 0.9.0: the camera's hold does not count in the time left */
     rs->rec = std::make_unique<Recorder>(rc);
     rs->rec->start();
     if (have_mic) {
@@ -1177,7 +1330,10 @@ void Controller::start_recording(std::int64_t now_ms)
         co.on_gap = [p](std::uint64_t lost) { p->rec->audio_gap(lost); };
         co.on_clock = [p](std::int64_t ns, std::uint64_t pos) { p->rec->audio_clock(ns, pos); };
         bool started = false;
-        if (btmic.ok) {
+        if (netq) { /* 0.9.0: the samples come with the pictures; the clock pairs from the same ClockMap */
+            rs->net_audio = std::make_unique<NetAudioCapture>(*netq, *rs->proc, co, static_cast<int>(a_rate));
+            started = rs->net_audio->start();
+        } else if (btmic.ok) {
             rs->bt_audio = std::make_unique<BtInputCapture>(std::move(btmic.cap), *rs->proc, co);
             started = rs->bt_audio->start();
         } else {
@@ -1186,12 +1342,16 @@ void Controller::start_recording(std::int64_t now_ms)
         }
         if (!started) {
             std::fprintf(stderr, "[vhs] recording: the microphone did not start: video only\n");
-            rs->audio.reset();
-            rs->bt_audio.reset();
+            rs->reset_audio();
             rs->rec->audio_end();
             rs->audio_ended = true;
             notices_.push(Notice{kNoticeMicFailed, false});
         }
+    }
+    if (rs->net_cam) { /* 0.9.0 (066 V6, D5): lost while the scene records, the camera is held 10 s (given back at its end) */
+        rs->net_hold_before = rs->net_cam->hold_ms();
+        rs->net_cam->set_hold_ms(cfg_.net_rec_hold_ms);
+        rs->net_holds = rs->net_cam->status().holds;
     }
     rs->losses = cam.losses;
     rs->gen = cam.gen;
@@ -1218,8 +1378,7 @@ void Controller::stop_recording(RecStop why, bool wait)
         rec_->stopping = true;
         pipe_->capture().clear_tap(); /* no frame after this */
         rec_->audio_ended = true;     /* our stop, not a lost microphone: nothing to log about it */
-        if (rec_->audio) rec_->audio->stop();
-        if (rec_->bt_audio) rec_->bt_audio->stop();
+        rec_->stop_audio();
         rec_->rec->request_stop(why);
         std::fprintf(stderr, "[vhs] recording: stop (%s)\n", rec_stop_name(why));
     }
@@ -1232,8 +1391,19 @@ void Controller::end_recording()
     rec_->rec->join();
     const RecorderStatus st = rec_->rec->status();
     CaptureStats as = rec_->audio_stats();
-    rec_->audio.reset();
-    rec_->bt_audio.reset();
+    if (rec_->net_audio) {
+        const NetCaptureCounters nc = rec_->net_audio->counters();
+        std::fprintf(stderr, "[vhs] recording: network sound: %llu chunks, %llu gap(s) of %llu samples filled with silence, %llu track(s), "
+                             "%llu dropped by the queue\n",
+                     static_cast<unsigned long long>(nc.chunks), static_cast<unsigned long long>(nc.gaps),
+                     static_cast<unsigned long long>(nc.gap_samples), static_cast<unsigned long long>(nc.tracks),
+                     static_cast<unsigned long long>(nc.queue_dropped));
+    }
+    /* 0.9.0 (the board test, B140a): a network camera's sound counts its gaps (filled with silence) where a sound card counts
+     * overruns (net_capture.hpp): the line below says which */
+    const bool net_sound = rec_->net_audio != nullptr;
+    rec_->reset_audio();
+    if (rec_->net_cam && rec_->net_hold_before >= 0) rec_->net_cam->set_hold_ms(rec_->net_hold_before); /* 0.9.0: 3 s again */
     if (rec_->held && !keep_hold_) pipe_->capture().release_hold(); /* back to the preview's mode */
     last_rec_ = st;
     behind_open_ = false;
@@ -1244,11 +1414,11 @@ void Controller::end_recording()
     recount();
     std::fprintf(stderr,
                  "[vhs] recording: finished %s: %llu frames, %.1f s, %d part(s), %llu bytes, %llu frames dropped (ring), "
-                 "%llu audio frames dropped, %llu lost in overruns, stop %s\n",
+                 "%llu audio frames dropped, %llu %s, stop %s\n",
                  st.stem.c_str(), static_cast<unsigned long long>(st.frames), static_cast<double>(st.written_ms) / 1000.0, st.parts,
                  static_cast<unsigned long long>(st.bytes), static_cast<unsigned long long>(st.ring_drops),
                  static_cast<unsigned long long>(st.audio_drops), static_cast<unsigned long long>(as.frames_lost_xrun),
-                 rec_stop_name(st.stop));
+                 net_sound ? "samples of gaps filled with silence" : "lost in overruns", rec_stop_name(st.stop));
     if (!st.encoder.empty())
         std::fprintf(stderr, "[vhs] recording: encoder %s, %llu frame(s) skipped (no decode or another size), queue %d of %d at the end\n",
                      st.encoder.c_str(), static_cast<unsigned long long>(st.skipped), st.queue_depth, st.queue_cap);
@@ -1271,7 +1441,7 @@ void Controller::log_rec_start(std::int64_t now_ms, const RecorderStatus &st)
              std::to_string(rec_->mode.w) + "x" + std::to_string(rec_->mode.h) + (t.in_place ? " in place" : " by reopening") +
              ": stream close " + ms(t.close_ms) + ", reopen " + ms(t.open_ms) + ", mode set " + ms(t.set_ms) +
              ", controls " + ms(t.controls_ms) + ", buffers + STREAMON " + ms(t.bufs_ms) + ", first camera frame " +
-             ms(t.first_ms) + ", warm-up " + std::to_string(kWarmupFrames) + " frames " + ms(t.warm_ms);
+             ms(t.first_ms) + ", warm-up " + std::to_string(t.warmup) + " frames " + ms(t.warm_ms);
     } else {
         sw = "no switch (the Video size was streaming and warm)";
     }
@@ -1314,6 +1484,17 @@ void Controller::rec_step(std::int64_t now_ms, const CaptureStatus &cam, Snapsho
             const CaptureStats as = rec_->audio_stats();
             std::fprintf(stderr, "[vhs] recording: the microphone stopped (%s): video goes on\n",
                          as.message.empty() ? capture_error_name(as.stop_reason) : as.message.c_str());
+        }
+        if (rec_->net && !rec_->stopping) { /* 0.9.0 (066 V6, D5): held, the scene goes on; back: the toast */
+            const NetFacts ns = net_facts_of(cam);
+            rec_->net_away = ns.have_link && ns.link == net::NetLink::Held;
+            rec_->net_away_ms = rec_->net_away ? ns.held_ms : 0;
+            if (ns.have_link && ns.link == net::NetLink::Streaming && ns.holds > rec_->net_holds) {
+                rec_->net_holds = ns.holds;
+                std::fprintf(stderr, "[vhs] recording: %s is back after %lld ms: the scene goes on\n", rec_->net_name.c_str(),
+                             static_cast<long long>(ns.last_hold_ms));
+                notices_.push(net_rec_notice(NetRecToast::Back, rec_->net_name));
+            }
         }
         if (rec_->level.silence_event()) /* once per scene (D38); 0.4.0: with the input's name; never while muted (level.hpp) */
             notices_.push(Notice{std::string("No sound from ") + (rec_->sound_name.empty() ? "the sound input" : rec_->sound_name) + ".", false});
@@ -1358,7 +1539,13 @@ void Controller::rec_step(std::int64_t now_ms, const CaptureStatus &cam, Snapsho
             s.rec_started = st.started;
             s.rec_starting = !st.started && !rec_->stopping;
             s.rec_since_ms = rec_->pressed_ms;
-            s.rec_ms = st.written_ms;
+            if (rec_->net) { /* 0.9.0: the scene's own duration, its camera's hold included (net_view.hpp) */
+                rec_->net_timer_ms =
+                    net_rec_timer_ms(st.written_ms, st.latest_pts_ms, rec_->stopping ? 0 : st.latest_at_ms, now_ms, rec_->net_timer_ms);
+                s.rec_ms = rec_->net_timer_ms;
+            } else {
+                s.rec_ms = st.written_ms;
+            }
             s.rec_bytes = st.bytes;
             s.rec_left_s = st.seconds_left;
             s.rec_audio = rec_->has_audio() && !rec_->audio_ended;
@@ -1373,6 +1560,11 @@ void Controller::rec_step(std::int64_t now_ms, const CaptureStatus &cam, Snapsho
             s.rec_h264 = rec_->h264;
             s.rec_behind = behind_open_ && !rec_->stopping;
             s.rec_photo_ok = rec_->photo_ok;
+            s.rec_net = rec_->net;
+            s.rec_net_away = rec_->net_away && !rec_->stopping;
+            s.rec_net_away_ms = s.rec_net_away ? rec_->net_away_ms : 0;
+            s.rec_net_hold_s = std::max(1, (cfg_.net_rec_hold_ms + 500) / 1000);
+            s.rec_net_name = rec_->net_name;
         }
     }
     s.scenes_recorded = scenes_recorded_;
@@ -1784,8 +1976,15 @@ void Controller::playback_open(const std::string &name, int box_w, int box_h)
     shown_pts_ = -1;
     shown_n_ = stats_shown0_ = stats_late0_ = stats_unshown0_ = 0;
     const MovieStatus ms = movie_->status();
+    /* 0.9.0: the rate the player uses (a file without a declared one: measured from its frames, 17.4 for a network camera) */
+    char rate[32] = "?";
+    if (ms.frame_ms > 0) {
+        const double r = 1000.0 / ms.frame_ms;
+        if (std::fabs(r - std::round(r)) < 0.05) std::snprintf(rate, sizeof rate, "%.0f fps", r);
+        else std::snprintf(rate, sizeof rate, "%.1f fps", r);
+    }
     std::fprintf(stderr, "[vhs] playback: %s: %s %dx%d, %s, %s\n", name.c_str(), ms.codec.c_str(), ms.w, ms.h,
-                 duration_text(ms.duration_ms).c_str(), ms.frame_ms > 0 ? (std::to_string(static_cast<int>(1000.0 / ms.frame_ms + 0.5)) + " fps").c_str() : "?");
+                 duration_text(ms.duration_ms).c_str(), rate);
     play_t0_us_ = mono_us();
     play_cpu0_ = process_cpu_ms();
     send_dim(true);
@@ -2250,8 +2449,123 @@ void Controller::set_output(const std::string &key)
 
 /* ------------------------------------------------------------------------------------------------ the choosers (0.1.2) */
 
+net::NetCamera *Controller::net_camera_of(const CaptureStatus &cam) const
+{
+    if (!router_ || !net::is_net_path(cam.device)) return nullptr;
+    return router_->camera(cam.device);
+}
+
+NetMic Controller::net_mic_of(const CaptureStatus &cam) const
+{
+    NetMic m;
+    net::NetCamera *nc = net_camera_of(cam);
+    if (!nc && scene_net_on_ && !net::net_id_of_key(cam.key).empty() && !net::is_net_path(cam.device)) {
+        /* 0.9.0 (066 V8): the scenes' network camera has its microphone too (listed; nothing opens it) */
+        m.found = true;
+        m.path = cam.device;
+        m.name = camera_label_of(cam.key);
+        if (m.name.empty())
+            for (const CameraEntry &e : net_->entries())
+                if (e.key == cam.key) m.name = e.label;
+        m.rate = 16000;
+        return m;
+    }
+    if (!nc) return m;
+    const net::NetCamStatus ns = nc->status();
+    m.found = ns.info.audio;
+    m.path = cam.device;
+    m.name = cam.key.empty() ? std::string() : camera_label_of(cam.key);
+    if (m.name.empty() && net_ && !cam.key.empty()) /* the pick list not read yet: the saved camera's name */
+        for (const CameraEntry &e : net_->entries())
+            if (e.key == cam.key) m.name = e.label;
+    if (m.name.empty()) m.name = ns.info.name;
+    if (ns.info.audio_rate > 0) m.rate = ns.info.audio_rate;
+    return m;
+}
+
+Notice Controller::net_rec_end_notice() const
+{
+    if (!rec_ || !rec_->net) return Notice();
+    NetFacts ns = net_facts_of(pipe_->camera());
+    if (!rec_->net_name.empty()) ns.name = rec_->net_name;
+    if (ns.last == net::NetEvent::Restarted || (ns.last == net::NetEvent::Ended && ns.end_reason == "reboot"))
+        return net_rec_notice(NetRecToast::Restarted, rec_->net_name);
+    if (ns.last == net::NetEvent::Gone)
+        return net_rec_notice(NetRecToast::Away, rec_->net_name, std::max(1, (cfg_.net_rec_hold_ms + 500) / 1000));
+    return net_loss_notice(ns); /* 066 V8: END stop, token_changed, a refusal in their own words */
+}
+
+NetFacts Controller::net_facts_of(const CaptureStatus &cam) const
+{
+    NetFacts f;
+    std::string key = cam.key;
+    const bool live = cam.state == CamState::Streaming || cam.state == CamState::Turned || cam.state == CamState::Lost;
+    if (net::net_id_of_key(key).empty() && !live) key = store_.get().camera_id; /* the camera being opened */
+    if (net::net_id_of_key(key).empty()) return f;
+    if (!live && !net_->is_saved(key)) return f;
+    f.net = true;
+    f.key = key;
+    f.name = camera_label_of(key);
+    int bars = 0;
+    for (const CameraEntry &e : net_->entries())
+        if (e.key == key) {
+            if (f.name.empty()) f.name = e.label;
+            bars = e.bars;
+        }
+    if (net::NetCamera *nc = net_camera_of(cam)) {
+        const net::NetCamStatus st = nc->status();
+        f.have_link = true;
+        f.link = st.link;
+        f.last = st.last;
+        f.any_event = st.any_event;
+        f.end_reason = st.end_reason;
+        f.held_ms = st.held_ms;
+        f.last_hold_ms = st.last_hold_ms;
+        f.holds = st.holds;
+        f.stats = st.stats;
+        f.info = st.info;
+        f.have_info = !st.info.id.empty();
+        if (f.name.empty()) f.name = st.info.name;
+    } else if (scene_net_on_ && !net::net_id_of_key(cam.key).empty() && !net::is_net_path(cam.device)) {
+        /* the scenes' stand-in: the fake camera played it (also while Settings has released it) */
+        const SceneLink &l = scene_link_;
+        f.have_link = true;
+        f.link = l.link;
+        f.last = l.last;
+        f.any_event = l.any_event;
+        f.end_reason = l.end_reason;
+        f.held_ms = l.link == net::NetLink::Held ? std::max<std::int64_t>(0, mono_ms() - l.held_since) : 0;
+        f.last_hold_ms = l.last_hold_ms;
+        f.holds = l.holds;
+        f.stats.skipped = l.skipped;
+        if (const net::SceneCam *sc = net::scene_cam_of_key(scene_net_, key)) {
+            f.info = net::scene_cam_info(*sc);
+            f.have_info = true;
+            f.stats.rssi = sc->state == "ap" ? -1 : sc->rssi;
+            f.stats.temp = sc->temp;
+            /* the rate a camera makes at this size over Wi-Fi, and the firmware's measured stream (README F1: XGA 4.5 Mbit/s) */
+            for (const net::NetSize &z : f.info.sizes)
+                if (z.w == cam.mode.w && z.h == cam.mode.h) f.stats.fps = net_rate_estimate(z.fps_max, f.info.fps_cap);
+            f.stats.mbps = f.stats.fps > 0 ? 4.5 : -1;
+        }
+    }
+    if (f.stats.rssi < -1 && f.stats.rssi > -127) bars = net::rssi_bars(static_cast<int>(f.stats.rssi)); /* -1: absent */
+    f.bars = bars;
+    if (f.name.empty()) f.name = "Network camera";
+    return f;
+}
+
+void Controller::scene_link_step(const CaptureStatus &cam, std::int64_t now_ms)
+{
+    (void)now_ms;
+    if (!scene_net_on_) return;
+    /* the camera came back after an end (a replug in the script): its link streams again */
+    if (scene_link_.link == net::NetLink::Gone && cam.state == CamState::Streaming) scene_link_.link = net::NetLink::Streaming;
+}
+
 MicCard Controller::camera_mic_card(const CaptureStatus &cam) const
 {
+    if (net::is_net_path(cam.device)) return MicCard(); /* 0.9.0: a network camera's microphone is net_mic_of()'s */
     return fake_ ? camera_mic_by_port(*alsa_, cam.id.devpath)
                  : camera_mic(cfg_.sys_root, usb_device_dir(cfg_.sys_root, video_name_of(cam.device)));
 }
@@ -2377,12 +2691,16 @@ bool Controller::select_camera(const std::string &key)
 bool Controller::next_camera()
 {
     refresh_cameras();
-    if (cams_.size() < 2) return false;
+    /* 0.9.0: the cameras that are there (USB, and network cameras last reached) */
+    std::vector<CameraEntry> there;
+    for (const CameraEntry &e : cams_)
+        if (e.usable() || e.key == pipe_->camera().key) there.push_back(e);
+    if (there.size() < 2) return false;
     const std::string cur = pipe_->camera().key;
     std::size_t i = 0;
-    for (std::size_t k = 0; k < cams_.size(); ++k)
-        if (cams_[k].key == cur) i = k;
-    return select_camera(cams_[(i + 1) % cams_.size()].key);
+    for (std::size_t k = 0; k < there.size(); ++k)
+        if (there[k].key == cur) i = k;
+    return select_camera(there[(i + 1) % there.size()].key);
 }
 
 /* ------------------------------------------------------------------------------------------------ the review */

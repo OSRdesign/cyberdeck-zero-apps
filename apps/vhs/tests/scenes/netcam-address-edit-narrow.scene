@@ -1,0 +1,55 @@
+# VHS 0.9.0 (the board test, phase C): "Check the address." stayed on screen while the address was corrected. Fake data
+# only: the saved cameras, the search, the pairing and the link are answered in memory (core/net/scene_net.hpp), no socket.
+title VHS 0.9.0 network camera at 320x480 (the narrow portrait panel, 6.67 px/mm): Enter an address: the message of an incomplete address goes as soon as a field is edited; Connect checks the address again
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_MDNS none
+env VHS_FAKE_PAIR wait
+
+# a keyboard is connected: no on-screen keyboard (the keyboard rule)
+keyboards 1
+wait 2500
+tap "Settings"
+wait 800
+tap "Camera"
+wait 1500
+tap "Add network camera"
+wait 1500
+tap "Enter an address"
+wait 600
+type 192.168.68
+wait 300
+key enter
+wait 300
+key enter
+wait 1200
+expect text "Check the address."
+# the address edited: the message goes at the first key
+key shift+tab
+wait 300
+key end
+type .
+wait 300
+shot 01-address-edited
+expect text "192.168.68."
+expect notext "Check the address."
+expect text "Connect"
+# Connect checks it again: still not whole, said again, no pairing
+key enter
+wait 300
+key enter
+wait 1200
+shot 02-checked-again
+expect text "Check the address."
+expect notext "Hold the BOOT button on"
+# an edit of the token clears it too
+type x
+wait 300
+shot 03-token-edited
+expect notext "Check the address."

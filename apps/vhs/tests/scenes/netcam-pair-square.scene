@@ -1,0 +1,42 @@
+# VHS 0.9.0 (report 066, task V8): the network camera, the owner's mockups (2026-12-15). Fake data only: the
+# saved cameras, the search, the pairing and the link are answered in memory (core/net/scene_net.hpp), no socket.
+title VHS 0.9.0 network camera on the square panels (6.68 px/mm): pairing a new camera: the 60 s ring with the BOOT instruction, Paired with the Name field, saved on the Camera page
+sizes 720x720 640x640 480x480
+ppmm 668
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_NET "Garden cam:wifi:-52"
+env VHS_FAKE_MDNS "vhs-cam-7f3a,Garden cam"
+env VHS_FAKE_PAIR paired@6000
+
+keyboards 1
+wait 2500
+tap "Settings"
+wait 800
+tap "Camera"
+wait 1500
+tap "Add network camera"
+wait 2000
+tap "vhs-cam-7f3a"
+wait 1500
+shot 01-waiting
+expect esc
+expect text "Hold the BOOT button on vhs-cam-7f3a for 3 seconds."
+expect text "It is the small button next to the USB socket."
+expect text "Cancel"
+expect whole "Cancel"
+wait 6000
+shot 02-paired
+expect text "Paired."
+expect text "Name"
+expect text "Save"
+key enter
+wait 1000
+shot 03-saved
+expect text "CAMERA"
+expect text "vhs-cam-7f3a"
+expect wholeif "Add network camera"

@@ -9,6 +9,8 @@
 #include "core/app/rec_indicator.hpp"
 #include "core/record/disk_guard.hpp"
 #include "core/timelapse/timelapse.hpp"
+#include "list_text.hpp"
+#include "net_glyphs.hpp"
 #include "theme.hpp"
 
 #include "cp0_ui_metrics_lvgl.h"
@@ -172,6 +174,57 @@ CapturePage::CapturePage(lv_obj_t *root, const CaptureLayout &geo, CaptureAction
     lv_label_set_long_mode(dim_text_, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_center(dim_text_);
     show(dim_, false);
+    /* 0.9.0 (066 V8, mockup screen 5): a network camera's message in the picture area: the spinner (Connecting), the line, the grey
+     * line, Pair again (Refused); centred in the box, over the black picture */
+    net_msg_ = lv_obj_create(box_);
+    plain(net_msg_);
+    lv_obj_set_pos(net_msg_, 0, 0);
+    lv_obj_set_size(net_msg_, geo_.picture.w, geo_.picture.h);
+    lv_obj_set_flex_flow(net_msg_, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(net_msg_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(net_msg_, std::max(4, static_cast<int>(12 * geo_.u)), 0);
+    {
+        const int sd = std::max(20, std::min(static_cast<int>(44 * geo_.u), geo_.picture.h / 4));
+        net_spin_ = lv_spinner_create(net_msg_);
+        lv_obj_remove_flag(net_spin_, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_size(net_spin_, sd, sd);
+        lv_obj_set_style_arc_width(net_spin_, std::max(3, sd / 9), LV_PART_MAIN);
+        lv_obj_set_style_arc_color(net_spin_, lv_color_hex(col::kNetSpinTrack), LV_PART_MAIN);
+        lv_obj_set_style_arc_width(net_spin_, std::max(3, sd / 9), LV_PART_INDICATOR);
+        lv_obj_set_style_arc_color(net_spin_, lv_color_hex(col::kNetAmber), LV_PART_INDICATOR);
+    }
+    net_title_ = label(net_msg_, geo_.overlay_px, col::kWhite);
+    lv_obj_set_width(net_title_, geo_.picture.w * 9 / 10);
+    lv_obj_set_style_text_align(net_title_, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(net_title_, LV_LABEL_LONG_MODE_WRAP);
+    net_small_ = label(net_msg_, geo_.nc_text_px, col::kMuted);
+    lv_obj_set_width(net_small_, geo_.picture.w * 9 / 10);
+    lv_obj_set_style_text_align(net_small_, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(net_small_, LV_LABEL_LONG_MODE_WRAP);
+    {
+        /* Pair again: the mockup's primary button (amber, dark text), TARGET high */
+        const int bh = geo_.nc_scenes.h; /* the No camera page's Scenes button: TARGET or more */
+        const int bpx = geo_.nc_scenes_px;
+        const int bw = std::min(geo_.picture.w * 9 / 10, std::max(2 * bh, text_width_px(kNetPairAgain, bpx) + 2 * std::max(10, static_cast<int>(22 * geo_.u))));
+        net_pair_ = lv_button_create(net_msg_);
+        lv_obj_remove_style_all(net_pair_);
+        lv_obj_set_size(net_pair_, bw, bh);
+        lv_obj_add_flag(net_pair_, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_remove_flag(net_pair_, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_style_radius(net_pair_, geo_.button_radius, 0);
+        lv_obj_set_style_bg_color(net_pair_, lv_color_hex(col::kNetAmber), 0);
+        lv_obj_set_style_bg_color(net_pair_, lv_color_hex(col::kGold), LV_STATE_PRESSED);
+        lv_obj_set_style_bg_opa(net_pair_, LV_OPA_COVER, 0);
+        lv_obj_set_style_outline_color(net_pair_, lv_color_hex(col::kText), LV_STATE_FOCUS_KEY);
+        lv_obj_set_style_outline_width(net_pair_, 2, LV_STATE_FOCUS_KEY);
+        lv_obj_set_style_outline_pad(net_pair_, 2, LV_STATE_FOCUS_KEY);
+        lv_obj_t *t = label(net_pair_, bpx, col::kGoldInk);
+        lv_label_set_text(t, kNetPairAgain);
+        lv_obj_center(t);
+        lv_obj_set_user_data(net_pair_, reinterpret_cast<void *>(static_cast<std::intptr_t>(14)));
+        lv_obj_add_event_cb(net_pair_, button_cb, LV_EVENT_CLICKED, this);
+    }
+    show(net_msg_, false);
 
     /* the countdown: the canvas's 96u ring (6u, red #e0553a) over a 35 % black disc, the number 52u white */
     cd_ring_ = lv_obj_create(box_);
@@ -387,6 +440,10 @@ CapturePage::CapturePage(lv_obj_t *root, const CaptureLayout &geo, CaptureAction
     lv_obj_set_style_bg_opa(cam_, 200, 0);
     cam_text_ = lv_obj_get_child(cam_, 0);
     lv_label_set_long_mode(cam_text_, LV_LABEL_LONG_MODE_DOTS);
+    /* 0.9.0 (D3): the Wi-Fi bars before a network camera's name (white over the picture); hidden for a USB camera */
+    cam_bars_ = make_wifi_bars(cam_, std::max(8, geo_.cam_chip_px * 80 / 100), 0, true);
+    lv_obj_move_to_index(cam_bars_, 0);
+    show(cam_bars_, false);
     show(cam_, false);
 
     /* 0.1.2: the Exposure row, over the picture's bottom: [-] label [+] (the label brings Auto back) */
@@ -459,6 +516,7 @@ std::vector<lv_obj_t *> CapturePage::group_objs() const
     for (lv_obj_t *b : {settings_, nc_scenes_}) v.push_back(b);
     for (lv_obj_t *b : {exp_minus_, exp_label_, exp_plus_}) v.push_back(b);
     v.push_back(cam_);
+    if (net_pair_) v.push_back(net_pair_); /* 0.9.0 */
     return v;
 }
 
@@ -549,6 +607,10 @@ void CapturePage::button_cb(lv_event_t *e)
     if (i == 6 || i == 7 || i == 12) { /* Square class: Photo / Video / Time-lapse; the one already chosen does nothing */
         const CaptureMode want = i == 6 ? CaptureMode::Photo : i == 7 ? CaptureMode::Video : CaptureMode::Timelapse;
         if (want != self->mode_ && self->act_.mode) self->act_.mode(want);
+        return;
+    }
+    if (i == 14) { /* 0.9.0: Pair again */
+        if (self->act_.pair_again) self->act_.pair_again();
         return;
     }
     if (i == 13) { /* 0.6.0: Set up */
@@ -661,7 +723,11 @@ void CapturePage::show_picture(const Picture &p)
 
 void CapturePage::update(const Snapshot &s)
 {
-    const bool nocam = no_camera_page(s.state);
+    /* 0.9.0 (066 V8): a network camera's state is the picture area's message, the rail kept */
+    const NetCapState ns = s.net ? s.net_state : NetCapState::None;
+    const bool netmsg = ns == NetCapState::Connecting || ns == NetCapState::NotReachable || ns == NetCapState::Refused || ns == NetCapState::Busy;
+    const bool reconnect = ns == NetCapState::Reconnecting;
+    const bool nocam = no_camera_page(s.state) && !netmsg;
     const bool turned = s.state == CamState::Turned;
     const bool lost = s.state == CamState::Lost;
     const bool live = s.state == CamState::Streaming;
@@ -679,22 +745,58 @@ void CapturePage::update(const Snapshot &s)
                             (s.exposure_stop != 0 ? "  EV " + stop_text(s.exposure_stop) : std::string()));
     show(chip_, live && !red && s.mode.valid() && have_picture_);
     show(tl_chip_, live && tl && !red && have_picture_ && !(geo_.square && !s.notice.text.empty()));
-    /* 0.1.2: the camera chip (two or more cameras, live, not recording, not counting down) */
+    /* 0.1.2: the camera chip (two or more cameras, live, not recording, not counting down); 0.9.0 (owner ruling 2026-12-17): a
+     * lone network camera has it too (a tap opens the Camera pick list); a lone USB camera has none */
     {
         const bool counting_now = s.countdown > 0 && live;
-        const bool cam_on = live && !red && !counting_now && s.cameras >= 2 && !s.camera_label.empty();
-        if (cam_on && s.camera_label != cam_label_) {
+        const bool cam_on = live && !red && !counting_now && snapshot_camera_chip(s) != CamChip::Hidden && !s.camera_label.empty();
+        const bool net_chip = snapshot_net_in_use(s);
+        const int lit = net_chip ? std::max(0, s.net_bars) : -1;
+        /* V8 design QA: a network camera's chip never runs into the stats chip at the picture's top left (640x480: "Garden cam" with
+         * the bars); its room ends a chip inset after that chip. A USB camera's chip is as before (non-network screens unchanged). */
+        int room = geo_.cam_chip.w;
+        if (cam_on && net_chip && !lv_obj_has_flag(chip_, LV_OBJ_FLAG_HIDDEN)) {
+            lv_point_t cs{0, 0};
+            lv_text_get_size(&cs, lv_label_get_text(chip_), lv_obj_get_style_text_font(chip_, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            const int stats_end = geo_.picture.x + geo_.chip_x + cs.x + 2 * geo_.chip_pad_h;
+            room = std::max(1, std::min(room, geo_.cam_chip.x + geo_.cam_chip.w - stats_end - geo_.chip_x));
+        }
+        if (cam_on && (s.camera_label != cam_label_ || net_chip != cam_net_ || lit != cam_lit_ || room != cam_room_)) {
             cam_label_ = s.camera_label;
-            const lv_font_t *font = cp0_ui_font_px(geo_.cam_chip_px);
-            lv_point_t sz{0, 0};
-            lv_text_get_size(&sz, cam_label_.c_str(), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            cam_net_ = net_chip;
+            cam_lit_ = lit;
+            cam_room_ = room;
             const int pad = std::max(4, geo_.cam_chip_px * 7 / 10);
-            const int w = std::max(std::min(geo_.cam_chip.w, 2 * pad + 8), std::min(geo_.cam_chip.w, sz.x + 2 * pad + 2));
+            /* 0.9.0: the bars glyph and a gap before the name */
+            const int bars_h = std::max(8, geo_.cam_chip_px * 80 / 100);
+            const int gap = std::max(4, geo_.cam_chip_px * 4 / 10);
+            const int glyph = net_chip ? wifi_bars_w(bars_h) + gap : 0;
+            /* a network camera's name too wide for the room takes a font up to 20 % smaller (fit_label's rule), then ends with dots on
+             * its one line */
+            const int px_floor = net_chip ? std::max(10, geo_.cam_chip_px * 8 / 10) : geo_.cam_chip_px;
+            int px = geo_.cam_chip_px;
+            lv_point_t sz{0, 0};
+            for (;; --px) {
+                lv_text_get_size(&sz, cam_label_.c_str(), cp0_ui_font_px(px), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+                if (px <= px_floor || sz.x + glyph + 2 * pad + 2 <= room) break;
+            }
+            const lv_font_t *font = cp0_ui_font_px(px);
+            const int w = std::max(std::min(room, 2 * pad + 8 + glyph), std::min(room, sz.x + glyph + 2 * pad + 2));
             cam_w_ = w;
             lv_obj_set_size(cam_, w, geo_.cam_chip.h);
             lv_obj_set_pos(cam_, geo_.cam_chip.x + geo_.cam_chip.w - w, geo_.cam_chip.y);
-            lv_obj_set_width(cam_text_, w - 2 * pad);
+            lv_obj_set_style_text_font(cam_text_, font, 0);
+            lv_obj_set_size(cam_text_, std::max(8, w - 2 * pad - glyph), net_chip ? lv_font_get_line_height(font) : LV_SIZE_CONTENT);
             lv_label_set_text(cam_text_, cam_label_.c_str());
+            if (net_chip) { /* the glyph and the name in a row, centred as the name alone is */
+                lv_obj_set_flex_flow(cam_, LV_FLEX_FLOW_ROW);
+                lv_obj_set_style_pad_column(cam_, gap, 0);
+                set_wifi_bars(cam_bars_, lit, true);
+            } else {
+                lv_obj_set_flex_flow(cam_, LV_FLEX_FLOW_COLUMN);
+                lv_obj_set_style_pad_column(cam_, 0, 0);
+            }
+            show(cam_bars_, net_chip);
         }
         show(cam_, cam_on);
     }
@@ -708,7 +810,34 @@ void CapturePage::update(const Snapshot &s)
     }
     starting_ = rec && s.rec_starting;
     since_ms_ = s.rec_since_ms;
-    if (rec) set_text(rec_text_, "REC " + clock_text(starting_ ? 0 : s.rec_ms));
+    /* 0.9.0 (D5): the camera is away while the scene records: the tag turns amber and says so */
+    const bool away = rec && s.rec_net && s.rec_net_away;
+    if (away != rec_away_) {
+        rec_away_ = away;
+        lv_obj_set_style_bg_color(rec_tag_, away ? lv_color_hex(col::kNetAwayBg) : lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(rec_tag_, away ? LV_OPA_COVER : 140, 0);
+        lv_obj_set_style_text_color(rec_text_, lv_color_hex(away ? col::kNetAmber : col::kWhite), 0);
+        if (rec_dot_) lv_obj_set_style_bg_color(rec_dot_, lv_color_hex(away ? col::kNetAmber : col::kHot), 0);
+        if (!away) { /* the timer's own size again */
+            lv_label_set_long_mode(rec_text_, LV_LABEL_LONG_MODE_WRAP);
+            lv_obj_set_size(rec_text_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        }
+    }
+    if (away) {
+        /* the longer tag keeps inside the picture: cut with dots where the name does not fit */
+        const std::string t = net_away_tag(clock_text(s.rec_ms), s.rec_net_name);
+        const int px = geo_.square ? geo_.rec_tag_px : geo_.tag_px;
+        const int chrome = geo_.square ? geo_.rec_tag_pad_l + geo_.rec_tag_pad_r + geo_.rec_tag_gap + geo_.rec_tag_dot
+                                       : 2 * geo_.tag_pad + geo_.tag_gap + geo_.tag_dot;
+        int room = std::max(16, geo_.picture.w - 2 * geo_.chip_x - chrome);
+        if (geo_.lamp_inset >= 0 && lamp_tag_ && !lv_obj_has_flag(lamp_tag_, LV_OBJ_FLAG_HIDDEN)) { /* the Square class's Sound-on lamp at the right */
+            lv_obj_update_layout(lamp_tag_);
+            room = std::max(16, std::min(room, static_cast<int>(lv_obj_get_x(lamp_tag_)) - geo_.chip_x - rec_chip_gap_ - chrome));
+        }
+        lv_label_set_long_mode(rec_text_, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_size(rec_text_, std::min(text_width_px(t, px) + 2, room), lv_font_get_line_height(cp0_ui_font_px(px))); /* one line */
+        set_text(rec_text_, t);
+    } else if (rec) set_text(rec_text_, "REC " + clock_text(starting_ ? 0 : s.rec_ms));
     else if (tl_run) set_text(rec_text_, std::string(kTlChip) + " " + clock_text(s.tl_run_ms)); /* board D */
     show(rec_tag_, red);
     if (rec_chip_) {
@@ -735,7 +864,7 @@ void CapturePage::update(const Snapshot &s)
             }
             lv_obj_set_pos(rec_chip_, cx, cy);
         }
-        show(rec_chip_, (rec && !s.rec_format.empty()) || tl_run);
+        show(rec_chip_, (rec && !away && !s.rec_format.empty()) || tl_run);
     }
     {
         const bool snd = rec && !starting_ && s.rec_audio;
@@ -790,6 +919,8 @@ void CapturePage::update(const Snapshot &s)
         note = kTurnedNote;
     } else if (counting) {
         note = countdown_note(s.timer_total);
+    } else if (away) {
+        note = kNetAwayNote; /* 0.9.0 (D5) */
     } else if (rec) {
         note = recording_note(s);
     } else if (tl_run) { /* boards D and E: the room left above the disk floor */
@@ -824,6 +955,9 @@ void CapturePage::update(const Snapshot &s)
         } else if (counting) {
             left = {title};
             right = {"A tap, Esc or Stop cancels", "Tap or Esc cancels"};
+        } else if (away) { /* 0.9.0 (D5): the note of the main class, shorter where it does not fit */
+            left = {kNetAwayNote, "The scene keeps going; the gap is silent.", "The gap is silent."};
+            right = {std::string()};
         } else if (rec) {
             left = {std::string(s.rec_audio ? "" : "No sound - ") + bytes_text(s.rec_bytes) + " written",
                     bytes_text(s.rec_bytes) + " written"}; /* 0.2.0: the chip beside the timer names the format */
@@ -870,7 +1004,8 @@ void CapturePage::update(const Snapshot &s)
                             "|" + (toast ? "toast" : "") + "|" + (note.empty() ? "" : "note") + "|" +
                             (counting ? "count" : "") + "|" + (rec ? "rec" : "") + (starting_ ? "start" : "") +
                             (rec && !s.rec_photo_ok ? "nophoto" : "") + "|" + std::to_string(static_cast<int>(s.capture_mode)) +
-                            (tl_run ? "tlrun" : "") + (tl_asleep ? "asleep" : "") + (s.tl_saving ? "tlsave" : "");
+                            (tl_run ? "tlrun" : "") + (tl_asleep ? "asleep" : "") + (s.tl_saving ? "tlsave" : "") +
+                            (s.net ? std::string("|net:") + net_cap_state_name(ns) + "|" + s.net_name + (away ? "|away" : "") : std::string());
     if (key == last_key_) return;
     last_key_ = key;
     counting_ = counting;
@@ -879,7 +1014,10 @@ void CapturePage::update(const Snapshot &s)
     if (counting) lv_obj_add_flag(box_, LV_OBJ_FLAG_CLICKABLE);
     else lv_obj_remove_flag(box_, LV_OBJ_FLAG_CLICKABLE);
 
-    for (lv_obj_t *o : {box_, shutter_, settings_}) show(o, !nocam);
+    for (lv_obj_t *o : {box_, shutter_}) show(o, !nocam);
+    /* 0.9.0 (the network camera's board test): Settings stays on the No camera page too, in its usual place: by touch alone it is
+     * the way to Add network camera (and to the Camera row) when no camera is found */
+    show(settings_, true);
     /* 0.6.0: Set up and its places: Time-lapse mode before a run (and while its movie is made: board F) */
     const bool tl_ready = tl && !red && !nocam && !turned;
     place_buttons(tl_ready);
@@ -920,10 +1058,22 @@ void CapturePage::update(const Snapshot &s)
         lv_image_set_src(img_, nullptr);
         have_picture_ = false;
     }
-    show(dim_, turned || lost || tl_asleep);
-    if (turned || lost || tl_asleep) { /* 0.6.0 (board E): the camera sleeps between shots */
-        set_text(dim_text_, turned ? kTurnedOverlay : lost ? kLostOverlay : kTlAsleep);
+    show(dim_, turned || lost || tl_asleep || reconnect || away);
+    if (turned || lost || tl_asleep || reconnect || away) { /* 0.6.0 (board E): the camera sleeps between shots */
+        /* 0.9.0: a network camera reconnects ("Reconnecting...", mockup 5b); away while recording: the tag says it, the picture is dimmed only */
+        set_text(dim_text_, turned ? kTurnedOverlay : away ? "" : reconnect ? kNetReconnecting : lost ? kLostOverlay : kTlAsleep);
+        show(dim_text_, !away);
         lv_obj_center(dim_text_);
+    }
+    show(net_msg_, netmsg);
+    if (netmsg) {
+        const NetCapText nt = net_capture_text(ns, s.net_name);
+        set_text(net_title_, nt.title);
+        set_text(net_small_, nt.small);
+        show(net_spin_, nt.spinner);
+        show(net_small_, !nt.small.empty());
+        show(net_pair_, nt.pair);
+        lv_obj_move_foreground(net_msg_);
     }
     /* the NoCamera page */
     std::string hint;

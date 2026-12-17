@@ -8,7 +8,7 @@
  * The EXIF writer is the app's own (little-endian TIFF, two IFDs); the reader parses back what it writes (and the same
  * tags of a big-endian file) for the tests and the gate's parse-back report. Tags:
  *   IFD0  Make (0x010F, the USB manufacturer string), Model (0x0110, the USB product string), Orientation (0x0112, 1: a
- *         turned camera already sends upright frames), Software (0x0131, "VHS 0.4.0"), DateTime (0x0132, only when the
+ *         turned camera already sends upright frames), Software (0x0131, "VHS " and the app's version: kSoftware), DateTime (0x0132, only when the
  *         clock is synchronised), the Exif IFD pointer (0x8769)
  *   Exif  DateTimeOriginal (0x9003, only when the clock is synchronised), PixelXDimension (0xA002), PixelYDimension
  *         (0xA003)
@@ -21,9 +21,21 @@
 #include <string>
 #include <vector>
 
+/* 0.9.0 (the network camera's board test: the photos said "VHS 0.4.0"): the version is app.json's, which build_app.sh writes
+ * into cdk_build_info.h (apps/_common/build_info.hpp); a build without it (the unit tests) says "0.0.0-dev" as build_info.hpp does */
+#if __has_include("build_info.hpp")
+#include "build_info.hpp"
+#elif __has_include("cdk_build_info.h")
+#include "cdk_build_info.h"
+#endif
+
 namespace vhs {
 
-constexpr const char *kSoftware = "VHS 0.4.0";
+#ifdef CDK_APP_VERSION
+constexpr const char *kSoftware = "VHS " CDK_APP_VERSION;
+#else
+constexpr const char *kSoftware = "VHS 0.0.0-dev";
+#endif
 
 struct ExifFields {
     std::string make, model, software;

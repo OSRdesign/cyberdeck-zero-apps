@@ -534,6 +534,147 @@ targets are 56 px at 720 and never under the launcher's TARGET. Below 720 the si
   | `merge-done` | the done toast, the new scene selected | demo `1` |
   | `sheet-with-merge` | the sheet's eight rows, M from the sheet | demo `1` |
 
+## The network camera: `core/net` (0.9.0, tasks V1 to V7 of report 066)
+
+The plan is the launcher repo's `docs/dev/reports/066-vhs-network-camera.md` (decisions N1-N22, section 12.2). The camera is the
+`vhs-netcam` firmware 0.1.0 (a separate repository of the same author, MIT, https://github.com/OSRdesign/vhs-netcam); its `PROTOCOL.md` (the `/av` stream,
+version 1) and README (the HTTP API) are what this code is written against. No code of the firmware is copied and no new library is
+linked: POSIX sockets, the app's own JSON helpers.
+
+**The seam (plan 7.1).** A network camera sits behind the existing `V4l2Api`: the capture thread opens `net:<host>:<port>` as it opens
+`/dev/videoN`, and `NetCamera` answers the V4L2 calls as a UVC camera would (MJPEG only). So the capture thread, the photo slot, the
+recording tap, the time-lapse sleep, exposure and the controls pages are unchanged, and Scenes, Edit and Merge see ordinary files. The
+sound is a third kind of sound input (`SoundSource::Network`) beside ALSA and Bluetooth, fed into the same processing and recorder.
+Everything in `core/net` is LVGL-free; requests never run on the LVGL thread.
+
+| File | What |
+|---|---|
+| `net/proto.*` | the `/av` record parser (24-byte little-endian header, types HELLO, JPEG, PCM, CLOCK, STATS, EVENT, END; any split of the body; resync to the next `VHS1` on garbage, counted) and `StreamCheck` (HELLO first, sequence gaps, rising times, PCM positions into gaps) |
+| `net/clock_map.*` | the camera's microsecond clock on the deck's `CLOCK_MONOTONIC`: the offset from the least-delayed sent-time record of a 30 s window, drift from 10 s buckets (clamped to +-500 ppm), slew of at most 1 ms per second after a 2 s settle, a stall after 3 s; a new `boot_id` forgets everything, the same one after a reconnect keeps offset and drift |
+| `net/http_client.*` | HTTP/1.1 over POSIX sockets: `HttpStream` (one request per connection, chunked or to the close, cancellable from any thread) and `http_fetch` (a whole answer with a body limit and a deadline); the token only in the `Authorization: Bearer` header, the request bytes wiped after the send, `redact()` for anything that must be printed |
+| `net/cam_api.*` | `/info` sizes into the MJPEG mode list (rates from `fps_max`, capped by `fps_cap`) and `/controls` into V4L2 controls (known ids mapped, unknown ones on private ids `0x00981a00..`) |
+| `net/errno_map.*` | the one table that turns network events into errnos (below) |
+| `net/net_camera.*` | `NetCamera`: open (`/info`, `/controls`), the emulation (`camera/uvc_emu.*`, shared with the fake camera), STREAMON as `GET /av`, a transport thread, the hold, the sound queue (`NetAudioChunk` with camera and deck times and a track position) |
+| `net/v4l2_router.*` | the routing `V4l2Api`: `net:` paths to their `NetCamera`, every other path to the kernel (or the fake camera bus); descriptors from `kNetFdBase` (`0x4E000000`) up, 256 per camera |
+| `net/net_store.*` | `network-cameras.json` (docs/SETTINGS.md): 0600, atomic, tolerant read, unknown keys kept, 16 cameras at most |
+| `net/mdns.*` | one-shot mDNS queries for `_vhs-cam._tcp.local` from an ephemeral port (no socket on 5353, no avahi or nss-mdns) on every up IPv4 multicast interface, sent again after 0.5 s; the packet parser (compression, PTR, SRV, TXT, A) tested with built packets |
+| `net/pairing.*` | `PairMachine` (pure: the 60 s window, polls every 1.5 s past the camera's 1 s rate limit, the outcomes) and `PairingSession` (the polls on short-lived threads; a typed token checked with `/info` instead) |
+| `net/net_cams.*` | the app's model of the network cameras: the saved ones and their row states (checked every 10 s while a page shows them, 60 s otherwise), the found list, the pairing, rename, Picture quality, Frame rate, Forget |
+| `net/net_mic.*` | the camera's microphone on its own `/av?video=0&audio=1` connection while Settings shows (the Microphone page's meter); recording never uses it |
+| `audio/net_capture.*` | `NetAudioCapture`: the sound input that reads a `NetAudioQueue` (recording: the camera's own `/av`; the Microphone page: `NetMicLink`) and tells holes with `on_gap(n)` so the recorder writes n samples of silence |
+| `net/fake_netcam.*` | `FakeNetcam`, a camera in the process on 127.0.0.1 (below) |
+| `net/scene_net.*` | the headless scenes' network cameras, with no socket (the `VHS_FAKE_*` hooks of the next section) |
+
+**The errno map** (`net/errno_map.hpp`; every failing V4L2 call in `net_camera.cpp` takes its errno from it, and the unit tests provoke
+each row against the fake camera):
+
+| Event | Call | errno | Capture state | What happened |
+|---|---|---|---|---|
+| Unreachable | open | ENOENT | NoCamera / Lost / NotBack | `/info`: no answer |
+| NotThisCamera | open | ENXIO | NoCamera / Lost / NotBack | `/info` answers another camera's id |
+| Refused | open, STREAMON | EACCES | NoAccess (open) / Failed | 401, 403, 429 |
+| Busy | STREAMON | EBUSY | Busy | 409 `busy`, `camera_busy`, `recording_too_large` |
+| BadOption | STREAMON | EINVAL | Failed (a held size: the next one) | 400 `size`, `q`, `fps`, `size_unsupported` |
+| LowMemory | STREAMON | ENOMEM | Failed (a held size: the next one) | 503 `low_memory` |
+| NoSensor | STREAMON | EIO | Failed | 503 `no_camera` |
+| BadAnswer | open, STREAMON | EPROTO | Failed | another status, a bad HELLO |
+| StartTimeout | STREAMON | ETIMEDOUT | Failed | no HELLO in time |
+| StartUnreachable | STREAMON | ENODEV | Failed (asleep: Lost) | `/av`: no connection after `/info` answered |
+| Held | poll, DQBUF | 0 | Streaming, no frames | lost within the hold: reconnecting |
+| Gone | poll, DQBUF | ENODEV | Lost, then NotBack | still lost after the hold |
+| Restarted | poll, DQBUF | ENODEV | Lost (back: Streaming, as a replug) | a new boot id, or the camera time went back |
+| Ended | poll, DQBUF | ENODEV | Lost | END record (`stop`, `reboot`, `token_changed`) |
+| RefusedLater | poll, DQBUF | ENODEV | Lost, then NoAccess at the open | a reconnect answered 401, 403 or 429 |
+| ControlRange | S_CTRL | ERANGE | (the write counted as failed) | 400 `bad_value`, or out of range |
+| ControlUnknown | QUERYCTRL ... | EINVAL | (the control is absent) | an id the camera does not list |
+| ControlFailed | S_CTRL | EIO | (the write counted as failed) | `POST /controls`: no answer or another one |
+
+**The hold (plan 7.7, task V6).** When `/av` goes quiet (no record for `stall_ms`, 3 s, or the connection closed) the transport thread
+reconnects at once, then every `retry_ms`; meanwhile `poll_in` times out without an errno. A stream back within `hold_ms` (3 s; 10 s
+while recording, `set_hold_ms`) goes on in the same capture session; a 409 `busy` within the hold is tried again (the camera may not
+have seen the old connection go). Past the hold, or at once for a new boot id, a camera time going back, an END record or a refused
+token, DQBUF answers ENODEV and the capture thread's loss path takes over. While recording the Controller shows the amber "Waiting for
+<name>" tag and the toasts `net-back`, `net-away-saved`, `net-restart`. The sound across a hold: the deck-side track runs on through
+reconnects of the same boot, so `NetAudioCapture` sees the hole as missing track positions and writes silence of that length; the
+picture keeps its mapped camera times, so the two stay in step after the gap.
+
+**Calibration constants (board tests).** `kNetVideoBiasUs` (`net_camera.hpp`, 0) is the deck's correction of the picture times
+against the sound; B138 sets it from a clap test, through the environment variable `VHS_NET_VIDEO_BIAS_US` without a rebuild. The
+time-lapse's wake lead for a network camera is `kTlWakeEarlyNetMs` (`timelapse/timelapse.hpp`, 4000 ms; a camera sleeps only when the
+next shot is more than 5.5 s away); B142 measured about 0.65 s from the wake to the first frame on the board, so 4 s stays. The 7.6 fixes: the warm-up after STREAMON is per camera (3 frames for a network
+camera, 15 for USB: 15 frames would be 3 s at a network camera's 5 fps photo size), and a camera with no 30 fps size offers and
+streams its sizes at its highest rate (a 15 fps network camera records).
+
+**The fake camera** (`net/fake_netcam.*`, task V2) speaks firmware 0.1.0's HTTP API and `/av` on 127.0.0.1 at a free port: `/`,
+`/info`, `/status`, `/snapshot.jpg`, `/stream`, `/av`, `/controls`, `/settings`, `POST /pair` (a window opened by the test), the token
+rule (401, then 429 within 1 s), one stream at a time (409). Frames are the fake camera's test card as JPEG, each with a COM segment
+`VHSNET n=<frame> t=<camera us> clap=<0|1>`; sound is a 440 Hz tone with an optional clap (a 1 kHz burst and a white frame at the
+same camera time) for the sync checks. Faults: stall, drop (the port refused for a while), restart (new boot id), garbage, slow link,
+dribbled writes, a size change, any EVENT, END, chunked answers, longer headers, a hang, and refusals of `/av` (`refuse_av`). The
+unit groups (`tests/test_main.cpp`):
+
+| Group | File | Covers |
+|---|---|---|
+| `net` | `test_net.cpp` | the pure parts: the parser (split reads at every byte, garbage, long headers, the 4 MiB limit), the payloads, `StreamCheck`, `ClockMap` (jitter, drift, stall, restart, settle, slew), the HTTP head, chunked bodies, `redact` |
+| `netfake` | `test_net_fake.cpp` | the client, parser and clock map against the fake camera with every fault: refusals, a normal stream with the clap in step, stalls, a Wi-Fi drop, restarts, garbage, slow bytes, chunked answers, cancel |
+| `netcam` | `test_netcam.cpp` | `NetCamera`, the router and the finder: every row of the errno map through a real call, every V4L2 call, controls, the hold, the capture thread on a network camera (size switch, photo hold, sleep and wake), 20 s recordings through the real recorder (MJPEG copy and x264) probed with ffprobe, the clap in step |
+| `netstore` | `test_netstore.cpp` | `network-cameras.json`: 0600, atomic, the token there only, the tolerant read, 16 at most, Forget, per-camera settings by `net:<id>` |
+| `netfind` | `test_netfind.cpp` | the mDNS query and parser on built and damaged packets, a fake responder, the row states, the composite finder, a photo's EXIF from a network camera |
+| `netpair` | `test_netpair.cpp` | the pairing machine (every outcome, a fake clock), the session against the fake camera's window, the app's flows (save, name, pair again, a typed address, Try again) |
+| `netaudio` | `test_netaudio.cpp` | `NetAudioCapture` (holes as silence, tracks, clock pairs), `NetMicLink` (refused, busy), the sound chooser with a network camera, `video_bias_us` |
+| `nethold` | `test_nethold.cpp` | the 7.6 fixes (rates, warm-up, wake lead, a 10-picture time-lapse asleep between shots) and the recording hold through the Controller: a stall, a 2 s drop (silence of the right length, the clap in sync after it), a restart, past the hold |
+| `netui` | `test_netui.cpp` | `app/net_view.*` (the screens' words and states), the scenes' network cameras (`scene_net.hpp`), the controller with them |
+
+Every group but `net` runs with stderr captured and fails if the token appears in it.
+
+Run only these (WSL):
+
+```sh
+wsl -e env VHS_GROUPS="net netfake netcam netstore netfind netpair netaudio nethold netui" sh apps/vhs/tests/run.sh
+```
+
+On a board without the real camera, the deck-verifier can stand the firmware repository's tools against a real camera
+(`tools/check_cam.py --host <camera> --token-file <file>`, `tools/av_client.py --host <camera> --token-file <file> --secs 60`); both
+read the token from a file or `VHSNETCAM_TOKEN` and never print it.
+
+## The network camera's screens (0.9.0, task V8 of report 066)
+
+- Design: the owner's mockups of 2026-12-15 (screens 1 to 9, D1 to D5). `src/core/app/net_view.*` (LVGL-free, group `netui`,
+  `tests/test_netui.cpp`) holds the words and the states: `net_capture_state` / `net_capture_text` (Connecting, Reconnecting, Not
+  reachable, Refused, Busy), the loss toasts, `net_rate_note` ("About 16 fps over Wi-Fi": the size's `fps_max` from `/info`, capped by
+  `fps_cap`, times 0.92), the pairing lines, `NetWeakWatch`, the away tag. Two facts on one line are joined with `kNetSep` (" - "): the
+  toolkit's built-in Montserrat has no middle dot.
+- `src/ui/vhs_app_net.cpp`: Settings > Camera is its own page (`View::CamPick`: the USB cameras, the saved network cameras with their
+  state, the bars and a chevron, "Add network camera"), Add camera (`NetAdd`), the pairing page (`NetPair`, `src/ui/net_pair_page.*`),
+  the camera's page (`NetCam`) and its two pick lists (`NetCamPick`); Enter an address and Paired are the toolkit's dialogs.
+  `RowsPage` gained the Radio row's own chevron (`#open`), the bars, a tag pill, a lead glyph, a red row and a centred note row; a
+  network row's state gives way to its name. `CapturePage` draws the states in the picture area, the bars in the chip, and the amber
+  REC tag while the camera is away. `FormatPage::set_head` names the camera over the rows and puts the note under them.
+- The scenes play a network camera without a socket (`src/core/net/scene_net.hpp`): `VHS_FAKE_NET` (the saved cameras),
+  `VHS_FAKE_MDNS` (found ones), `VHS_FAKE_PAIR` (how a pairing goes), `VHS_FAKE_NETCAM` (the saved camera the fake camera plays), and
+  the fake script's `nethold`, `netback`, `netweak`, `netaway`, `netrestart`, `netstop`, `nettoken`, `netrefused`.
+- Scenes (each also `-small` at 480x320, `-narrow` at 320x480 and `-square` at 720x720, 640x640, 480x480; the main file at 800x480,
+  640x480, 480x480, 720x720, 480x800, 480x640):
+
+  | Scene | Shows | Hook |
+  |---|---|---|
+  | `netcam-picklist` | the Camera page: USB, Wi-Fi, Camera network, Not reachable, Add | `VHS_FAKE_NET` three cameras |
+  | `netcam-add`, `netcam-add-empty` | Add camera: found (New, Saved), and none found | `VHS_FAKE_MDNS` |
+  | `netcam-address` | Enter an address, Connect | `keyboards 1`, `VHS_FAKE_PAIR wait` |
+  | `netcam-address-bad` | an incomplete address: "Check the address.", no pairing | `keyboards 1` |
+  | `netcam-address-edit` | the message goes at the first edit of either field; Connect checks the address again | `keyboards 1` |
+  | `netcam-pair`, `netcam-pair-fail` | the ring, Paired with the name; not pressed in time, Try again | `VHS_FAKE_PAIR paired@6000`, `notpressed@3000` |
+  | `netcam-page`, `netcam-forget` | the camera's page and Frame rate; Forget's question | `VHS_FAKE_NETCAM` |
+  | `netcam-connecting`, `-reconnecting`, `-unreachable`, `-refused`, `-busy` | the capture page's states; Pair again | `VHS_FAKE_START_MS`, `nethold`, `off`, `netrefused`, `busy` |
+  | `netcam-weak`, `netcam-chip` | the Weak Wi-Fi toast; the chip with the bars | `netweak`; `VHS_FAKE_CAMERAS` |
+  | `netcam-chip-lone` | a lone network camera keeps the chip (owner 2026-12-17); its tap opens the Camera page, Esc back to the live view | `VHS_FAKE_NETCAM`, no `VHS_FAKE_CAMERAS` |
+  | `netcam-rec-hold` | Waiting for, back, away too long | `nethold`, `netback`, `netaway` |
+  | `netcam-sound-input`, `netcam-format` | the camera's microphone and its note; the camera's own sizes and their rate notes | `VHS_FAKE_NETCAM`; `VHS_FAKE netcam` (the network camera's list) |
+  | `netcam-cjk` | a camera named in Chinese (the built-in font draws boxes; the layout is checked) | `VHS_FAKE_NET` |
+
+  84 files: 21 scenes in four size classes, 462 shots. `camera-two`, `-small` and `-square` take the other camera with one tap now
+  (the Camera page is a list of radio rows; the old choice page took a second tap).
+
 ## Build and test
 
 ```sh
@@ -555,4 +696,9 @@ capture benchmark); `VHS_STATS=1` makes the stats line come every second instead
 `docs/img/` holds frames cut out of the headless harness's renders (fake camera); recording, format, scenes and settings are from the 0.2.0 scenes (rec-h264, format-pi4, scenes-h264, settings-qa); the older frames: the capture, recording and
 settings frames from the 0.1.2 camera chooser sheets; the Scenes and options frames from the 0.1.1 square
 layout sheets; `playback-720x720.png` (the windowed page with its Full screen chip) and `fullscreen-720x720.png` (the overlay shown)
-are the 0.3.0 scenes `playback-square` (720x720 at 6.68 px/mm, shot 02) and `fullscreen` (720x720 at 10.0 px/mm, shot 02). The app has no `screenshots/` folder, so the Store lists none.
+are the 0.3.0 scenes `playback-square` (720x720 at 6.68 px/mm, shot 02) and `fullscreen` (720x720 at 10.0 px/mm, shot 02). The network
+camera's frames (0.9.0, the V8 scenes, fake names and addresses only) are `camera-picklist-800x480.png` (`netcam-picklist` shot 01),
+`netcam-add-800x480.png` (`netcam-add` 01), `netcam-pairing-800x480.png` (`netcam-pair` 01), `netcam-page-800x480.png` (`netcam-page`
+01), `netcam-chip-800x480.png` (`netcam-chip` 01), `netcam-rec-waiting-800x480.png` (`netcam-rec-hold` 01) and
+`format-network-640x480.png` (`netcam-format` 01). The USB frames did not change with 0.9.0 (the USB chip and the USB Format page look
+as before) and were not retaken. The app has no `screenshots/` folder, so the Store lists none.

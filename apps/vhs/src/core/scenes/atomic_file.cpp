@@ -42,9 +42,10 @@ int make_dirs(FileOps &ops, const std::string &path) {
     return 0;
 }
 
-int atomic_write_file(FileOps &ops, const std::string &path, const std::string &body) {
+int atomic_write_file(FileOps &ops, const std::string &path, const std::string &body, int mode) {
     const std::string tmp = path + ".tmp";
-    int fd = ops.open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (mode != 0644) ops.unlink(tmp); /* O_CREAT keeps an existing file's mode: a restrictive one starts afresh */
+    int fd = ops.open(tmp, O_WRONLY | O_CREAT | O_TRUNC, mode);
     if (fd < 0) return fd;
     int r = write_all(ops, fd, body.data(), body.size());
     if (r == 0) r = ops.fsync(fd);

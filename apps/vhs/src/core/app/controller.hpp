@@ -47,6 +47,7 @@
 #include "audio/dsp/processing_sink.hpp"
 #include "audio/level.hpp"
 #include "audio/mic_level.hpp"
+#include "audio/net_capture.hpp"
 #include "audio/sound_input.hpp"
 #include "camera/camera_store.hpp"
 #include "camera/capture.hpp"
@@ -62,6 +63,10 @@
 #include "convert/targets.hpp"
 #include "modes/select.hpp"
 #include "modes/soc.hpp"
+#include "app/net_view.hpp"
+#include "net/net_cams.hpp"
+#include "net/scene_net.hpp"
+#include "net/v4l2_router.hpp"
 #include "power/undervolt.hpp"
 #include "record/behind_watch.hpp"
 #include "record/recorder.hpp"
@@ -151,6 +156,17 @@ struct ControllerConfig {
      * edit_kbps: the save writes at most this many kB a second (the scenes' VHS_FAKE_EDIT_KBPS with the fake camera; 0 = full speed) */
     std::function<int(int index, std::uint64_t bytes)> edit_write_fault;
     long edit_kbps = 0;
+    /* 0.9.0 (066 V4/V7): the network cameras' searches and checks (tests: a fake mDNS, shorter periods). With the fake
+     * camera and no browse given, mDNS finds nothing (no packet leaves); network-cameras.json is read only when a settings
+     * file is named, as cameras.json */
+    net::NetCamsOptions net_opt;
+    /* 0.9.0 (066 V6, N6): while a scene records from a network camera, a lost stream is held this long (the scene goes on,
+     * "Waiting for <name>"), then the scene ends and is saved; 3 s otherwise (NetCamConfig::hold_ms). Tests: shorter */
+    int net_rec_hold_ms = 10000;
+    /* 0.9.0 (066 V8): the headless scenes' network cameras (the fake camera only; net/scene_net.hpp): VHS_FAKE_NET (the saved
+     * ones), VHS_FAKE_MDNS (found), VHS_FAKE_PAIR (how a pairing goes), VHS_FAKE_NETCAM (the one the fake camera plays). The
+     * fake script's steps nethold, netback, netaway, netrestart, netstop, nettoken, netrefused and netweak play its link. */
+    std::string fake_net, fake_mdns, fake_pair, fake_netcam;
 };
 
 struct Snapshot {
@@ -159,7 +175,7 @@ struct Snapshot {
     std::string camera;        /* "UGREEN FineCam 1080P CM969" (the USB product, else the card name) */
     std::string camera_key;    /* 0.1.2: its stable id (identity.hpp stable_key()) */
     std::string camera_label;  /* 0.1.2: the chooser's distinct label of it ("USB FHD Webcam (USB 9.3)"), "" when not listed */
-    int cameras = 0;           /* 0.1.2: usable cameras now (the live view's camera chip shows from two) */
+    int cameras = 0;           /* 0.1.2: usable cameras now (the live view's camera chip shows from two; 0.9.0: or for a lone network camera) */
     bool yuyv = false;         /* the stream is YUYV (a camera without MJPEG) */
     std::string detail;        /* Failed: why (the NoCamera page shows it) */
     bool replug_hint = false;  /* NotBack on a dwc_otg / dwc2 bus (C12) */
@@ -200,6 +216,22 @@ struct Snapshot {
     bool rec_h264 = false;     /* this scene goes through an encoder */
     bool rec_behind = false;   /* the "Recording is falling behind" question is open (behind_cancel / behind_switch answer it) */
     bool rec_photo_ok = true;  /* "Photo now" can take the recording's frame (a YUYV scene has no JPEG to keep) */
+    /* 0.9.0 (066 V6, owner ruling D5): a scene from a network camera. While its stream is lost (held, up to rec_net_hold_s) the
+     * scene goes on: the REC tag reads "Waiting for <rec_net_name>" (amber), the gap is filled with silence; back: the toast
+     * kNoticeIdNetBack; past the hold, or a camera restart: the scene ends and is saved (kNoticeIdNetAway, kNoticeIdNetRestart,
+     * notice_queue.hpp) */
+    bool rec_net = false;            /* the scene records from a network camera */
+    bool rec_net_away = false;       /* its stream is lost and held now */
+    std::int64_t rec_net_away_ms = 0; /* for this long */
+    int rec_net_hold_s = 10;         /* the hold */
+    std::string rec_net_name;        /* the camera's name ("Garden cam") */
+    /* 0.9.0 (066 V8): the camera in use, or the one being opened, is a network camera: its name, its Wi-Fi bars (0-4, 0 on its
+     * own network or unknown) and the capture page's state for it (net_view.hpp) */
+    bool net = false;
+    std::string net_name;
+    std::string net_key;
+    int net_bars = 0;
+    NetCapState net_state = NetCapState::None;
     int scenes_recorded = 0;   /* in this run */
     std::string last_scene;    /* its first part's name */
     int scene_count = -1;      /* the folder's movies and photos (the Scenes button; -1: not counted yet) */
@@ -226,12 +258,18 @@ struct Snapshot {
     std::int64_t screen_off_in_ms = 0; /* ... in this long */
 };
 
+/* The camera chip of this snapshot (net_view.hpp camera_chip(): two or more cameras, or a lone network camera in use). */
+inline bool snapshot_net_in_use(const Snapshot &s) { return s.net && !s.net_key.empty() && s.net_key == s.camera_key; }
+inline CamChip snapshot_camera_chip(const Snapshot &s) { return camera_chip(s.cameras, snapshot_net_in_use(s)); }
+
 /* The Microphone page (P2d, canvas boards 5a and 5b). */
 struct MicView {
     bool open = false;         /* the microphone is open for the meter */
     bool no_sound = false;     /* the chosen input is No sound */
     std::string input;         /* the chosen input's name */
     bool bt = false;           /* a Bluetooth headset: Input level is not applicable */
+    bool network = false;      /* 0.9.0 (066 V5): a network camera's microphone (no Input level either) */
+    bool waiting = false;      /* ... its sound connection is not up (yet): the camera is connecting, or busy */
     bool level_ok = false;     /* the card has a capture level control */
     int level = 0;             /* percent */
     int gain_db = 0;
@@ -458,7 +496,9 @@ public:
     void controls_extra_reset(std::uint32_t cid);          /* Default on its stepper page */
     CameraControlsStore &camera_store() { return cstore_; }
 
-    /* 0.4.0 (P2d): the Sound input chooser and the Microphone page. sound_choices(): the rows (camera microphone first, the other
+    /* 0.9.0 (066 V5): with a network camera in use, the first row is its microphone ("Garden cam microphone", trail "16 kHz", the
+     * Default; sound through its /av while recording, through a sound-only /av on the Microphone page, MicView::network).
+     * 0.4.0 (P2d): the Sound input chooser and the Microphone page. sound_choices(): the rows (camera microphone first, the other
      * capture cards, the Bluetooth headsets the sound server lists and the paired ones that are off, No sound; `bt` is asked of the
      * server when the chooser opens: bt_refresh()). set_sound_input(id) saves the choice. The Microphone page opens the microphone
      * while it shows (mic_open / mic_close: the meter, Input level, Soft gain, Mic mute, Low cut, Limiter apply live and are saved at
@@ -618,7 +658,46 @@ public:
     Selection selection() const;
     FakeCamera *fake() { return fake_.get(); }
 
+    /* 0.9.0 (report 066, V4/V7): network cameras. The Camera pick list is cameras(): the USB cameras, then the saved network
+     * cameras (CameraEntry::network, its row state `net`: WiFi, CameraNetwork, NotReachable, Refused, Checking; `bars`
+     * 0-4), kept up to date as checks come in; the "Add network camera" row is the page's own. The camera chip and C cycle
+     * through the usable ones (CameraEntry::usable()). The models of the other pages are net/net_cams.hpp's:
+     *   net_watch(on)        a page showing row states is open (checks every 10 s, one at once)
+     *   Add page             net_find_start() / net_find_stop() / net_find_again(), net_found() (rows New / Saved)
+     *   Pairing              net_pair_found(id), net_pair_address(address, token) (token "": the BOOT button; else checked),
+     *                        net_pair() (Waiting + remaining_s, Checking, Paired, NotPressed, NoAnswer, Refused + why,
+     *                        Cancelled), net_pair_retry(), net_pair_cancel(), net_pair_close() (the page left). Paired: the
+     *                        camera is saved and listed; the name field is net_rename(key, name)
+     *   Camera page          net_page(key); net_rename(), net_set_quality(), net_set_rate(); net_forget() (after the page's
+     *                        question): Busy while that camera records, counts down or runs a time-lapse; the remembered
+     *                        camera is cleared when it was this one, and a live camera that was this one is reopened on
+     *                        another. Each returns net::NetResult (Ok, Unknown, Invalid, Busy, Full, WriteFailed). */
+    net::NetCams &netcams() { return *net_; }
+    const net::NetCams &netcams() const { return *net_; }
+    net::NetRouter &net_router() { return *router_; }
+    void net_watch(bool on);
+    void net_find_start();
+    void net_find_stop();
+    void net_find_again();
+    net::NetFoundView net_found() const;
+    net::NetResult net_pair_found(const std::string &id);
+    net::NetResult net_pair_address(const std::string &address, const std::string &token);
+    bool net_pair_retry();
+    void net_pair_cancel();
+    void net_pair_close();
+    net::NetPairView net_pair() const;
+    net::NetCamPage net_page(const std::string &key) const;
+    net::NetResult net_rename(const std::string &key, const std::string &name);
+    net::NetResult net_set_quality(const std::string &key, net::NetQuality q);
+    net::NetResult net_set_rate(const std::string &key, net::NetRate r);
+    net::NetResult net_forget(const std::string &key);
+    /* 0.9.0 (066 V8): the capture page's "Pair again" (a saved camera at its address, with the BOOT button) */
+    net::NetResult net_pair_saved(const std::string &key);
+    /* The Format page's head and notes for a network camera in use: its name ("" for a USB camera) and its /info */
+    bool net_format_info(std::string &name, net::NetInfo &info) const;
+
 private:
+    void net_rows_sync(bool force);
     enum class PhotoStep { Idle, Countdown, Waiting, Saving };
     ModeReq choose(const std::vector<CamMode> &listed, const CamIdentity &id);
     void run_script(std::int64_t now_ms);
@@ -648,11 +727,20 @@ private:
     void end_recording();
     void rec_step(std::int64_t now_ms, const CaptureStatus &cam, Snapshot &s);
     ModeReq video_mode(const CaptureStatus &cam) const;
-    FormatPlan plan_format(const std::vector<CamMode> &listed, const std::string &stored, std::vector<std::string> *log) const;
+    FormatPlan plan_format(const std::vector<CamMode> &listed, const std::string &stored, std::vector<std::string> *log,
+                           bool net = false) const;
     CameraSizes camera_sizes_now() const;
     void switch_to_copy(std::int64_t now_ms, bool notify);
     std::uint64_t free_bytes(const std::string &folder) const;
     MicCard camera_mic_card(const CaptureStatus &cam) const;
+    /* 0.9.0 (066 V5): the network camera of a status (null for a USB camera) and its microphone as a sound input */
+    net::NetCamera *net_camera_of(const CaptureStatus &cam) const;
+    NetMic net_mic_of(const CaptureStatus &cam) const;
+    /* 0.9.0 (066 V6): the toast of a network scene's end by a loss (empty: none of D5's, the usual "Camera unplugged.") */
+    Notice net_rec_end_notice() const;
+    /* 0.9.0 (066 V8): the network camera in use (or wanted), from the router's camera or the scenes' stand-in */
+    NetFacts net_facts_of(const CaptureStatus &cam) const;
+    void scene_link_step(const CaptureStatus &cam, std::int64_t now_ms);
     void adopt_camera_sizes(const std::string &key);
     void scan_cameras_step(std::int64_t now_ms, bool want);
     /* 0.6.0 (P3b): the time-lapse */
@@ -724,6 +812,7 @@ private:
     BoardProfile profile_;           /* P2a: the board class and the hardware H.264 node */
     FormatPlan fplan_;               /* sel_m_: the plan of the last camera open */
     std::vector<CamMode> listed_;    /* sel_m_: that camera's modes */
+    bool listed_net_ = false;        /* sel_m_: 0.9.0: that camera is a network camera (its sizes at their own rates) */
     CameraSizes cam_sizes_;          /* sel_m_: that camera's 30 fps sizes (the Format page's filter) */
     bool copy_override_ = false;     /* the next scene is MJPEG copy (a switch from H.264): cleared when it starts */
     BehindWatch behind_;
@@ -734,6 +823,28 @@ private:
     std::vector<std::unique_ptr<FakeCamera>> fake_more_; /* 0.1.2 */
     std::unique_ptr<FakeCameraBus> bus_;
     std::unique_ptr<V4l2Api> real_api_;
+    /* 0.9.0 (066 V4): the saved network cameras and the router in front of the camera API (both outlive the finder and the
+     * pipeline, declared after them) */
+    std::unique_ptr<net::NetCams> net_;
+    std::unique_ptr<net::NetRouter> router_;
+    int net_rows_seen_ = -1;
+    /* 0.9.0 (066 V8): the scenes' network cameras and the link of the one the fake camera plays (run_script's net* steps) */
+    net::SceneNetSpec scene_net_;
+    bool scene_net_on_ = false;
+    struct SceneLink {
+        net::NetLink link = net::NetLink::Streaming;
+        net::NetEvent last = net::NetEvent::Unreachable;
+        bool any_event = false;
+        std::string end_reason;
+        std::int64_t held_since = 0, last_hold_ms = 0;
+        std::uint64_t holds = 0;
+        long long skipped = 0;
+    };
+    SceneLink scene_link_;
+    NetWeakWatch weak_;
+    /* the last stream's rate of each network camera (the camera page's Speed: Settings releases the camera) */
+    std::map<std::string, std::pair<double, double>> net_speed_;
+    std::uint64_t weak_gen_ = 0;
     std::unique_ptr<CameraFinder> finder_;
     SettingsStore store_;
     std::unique_ptr<Pipeline> pipe_;

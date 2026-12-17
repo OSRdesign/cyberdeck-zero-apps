@@ -6,6 +6,7 @@
 #include "rows_page.hpp"
 
 #include "list_text.hpp"
+#include "net_glyphs.hpp"
 #include "theme.hpp"
 
 #include "cp0_ui_list.h"
@@ -103,6 +104,7 @@ RowsPage::~RowsPage()
 {
     lv_async_call_cancel(async_cb, this);
     lv_async_call_cancel(step_async_cb, this);
+    lv_async_call_cancel(open_async_cb, this);
 }
 
 void RowsPage::set_scrollbar_at_rest(bool on)
@@ -172,7 +174,12 @@ void RowsPage::set_footer(const std::vector<std::string> &lines)
     int total = 0;
     std::vector<int> hs;
     for (const std::string &l : lines) {
-        const int n = text_w(l, px) + 2 * geo_.gap > geo_.list.w ? 2 : 1;
+        int n = text_w(l, px) + 2 * geo_.gap > geo_.list.w ? 2 : 1;
+        if (n > 1) { /* 0.9.0: a long note (the Camera page's, on a narrow screen) takes the lines it needs */
+            lv_point_t sz{0, 0};
+            lv_text_get_size(&sz, l.c_str(), cp0_ui_font_px(px), 0, 0, geo_.list.w - 2 * geo_.gap, LV_TEXT_FLAG_NONE);
+            n = std::max(n, static_cast<int>((sz.y + line_h(px) / 2) / std::max(1, line_h(px))));
+        }
         hs.push_back(n * line_h(px));
         total += n * line_h(px);
     }
@@ -198,7 +205,7 @@ int RowsPage::next_actable(int from, int dir) const
 {
     const int n = static_cast<int>(rows_.size());
     for (int i = from; i >= 0 && i < n; i += dir)
-        if (rows_[static_cast<std::size_t>(i)].kind != PageRow::Section) return i;
+        if (rows_[static_cast<std::size_t>(i)].kind != PageRow::Section && rows_[static_cast<std::size_t>(i)].kind != PageRow::Note) return i;
     return -1;
 }
 
@@ -233,12 +240,51 @@ void RowsPage::build()
          * fit; a name that does not fit alone wraps onto more lines and the row grows) */
         const int rx0 = geo_.pad_l + geo_.radio_d + geo_.gap;
         int radio_rx = list_w - pad, radio_avail = 0, radio_mark_w = 0, radio_vw = 0;
+        int radio_vpx = geo_.txt.badge_px();
+        bool radio_vcut = false;
         NameFit nf;
         bool mark_below = false;
+        /* 0.9.0 (066 V8): a Radio row's chevron slot (the Item rows' column) and its Wi-Fi bars glyph after the value */
+        const int open_slot = f.kind == PageRow::Radio && f.open
+                                  ? std::max(cp0_ui_list_trail_w(&lay, CP0_UI_LIST_AFFORDANCE_ACTION), cp0_ui_list_trail_w(&lay, CP0_UI_LIST_AFFORDANCE_OPEN))
+                                  : 0;
+        const int bars_h = std::max(8, line_h(value_px_) * 70 / 100);
+        const int bars_space = f.bars >= 0 && (f.kind == PageRow::Radio || f.kind == PageRow::Item) ? wifi_bars_w(bars_h) + std::max(4, geo_.gap * 6 / 10) : 0;
+        const int radio_end = list_w - pad - open_slot - (f.kind == PageRow::Radio ? bars_space : 0); /* where the value ends */
+        bool radio_vdrop = false;
         if (f.kind == PageRow::Radio) {
+            radio_rx = radio_end - (open_slot || bars_space ? geo_.gap : 0);
             if (!f.value.empty()) {
                 radio_vw = text_w(f.value, geo_.txt.badge_px());
-                radio_rx = list_w - pad - radio_vw - 2 - geo_.gap;
+                auto longest_word = [&](int px) {
+                    int word = 0;
+                    for (std::size_t w0 = 0; w0 < f.label.size();) {
+                        std::size_t w1 = f.label.find(' ', w0);
+                        if (w1 == std::string::npos) w1 = f.label.size();
+                        word = std::max(word, text_w(f.label.substr(w0, w1 - w0), px));
+                        w0 = w1 + 1;
+                    }
+                    return word;
+                };
+                /* V8 design QA: any radio row whose name has a word that would not fit beside the value even at the label floor (it
+                 * would break inside the word and run out of the row: "Garden cam microphone" beside "16 kHz - Wi-Fi" at 480x480 and
+                 * 320x480) lets the value give way as a network camera's state does */
+                const bool word_over = !f.open && longest_word(geo_.txt.label_floor()) + 2 > radio_end - radio_vw - 2 - geo_.gap - rx0;
+                if (f.open || word_over) { /* 0.9.0: a network camera's state ("Camera network") gives way to its name (half the room, and
+                                            * its longest word whole): smaller, then cut */
+                    const int room = radio_end - geo_.gap - rx0;
+                    const int word = longest_word(geo_.txt.text_px);
+                    const int cap = std::max(8, room - std::max(room / 2, std::min(word + 4, room - 24)));
+                    if (radio_vw + 2 > cap) {
+                        radio_vpx = fit_text_px(f.value, geo_.txt.badge_px(), geo_.txt.detail_floor(), cap);
+                        radio_vw = std::min(text_w(f.value, radio_vpx), cap - 2);
+                        radio_vcut = text_w(f.value, radio_vpx) + 2 > cap;
+                    }
+                }
+                /* V8 design QA: a state that would be cut beside the Wi-Fi bars ("Wi..." at 320x480) is left out: the bars say it */
+                radio_vdrop = radio_vcut && bars_space > 0;
+                if (radio_vdrop) radio_vw = 0;
+                radio_rx = radio_vdrop ? radio_end - geo_.gap : radio_end - radio_vw - 2 - geo_.gap;
             }
             radio_avail = std::max(8, radio_rx - rx0);
             radio_mark_w = f.is_default ? text_w("Default", geo_.txt.badge_px()) + 2 * geo_.mark_pad + 2 * geo_.mark_border : 0;
@@ -283,9 +329,14 @@ void RowsPage::build()
          * answer) puts the value under the label, in the same grey (owner's 2026-12-04 "Stack buttons under label", the same idea).
          * The Camera controls list (set_cut_names) keeps the value whole on the label's line instead and cuts the name with dots (fix
          * round 1, 2026-12-13: a driver's name is cut, never the value; the value never wraps). */
+        /* 0.9.0: an Item row's pill (after the value), its Wi-Fi bars (before the value), its lead glyph (the radio column) */
+        const int tag_px = std::max(geo_.txt.detail_floor(), value_px_ * 3 / 4);
+        const int tag_space = f.kind == PageRow::Item && !f.tag.empty() ? net_tag_w(f.tag, tag_px) + std::max(4, geo_.gap * 6 / 10) : 0;
+        const int item_extra = f.kind == PageRow::Item ? tag_space + bars_space : 0;
+        const int lead_x = f.kind == PageRow::Item && !f.lead.empty() ? rx0 : pad;
         bool item_stacked = false;
         if (!cut_names_ && f.kind == PageRow::Item && !f.value.empty()) {
-            const int item_trail = pad + slot + text_w(f.value, value_px_) + 2 + lay.gap;
+            const int item_trail = pad + slot + item_extra + text_w(f.value, value_px_) + 2 + lay.gap;
             const int room = std::max(8, list_w - pad - item_trail);
             item_stacked = text_w(f.label, fit_text_px(f.label, label_px_, geo_.txt.label_floor(), room)) + 2 > room;
         }
@@ -308,15 +359,33 @@ void RowsPage::build()
         const int sw_extra = sw_detail ? std::max(two_h_, sw_label_h + sw_detail_h + 2 * std::max(4, one_h_ / 6)) - one_h_
                              : f.kind == PageRow::Switch && swf.lines > 1 ? swf.lines * line_h(swf.px) + 2 * std::max(4, one_h_ / 6) - one_h_ : 0;
         const int stack_value_h = line_h(value_px_) + std::max(2, one_h_ / 12);
-        r.h = f.kind == PageRow::Section
-                  ? sec_h_
+        /* 0.9.0: the network pages' own rows ("+ Add network camera", "Forget this camera"): a label that does not fit even at the floor
+         * wraps and the row grows, as a switch row's does (never cut) */
+        WrapFit iwf;
+        const bool iwrap = f.kind == PageRow::Item && (!f.lead.empty() || f.danger) && f.value.empty() && f.tag.empty() && f.bars < 0;
+        int iwrap_extra = 0;
+        if (iwrap) {
+            iwf = fit_wrap(f.label, label_px_, geo_.txt.label_floor(), std::max(8, right_edge - lay.gap - lead_x));
+            if (iwf.lines > 1) iwrap_extra = std::max(0, iwf.lines * line_h(iwf.px) + 2 * std::max(4, one_h_ / 6) - one_h_);
+        }
+        /* 0.9.0: a Note: the label at the label size and the grey line under it, centred, wrapped */
+        WrapFit ntf, ndf;
+        int note_h = 0;
+        if (f.kind == PageRow::Note) {
+            ntf = fit_wrap(f.label, label_px_, geo_.txt.label_floor(), std::max(8, list_w - 2 * pad));
+            if (!f.detail.empty()) ndf = fit_wrap(f.detail, value_px_, geo_.txt.detail_floor(), std::max(8, list_w - 2 * pad));
+            note_h = ntf.lines * line_h(ntf.px) + (f.detail.empty() ? 0 : ndf.lines * line_h(ndf.px) + std::max(2, one_h_ / 10)) + 2 * std::max(8, one_h_ / 3);
+        }
+        r.h = f.kind == PageRow::Section ? sec_h_
+              : f.kind == PageRow::Note
+                  ? note_h
                   : (stacked ? stack_label_h + one_h_
                              : item_stacked ? stack_label_h + stack_value_h : (two_lines_row ? two_h_ : one_h_)) + extra_name + extra_detail + mark_extra +
-                        std::max(0, sw_extra);
+                        std::max(0, sw_extra) + iwrap_extra;
         y += r.h;
         r.row = lv_obj_create(list_);
         plain(r.row);
-        if (f.kind != PageRow::Section) {
+        if (f.kind != PageRow::Section && f.kind != PageRow::Note) {
             lv_obj_add_flag(r.row, LV_OBJ_FLAG_CLICKABLE);
             lv_obj_add_flag(r.row, LV_OBJ_FLAG_EVENT_BUBBLE); /* a drag scrolls the list */
             lv_obj_set_user_data(r.row, reinterpret_cast<void *>(static_cast<std::intptr_t>(i)));
@@ -332,6 +401,25 @@ void RowsPage::build()
             lv_obj_set_style_text_letter_space(t, std::max(1, section_px_ / 10), 0);
             lv_label_set_text(t, upper(f.label).c_str());
             lv_obj_set_pos(t, pad, std::max(0, r.h - line_h(section_px_) - 2));
+            w_.push_back(r);
+            continue;
+        }
+        if (f.kind == PageRow::Note) { /* 0.9.0: centred, no rule, no highlight */
+            const int vpad = std::max(8, one_h_ / 3);
+            lv_obj_t *t = label(r.row, ntf.px, col::kWhite);
+            lv_label_set_text(t, (ntf.lines > 1 && !ntf.wrapped.empty() ? ntf.wrapped : f.label).c_str());
+            lv_obj_set_size(t, list_w - 2 * pad, ntf.lines * line_h(ntf.px));
+            lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_WRAP);
+            lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_pos(t, pad, vpad);
+            if (!f.detail.empty()) {
+                lv_obj_t *d = label(r.row, ndf.px, col::kMuted);
+                lv_label_set_text(d, (ndf.lines > 1 && !ndf.wrapped.empty() ? ndf.wrapped : f.detail).c_str());
+                lv_obj_set_size(d, list_w - 2 * pad, ndf.lines * line_h(ndf.px));
+                lv_label_set_long_mode(d, LV_LABEL_LONG_MODE_WRAP);
+                lv_obj_set_style_text_align(d, LV_TEXT_ALIGN_CENTER, 0);
+                lv_obj_set_pos(d, pad, vpad + ntf.lines * line_h(ntf.px) + std::max(2, one_h_ / 10));
+            }
             w_.push_back(r);
             continue;
         }
@@ -359,14 +447,44 @@ void RowsPage::build()
             const int detail_h = two ? std::max(geo_.detail_line, df.lines * line_h(df.px)) : (mark_below ? geo_.detail_line : 0);
             const int lines = name_h + detail_h + mark_extra;
             const int vpad = std::max(0, (r.h - lines) / 2);
-            if (!f.value.empty()) { /* the trailing text ("16 kHz"), bold grey in the canvas */
-                lv_obj_t *v = label(r.row, geo_.txt.badge_px(), col::kMuted);
+            if (!f.value.empty() && !radio_vdrop) { /* the trailing text ("16 kHz"), bold grey in the canvas */
+                lv_obj_t *v = label(r.row, radio_vpx, col::kMuted);
                 lv_label_set_text(v, f.value.c_str());
-                lv_obj_set_size(v, radio_vw + 2, line_h(geo_.txt.badge_px()));
-                lv_label_set_long_mode(v, LV_LABEL_LONG_MODE_CLIP);
+                lv_obj_set_size(v, radio_vw + 2, line_h(radio_vpx));
+                lv_label_set_long_mode(v, radio_vcut ? LV_LABEL_LONG_MODE_DOTS : LV_LABEL_LONG_MODE_CLIP);
                 /* on the name's line when there is a detail line: the detail then has the row's whole width (D-18) */
-                lv_obj_set_pos(v, list_w - pad - radio_vw - 2,
-                               two || mark_below ? vpad + (geo_.name_line - line_h(geo_.txt.badge_px())) / 2 : (r.h - line_h(geo_.txt.badge_px())) / 2);
+                lv_obj_set_pos(v, radio_end - radio_vw - 2,
+                               two || mark_below ? vpad + (geo_.name_line - line_h(radio_vpx)) / 2 : (r.h - line_h(radio_vpx)) / 2);
+            }
+            if (bars_space) { /* 0.9.0: the Wi-Fi bars after the state ("Wi-Fi", owner's mockup screen 1) */
+                lv_obj_t *g = make_wifi_bars(r.row, bars_h, f.bars, f.bars_hi);
+                lv_obj_set_pos(g, radio_end + bars_space - wifi_bars_w(bars_h), (r.h - bars_h) / 2);
+            }
+            if (open_slot) { /* 0.9.0: the chevron, and its own touch area (TARGET wide at least): the camera's page */
+                lv_obj_t *hit = lv_obj_create(r.row);
+                plain(hit);
+                lv_obj_add_flag(hit, LV_OBJ_FLAG_CLICKABLE);
+                const int hw = std::min(list_w / 3, std::max(open_slot + pad, one_h_));
+                lv_obj_set_pos(hit, list_w - hw, 0);
+                lv_obj_set_size(hit, hw, r.h);
+                lv_obj_set_user_data(hit, reinterpret_cast<void *>(static_cast<std::intptr_t>(i)));
+                lv_obj_add_event_cb(hit, open_cb, LV_EVENT_CLICKED, this);
+                const lv_font_t *cf = cp0_ui_font_px(cp0_ui_list_chevron_px(&lay));
+                const char *ctext = CP0_UI_LIST_CHEVRON_TEXT;
+                lv_font_glyph_dsc_t gd{};
+                const int cline = lv_font_get_line_height(cf);
+                if (!lv_font_get_glyph_dsc(cf, &gd, CP0_UI_LIST_CHEVRON_CODEPOINT, 0)) {
+                    ctext = CP0_UI_LIST_CHEVRON_FALLBACK;
+                    lv_font_get_glyph_dsc(cf, &gd, static_cast<std::uint32_t>(CP0_UI_LIST_CHEVRON_FALLBACK[0]), 0);
+                }
+                const int ink_top = (cline - cf->base_line) - gd.box_h - gd.ofs_y;
+                lv_obj_t *c = label(r.row, cp0_ui_list_chevron_px(&lay), CP0_UI_LIST_CHEVRON_RGB);
+                lv_label_set_text(c, ctext);
+                const int cw = cp0_ui_list_chevron_w(&lay);
+                lv_obj_set_size(c, cw, cline);
+                lv_label_set_long_mode(c, LV_LABEL_LONG_MODE_CLIP);
+                lv_obj_set_style_text_align(c, LV_TEXT_ALIGN_RIGHT, 0);
+                lv_obj_set_pos(c, list_w - pad - cw, cp0_ui_list_chevron_y(r.h, ink_top, gd.box_h));
             }
             const int mark_w = radio_mark_w;
             const int name_room = std::max(8, radio_avail - (mark_w && !mark_below ? mark_w + geo_.mark_gap : 0));
@@ -493,20 +611,36 @@ void RowsPage::build()
                     lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
                 }
                 int vx = right_edge;
+                /* 0.9.0: the pill at the right of the value, the Wi-Fi bars at its left (on the value's line, stacked or not) */
+                const int v_end = right_edge - tag_space;
+                const int v_y = item_stacked ? stack_label_h + (stack_value_h - line_h(value_px_)) / 2 : (r.h - line_h(value_px_)) / 2;
+                if (tag_space) {
+                    lv_obj_t *tg = make_net_tag(r.row, f.tag, tag_px, f.tag_new);
+                    lv_obj_set_pos(tg, right_edge - net_tag_w(f.tag, tag_px), v_y + (line_h(value_px_) - net_tag_h(tag_px)) / 2);
+                    vx = v_end;
+                }
                 if (!f.value.empty()) {
                     const int vw = text_w(f.value, value_px_);
                     lv_obj_t *v = label(r.row, value_px_, col::kMuted);
                     lv_label_set_text(v, f.value.c_str());
                     if (item_stacked) { /* under the label, the row's whole width but the slot */
-                        lv_obj_set_size(v, std::min(vw + 2, std::max(8, right_edge - pad)), line_h(value_px_));
+                        const int x0v = pad + (bars_space ? bars_space : 0);
+                        lv_obj_set_size(v, std::min(vw + 2, std::max(8, v_end - x0v)), line_h(value_px_));
                         lv_label_set_long_mode(v, LV_LABEL_LONG_MODE_DOTS);
-                        lv_obj_set_pos(v, pad, stack_label_h + (stack_value_h - line_h(value_px_)) / 2);
+                        lv_obj_set_pos(v, x0v, v_y);
+                        vx = x0v;
                     } else {
                         lv_obj_set_size(v, vw + 2, line_h(value_px_));
                         lv_label_set_long_mode(v, LV_LABEL_LONG_MODE_CLIP);
-                        vx = right_edge - vw - 2;
-                        lv_obj_set_pos(v, vx, (r.h - line_h(value_px_)) / 2);
+                        vx = v_end - vw - 2;
+                        lv_obj_set_pos(v, vx, v_y);
                     }
+                }
+                if (bars_space) {
+                    lv_obj_t *g = make_wifi_bars(r.row, bars_h, f.bars, f.bars_hi);
+                    const int gx = item_stacked && !f.value.empty() ? pad : vx - bars_space;
+                    lv_obj_set_pos(g, gx, v_y + (line_h(value_px_) - bars_h) / 2);
+                    if (!item_stacked || f.value.empty()) vx = gx;
                 }
                 trail = item_stacked ? list_w - right_edge + lay.gap : list_w - vx + lay.gap;
             }
@@ -530,15 +664,39 @@ void RowsPage::build()
                 lv_obj_set_size(l, lw, swf.lines * line_h(swf.px));
                 lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
                 lv_obj_set_pos(l, pad, (r.h - swf.lines * line_h(swf.px)) / 2);
+            } else if (iwrap && iwf.lines > 1) { /* 0.9.0: the wrapped label (above), the lead glyph on its first line */
+                const int lh = iwf.lines * line_h(iwf.px);
+                const int ly = (r.h - lh) / 2;
+                lv_obj_t *l = label(r.row, iwf.px, f.danger ? col::kNetDanger : col::kWhite);
+                lv_label_set_text(l, iwf.wrapped.c_str());
+                lv_obj_set_size(l, std::max(8, right_edge - lay.gap - lead_x), lh);
+                lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+                lv_obj_set_pos(l, lead_x, ly);
+                if (lead_x != pad) {
+                    lv_obj_t *g = label(r.row, label_px_, col::kMuted);
+                    lv_label_set_text(g, f.lead.c_str());
+                    lv_obj_set_size(g, geo_.radio_d + geo_.gap, line_h(label_px_));
+                    lv_obj_set_style_text_align(g, LV_TEXT_ALIGN_CENTER, 0);
+                    lv_obj_set_pos(g, geo_.pad_l - geo_.gap / 2, ly + (line_h(iwf.px) - line_h(label_px_)) / 2);
+                }
             } else {
             /* a long label on a narrow row is made smaller only then, by the shared fit down to the value size, before it is cut; a stacked
              * Stepper row keeps the row kind's px */
-            const int lpx = stacked ? label_px_ : fit_text_px(f.label, label_px_, geo_.txt.label_floor(), lw);
-            lv_obj_t *l = label(r.row, lpx, col::kWhite);
+            const int lw2 = std::max(8, lw - (lead_x - pad)); /* 0.9.0: a lead glyph takes the radio column */
+            const int lpx = stacked ? label_px_ : fit_text_px(f.label, label_px_, geo_.txt.label_floor(), lw2);
+            lv_obj_t *l = label(r.row, lpx, f.danger ? col::kNetDanger : col::kWhite);
             lv_label_set_text(l, f.label.c_str());
-            lv_obj_set_size(l, std::min(text_w(f.label, lpx) + 2, lw), line_h(lpx));
+            lv_obj_set_size(l, std::min(text_w(f.label, lpx) + 2, lw2), line_h(lpx));
             lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
-            lv_obj_set_pos(l, pad, stacked || item_stacked ? std::max(2, (stack_label_h - line_h(lpx)) / 2) : (r.h - line_h(lpx)) / 2);
+            const int ly = stacked || item_stacked ? std::max(2, (stack_label_h - line_h(lpx)) / 2) : (r.h - line_h(lpx)) / 2;
+            lv_obj_set_pos(l, lead_x, ly);
+            if (lead_x != pad) {
+                lv_obj_t *g = label(r.row, label_px_, col::kMuted);
+                lv_label_set_text(g, f.lead.c_str());
+                lv_obj_set_size(g, geo_.radio_d + geo_.gap, line_h(label_px_));
+                lv_obj_set_style_text_align(g, LV_TEXT_ALIGN_CENTER, 0);
+                lv_obj_set_pos(g, geo_.pad_l - geo_.gap / 2, ly + (line_h(lpx) - line_h(label_px_)) / 2);
+            }
             }
         }
         lv_obj_t *rule = lv_obj_create(r.row);
@@ -571,7 +729,9 @@ void RowsPage::update_rows(const std::vector<PageRow> &rows)
     for (std::size_t i = 0; i < rows.size(); ++i) {
         const PageRow &a = rows_[i], &b = rows[i];
         same = same && a.id == b.id && a.label == b.label && a.value == b.value && a.detail == b.detail && a.on == b.on &&
-               a.chosen == b.chosen && a.dimmed == b.dimmed && a.is_default == b.is_default && a.mark == b.mark && a.kind == b.kind;
+               a.chosen == b.chosen && a.dimmed == b.dimmed && a.is_default == b.is_default && a.mark == b.mark && a.kind == b.kind &&
+               a.open == b.open && a.bars == b.bars && a.bars_hi == b.bars_hi && a.lead == b.lead && a.tag == b.tag && a.tag_new == b.tag_new &&
+               a.danger == b.danger;
     }
     if (same) return;
     const int sel = selected_;
@@ -581,19 +741,19 @@ void RowsPage::update_rows(const std::vector<PageRow> &rows)
     build();
     selected_ = std::max(0, std::min(sel, static_cast<int>(rows_.size()) - 1));
     for (std::size_t i = 0; i < w_.size(); ++i)
-        lv_obj_set_style_bg_opa(w_[i].row, static_cast<int>(i) == selected_ && rows_[i].kind != PageRow::Section ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_opa(w_[i].row, static_cast<int>(i) == selected_ && rows_[i].kind != PageRow::Section && rows_[i].kind != PageRow::Note ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     lv_obj_scroll_to_y(list_, y, LV_ANIM_OFF);
 }
 
 void RowsPage::select_id(const std::string &id)
 {
     for (std::size_t i = 0; i < rows_.size(); ++i)
-        if (rows_[i].id == id && rows_[i].kind != PageRow::Section) {
+        if (rows_[i].id == id && rows_[i].kind != PageRow::Section && rows_[i].kind != PageRow::Note) {
             selected_ = static_cast<int>(i);
             break;
         }
     for (std::size_t i = 0; i < w_.size(); ++i)
-        lv_obj_set_style_bg_opa(w_[i].row, static_cast<int>(i) == selected_ && rows_[i].kind != PageRow::Section ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_opa(w_[i].row, static_cast<int>(i) == selected_ && rows_[i].kind != PageRow::Section && rows_[i].kind != PageRow::Note ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     scroll_into_view(selected_);
 }
 
@@ -622,9 +782,39 @@ bool RowsPage::act_selected()
 {
     if (selected_ < 0 || selected_ >= static_cast<int>(rows_.size())) return false;
     const PageRow &r = rows_[static_cast<std::size_t>(selected_)];
-    if (r.kind == PageRow::Section || r.dimmed || r.kind == PageRow::Stepper) return false;
+    if (r.kind == PageRow::Section || r.kind == PageRow::Note || r.dimmed || r.kind == PageRow::Stepper) return false;
     if (act_) act_(r.id);
     return true;
+}
+
+bool RowsPage::open_selected()
+{
+    if (selected_ < 0 || selected_ >= static_cast<int>(rows_.size())) return false;
+    const PageRow &r = rows_[static_cast<std::size_t>(selected_)];
+    if (!r.open) return false;
+    if (act_) act_(r.id + "#open");
+    return true;
+}
+
+void RowsPage::open_cb(lv_event_t *e)
+{
+    auto *self = static_cast<RowsPage *>(lv_event_get_user_data(e));
+    lv_obj_t *hit = static_cast<lv_obj_t *>(lv_event_get_current_target(e));
+    const int index = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_obj_get_user_data(hit)));
+    if (index < 0 || index >= static_cast<int>(self->rows_.size())) return;
+    self->select_id(self->rows_[static_cast<std::size_t>(index)].id);
+    /* on the next cycle: the page it opens replaces the rows (the chevron must not be deleted in its own event) */
+    const bool armed = !self->pending_open_.empty();
+    self->pending_open_ = self->rows_[static_cast<std::size_t>(index)].id + "#open";
+    if (!armed) lv_async_call(open_async_cb, self);
+}
+
+void RowsPage::open_async_cb(void *p)
+{
+    auto *self = static_cast<RowsPage *>(p);
+    std::string id;
+    id.swap(self->pending_open_);
+    if (!id.empty() && self->act_) self->act_(id);
 }
 
 void RowsPage::row_cb(lv_event_t *e)

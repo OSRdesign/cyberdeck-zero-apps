@@ -383,7 +383,7 @@ void Recorder::run()
         std::lock_guard<std::mutex> lock(m_);
         st_.open_ms = static_cast<int>(now_ms() - start_ms_);
     }
-    DiskGuard guard(cfg_.min_free_bytes);
+    DiskGuard guard(cfg_.min_free_bytes, cfg_.hold_gaps);
     const int fps = std::max(1, cfg_.video.fps);
     const std::int64_t dur_ms = 1000 / fps;
     std::int64_t last_flush = now_ms(), last_guard = now_ms(), first_pending = 0;
@@ -424,6 +424,7 @@ void Recorder::run()
             else if (c.kind == AChunk::End) audio_on_ = false;
             else batch_frames += c.frames;
         }
+        const bool got_video = !vin.empty();
         for (VFrame &f : vin) {
             if (pending.empty()) first_pending = now_ms();
             pending.push_back(std::move(f));
@@ -459,6 +460,12 @@ void Recorder::run()
             } else if (c.kind == AChunk::Samples) {
                 feed_audio(c.samples.data(), static_cast<std::size_t>(c.frames));
             }
+        }
+        if (got_video && sync_.started() && !pending.empty()) { /* 0.9.0: the newest frame received, on the scene's timeline */
+            const std::int64_t lp = sync_.video_ms(pending.back().ts_us);
+            std::lock_guard<std::mutex> lock(m_);
+            st_.latest_pts_ms = std::max(st_.latest_pts_ms, lp);
+            st_.latest_at_ms = pending.back().ts_us / 1000;
         }
         const std::int64_t proc_t0 = now_ms();
         while (opened && mux_ && sync_.started() && !pending.empty()) {

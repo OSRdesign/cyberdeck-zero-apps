@@ -122,3 +122,12 @@ void test_decoder_step(); /* 0.8.0: the decoder's exact steps for the Edit page 
 void test_edit_flow();  /* 0.8.0: the Controller's Edit and Merge flows (E7) */
 void test_editor_layout(); /* 0.8.0: the Edit page's geometry and its pure helpers (E8) */
 void test_merge_layout(); /* 0.8.0: merge mode's geometry, rows and words (E10) */
+void test_net();          /* 0.9.0: the network camera, pure parts: records, clock map, HTTP (066 V1) */
+void test_net_fake();     /* 0.9.0: the HTTP client and the parser against the fake network camera (066 V1, V2) */
+void test_netcam();       /* 0.9.0: the network camera behind the V4L2 seam, its errno map, the recorder (066 V3) */
+void test_netstore();     /* 0.9.0: network-cameras.json, names, tokens, per-camera settings (066 V4) */
+void test_netfind();      /* 0.9.0: mDNS, the row states, the composite finder, the Controller (066 V4, V7) */
+void test_netpair();      /* 0.9.0: pairing: the machine, the session, the flows (066 V7) */
+void test_netaudio();     /* 0.9.0: the network camera's sound: NetAudioCapture, the Microphone page's link, the plan (066 V5) */
+void test_nethold();      /* 0.9.0: 7.6 fixes, the recording hold, network scenes end to end (066 V6) */
+void test_netui();        /* 0.9.0: the network screens' states and words, the scenes' network cameras (066 V8) */

@@ -86,6 +86,15 @@ public:
     int height() const { return h_; }
     std::int64_t duration_ms() const { return duration_ms_; }
     double frame_ms() const { return frame_ms_; }    /* one frame period (33.3 at 30 fps) */
+    /* 0.9.0 (the board test of the network camera: its 17.4 fps scenes played as "30 fps"): a file without an average rate
+     * (VHS's MKV has no default duration; FFmpeg's probe finds a standard one such as a USB camera's 30, not the network
+     * camera's 17.4) gets the rate of its first 2 s of video packets (at most kRatePackets), read by a second demuxer, as
+     * Merge measures it (edit/plan.hpp nominal_rate: 17.4 for the network camera's HD). After open(); false when the file
+     * has its rate or nothing could be measured (the period stays as it was). */
+    bool measure_rate(const std::string &path);
+    bool rate_measured() const { return rate_measured_; }
+    static constexpr int kRatePackets = 48;
+    static constexpr std::int64_t kRateScanMs = 2000;
     std::string codec_name() const;                  /* "MJPEG", "H.264" ... */
     std::uint64_t decoded() const { return decoded_; }
     std::uint64_t dropped() const { return dropped_; }
@@ -156,6 +165,7 @@ private:
     PixFmt fmt_ = PixFmt::RGB565;
     std::int64_t duration_ms_ = -1;
     double frame_ms_ = 1000.0 / 30;
+    bool rate_declared_ = false, rate_measured_ = false;
     std::int64_t skip_before_ms_ = -1; /* after a seek: frames before it are not shown */
     std::int64_t last_seen_pts_ = -1;  /* the pts of the last frame read since the seek */
     bool end_retry_ = false;           /* the seek may still go back to the last frame once */

@@ -2,6 +2,42 @@
 
 Version history, newest first. [Back to the README](../README.md).
 
+- **0.9.0** (2026-12-17; report 066 of the launcher repo, tasks V1 to V9. Board tests B132 to B152 on seveninch with the owner's
+  XIAO ESP32S3 Sense, 2026-12-16 and 2026-12-17, the 0.9.0~net1 to ~net3 test packages: passed, except the steps that need the owner
+  by the camera, still open: the clap sync of B136 and B137, B138 (calibration) and B139, B143 by touch, B148, B149, B151, B152, and
+  B153 for the chip of a lone network camera, added after them; details in tests/BOARD-TESTS.md. The published packages are not
+  board-tested):
+  **Network camera.** A Seeed XIAO ESP32S3 Sense with the `vhs-netcam` firmware 0.1.0 (same author, MIT, a separate repository,
+  https://github.com/OSRdesign/vhs-netcam) is a camera source beside the USB cameras: live view, photos, recording (H.264 or MJPEG copy) with the camera's
+  microphone in step, time-lapse (the camera sleeps between shots and wakes 4 s early), Camera controls, the Microphone page, Scenes,
+  Edit and Merge. It sits behind the existing V4L2 seam (`NetCamera` answers the capture thread as a UVC camera would; one errno table
+  carries the network's meaning), the sound is a third kind of sound input, and the camera's clock is mapped onto the deck's.
+  **Set-up and pairing:** the Wi-Fi password is typed into the camera over its USB serial console, never into VHS; Settings > Camera >
+  **Add network camera** lists the cameras found by mDNS (New, Saved) or takes an address (and a token); pairing by holding the camera's
+  BOOT button 3 s within a 60 s countdown; the token is kept in `~/.config/vhs/network-cameras.json` (mode 0600) and never logged.
+  **Screens** (the owner's mockups with D1 to D5, 2026-12-15): Settings > Camera is a page of its own (USB cameras, network cameras
+  with Wi-Fi / Camera network / Not reachable, the bars and a chevron, Add network camera; one tap uses a camera); Add camera;
+  Pairing; the network camera's page (name, address, mode, signal, speed, temperature, Picture quality, Frame rate, Forget this camera);
+  the capture page's states (Connecting, Reconnecting, not reachable, refused with Pair again, in use by another device), the chip with
+  the Wi-Fi bars (shown for a network camera that is the only camera too, its tap opening the Camera page: owner 2026-12-17), the
+  weak-signal toast; the camera's microphone in Sound input; the Format page's rate note ("About 16 fps over Wi-Fi").
+  **Recording hold:** when the camera goes away during a recording VHS waits up to 10 s with the amber tag "Waiting for <name>", fills
+  the gap with silence and goes on ("<name> is back."); longer, or a camera restart, ends the scene and saves it.
+  **Generic fixes** (plan 066 7.6): a camera without 30 fps sizes records at its highest rate; the warm-up is per camera.
+  **Fixed after the board tests:** a network camera offers and records the sizes it lists, each at its own rate (H.264 720p at about
+  17 fps); its controls stay as set (a value put back to its default, Upside down or Sharpness, is kept after a restart); the first 5 s
+  of a stream and a signal of -65 dBm or better no longer give the weak Wi-Fi toast; the photo's EXIF Software names the app's version
+  (0.8.0 wrote 0.4.0); a typed address that is incomplete or out of range is refused ("Check the address.", gone at the next edit); with
+  no camera found Settings stays in its place (the way to Add network camera by touch); Merge took a cut network scene for 18 fps beside
+  its 17 fps siblings (the rate is now the mean of the regular frame intervals); playback measured such a scene's rate instead of
+  logging 30 fps; the REC timer runs on while "Waiting for <name>" instead of jumping the gap afterwards.
+  **Permission:** `app.json` declares `network` (local network only, for the paired cameras).
+  **Limits:** one viewer at a time; LAN-grade security (no TLS; `?t=` viewer URLs land in history); CJK camera names show boxes
+  (waived for 0.9.0, D-55); the picture-sound offset (B138) is still to be calibrated on the board (the wake lead of B142 held: the
+  camera woke in about 0.65 s against the 4 s lead); the routerless
+  set-up with a second Wi-Fi adapter is untested until B151. Decisions: docs/decisions.md "Network camera (0.9.0)"; also there the owner's
+  ruling of 2026-12-16 on five Edit and Merge design-QA points of 0.8.0 (no change in the build).
+
 - **0.8.0** (2026-12-14; Edit and Merge (report 065 of the launcher repo), Screen off during the run and the remembered capture mode. There
   is no separate 0.7.0: the unpublished 0.7.0~draft.1 (the mode drafted as 0.6.1~draft.1) is part of this release, below. The board-test
   status of each part is in its paragraph. The cross build now maps the build paths out itself (`build.sh`): the 0.8.0~draft.1 binary held

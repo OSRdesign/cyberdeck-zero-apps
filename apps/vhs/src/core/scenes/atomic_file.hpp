@@ -15,8 +15,9 @@
 
 namespace vhs {
 
-/* 0 or -errno. */
-int atomic_write_file(FileOps &ops, const std::string &path, const std::string &body);
+/* 0 or -errno. VHS 0.9.0 (066 V4): `mode` is the new file's mode (0600 for network-cameras.json, which holds tokens); a
+ * temp file left by an earlier crash is removed first, so its mode never carries over. */
+int atomic_write_file(FileOps &ops, const std::string &path, const std::string &body, int mode = 0644);
 /* Reads a whole small file (at most max_bytes, else -EFBIG). 0 or -errno. */
 int read_small_file(FileOps &ops, const std::string &path, std::string &out, size_t max_bytes = 1u << 20);
 /* Creates every missing directory of path (like mkdir -p). 0 or -errno. */

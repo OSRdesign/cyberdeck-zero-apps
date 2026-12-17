@@ -5,6 +5,7 @@
  */
 #include "video_decoder.hpp"
 
+#include "edit/plan.hpp"
 #include "live/convert.hpp"
 #include "record/mkv_writer.hpp"
 #include "scenes/index.hpp"
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#include <vector>
 
 namespace vhs {
 
@@ -44,6 +46,8 @@ bool VideoDecoder::open(const AvLibs &av, const std::string &path, int box_w, in
     av_ = &av;
     set_box(box_w, box_h);
     fmt_ = fmt;
+    frame_ms_ = 1000.0 / 30; /* 0.9.0: not the file before's (a reused decoder) */
+    rate_declared_ = rate_measured_ = false;
     if (av.open_input(&ic_, path.c_str(), nullptr, nullptr) < 0 || !ic_) {
         if (why) *why = "cannot open";
         ic_ = nullptr;
@@ -67,7 +71,10 @@ bool VideoDecoder::open(const AvLibs &av, const std::string &path, int box_w, in
         h_ = av.at<int>(p, av.off.par_height);
         tb_ = av.stream_time_base(s);
         const av::Rational fr = av.at<av::Rational>(s, av.off.stream_avg_frame_rate);
-        if (fr.num > 0 && fr.den > 0) frame_ms_ = 1000.0 * fr.den / fr.num;
+        if (fr.num > 0 && fr.den > 0) {
+            frame_ms_ = 1000.0 * fr.den / fr.num;
+            rate_declared_ = true;
+        }
         mjpeg_ = codec_ == av::kCodecMjpeg;
         if (!mjpeg_) {
             const av::Codec *c = av.find_decoder(codec_);
@@ -104,6 +111,43 @@ bool VideoDecoder::open(const AvLibs &av, const std::string &path, int box_w, in
     keys_.clear();
     ring_n_ = ring_head_ = 0;
     if (read_video() == 1) put_back();
+    return true;
+}
+
+bool VideoDecoder::measure_rate(const std::string &path)
+{
+    if (!av_ || !ic_ || vs_ < 0 || rate_declared_) return false;
+    const AvLibs &av = *av_;
+    /* a second demuxer: the decoder's own reader stays where open() left it (its first packet put back) */
+    av::FormatContext *ic = nullptr;
+    if (av.open_input(&ic, path.c_str(), nullptr, nullptr) < 0 || !ic) return false;
+    std::vector<std::int64_t> ms;
+    av::Packet *p = static_cast<unsigned>(vs_) < av.fmt_nb_streams(ic) ? av.packet_alloc() : nullptr;
+    if (p) {
+        const av::Rational tb = av.stream_time_base(av.fmt_stream(ic, static_cast<unsigned>(vs_)));
+        std::int64_t lo = std::numeric_limits<std::int64_t>::max(), hi = std::numeric_limits<std::int64_t>::min();
+        for (int n = 0; n < kRatePackets * 8 && static_cast<int>(ms.size()) < kRatePackets && tb.num > 0 && tb.den > 0; ++n) {
+            if (av.read_frame(ic, p) < 0) break;
+            const std::int64_t pts = av.at<std::int64_t>(p, av.off.pkt_pts);
+            if (av.at<int>(p, av.off.pkt_stream_index) == vs_ && pts != av::kNoPts) {
+                const std::int64_t t = rescale(pts, static_cast<std::int64_t>(tb.num) * 1000, tb.den);
+                ms.push_back(t);
+                lo = std::min(lo, t);
+                hi = std::max(hi, t);
+            }
+            av.packet_unref(p);
+            if (ms.size() >= 2 && hi - lo > kRateScanMs) break;
+        }
+        av.packet_free(&p);
+    }
+    av.close_input(&ic);
+    std::sort(ms.begin(), ms.end());
+    std::vector<std::int64_t> iv;
+    for (std::size_t i = 1; i < ms.size(); ++i) iv.push_back(ms[i] - ms[i - 1]);
+    const double rate = nominal_rate(iv);
+    if (!(rate > 0)) return false;
+    frame_ms_ = 1000.0 / rate;
+    rate_measured_ = true;
     return true;
 }
 

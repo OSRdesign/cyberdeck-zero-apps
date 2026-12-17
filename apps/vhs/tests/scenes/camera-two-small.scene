@@ -48,8 +48,7 @@ expect text "CAMERA"
 expect text "USB FHD Webcam"
 expect text "USB2.0 Camera"
 expect text "USB 9.4"
-tap "USB2.0 Camera"
-wait 200
+# 0.9.0: the Camera page takes a camera with one tap (its rows, as the other pick lists)
 tap "USB2.0 Camera"
 wait 500
 shot 06-camera-chosen

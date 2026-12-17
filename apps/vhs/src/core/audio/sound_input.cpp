@@ -49,7 +49,19 @@ std::string kind_of(const CardInfo &c)
 
 } // namespace
 
-SoundPlan plan_sound_input(AlsaApi &api, const std::string &setting, const MicCard &cam_mic, const std::vector<BtInput> *bt)
+std::string net_mic_label(const NetMic &m)
+{
+    return (m.name.empty() ? std::string("Camera") : m.name) + " microphone";
+}
+
+std::string net_mic_trail(const NetMic &m)
+{
+    const int r = m.rate > 0 ? m.rate : 16000;
+    return r % 1000 == 0 ? std::to_string(r / 1000) + " kHz" : std::to_string(r / 1000) + "." + std::to_string(r % 1000 / 100) + " kHz";
+}
+
+SoundPlan plan_sound_input(AlsaApi &api, const std::string &setting, const MicCard &cam_mic, const std::vector<BtInput> *bt,
+                           const NetMic *net)
 {
     SoundPlan p;
     if (setting == "none") {
@@ -85,6 +97,13 @@ SoundPlan plan_sound_input(AlsaApi &api, const std::string &setting, const MicCa
         p.note = "Sound input " + parse_sound_descriptor(setting).name + " is not here: using Default.";
     }
     p.automatic = true;
+    if (net && net->found) { /* 0.9.0: the network camera's own microphone */
+        p.source = SoundSource::Network;
+        p.net = *net;
+        p.label = net_mic_label(*net);
+        p.name = p.label;
+        return p;
+    }
     if (cam_mic.found) {
         p.source = SoundSource::CameraMic;
         p.card = cam_mic.card;
@@ -148,7 +167,8 @@ std::string bt_choice_trail(const BtInput &b)
     return b.usable ? std::to_string((b.rate ? b.rate : kBtRateWide) / 1000) + " kHz" : std::string();
 }
 
-std::vector<SoundChoice> sound_choices(AlsaApi &api, const std::string &setting, const MicCard &cam_mic, const std::vector<BtInput> &bt)
+std::vector<SoundChoice> sound_choices(AlsaApi &api, const std::string &setting, const MicCard &cam_mic, const std::vector<BtInput> &bt,
+                                       const NetMic *net)
 {
     std::vector<SoundChoice> out;
     const std::vector<CaptureCard> cards = list_capture_cards(api, false);
@@ -161,12 +181,23 @@ std::vector<SoundChoice> sound_choices(AlsaApi &api, const std::string &setting,
     for (const BtInput &b : bt) bt_chosen = bt_chosen || (is_bt && b.id == setting);
     const bool gone = !setting.empty() && setting != "none" && chosen < 0 && !bt_chosen; /* the default is in force */
     const bool deflt = setting.empty() || gone;
+    const bool net_mic = net && net->found; /* 0.9.0: the network camera's microphone takes the camera card's place */
     int cam_pos = -1; /* the camera's own card in the list */
-    if (cam_mic.found)
+    if (cam_mic.found && !net_mic)
         for (std::size_t i = 0; i < cards.size(); ++i)
             if (cards[i].info.id == cam_mic.card.id) cam_pos = static_cast<int>(i);
     bool default_given = false;
-    if (cam_mic.found) {
+    if (net_mic) {
+        SoundChoice c;
+        c.id = "auto";
+        c.label = net_mic_label(*net);
+        c.trail = net_mic_trail(*net) + " - Wi-Fi"; /* 066 V8 (owner's mockup, screen 8): the source after the rate */
+        c.network = true;
+        c.is_default = true;
+        c.chosen = deflt;
+        default_given = true;
+        out.push_back(c);
+    } else if (cam_mic.found) {
         SoundChoice c;
         c.id = "auto";
         c.label = "Camera microphone";
@@ -211,7 +242,7 @@ std::vector<SoundChoice> sound_choices(AlsaApi &api, const std::string &setting,
 OpenResult open_sound(AlsaApi &api, const SoundPlan &plan)
 {
     OpenResult r;
-    if (plan.source == SoundSource::None || plan.source == SoundSource::Bluetooth) {
+    if (plan.source == SoundSource::None || plan.source == SoundSource::Bluetooth || plan.source == SoundSource::Network) {
         r.status = OpenStatus::Failed;
         r.message = "No sound input";
         return r;
