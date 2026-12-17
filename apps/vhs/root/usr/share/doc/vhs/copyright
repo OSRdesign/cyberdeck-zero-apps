@@ -26,7 +26,8 @@ Comment: The application is linked against the LVGL based cp0_lvgl runtime of th
  HTTP client, the mDNS query, the pairing, the network microphone and the fake network
  camera of the tests) is the app's own, written with POSIX sockets to the protocol and
  HTTP API documented by the vhs-netcam firmware (its PROTOCOL.md and README; same
- author, MIT); no firmware code is copied and no library is added.
+ author, MIT, https://github.com/OSRdesign/vhs-netcam); no firmware code is copied,
+ none is shipped in this package and no library is added.
  The package holds no codec code: every codec is a system library, loaded at run time.
  .
  Third-party libraries. None of the libraries below is part of this package: they are

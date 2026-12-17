@@ -1,10 +1,10 @@
 {
   "share_code": "vhs",
   "package": "vhs",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "title": "VHS",
   "summary": "A camcorder for USB cameras: live view, photos and H.264 or MJPEG movies.",
-  "description": "Live view of a USB camera; with two, you choose one. Photos up to 8 MP, movies with sound (camera microphone, sound card or Bluetooth headset): H.264 in MP4 or MJPEG in MKV. Time-lapse from 1 s to 30 min. Camera controls and a microphone page. Scenes: play, convert, copy to USB, Edit (cut a movie into pieces without re-encoding), Merge (join movies recorded the same way). Made for the UGREEN FineCam; the C270 works too.",
+  "description": "Live view of a USB camera, or over Wi-Fi of a XIAO ESP32S3 Sense network camera (own vhs-netcam firmware). Photos up to 8 MP, movies with sound (camera mic, sound card or Bluetooth headset): H.264 MP4 or MJPEG MKV. Time-lapse 1 s to 30 min. Camera and mic controls. Scenes: play, convert, copy to USB, Edit (cut without re-encoding), Merge (join movies made the same way). Made for the UGREEN FineCam; the C270 works too.",
   "categories": ["Tools"],
   "author": {"github": "OSRdesign", "display_name": "OSRdesign"},
   "license": "MIT",

@@ -6,7 +6,7 @@ owner's words are quoted exactly; everything else says who decided. The study be
 section of the P1 build brief of 2026-11-15. The settings and the files the app keeps are in
 [`SETTINGS.md`](SETTINGS.md).
 
-## Network camera (0.9.0, report 066, 2026-12-16; not published)
+## Network camera (0.9.0, report 066, 2026-12-16; published 2026-12-17)
 
 The study is the launcher repo's `docs/dev/reports/066-vhs-network-camera.md` ("plan 066 n.n" below). Its decisions **N1 to N22**
 (plan 066 section 12.2: the firmware repository `vhs-netcam` and its licence, ESP-IDF through PlatformIO, the `/av` protocol, the picture

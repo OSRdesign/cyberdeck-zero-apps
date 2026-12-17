@@ -537,7 +537,7 @@ targets are 56 px at 720 and never under the launcher's TARGET. Below 720 the si
 ## The network camera: `core/net` (0.9.0, tasks V1 to V7 of report 066)
 
 The plan is the launcher repo's `docs/dev/reports/066-vhs-network-camera.md` (decisions N1-N22, section 12.2). The camera is the
-`vhs-netcam` firmware 0.1.0 (a separate repository of the same author, MIT, not yet published); its `PROTOCOL.md` (the `/av` stream,
+`vhs-netcam` firmware 0.1.0 (a separate repository of the same author, MIT, https://github.com/OSRdesign/vhs-netcam); its `PROTOCOL.md` (the `/av` stream,
 version 1) and README (the HTTP API) are what this code is written against. No code of the firmware is copied and no new library is
 linked: POSIX sockets, the app's own JSON helpers.
 
@@ -601,7 +601,7 @@ picture keeps its mapped camera times, so the two stay in step after the gap.
 **Calibration constants (board tests).** `kNetVideoBiasUs` (`net_camera.hpp`, 0) is the deck's correction of the picture times
 against the sound; B138 sets it from a clap test, through the environment variable `VHS_NET_VIDEO_BIAS_US` without a rebuild. The
 time-lapse's wake lead for a network camera is `kTlWakeEarlyNetMs` (`timelapse/timelapse.hpp`, 4000 ms; a camera sleeps only when the
-next shot is more than 5.5 s away); B142 measures it. The 7.6 fixes: the warm-up after STREAMON is per camera (3 frames for a network
+next shot is more than 5.5 s away); B142 measured about 0.65 s from the wake to the first frame on the board, so 4 s stays. The 7.6 fixes: the warm-up after STREAMON is per camera (3 frames for a network
 camera, 15 for USB: 15 frames would be 3 s at a network camera's 5 fps photo size), and a camera with no 30 fps size offers and
 streams its sizes at its highest rate (a 15 fps network camera records).
 

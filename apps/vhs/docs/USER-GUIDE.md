@@ -7,7 +7,7 @@ How the app behaves in detail. [Back to the README](../README.md).
 | Page | What |
 |---|---|
 | **Capture** (the root) | the live picture inside its box: the whole frame, letterboxed or pillarboxed where the shapes differ, decoded at a JPEG scale and fitted in one pass. A chip with the size and rate ("WxH 30 fps"); the **Photo / Video** toggle (Tab; 0.6.0: Time-lapse is the third mode, below; 0.8.0: VHS opens in the mode used last), the shutter (Space), **Scenes** (with the number of scenes) and **Settings**. The preview follows the mode: Video mode streams the Video size (default 1280x720), Photo mode the Photo size (the largest mode the camera lists: 1920x1080 on the FineCam, 1280x960 on the C270) with **Instant**, or a lighter stream with **Light** (see Settings). The camera is open only while this page shows. |
-| **Camera** (0.1.2) | VHS lists every usable capture camera (a USB camera with a video capture node; the metadata node and the second node of a device are skipped; MJPEG or YUYV). Each is known by a stable id (vendor, product and serial, else the USB port; a node that is not USB by its sysfs device path), never by `/dev/videoN`, and shown by its name; two cameras of one name are told apart by "(front)" / "(back)" when the kernel says where each looks, else the USB port ("(USB 9.3)"), else "#1", "#2". **Settings > Camera** lists them (a tap selects, a second tap chooses). With two or more cameras a chip with the camera's name sits at the picture's top right while the live view runs; a tap, or **C**, switches to the next camera (the old one is closed, the new one opened; nothing switches while recording or counting down: a toast says so). The choice is remembered by id. A remembered camera that is not plugged in gives way to the first one, with two or more present, and a toast says so ("<name> is not plugged in: using <name>."); with one camera that camera is used and remembered silently, as before. The Photo and Video sizes are kept per camera (a camera with none stored takes its best mode). 0.9.0: **Settings > Camera** is a page of its own: the USB cameras, then the saved network cameras, then **Add network camera**; one tap on a row uses that camera ([Network camera](#network-camera-090-not-published)). |
+| **Camera** (0.1.2) | VHS lists every usable capture camera (a USB camera with a video capture node; the metadata node and the second node of a device are skipped; MJPEG or YUYV). Each is known by a stable id (vendor, product and serial, else the USB port; a node that is not USB by its sysfs device path), never by `/dev/videoN`, and shown by its name; two cameras of one name are told apart by "(front)" / "(back)" when the kernel says where each looks, else the USB port ("(USB 9.3)"), else "#1", "#2". **Settings > Camera** lists them (a tap selects, a second tap chooses). With two or more cameras a chip with the camera's name sits at the picture's top right while the live view runs; a tap, or **C**, switches to the next camera (the old one is closed, the new one opened; nothing switches while recording or counting down: a toast says so). The choice is remembered by id. A remembered camera that is not plugged in gives way to the first one, with two or more present, and a toast says so ("<name> is not plugged in: using <name>."); with one camera that camera is used and remembered silently, as before. The Photo and Video sizes are kept per camera (a camera with none stored takes its best mode). 0.9.0: **Settings > Camera** is a page of its own: the USB cameras, then the saved network cameras, then **Add network camera**; one tap on a row uses that camera ([Network camera](#network-camera-090)). |
 | **Exposure** (0.1.2) | In Photo mode, with a camera that can do manual exposure (V4L2 `auto_exposure` with Manual Mode and a writable `exposure_time_absolute`: the tablet's back camera, not its front one), a row **[-] Exposure Auto [+]** sits over the picture's bottom while the live view runs: **-2, -1, Auto, +1, +2** stops around what the camera's automatic exposure picks (0 is Auto: the least confusing set). A UVC camera in automatic mode does not report the exposure it chose, so the stops are made in software: when you leave Auto, the mean luma of the live picture is measured once (L0); the camera goes to Manual and its shutter is driven by a small feedback loop (at most 6 steps, about a second or two) until the picture's luma is within 8 % of L0 x 2^stop (kept in 8..245); the base is not measured again while a stop is on. The preview follows live, a photo uses the same shutter (written again after the stream is switched to the Photo size, so it is as bright as the preview), and the setting stays through Photo / Video, the Photo size switch and a reopen; it is per camera and per run: another camera opening, or closing VHS, brings Auto (the camera is always left on Aperture Priority). In Video mode the row is not shown; the format chip says "EV +1" while a stop is on. A camera without these controls (no row) behaves as before. The preview never uses a shutter longer than 66 ms (about 15 frames a second), whatever the stop: what the stop asks beyond it the preview makes up with the camera's gain control when it has one (else it is as bright as the cap allows), so it stays smooth but is an approximation (about one stop beyond the cap at most); the **photo** uses the true, longer shutter, written when it is taken (a second or two longer at +2), and the preview's setting comes back at once. |
 | **Photo** | Space or the shutter. Instant takes the next good frame of the stream; Light switches the stream to the Photo size for the shot and back. The file is the camera's JPEG with an EXIF block (make and model from the camera's USB names, orientation 1, Software "VHS 0.4.0", the pixel size, and the date only when the clock is synchronised) and with the standard Huffman tables added only when a frame has none. Photo size (0.1.2): **Settings > Photo size lists every MJPEG size the camera offers, at any frame rate**, labelled with its megapixels from 3 MP up ("3264x2448 (8 MP)"; the tablet's back camera offers 3264x2448, 2592x1944 and 2048x1536 at 15 fps); the default stays the largest at 30 fps. With Light (the tablet's default) the stream is switched to that size for the shot (in place, controls kept, the exposure written again) and back; with Instant the preview itself runs at that size and rate. A size the camera refuses when asked (a STREAMON error such as ENOSPC, the USB bandwidth shared with the other camera, or EBUSY or no memory) falls back to the next smaller size at once and the toast says so ("3264x2448 not available now: photo taken at 2592x1944."); the photo is never lost and the preview comes back. **Focus** (0.1.2): a camera with continuous autofocus (`focus_automatic_continuous`) gets time to settle: the photo is taken once the frames' sizes (a JPEG's size follows its sharpness) stop changing, at most 1.5 s after the first frame that would do; an already settled stream (Instant) loses no time, a camera with fixed focus never waits, and there is no manual focus. The file is `photo_<number>_<date and time>.jpg` in `~/VHS`. A camera that sends no MJPEG gets "Photos need a camera that sends MJPEG." |
 | **Self-timer** | Settings > Self-timer: Off, 3, 5 or 10 s, for photos and for video. A big countdown runs over the live picture ("Photo in 3 s", "Video in 10 s"); a tap on the picture, Cancel, Esc or the Stop key cancels it and nothing is taken; no beep. At zero a video starts recording and a photo flashes once. |
@@ -152,7 +152,7 @@ H.264 scene still decodes at its own size (the picture is then fitted, never sca
 
 ## Install
 
-Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.8.0_arm64.deb` (amd64: `vhs_0.8.0_amd64.deb`; apt installs
+Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.9.0_arm64.deb` (amd64: `vhs_0.9.0_amd64.deb`; apt installs
 the dependencies), `sudo dpkg -r vhs` to remove it.
 
 ## Files the app keeps
@@ -194,7 +194,7 @@ the panel while it plays or records and lets it dim again at the stop.
 ## Privacy
 
 The recordings are private: VHS sends nothing anywhere and keeps the scenes and photos in the folder you chose (`~/VHS`).
-Its only network use (0.9.0, not published) is the network cameras you paired: it asks them for their picture and sound, their
+Its only network use (0.9.0) is the network cameras you paired: it asks them for their picture and sound, their
 state and their settings, and looks for cameras with mDNS on the local network while the Add camera page is open; it never
 contacts anything outside your network. The camera and the microphone are open only while the Capture page shows (and, for the
 microphone, while a scene is recorded); Scenes, Settings, playback and a hide release them. The EXIF block of a photo holds
@@ -446,15 +446,17 @@ shows the new scene selected. A failure or a cancel leaves merge mode open with 
 In the merge box, Up / Down choose, Enter merges and Esc goes back to merge mode. In the question, Left / Right / Tab move the ring and Enter
 presses. During the merge, Enter or Esc cancel.
 
-## Network camera (0.9.0, not published)
+## Network camera (0.9.0)
 
-**Status:** built and tested on the PC against a fake camera (unit tests, headless scenes); not tested with the real camera or on a
-board yet (board tests B132 to B152 in [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md)). The texts below are the ones the app shows.
+**Status:** tested on the PC against a fake camera (unit tests, headless scenes) and on a board, seveninch (Pi 4B) with a real
+camera: board tests B132 to B152 in [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md) passed, except the steps that need someone by
+the camera (the clap sync and its calibration, touch in Edit and Merge, a LiPo cell, a USB camera beside it, the routerless set-up,
+the chip of a lone network camera), still open. The texts below are the ones the app shows.
 
 ### What it is
 
 A network camera is a **Seeed XIAO ESP32S3 Sense** (the ESP32-S3 board with its camera board: an OV3660 sensor, up to 2048x1536, and
-a PDM microphone) running **`vhs-netcam`**, a firmware of the same author (MIT, a separate repository, not yet published; version
+a PDM microphone) running **`vhs-netcam`**, a firmware of the same author (MIT, a separate repository, https://github.com/OSRdesign/vhs-netcam; version
 0.1.0). It sends JPEG frames, 16 kHz mono sound and its own clock on one connection; VHS maps the camera's clock onto the deck's, so
 picture and sound of a recording stay in step. In VHS it is a camera like a USB one: the live picture, photos, recording (H.264 or
 MJPEG copy), time-lapse, Scenes, Edit and Merge, Camera controls and the Microphone page all work with it. Fit the camera's antenna
@@ -553,7 +555,7 @@ card, a headset).
 - A **restart** of the camera (power, a reset) ends the scene at once: "<name> restarted. The scene is saved.".
 
 A **time-lapse** with a network camera lets the camera sleep between shots as with a USB camera; it wakes 4 s before a shot (1.5 s for
-a USB camera) and sleeps only when the next shot is more than 5.5 s away. The 4 s lead is to be measured on the board (B142).
+a USB camera) and sleeps only when the next shot is more than 5.5 s away. On the board the camera woke in about 0.65 s (B142).
 
 ### Limits
 

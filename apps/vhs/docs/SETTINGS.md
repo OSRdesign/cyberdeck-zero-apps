@@ -79,7 +79,7 @@ its keys; an entry found under another key is moved to the first one at the next
 camera showed its serial). An entry without `version` is read as version 1. Delete the file (or one entry) to forget the changes:
 **Reset** on the Controls page does the same for the camera in use.
 
-## `~/.config/vhs/network-cameras.json` (0.9.0, not published)
+## `~/.config/vhs/network-cameras.json` (0.9.0)
 
 The paired network cameras, next to `settings.json` (`$XDG_CONFIG_HOME/vhs/` when set; `VHS_NET_CAMERAS` names another file, tests).
 **The token of each camera is kept here and nowhere else**: never in `settings.json`, never in a log line (the unit tests grep the

@@ -238,9 +238,16 @@ row). B106 and B107 are the main path.
 | B110 | A choice and a switch, where the camera has them (FineCam firmwares may list a colour effect or a mirror; skip if none): pick another entry; flip the switch | one tap on the entry sets it and goes back, the picture changes; a tap on the switch row flips it at once |
 | B111 | Reset, then quit VHS | every control back to the camera default (`v4l2-ctl -l` values = default), the Settings row says Default; after quit the camera has the values it had when VHS opened it |
 
-### 0.9.0 draft: the network camera (owner; seveninch and the XIAO ESP32S3 Sense; about 90 minutes)
+### 0.9.0: the network camera (owner; seveninch and the XIAO ESP32S3 Sense; about 90 minutes)
 
-**Result: not run.** Plan: report 066 of the launcher repo, sections 9.3 and 9.4, updated here to the build of branch `vhs-net`
+**Result (2026-12-16 and 2026-12-17, seveninch with the owner's camera, run by the Controller without the owner by the camera; the
+test packages 0.9.0~net1, ~net2 and ~net3): PASS** for B132 (check_cam 34 of 34; about 19.6 fps at XGA, 16.5 at HD), B133 (the
+pairing window opened by the console's `pair`, not by the BOOT button), B134, B135,
+B137 (plays; the sync not checked: no clap), B140 to B142 (B142: the camera woke in about 0.65 s, so the 4 s lead stays), B143 by key,
+B144 to B146 (B146: no disconnect in 30 min, the camera at 65.3 C at most, VHS's memory flat) and B150 (the RTL8192EU stick is
+driven by `rtl8xxxu`). The defects found on ~net1 and ~net2 were fixed and retested on ~net3 (CHANGELOG 0.9.0, "Fixed after the
+board tests"). **Still open (the owner's):** the clap sync of B136, B137 and B139 and the calibration B138 (`kNetVideoBiasUs` stays
+0), B143 by touch, B148, B149, B151 and B152 (the routerless set-up), and B153 (added after the run). B147 is not applicable. Plan: report 066 of the launcher repo, sections 9.3 and 9.4, updated here to the build of branch `vhs-net`
 (V1 to V8). PC coverage: unit groups `net`, `netfake`, `netcam`, `netstore`, `netfind`, `netpair`, `netaudio`, `nethold`, `netui`
 and the `netcam-*` scenes (docs/DEVELOPMENT.md). Every network text below is from the build (`src/core/app/net_view.cpp`,
 `src/ui/vhs_app_net.cpp`); note any word on screen that differs.
@@ -464,8 +471,11 @@ Only what was measured or seen on a board; the numbers are from the builds named
 - **0.8.0~draft.1 (Edit and Merge):** B122 to B131 passed on seveninch with the C270, 2026-12-14 (the 0.8.0~draft.1 package; the clap
   sync, the 1080p merge refusal and a disk full during a save not tested; observations in the section above). The 0.8.0 release
   (2026-12-14) carries Edit and Merge, Screen off and the remembered mode with these board results; its own packages are not board-tested.
-- **0.9.0 draft (the network camera):** unit groups `net` to `netui` and the `netcam-*` scenes on the PC only; **B132 to B152** are the
-  protocol, not run yet (B138 and B142 are calibration steps; B147 is not applicable with firmware 0.1.0).
+- **0.9.0 (the network camera):** unit groups `net` to `netui` and the `netcam-*` scenes on the PC; **B132 to B153** are the
+  protocol. B132 to B152 passed on seveninch with the 0.9.0~net1 to ~net3 test packages (2026-12-16 and 2026-12-17), except the
+  owner's steps still open: the clap sync (B136, B137, B139) and the calibration B138, B143 by touch, B148, B149, B151, B152, and B153
+  (B147 is not applicable with firmware 0.1.0). The 0.9.0 release (2026-12-17) carries these results; its own packages are not
+  board-tested.
 - Everything else: not run yet.
 
 ## Cleanup
