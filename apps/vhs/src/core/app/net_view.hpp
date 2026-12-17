@@ -95,6 +95,10 @@ int net_rate_estimate(double fps_max, int fps_cap);
  * the camera network" when its /info says it runs its own network (net_on_camera_network). */
 std::string net_rate_note(const net::NetInfo &info, int w, int h);
 constexpr const char *kNetFormatFooter = "Rates are measured with this camera and depend on the Wi-Fi."; /* the mockup's first sentence */
+/* 0.9.1 (orchestrator ruling): on the camera's own network */
+constexpr const char *kNetFormatFooterAp = "Rates are measured with this camera and depend on the camera network.";
+/* The Format page's note for the camera of that /info (kNetFormatFooterAp when it runs its own network). */
+const char *net_format_footer(const net::NetInfo &info);
 
 /* The pairing page's lines (owner's mockup, screen 3). */
 struct NetPairText {

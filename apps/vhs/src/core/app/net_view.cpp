@@ -147,6 +147,11 @@ std::string net_rate_note(const net::NetInfo &info, int w, int h)
     return std::string();
 }
 
+const char *net_format_footer(const net::NetInfo &info)
+{
+    return net_on_camera_network(info.mode) ? kNetFormatFooterAp : kNetFormatFooter;
+}
+
 NetPairText net_pair_text(const net::NetPairView &v)
 {
     using net::PairState;

@@ -812,7 +812,7 @@ void camera_network()
         CHECK(!any_has(toasts, "Weak Wi-Fi"));
         CHECK(s.net_ap);
         const std::vector<SoundChoice> rows = ctl.sound_choices();
-        CHECK(!rows.empty() && rows[0].trail == "16 kHz - camera network");
+        CHECK(!rows.empty() && rows[0].trail == "16 kHz - direct");
         std::string name;
         NetInfo info;
         CHECK(ctl.net_format_info(name, info));

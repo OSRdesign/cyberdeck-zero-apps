@@ -1,6 +1,6 @@
 # VHS 0.9.1 (the routerless board test, 2026-12-17): the camera on its own network (its /info active_mode "ap", rssi 0).
 # Fake data only: the saved camera and its link are answered in memory (core/net/scene_net.hpp), no socket.
-title VHS 0.9.1 network camera on the square panels (6.68 px/mm): the Format page of a network camera on its own network: the head names it, each size says its rate over the camera network, the note
+title VHS 0.9.1 network camera on the square panels (6.68 px/mm): the Format page of a network camera on its own network: the head names it, each size says its rate over the camera network, the note on the camera network
 sizes 720x720 640x640 480x480
 ppmm 668
 # 0.9.0: the fake camera lists the network camera's sizes at their own rates (scene_cam_info: 720p at 17, XGA at 20)
@@ -28,4 +28,4 @@ shot 01-format
 expect esc
 expect text "FORMAT (PORCH CAM)"
 expect textpart "fps over the camera network"
-expect text "Rates are measured with this camera and depend on the Wi-Fi."
+expect text "Rates are measured with this camera and depend on the camera network."

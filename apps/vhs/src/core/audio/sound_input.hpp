@@ -53,7 +53,7 @@ struct NetMic {
     std::string name;  /* the camera's name in the chooser ("Garden cam") */
     std::string path;  /* its "net:<host>:<port>" (the router's camera) */
     int rate = 16000;  /* /info's audio rate */
-    bool camera_network = false; /* 0.9.1: it runs its own network (/info active_mode "ap"): the trail says "camera network" */
+    bool camera_network = false; /* 0.9.1: it runs its own network (/info active_mode "ap"): the trail says "direct" */
 };
 /* The chooser row's name and grey rate: "Garden cam microphone", "16 kHz". */
 std::string net_mic_label(const NetMic &m);
@@ -86,7 +86,7 @@ struct SoundChoice {
     std::string id;
     std::string label;
     std::string detail;     /* a grey line under the name ("Bluetooth headset - speech quality", "The headset microphone is off") */
-    std::string trail;      /* the grey word at the right ("16 kHz"; a network camera's "16 kHz - Wi-Fi", "16 kHz - camera network") */
+    std::string trail;      /* the grey word at the right ("16 kHz"; a network camera's "16 kHz - Wi-Fi", "16 kHz - direct") */
     bool chosen = false, is_default = false, dimmed = false;
     bool network = false;   /* 0.9.0 (066 V8): a network camera's microphone (the page's note says how its sound comes) */
 };

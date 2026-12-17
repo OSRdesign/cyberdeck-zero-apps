@@ -191,8 +191,9 @@ std::vector<SoundChoice> sound_choices(AlsaApi &api, const std::string &setting,
         SoundChoice c;
         c.id = "auto";
         c.label = net_mic_label(*net);
-        /* 066 V8 (owner's mockup, screen 8): the source after the rate; 0.9.1: "16 kHz - camera network" on the camera's own network */
-        c.trail = net_mic_trail(*net) + (net->camera_network ? " - camera network" : " - Wi-Fi");
+        /* 066 V8 (owner's mockup, screen 8): the source after the rate; 0.9.1: "16 kHz - direct" on the camera's own network (orchestrator ruling: the
+         * short word fits every size class) */
+        c.trail = net_mic_trail(*net) + (net->camera_network ? " - direct" : " - Wi-Fi");
         c.network = true;
         c.is_default = true;
         c.chosen = deflt;

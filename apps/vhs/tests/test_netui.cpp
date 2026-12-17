@@ -205,6 +205,8 @@ void rate_notes()
     CHECK(net_on_camera_network("ap"));
     CHECK(!net_on_camera_network("wifi"));
     CHECK(!net_on_camera_network(""));
+    CHECK_EQ(std::string(net_format_footer(ai)), std::string("Rates are measured with this camera and depend on the camera network."));
+    CHECK_EQ(std::string(net_format_footer(info)), std::string("Rates are measured with this camera and depend on the Wi-Fi."));
 }
 
 /* 0.9.1: the journal's words when Weak Wi-Fi's rule is due (the routerless board test said "(25, 0 dBm): weak Wi-Fi") */
@@ -649,7 +651,7 @@ void scene_controller()
         CHECK(!has(toasts, "Weak Wi-Fi: Porch cam is dropping frames."));
         /* its microphone's row says the camera network; the Format note too */
         const std::vector<SoundChoice> rows = ctl.sound_choices();
-        CHECK(!rows.empty() && rows[0].trail == "16 kHz - camera network");
+        CHECK(!rows.empty() && rows[0].trail == "16 kHz - direct");
         std::string name;
         NetInfo info;
         CHECK(ctl.net_format_info(name, info));

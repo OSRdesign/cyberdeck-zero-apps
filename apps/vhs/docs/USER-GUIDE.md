@@ -519,7 +519,7 @@ camera, the chevron to open its page.". The states are checked every 10 s while 
 The picture size follows **Settings > Format** and the Photo size, as for a USB camera; the camera offers its sizes with the frame
 rates it measured. On the **Format** page the section reads "FORMAT (<name>)", each row adds "About N fps over Wi-Fi" ("About N fps
 over the camera network" when the camera runs its own network, 0.9.1), and the note
-says "Rates are measured with this camera and depend on the Wi-Fi.". Measured with firmware 0.1.0 on a good network: about 18-19
+says "Rates are measured with this camera and depend on the Wi-Fi." ("... depend on the camera network." on its own network). Measured with firmware 0.1.0 on a good network: about 18-19
 frames a second at XGA (1024x768) and 16-17 at HD (1280x720); larger sizes are slower, a weak network lower still. A photo at the
 Photo size works as with a USB camera (Light switches the stream to the Photo size for the shot).
 
@@ -529,7 +529,7 @@ others) on the same pages as a USB camera's; a change goes to the camera and is 
 ### Sound
 
 With a network camera in use, **Settings > Sound input** has its microphone as the first row ("<name> microphone", "16 kHz - Wi-Fi",
-or "16 kHz - camera network" when the camera runs its own network; mono): "The
+or "16 kHz - direct" when the camera runs its own network; mono): "The
 camera sends its sound with the picture, so they stay in step.". The Microphone page (meter, Soft gain, Low cut, Limiter, Mic mute)
 works with it (VHS asks the camera for its sound alone while the page shows). You can also record the network camera's picture with another sound input (a USB sound
 card, a headset).
@@ -630,7 +630,7 @@ nmcli con up vhs-cam
 (the profile's name from step 4), or switch the Wi-Fi stick off and on (unplug it and plug it in again).
 
 On the camera's own network the camera has no Wi-Fi signal to report: its chip shows its name without bars, Sound input says
-"16 kHz - camera network", the Format page "over the camera network", and the Weak Wi-Fi toast never comes (0.9.1).
+"16 kHz - direct", the Format page "over the camera network" and "depend on the camera network", and the Weak Wi-Fi toast never comes (0.9.1).
 
 ## Format (Settings > Format, 0.2.0)
 
