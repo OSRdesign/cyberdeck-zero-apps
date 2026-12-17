@@ -573,6 +573,15 @@ void FakeNetcam::drop(int unreachable_ms)
     end_and_wait(lk, 1, true);
 }
 
+void FakeNetcam::back()
+{
+    {
+        std::lock_guard<std::mutex> lk(m_);
+        down_until_ = 0;
+    }
+    wake_acceptor(); /* the acceptor opens the listener again on the same port */
+}
+
 void FakeNetcam::restart(int down_ms, bool say_end)
 {
     std::unique_lock<std::mutex> lk(m_);
@@ -910,8 +919,9 @@ std::string FakeNetcam::info_json()
     j += "],\"defaults\":{\"size\":\"" + stored_size_ + "\",\"quality\":" + std::to_string(quality_) +
          ",\"fps_cap\":" + std::to_string(fps_cap_) + ",\"video_bias_us\":" + std::to_string(bias_us_) +
          "},\"audio\":{\"present\":" + (o_.mic ? "true" : "false") + ",\"rate\":" + std::to_string(mic_rate_) +
-         ",\"channels\":1,\"format\":\"S16LE\",\"rates\":[16000,32000]},\"mode\":\"wifi\",\"active_mode\":\"wifi\","
-         "\"fallback\":false,\"ip\":\"127.0.0.1\",\"host\":\"vhs-cam-b2c3\",\"rssi\":-48,\"uptime\":" +
+         ",\"channels\":1,\"format\":\"S16LE\",\"rates\":[16000,32000]}," +
+         (o_.ap ? "\"mode\":\"ap\",\"active_mode\":\"ap\"," : "\"mode\":\"wifi\",\"active_mode\":\"wifi\",") +
+         "\"fallback\":false,\"ip\":\"127.0.0.1\",\"host\":\"vhs-cam-b2c3\",\"rssi\":" + (o_.ap ? "0" : "-48") + ",\"uptime\":" +
          std::to_string(dev_at(mono_us()) / 1000000) +
          ",\"temp\":45.5,\"features\":[\"av\",\"stream\",\"snapshot\",\"sd\"]}";
     return j;
@@ -925,8 +935,10 @@ std::string FakeNetcam::status_json()
     std::string j = "{\"uptime\":" + std::to_string(dev_at(now) / 1000000) + ",\"boot_id\":\"" + boot_id_ +
                     "\",\"reset\":\"poweron\",\"temp\":45.5,\"temp_max\":47.0,\"thermal\":\"ok\","
                     "\"thermal_limits\":{\"throttle\":65,\"pause\":70,\"resume\":62},"
-                    "\"wifi\":{\"state\":\"connected\",\"mode\":\"wifi\",\"active_mode\":\"wifi\",\"fallback\":false,"
-                    "\"ip\":\"127.0.0.1\",\"rssi\":-48,\"channel\":6,\"power_save\":\"" +
+                    "\"wifi\":{" +
+                    std::string(o_.ap ? "\"state\":\"ap\",\"mode\":\"ap\",\"active_mode\":\"ap\","
+                                      : "\"state\":\"connected\",\"mode\":\"wifi\",\"active_mode\":\"wifi\",") +
+                    "\"fallback\":false,\"ip\":\"127.0.0.1\",\"rssi\":" + (o_.ap ? "0" : "-48") + ",\"channel\":6,\"power_save\":\"" +
                     std::string(busy ? "none" : "min_modem") +
                     "\",\"ap_clients\":0,\"networks_stored\":1},"
                     "\"camera\":{\"state\":\"" +
@@ -1362,12 +1374,12 @@ void FakeNetcam::run_av(int fd, bool mjpeg, const std::string &size_req, int q_r
             record(RecType::Clock, 0, dev(mono_us()), std::string());
             char b[640];
             std::snprintf(b, sizeof(b),
-                          "{\"up\":%llu,\"rssi\":-48,\"frames\":%llu,\"skipped\":%llu,\"fps\":%d.00,\"mbps\":1.00,"
+                          "{\"up\":%llu,\"rssi\":%d,\"frames\":%llu,\"skipped\":%llu,\"fps\":%d.00,\"mbps\":1.00,"
                           "\"camera\":\"running\",\"cam_fps\":%d.00,\"cam_dropped\":0,\"audio_chunks\":%llu,"
                           "\"audio_dropped\":%llu,\"audio_lost_samples\":0,\"queue\":%zu,\"heap_int\":100000,"
                           "\"heap_int_low\":95000,\"psram\":4000000,\"temp\":45.5,\"thermal\":\"ok\","
                           "\"recording\":false}",
-                          static_cast<unsigned long long>(now2 / 1000000), static_cast<unsigned long long>(frames),
+                          static_cast<unsigned long long>(now2 / 1000000), o_.ap ? 0 : -48, static_cast<unsigned long long>(frames),
                           static_cast<unsigned long long>(skipped), fps, fps, static_cast<unsigned long long>(chunks),
                           static_cast<unsigned long long>(dropped), aq.size());
             record(RecType::Stats, 0, dev(mono_us()), b);

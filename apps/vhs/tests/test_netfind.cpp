@@ -9,12 +9,15 @@
  * refused token, not reachable, found again by mDNS at a new address, Picture quality and Frame rate sent again), the
  * composite finder (the remembered network camera, the fallback to a USB camera, no USB camera), Forget (the router's
  * copy of the token gone), and the Controller end to end: a photo from a network camera with its EXIF Make and Model,
- * the pick list's rows, Forget of the camera in use. The group runs with stderr captured: no token in it.
+ * the pick list's rows, Forget of the camera in use. 0.9.1: a pick of the network camera after a fallback to the USB camera
+ * says nothing of the fallback; a camera on its own network (no bars, no Weak Wi-Fi toast, "camera network" in the journal,
+ * the microphone's row and the Format note). The group runs with stderr captured: no token in it.
  */
 #include "check.hpp"
 #include "stderr_capture.hpp"
 
 #include "app/controller.hpp"
+#include "app/net_view.hpp"
 #include "camera/capture.hpp"
 #include "jpeg/exif.hpp"
 #include "jpeg/turbojpeg.hpp"
@@ -696,6 +699,133 @@ void controller()
     rm_tree(dir);
 }
 
+/* step_until, and every toast seen on the way */
+bool step_toasts(Controller &ctl, int ms, const std::function<bool(const Snapshot &)> &pred, std::vector<std::string> &toasts,
+                 Snapshot *last = nullptr)
+{
+    return step_until(ctl, ms, [&](const Snapshot &x) {
+        if (!x.notice.text.empty() && (toasts.empty() || toasts.back() != x.notice.text)) toasts.push_back(x.notice.text);
+        return pred(x);
+    }, last);
+}
+
+bool any_has(const std::vector<std::string> &v, const std::string &part)
+{
+    for (const std::string &t : v)
+        if (t.find(part) != std::string::npos) return true;
+    return false;
+}
+
+/* 0.9.1 (the routerless board test, e10): the remembered network camera away at the start, VHS falls back to the USB camera
+ * ("Garden cam is not reachable: using ..."); the camera comes back and is picked in the Camera list: its picture is live and
+ * no toast says it is not reachable (the old camera's status, its fallback flag included, is not this switch's outcome) */
+void pick_after_fallback()
+{
+    if (!TurboJpeg::get().can_encode()) {
+        SKIP("netfind pick after fallback: no libturbojpeg.so.0 (the fake camera's pictures)");
+        return;
+    }
+    const std::string dir = make_temp_dir("netfind");
+    FakeNetcam f(fake_opts());
+    CHECK(f.start());
+    CHECK(write_file(dir + "/settings.json", "{\"camera_id\":\"net:a1b2c3\",\"camera_name\":\"Garden cam\"}"));
+    {
+        NetCamStore s(posix_file_ops());
+        s.load(dir + "/network-cameras.json");
+        CHECK_EQ(s.put(saved_of(f)), 0);
+    }
+    f.drop(3600000); /* away: its port refuses until back() */
+    {
+        Controller ctl(ctl_config(dir));
+        ctl.start();
+        Snapshot s;
+        std::vector<std::string> toasts;
+        CHECK(step_toasts(ctl, 8000, [](const Snapshot &x) {
+            return x.state == CamState::Streaming && !x.camera_key.empty() && x.camera_key.compare(0, 4, "net:") != 0;
+        }, toasts, &s));
+        CHECK(step_toasts(ctl, 4000, [&](const Snapshot &) { return any_has(toasts, "Garden cam is not reachable: using "); }, toasts));
+        CHECK(!f.streaming());
+        /* the camera is back: its row says Wi-Fi again */
+        f.back();
+        ctl.refresh_cameras();
+        CHECK(step_toasts(ctl, 8000, [&](const Snapshot &) {
+            for (const CameraEntry &c : ctl.cameras())
+                if (c.key == "net:a1b2c3") return c.net == NetRowState::WiFi;
+            return false;
+        }, toasts));
+        /* the fallback's toast is over before the pick */
+        CHECK(step_until(ctl, 15000, [](const Snapshot &x) { return x.notice.text.empty(); }));
+        toasts.clear();
+        CHECK(ctl.select_camera("net:a1b2c3"));
+        CHECK(step_toasts(ctl, 8000, [](const Snapshot &x) { return x.state == CamState::Streaming && x.camera_key == "net:a1b2c3"; },
+                          toasts, &s));
+        const std::int64_t t0 = mono_ms();
+        step_toasts(ctl, 3000, [&](const Snapshot &) { return mono_ms() - t0 > 1500; }, toasts, &s);
+        CHECK(f.streaming());
+        CHECK_EQ(s.camera_key, std::string("net:a1b2c3"));
+        CHECK(!any_has(toasts, "not reachable"));
+        CHECK(!any_has(toasts, "not plugged in"));
+        CHECK_EQ(ctl.settings().camera_id, std::string("net:a1b2c3"));
+        ctl.stop();
+    }
+    f.stop();
+    rm_tree(dir);
+}
+
+/* 0.9.1: a camera on its own network (the routerless setup: /info active_mode "ap", rssi 0): no bars, the frames it skips never
+ * make the Weak Wi-Fi toast, the journal says "camera network" without dBm; its microphone and the Format note say the camera
+ * network */
+void camera_network()
+{
+    if (!TurboJpeg::get().can_encode()) {
+        SKIP("netfind camera network: no libturbojpeg.so.0 (the fake camera's pictures)");
+        return;
+    }
+    const std::string dir = make_temp_dir("netfind");
+    FakeNetcamOptions fo = fake_opts();
+    fo.ap = true;
+    FakeNetcam f(fo);
+    CHECK(f.start());
+    CHECK(write_file(dir + "/settings.json", "{\"camera_id\":\"net:a1b2c3\",\"camera_name\":\"Garden cam\"}"));
+    {
+        NetCamStore s(posix_file_ops());
+        s.load(dir + "/network-cameras.json");
+        SavedNetCam c = saved_of(f);
+        c.mode = "ap";
+        CHECK_EQ(s.put(c), 0);
+    }
+    {
+        Controller ctl(ctl_config(dir));
+        ctl.start();
+        Snapshot s;
+        std::vector<std::string> toasts;
+        CHECK(step_toasts(ctl, 8000, [](const Snapshot &x) { return x.state == CamState::Streaming && x.camera_key == "net:a1b2c3"; },
+                          toasts, &s));
+        const std::int64_t t0 = mono_ms();
+        CHECK(step_toasts(ctl, 4000, [](const Snapshot &x) { return x.net_ap; }, toasts, &s));
+        CHECK(s.net);
+        CHECK_EQ(s.net_bars, 0);
+        /* past the stream's warm-up, the camera skips frames (the network slower than it) */
+        step_toasts(ctl, 8000, [&](const Snapshot &) { return mono_ms() - t0 > 6000; }, toasts, &s);
+        f.stall(1500, false); /* under the link's 3 s stall rule: the frames are skipped, the link stays */
+        step_toasts(ctl, 8000, [&](const Snapshot &) { return mono_ms() - t0 > 10000; }, toasts, &s);
+        CHECK(!any_has(toasts, "Weak Wi-Fi"));
+        CHECK(s.net_ap);
+        const std::vector<SoundChoice> rows = ctl.sound_choices();
+        CHECK(!rows.empty() && rows[0].trail == "16 kHz - camera network");
+        std::string name;
+        NetInfo info;
+        CHECK(ctl.net_format_info(name, info));
+        CHECK_EQ(info.mode, std::string("ap"));
+        CHECK(!info.sizes.empty());
+        if (!info.sizes.empty())
+            CHECK(net_rate_note(info, info.sizes[0].w, info.sizes[0].h).find("over the camera network") != std::string::npos);
+        ctl.stop();
+    }
+    f.stop();
+    rm_tree(dir);
+}
+
 } // namespace
 
 void test_netfind()
@@ -707,9 +837,14 @@ void test_netfind()
     row_states();
     composite();
     controller();
+    pick_after_fallback();
+    camera_network();
     const std::string text = capturing ? log.end() : std::string();
     if (capturing) std::fputs(text.c_str(), stderr);
     CHECK(capturing);
+    /* 0.9.1: the camera network's skipped frames in the journal, without dBm, never "weak Wi-Fi" */
+    if (TurboJpeg::get().can_encode()) CHECK(text.find("): camera network") != std::string::npos);
+    CHECK(text.find("weak Wi-Fi") == std::string::npos);
     CHECK(text.find(kTok) == std::string::npos);
     CHECK(text.find("9d2e4a10") == std::string::npos);
 }

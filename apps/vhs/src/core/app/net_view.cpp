@@ -132,12 +132,17 @@ int net_rate_estimate(double fps_max, int fps_cap)
     return std::max(1, static_cast<int>(std::floor(r * 0.92 + 1e-9)));
 }
 
+bool net_on_camera_network(const std::string &mode)
+{
+    return mode == "ap";
+}
+
 std::string net_rate_note(const net::NetInfo &info, int w, int h)
 {
     for (const net::NetSize &s : info.sizes)
         if (s.w == w && s.h == h) {
             const int n = net_rate_estimate(s.fps_max, info.fps_cap);
-            if (n > 0) return "About " + std::to_string(n) + " fps over Wi-Fi";
+            if (n > 0) return "About " + std::to_string(n) + (net_on_camera_network(info.mode) ? " fps over the camera network" : " fps over Wi-Fi");
         }
     return std::string();
 }
@@ -214,6 +219,14 @@ void NetWeakWatch::reset()
 std::string net_weak_text(const std::string &name)
 {
     return "Weak Wi-Fi: " + (name.empty() ? std::string("the camera") : name) + " is dropping frames.";
+}
+
+std::string net_skip_note(const NetFacts &f)
+{
+    char b[96];
+    if (f.camera_network) std::snprintf(b, sizeof(b), "frames skipped (%lld): camera network", f.stats.skipped);
+    else std::snprintf(b, sizeof(b), "frames skipped (%lld, %lld dBm): weak Wi-Fi", f.stats.skipped, f.stats.rssi);
+    return b;
 }
 
 NetCapText net_capture_text(NetCapState s, const std::string &name)

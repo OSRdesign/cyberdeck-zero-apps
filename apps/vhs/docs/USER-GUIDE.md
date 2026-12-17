@@ -498,8 +498,8 @@ its picture settings and stores the new token.
 ### The Camera page and the network camera's page
 
 **Settings > Camera** lists the USB cameras (with their USB port), then the saved network cameras, then **+ Add network camera**. A
-network row shows its state at the right: **Wi-Fi** (on your home network) or **Camera network** (on its own network), each with the
-Wi-Fi bars, or **Not reachable** (the row is dimmed and does nothing; its chevron still opens the page), and a chevron. The marked row
+network row shows its state at the right: **Wi-Fi** (on your home network, with the Wi-Fi bars) or **Camera network** (on its own
+network: no bars, the camera has no signal to report there), or **Not reachable** (the row is dimmed and does nothing; its chevron still opens the page), and a chevron. The marked row
 (the radio ring) is the camera in use. One tap on a row uses that camera and goes back to Settings; the chevron (or Right) opens the
 network camera's page. With a network camera saved, the note under the list reads "The marked row is in use. Tap a row to use that
 camera, the chevron to open its page.". The states are checked every 10 s while the page is open.
@@ -517,7 +517,8 @@ camera, the chevron to open its page.". The states are checked every 10 s while 
 ### Picture, frame rate and the Format page
 
 The picture size follows **Settings > Format** and the Photo size, as for a USB camera; the camera offers its sizes with the frame
-rates it measured. On the **Format** page the section reads "FORMAT (<name>)", each row adds "About N fps over Wi-Fi", and the note
+rates it measured. On the **Format** page the section reads "FORMAT (<name>)", each row adds "About N fps over Wi-Fi" ("About N fps
+over the camera network" when the camera runs its own network, 0.9.1), and the note
 says "Rates are measured with this camera and depend on the Wi-Fi.". Measured with firmware 0.1.0 on a good network: about 18-19
 frames a second at XGA (1024x768) and 16-17 at HD (1280x720); larger sizes are slower, a weak network lower still. A photo at the
 Photo size works as with a USB camera (Light switches the stream to the Photo size for the shot).
@@ -527,22 +528,28 @@ others) on the same pages as a USB camera's; a change goes to the camera and is 
 
 ### Sound
 
-With a network camera in use, **Settings > Sound input** has its microphone as the first row ("<name> microphone", 16 kHz, mono): "The
+With a network camera in use, **Settings > Sound input** has its microphone as the first row ("<name> microphone", "16 kHz - Wi-Fi",
+or "16 kHz - camera network" when the camera runs its own network; mono): "The
 camera sends its sound with the picture, so they stay in step.". The Microphone page (meter, Soft gain, Low cut, Limiter, Mic mute)
 works with it (VHS asks the camera for its sound alone while the page shows). You can also record the network camera's picture with another sound input (a USB sound
 card, a headset).
 
 ### On the capture page
 
-- The **chip** at the picture's top right shows the Wi-Fi bars before the name; **C** or a tap goes to the next camera, USB or network.
+- The **chip** at the picture's top right shows the Wi-Fi bars before the name (0.9.1: on the camera's own network the name only, as
+  the camera has no signal to report there); **C** or a tap goes to the next camera, USB or network.
   A network camera that is the only camera keeps its chip too (a lone USB camera has none): a tap opens the **Camera** list (the
   camera, "Add network camera" last); Esc, or choosing a row, comes back to the live view.
 - "Connecting to <name>..." while VHS connects; "Reconnecting..." over the dimmed last picture when the stream stops for a moment (up to
   3 s when not recording); "<name> is not reachable." / "Check that it has power and the same Wi-Fi."; "<name> refused VHS." / "Pair it
   again." with **Pair again**; "<name> is in use by another device." / "VHS connects when the other viewer closes.".
 - A saved camera that is not reachable at start gives way to another camera with the toast "<name> is not reachable: using <name>.".
+  The toast speaks of that start or that switch only: picking the camera later, once it is back, shows its picture and no such toast
+  (0.9.1).
 - **Weak Wi-Fi:** when the camera skips many frames because the network is slower than the camera, the toast "Weak Wi-Fi: <name> is
   dropping frames." (5 frames skipped within 5 s; at most once a minute). The live signal and frame rate are on the camera's page only.
+  0.9.1: never on the camera's own network (there is no Wi-Fi signal to blame); the journal notes the skipped frames ("camera
+  network").
 - Other toasts: "<name> stopped the stream.", "<name> was paired again. Pair VHS again.", "<name> refused VHS. Pair it again.".
 
 ### When the camera goes away during a recording
@@ -563,7 +570,8 @@ a USB camera) and sleeps only when the next shot is more than 5.5 s away. On the
   device."). The camera's snapshot and state answer anyone with the token.
 - The frame rates above; a camera far from the router drops frames rather than queueing them.
 - **Heat:** the firmware halves the frame rate at 65 C and pauses the picture at 70 C (the sound goes on; it resumes below 62 C). Fit
-  the heat sink.
+  the heat sink. In a warm room a camera that streams for a while does reach 65 C (the routerless board test did): the halved frame
+  rate is then the firmware's thermal guard at work, by design, not a fault of the camera or the network.
 - The camera can record to its own microSD card (a firmware feature); VHS does not use it yet.
 - A camera named in Chinese, Japanese or Korean shows boxes in VHS (VHS has no CJK fallback font; a later fix for all of VHS).
 - The picture-to-sound offset of a real camera is still to be calibrated on the board (B138); until then a small constant offset is
@@ -610,6 +618,19 @@ only, so this is a one-time manual step with `nmcli` on the deck. The camera's n
 `ip route get 10.44.0.1` should name wlan1, and the default route stays on wlan0 or Ethernet. The camera's network must not overlap the
 home network's addresses (change it with `ap address` if it does). The launcher's Wi-Fi indicator may show either adapter. A deck with
 one Wi-Fi radio cannot keep its home network meanwhile.
+
+**If the camera restarts while the deck is joined to its network** (power, a reset, a `restart`), the deck's adapter can stay
+"connected" with no traffic for several minutes (seen on the board: more than 5 minutes after a camera restart of 2 seconds); VHS says
+the camera is not reachable meanwhile. Bring the link up again by hand, which takes seconds:
+
+```
+nmcli con up vhs-cam
+```
+
+(the profile's name from step 4), or switch the Wi-Fi stick off and on (unplug it and plug it in again).
+
+On the camera's own network the camera has no Wi-Fi signal to report: its chip shows its name without bars, Sound input says
+"16 kHz - camera network", the Format page "over the camera network", and the Weak Wi-Fi toast never comes (0.9.1).
 
 ## Format (Settings > Format, 0.2.0)
 

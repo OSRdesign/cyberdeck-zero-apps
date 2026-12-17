@@ -43,6 +43,21 @@ The worker's choice with it: the pick list opened from the chip goes back to the
 - The Format page's rate note is "About N fps over Wi-Fi": the size's `fps_max` from `/info`, capped by `fps_cap`, times 0.92, rounded
   down (`net_rate_note`).
 
+## Network camera after the routerless board test (0.9.1, not released yet, 2026-12-17)
+
+The routerless board test of 2026-12-17 (the camera on its own network, the deck's second Wi-Fi adapter joined to it) found a wrong
+toast and a display that spoke of Wi-Fi where there is none. The camera network's display was decided by the orchestrator on the
+owner's side; the rest are the worker's choices, marked so.
+
+| Point | Decided by | What stands |
+|---|---|---|
+| The fallback toast after a pick (the board test's e10: "<name> is not reachable: using C270 HD WEBCAM." over the network camera's live picture) | Worker (a fault) | A camera switch's outcome is only a streaming session newer than the one running when it was asked (`CaptureStatus::gen`, kept by `select_camera` as `switch_gen_`). Before, the old camera's status, still readable until the reopen and with its fallback flag from the start, ended the pending switch at once and, the pick having cleared the announced fallback, made the toast again. Remembering the camera and adopting its sizes wait for the new session too. Unit test `netfind` `pick_after_fallback` (it fails without the fix) |
+| How VHS knows the camera network | Worker (the brief preferred an explicit field) | The firmware's own field: `/info` `active_mode` "ap" (else `mode`; `net_on_camera_network()`), the one the pick list's "Camera network" already used. Not an rssi of 0 (the firmware's "no station signal", but also any unknown) nor the address 10.44.0.1 (`ap address` changes it). Without the stream's `/info`, the pick list's state |
+| The camera network's display | Orchestrator, owner side (2026-12-17) | The chip shows the name only, no bars; never the Weak Wi-Fi toast, and the journal says "frames skipped (N): camera network" without dBm; Sound input's trail "16 kHz - camera network"; the Format rows "About N fps over the camera network" ("over Wi-Fi" otherwise); the Camera page's row keeps "Camera network" |
+| The Format page's note under the list ("Rates are measured with this camera and depend on the Wi-Fi.") | Worker | Unchanged on the camera network (the brief named the rows only) |
+| The network camera's sound queue on overflow (`NetAudioQueue::push` read the dropped chunk's track after `pop_front`) | Worker (a fault found by AddressSanitizer in the new `netfind` tests) | The dropped chunk's length and track are copied before it goes; the behaviour is unchanged |
+| The guide's routerless troubleshooting | Orchestrator | A camera restart can leave the deck "connected" without traffic for minutes: `nmcli con up vhs-cam`, or the stick out and in; a camera in a warm room reaches 65 C and halves its rate by design (the thermal guard) |
+
 ## Edit and Merge: the design-QA points left as the worker's choices (owner ruling of 2026-12-16)
 
 Five points of the 0.8.0 Edit and Merge design QA (2026-12) were still labelled "worker choices" in the sections "Edit: the page and its

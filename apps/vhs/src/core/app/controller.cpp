@@ -532,13 +532,19 @@ Snapshot Controller::step(std::int64_t now_ms)
     const bool cam_open = (cam.state == CamState::Streaming || cam.state == CamState::Turned) && pipe_->running();
     s.camera_key = cam.key;
     /* a switch asked for stays pending until that camera opens (the status of the camera that was open stays readable until
-     * then, also right after start()); it gives up 10 s after the camera has been running */
-    if (!switch_to_.empty() && pipe_->running() && (cam.key == switch_to_ || cam.fallback || mono_ms() - switch_at_ms_ > 10000))
+     * then, also right after start()); it gives up 10 s after the camera has been running. 0.9.1 (the routerless board test: after
+     * a fallback to the USB camera, picking the network camera that was back showed "<name> is not reachable: using <USB>" over
+     * its live picture): the old camera's status, its fallback flag included, is never the outcome of a switch; only a streaming
+     * session newer than the one at the switch (its gen) is, the camera picked or a fallback from it */
+    const bool after_switch = cam.gen != switch_gen_;
+    if (!switch_to_.empty() && pipe_->running() &&
+        ((after_switch && (cam.key == switch_to_ || cam.fallback)) || mono_ms() - switch_at_ms_ > 10000))
         switch_to_.clear();
-    if (cam_open && !cam.key.empty()) {
+    if (cam_open && !cam.key.empty() && after_switch) {
         if (cur_key_ != cam.key && switch_to_.empty()) adopt_camera_sizes(cam.key);
         if (cam.fallback) {
-            if (told_wanted_ != cam.wanted) {
+            /* 0.9.1: a switch still pending (this session opened before the last pick reached the camera) is not announced */
+            if (switch_to_.empty() && told_wanted_ != cam.wanted) {
                 told_wanted_ = cam.wanted;
                 const std::string &was = store_.get().camera_name;
                 const std::string now = camera_label_of(cam.key);
@@ -570,6 +576,7 @@ Snapshot Controller::step(std::int64_t now_ms)
     s.net_name = facts.name;
     s.net_key = facts.key;
     s.net_bars = facts.bars;
+    s.net_ap = facts.camera_network;
     /* notices */
     if (cam.losses > losses_seen_) {
         losses_seen_ = cam.losses;
@@ -594,10 +601,11 @@ Snapshot Controller::step(std::int64_t now_ms)
             weak_gen_ = cam.gen;
             weak_.reset();
         }
-        if (weak_.feed(now_ms, facts.stats.skipped, facts.stats.rssi)) {
-            std::fprintf(stderr, "[vhs] network camera %s: frames skipped (%lld, %lld dBm): weak Wi-Fi\n", facts.key.c_str(),
-                         facts.stats.skipped, facts.stats.rssi);
-            notices_.push(Notice{net_weak_text(facts.name), false});
+        /* 0.9.1: on the camera network (its STATS rssi is 0, no station signal) the rule still counts, for the journal, but
+         * never makes the toast */
+        if (weak_.feed(now_ms, facts.stats.skipped, facts.camera_network ? -1 : facts.stats.rssi)) {
+            std::fprintf(stderr, "[vhs] network camera %s: %s\n", facts.key.c_str(), net_skip_note(facts).c_str());
+            if (!facts.camera_network) notices_.push(Notice{net_weak_text(facts.name), false});
         }
     } else {
         weak_.reset(); /* 0.9.0: not streaming (a reconnect, a hold): the next stream starts with its warm-up again */
@@ -2468,11 +2476,13 @@ NetMic Controller::net_mic_of(const CaptureStatus &cam) const
             for (const CameraEntry &e : net_->entries())
                 if (e.key == cam.key) m.name = e.label;
         m.rate = 16000;
+        if (const net::SceneCam *sc = net::scene_cam_of_key(scene_net_, cam.key)) m.camera_network = net_on_camera_network(net::scene_cam_info(*sc).mode);
         return m;
     }
     if (!nc) return m;
     const net::NetCamStatus ns = nc->status();
     m.found = ns.info.audio;
+    m.camera_network = net_on_camera_network(ns.info.mode); /* 0.9.1 */
     m.path = cam.device;
     m.name = cam.key.empty() ? std::string() : camera_label_of(cam.key);
     if (m.name.empty() && net_ && !cam.key.empty()) /* the pick list not read yet: the saved camera's name */
@@ -2507,10 +2517,12 @@ NetFacts Controller::net_facts_of(const CaptureStatus &cam) const
     f.key = key;
     f.name = camera_label_of(key);
     int bars = 0;
+    bool row_ap = false; /* 0.9.1: its row says Camera network (the last check's /info) */
     for (const CameraEntry &e : net_->entries())
         if (e.key == key) {
             if (f.name.empty()) f.name = e.label;
             bars = e.bars;
+            row_ap = e.net == NetRowState::CameraNetwork;
         }
     if (net::NetCamera *nc = net_camera_of(cam)) {
         const net::NetCamStatus st = nc->status();
@@ -2549,8 +2561,10 @@ NetFacts Controller::net_facts_of(const CaptureStatus &cam) const
             f.stats.mbps = f.stats.fps > 0 ? 4.5 : -1;
         }
     }
+    /* 0.9.1: the camera network by the explicit mode (net_on_camera_network): the stream's /info, else the pick list's state */
+    f.camera_network = f.have_info ? net_on_camera_network(f.info.mode) : row_ap;
     if (f.stats.rssi < -1 && f.stats.rssi > -127) bars = net::rssi_bars(static_cast<int>(f.stats.rssi)); /* -1: absent */
-    f.bars = bars;
+    f.bars = f.camera_network ? 0 : bars;
     if (f.name.empty()) f.name = "Network camera";
     return f;
 }
@@ -2681,6 +2695,7 @@ bool Controller::select_camera(const std::string &key)
     told_wanted_.clear();
     switch_to_ = key; /* the old camera streams until the reopen: it must not become the remembered one again */
     switch_at_ms_ = mono_ms();
+    switch_gen_ = pipe_->camera().gen; /* 0.9.1: the outcome is a later streaming session's */
     finder_->prefer(key);
     adopt_camera_sizes(key);
     std::fprintf(stderr, "[vhs] camera: switch to %s (%s)\n", label.c_str(), key.c_str());

@@ -101,12 +101,13 @@ void NetAudioQueue::push(NetAudioChunk c)
         std::lock_guard<std::mutex> lk(m_);
         while (q_.size() >= cap_) {
             /* the oldest goes; the reader sees its samples (and its own gap) as a gap before the next one */
-            const NetAudioChunk &old = q_.front();
-            const std::uint64_t lost = old.gap + old.samples.size();
+            /* 0.9.1: the oldest's facts copied before it goes (the reference was read after pop_front: ASan, netfind) */
+            const std::uint64_t lost = q_.front().gap + q_.front().samples.size();
+            const auto old_track = q_.front().track;
             q_.pop_front();
             ++dropped_;
-            if (!q_.empty() && q_.front().track == old.track) q_.front().gap += lost;
-            else if (old.track == c.track) carry_gap_ += lost;
+            if (!q_.empty() && q_.front().track == old_track) q_.front().gap += lost;
+            else if (old_track == c.track) carry_gap_ += lost;
         }
         c.gap += carry_gap_;
         carry_gap_ = 0;

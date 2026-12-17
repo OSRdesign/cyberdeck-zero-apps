@@ -310,6 +310,10 @@ void plan()
     CHECK_EQ(rows[1].label, std::string("USB Audio Device"));
     CHECK(!rows[1].is_default && !rows[1].chosen);
     CHECK_EQ(rows[3].label, std::string("No sound"));
+    /* 0.9.1: the camera's own network (the routerless board test said "16 kHz - Wi-Fi" there) */
+    NetMic ap = nm;
+    ap.camera_network = true;
+    CHECK_EQ(sound_choices(alsa, "", none, {}, &ap)[0].trail, std::string("16 kHz - camera network"));
     rows = sound_choices(alsa, rows[1].id, none, {}, &nm);
     CHECK(rows[1].chosen && !rows[0].chosen);
     SoundPlan p = plan_sound_input(alsa, "", none, nullptr, &nm);

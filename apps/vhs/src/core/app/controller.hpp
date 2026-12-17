@@ -231,6 +231,7 @@ struct Snapshot {
     std::string net_name;
     std::string net_key;
     int net_bars = 0;
+    bool net_ap = false;             /* 0.9.1: it is on its own network (the camera network): the chip shows no bars */
     NetCapState net_state = NetCapState::None;
     int scenes_recorded = 0;   /* in this run */
     std::string last_scene;    /* its first part's name */
@@ -1075,6 +1076,7 @@ private:
     std::string told_wanted_;             /* the fallback already announced */
     std::string switch_to_;               /* a switch asked for and not yet open: the old camera streams meanwhile */
     std::int64_t switch_at_ms_ = 0;
+    std::uint64_t switch_gen_ = 0;        /* 0.9.1: the streaming session (CaptureStatus::gen) at the last switch asked for */
     std::int64_t cams_at_ms_ = 0;
     std::future<std::vector<CameraEntry>> cams_job_; /* last: joined first */
 };

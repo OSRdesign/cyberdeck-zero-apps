@@ -71,6 +71,10 @@ struct FakeNetcamOptions {
     std::string max_size = "QXGA";       /* V3: /info lists the sizes up to this one (an OV2640: UXGA) */
     /* 0.9.0: the sensor's own frame period at any size (57416 us: the OV3660's HD at 17.4 fps); 0: 1 s / the rate asked */
     std::int64_t frame_period_us = 0;
+    /* 0.9.1: the camera runs its own network (SoftAP), as in the routerless board test: /info and /status say mode and
+     * active_mode "ap" (status wifi.state "ap"), rssi 0 there and in STATS (the firmware has no station signal then). Its ip
+     * stays 127.0.0.1, where the fake listens. */
+    bool ap = false;
 };
 
 /* V3: one of the fake's picture controls (the firmware's OV3660 descriptor). */
@@ -97,6 +101,7 @@ public:
     /* ---- faults and changes ---- */
     void stall(int ms, bool burst = true);        /* burst false: only the newest frame waits (the firmware's way) */
     void drop(int unreachable_ms = 0);            /* the stream's socket closes; the port refuses for that long */
+    void back();                                  /* 0.9.1: the port answers again now (a drop's or restart's time cut short) */
     void restart(int down_ms = 0, bool say_end = false);
     void garbage(std::size_t bytes);              /* before the next record */
     void slow(int kbps);                          /* 0: off */

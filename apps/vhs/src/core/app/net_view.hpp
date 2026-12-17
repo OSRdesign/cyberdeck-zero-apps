@@ -17,6 +17,8 @@
  *                  toast came after every connect at -51 to -64 dBm): the first 5 s of a stream (a start, a reconnect) do not
  *                  count, as every start skips a few frames; and a camera whose signal is Good or Very good (-65 dBm and
  *                  better, the camera page's Signal) is not said to have weak Wi-Fi (its skips at HD are its own rate, B146).
+ *                  0.9.1: a camera on its own network (the camera network) never has the toast; the journal says "frames
+ *                  skipped (N): camera network".
  *   Words          the pick list's state ("Wi-Fi", "Camera network", "Not reachable", "Refused", "Checking..."), the camera
  *                  page's Mode, Signal, Speed and Temperature values, the Format page's rate note, the pairing page's lines.
  * LVGL-free.
@@ -55,7 +57,16 @@ struct NetFacts {
     net::NetInfo info;
     bool have_info = false;
     int bars = 0;              /* 0-4 */
+    /* 0.9.1: the link is the camera's own network (its /info active_mode "ap", net_on_camera_network()): no station signal (its
+     * STATS rssi is 0), no bars, no Weak Wi-Fi toast */
+    bool camera_network = false;
 };
+
+/* 0.9.1 (the routerless board test): the camera runs its own network. The firmware says so explicitly: /info and /status
+ * wifi.active_mode "ap" (mode "wifi" otherwise; NetInfo::mode reads active_mode, else the stored mode). The mode field is the
+ * rule, not an rssi of 0 nor the address 10.44.0.1 (the own network's address can be set, and 0 dBm is also a station's
+ * "unknown"). */
+bool net_on_camera_network(const std::string &mode);
 
 /* The capture page's state. first_frame: a picture came since this stream started. */
 NetCapState net_capture_state(CamState st, const NetFacts &f, bool first_frame, bool recording);
@@ -80,7 +91,8 @@ std::string net_rate_text(net::NetRate r);                /* Fastest, 15 fps, 10
  * camera's cap (fps_cap, <= 0 none): 92 % of the lower one, rounded down, as the firmware's measurements gave (XGA at the
  * cap of 20: 18.6 fps, HD at 17.4: 16.0 fps). 0: nothing known. */
 int net_rate_estimate(double fps_max, int fps_cap);
-/* "About 16 fps over Wi-Fi" for the size w x h of the camera's /info ("" when it does not list that size). */
+/* "About 16 fps over Wi-Fi" for the size w x h of the camera's /info ("" when it does not list that size); 0.9.1: "About 16 fps over
+ * the camera network" when its /info says it runs its own network (net_on_camera_network). */
 std::string net_rate_note(const net::NetInfo &info, int w, int h);
 constexpr const char *kNetFormatFooter = "Rates are measured with this camera and depend on the Wi-Fi."; /* the mockup's first sentence */
 
@@ -111,6 +123,9 @@ private:
     std::int64_t told_ms_ = -1000000000;
 };
 std::string net_weak_text(const std::string &name);
+/* 0.9.1: the journal's words when Weak Wi-Fi's rule is due: "frames skipped (25, -72 dBm): weak Wi-Fi" (the toast follows); on the
+ * camera network "frames skipped (25): camera network" (no dBm: it has no station signal; no toast: no Wi-Fi to blame). */
+std::string net_skip_note(const NetFacts &f);
 
 /* The capture page's message in the picture area for a network camera (owner's mockup, screen 5): the line, the grey line under it,
  * the spinner (Connecting), the Pair again button (Refused). Reconnecting is the dimmed picture's own line (kNetReconnecting). */

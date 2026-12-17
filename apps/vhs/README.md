@@ -118,7 +118,10 @@ fallback font yet). **Privacy:** a remote camera with a microphone records other
 it streams. **Security:** LAN-grade. The token is 128 random bits, sent on every request without TLS, so anyone on the same
 Wi-Fi who can read the traffic can read it; a viewer URL with `?t=<token>` lands in browser history and logs.
 Without a router, a deck with a second USB Wi-Fi adapter can join the camera's own network (two `nmcli` steps; untested until
-board test B151). [Full guide](docs/USER-GUIDE.md#network-camera-090).
+board test B151). If the camera restarts while the deck is on its network, the deck can stay "connected" without traffic for
+minutes: `nmcli con up vhs-cam` (or the Wi-Fi stick out and in again) reconnects in seconds. A camera that streams for a while in a
+warm room reaches 65 C and halves its frame rate by design (the firmware's thermal guard).
+[Full guide](docs/USER-GUIDE.md#network-camera-090).
 
 ## Install
 
