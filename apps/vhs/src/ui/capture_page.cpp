@@ -745,11 +745,12 @@ void CapturePage::update(const Snapshot &s)
                             (s.exposure_stop != 0 ? "  EV " + stop_text(s.exposure_stop) : std::string()));
     show(chip_, live && !red && s.mode.valid() && have_picture_);
     show(tl_chip_, live && tl && !red && have_picture_ && !(geo_.square && !s.notice.text.empty()));
-    /* 0.1.2: the camera chip (two or more cameras, live, not recording, not counting down) */
+    /* 0.1.2: the camera chip (two or more cameras, live, not recording, not counting down); 0.9.0 (owner ruling 2026-12-17): a
+     * lone network camera has it too (a tap opens the Camera pick list); a lone USB camera has none */
     {
         const bool counting_now = s.countdown > 0 && live;
-        const bool cam_on = live && !red && !counting_now && s.cameras >= 2 && !s.camera_label.empty();
-        const bool net_chip = s.net && !s.net_key.empty() && s.net_key == s.camera_key;
+        const bool cam_on = live && !red && !counting_now && snapshot_camera_chip(s) != CamChip::Hidden && !s.camera_label.empty();
+        const bool net_chip = snapshot_net_in_use(s);
         const int lit = net_chip ? std::max(0, s.net_bars) : -1;
         /* V8 design QA: a network camera's chip never runs into the stats chip at the picture's top left (640x480: "Garden cam" with
          * the bars); its room ends a chip inset after that chip. A USB camera's chip is as before (non-network screens unchanged). */

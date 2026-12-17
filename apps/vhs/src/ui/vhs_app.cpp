@@ -134,6 +134,10 @@ VhsApp::VhsApp(lv_obj_t *screen) : screen_(screen)
         on_status_timer();
     };
     act.camera = [this] { /* 0.1.2: the camera chip: the next camera (refused while recording: a toast says why) */
+        if (cap_chip_ == CamChip::PickList) { /* 0.9.0 (owner ruling 2026-12-17): a lone network camera's chip: the Camera pick list */
+            capture_cam_pick();
+            return;
+        }
         ctl_->next_camera();
         on_status_timer();
     };
@@ -591,6 +595,7 @@ void VhsApp::on_status_timer()
     else if (net_view()) net_status(s); /* 0.9.0 (066 V8) */
     else if (view_ == View::Capture) {
         cap_net_key_ = s.net ? s.net_key : std::string();
+        cap_chip_ = snapshot_camera_chip(s);
         capture_->update(s);
     }
     update_behind(s);

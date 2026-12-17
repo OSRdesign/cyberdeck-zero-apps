@@ -3,7 +3,7 @@
 Version history, newest first. [Back to the README](../README.md).
 
 - **0.9.0** (draft, not published; report 066 of the launcher repo, tasks V1 to V9; the version in `app.json` stays 0.8.0 until the
-  release; tested on the PC only, board tests B132 to B152 not run):
+  release; tested on the PC only, board tests B132 to B153 not run):
   **Network camera.** A Seeed XIAO ESP32S3 Sense with the `vhs-netcam` firmware 0.1.0 (same author, MIT, a separate repository, not
   yet published) is a camera source beside the USB cameras: live view, photos, recording (H.264 or MJPEG copy) with the camera's
   microphone in step, time-lapse (the camera sleeps between shots and wakes 4 s early), Camera controls, the Microphone page, Scenes,
@@ -16,7 +16,8 @@ Version history, newest first. [Back to the README](../README.md).
   with Wi-Fi / Camera network / Not reachable, the bars and a chevron, Add network camera; one tap uses a camera); Add camera;
   Pairing; the network camera's page (name, address, mode, signal, speed, temperature, Picture quality, Frame rate, Forget this camera);
   the capture page's states (Connecting, Reconnecting, not reachable, refused with Pair again, in use by another device), the chip with
-  the Wi-Fi bars, the weak-signal toast; the camera's microphone in Sound input; the Format page's rate note ("About 16 fps over Wi-Fi").
+  the Wi-Fi bars (shown for a network camera that is the only camera too, its tap opening the Camera page: owner 2026-12-17), the
+  weak-signal toast; the camera's microphone in Sound input; the Format page's rate note ("About 16 fps over Wi-Fi").
   **Recording hold:** when the camera goes away during a recording VHS waits up to 10 s with the amber tag "Waiting for <name>", fills
   the gap with silence and goes on ("<name> is back."); longer, or a camera restart, ends the scene and saves it.
   **Generic fixes** (plan 066 7.6): a camera without 30 fps sizes records at its highest rate; the warm-up is per camera.

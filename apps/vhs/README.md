@@ -139,6 +139,7 @@ launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
 | Time-lapse: leave during a run | Esc asks "Stop the time-lapse and save it?": Enter or Esc = Keep going, Right then Enter = Stop and save (VHS quits) | Keep going / Stop and save |
 | "Time-lapse saved": close, or play the movie | Enter or Esc = OK, Left / Right / Tab move the ring | OK / Play |
 | Next camera | C | the camera chip |
+| A lone network camera's Camera page (0.9.0, not published) | S, then Camera | the camera chip (Esc comes back to the live view) |
 | Settings > Camera (0.9.0, not published): use a camera, open a network camera's page | Up / Down, Enter or Space use the camera and go back; Right opens the page (on Add network camera: opens it); Left or Esc back | one tap on a row uses it (one tap, no longer two); the chevron of a network row opens its page |
 | Pairing a network camera | Left / Right / Tab move between the buttons, Enter presses (Cancel, Try again); Esc cancels | Cancel, Try again |
 | Exposure darker / brighter / Auto | `-` / `+` / 0 | the Exposure row |

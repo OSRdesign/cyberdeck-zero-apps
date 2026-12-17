@@ -34,6 +34,7 @@
  * 0.9.0 (report 066, task V8; the owner's mockup screens 5 to 7): a network camera's states are messages in the picture area while the
  * rail stays (Settings reachable): Connecting (the spinner), not reachable, refused (with Pair again), in use by another device; the
  * picture dimmed under "Reconnecting..." while its stream is held or lost. The camera chip carries the Wi-Fi bars glyph before its name.
+ * The owner's ruling of 2026-12-17: a lone network camera has the chip too (a tap opens the Camera pick list; net_view.hpp camera_chip()).
  * While a scene records and the camera is away (D5) the picture is dimmed, the REC tag turns amber and reads "REC 02:14 - Waiting for
  * Garden cam", and the note says the scene goes on.
  * Settings does nothing yet (M6). LVGL thread only.
@@ -62,7 +63,7 @@ constexpr const char *kReplugHint = "If you moved the camera's switch, unplug an
 
 struct CaptureActions {
     std::function<void()> shutter, toggle, scenes, settings;
-    std::function<void()> camera; /* 0.1.2: the camera chip: the next camera */
+    std::function<void()> camera; /* 0.1.2: the camera chip: the next camera (0.9.0: a lone network camera's: the Camera pick list) */
     std::function<void()> cancel; /* the countdown's Cancel and a tap on the picture during it */
     std::function<void(int)> exposure; /* 0.1.2: the Exposure row: -1 darker, +1 brighter, 0 Auto (the label) */
     std::function<void()> mute;        /* 0.4.0: a tap on the lamp tag or the meter while recording: Mic muted, and back */

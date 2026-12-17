@@ -175,7 +175,7 @@ struct Snapshot {
     std::string camera;        /* "UGREEN FineCam 1080P CM969" (the USB product, else the card name) */
     std::string camera_key;    /* 0.1.2: its stable id (identity.hpp stable_key()) */
     std::string camera_label;  /* 0.1.2: the chooser's distinct label of it ("USB FHD Webcam (USB 9.3)"), "" when not listed */
-    int cameras = 0;           /* 0.1.2: usable cameras now (the live view's camera chip shows from two) */
+    int cameras = 0;           /* 0.1.2: usable cameras now (the live view's camera chip shows from two; 0.9.0: or for a lone network camera) */
     bool yuyv = false;         /* the stream is YUYV (a camera without MJPEG) */
     std::string detail;        /* Failed: why (the NoCamera page shows it) */
     bool replug_hint = false;  /* NotBack on a dwc_otg / dwc2 bus (C12) */
@@ -257,6 +257,10 @@ struct Snapshot {
     bool screen_armed = false;         /* the run will switch the screen off: the running note counts down */
     std::int64_t screen_off_in_ms = 0; /* ... in this long */
 };
+
+/* The camera chip of this snapshot (net_view.hpp camera_chip(): two or more cameras, or a lone network camera in use). */
+inline bool snapshot_net_in_use(const Snapshot &s) { return s.net && !s.net_key.empty() && s.net_key == s.camera_key; }
+inline CamChip snapshot_camera_chip(const Snapshot &s) { return camera_chip(s.cameras, snapshot_net_in_use(s)); }
 
 /* The Microphone page (P2d, canvas boards 5a and 5b). */
 struct MicView {

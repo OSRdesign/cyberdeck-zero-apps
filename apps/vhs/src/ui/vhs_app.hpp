@@ -86,6 +86,7 @@ private:
     bool net_view() const;
     void open_cam_pick();
     void close_cam_pick();
+    void capture_cam_pick(); /* a lone network camera's chip: the Camera pick list, back to the Capture page (owner 2026-12-17) */
     std::vector<PageRow> cam_pick_rows() const;
     void cam_pick_act(const std::string &id);
     void open_net_add();
@@ -285,6 +286,8 @@ private:
     bool net_paired_asked_ = false;
     std::string net_add_footer_;
     std::string cap_net_key_;                               /* the capture page's network camera (Pair again) */
+    CamChip cap_chip_ = CamChip::Hidden;                    /* the capture page's camera chip: what a tap does (0.9.0) */
+    bool cam_pick_from_chip_ = false;                       /* the Camera pick list goes back to the Capture page (a lone network camera's chip) */
     TlPickKind tl_pick_kind_ = TlPickKind::Interval;
     bool tl_from_settings_ = false;               /* the set-up page goes back to Settings (else to the Capture page) */
     std::unique_ptr<BehindDialog> tl_saved_;      /* "Time-lapse saved": OK / Play (board F) */

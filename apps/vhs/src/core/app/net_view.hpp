@@ -134,4 +134,12 @@ constexpr std::int64_t kNetTimerStallMs = 250;
 std::int64_t net_rec_timer_ms(std::int64_t written_ms, std::int64_t latest_pts_ms, std::int64_t latest_at_ms, std::int64_t now_ms,
                               std::int64_t shown_before);
 
+/* The capture page's camera chip (while the live view runs, not recording, not counting down). 0.1.2: shown with two or more
+ * cameras, a tap goes to the next one (Next). 0.9.0 (owner ruling 2026-12-17, "chip always shown for a lone network camera"): a
+ * network camera in use that is the only camera has the chip too, and a tap opens the Camera pick list (PickList: the saved
+ * camera, "Add network camera" last). A lone USB camera has no chip (Hidden), as before. cameras: the usable cameras now
+ * (Snapshot::cameras); net_in_use: the camera in use is a network camera. */
+enum class CamChip { Hidden, Next, PickList };
+CamChip camera_chip(int cameras, bool net_in_use);
+
 } // namespace vhs

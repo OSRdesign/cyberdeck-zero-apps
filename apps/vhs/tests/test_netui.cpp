@@ -4,7 +4,8 @@
  * VHS tests, group netui (report 066 9.1, task V8): what the network screens bind to. The capture page's state for a network
  * camera (every capture state, the held link, the first picture), the loss toasts in the owner's words (END stop,
  * token_changed, a later refusal; nothing for a plain loss), the pick list's and the camera page's words, the Format page's
- * rate note against the firmware's measurements (XGA at the cap of 20: 18 fps, HD: 16 fps), the pairing page's lines, Weak
+ * rate note against the firmware's measurements (XGA at the cap of 20: 18 fps, HD: 16 fps), the camera chip's rule (a lone
+ * network camera has it, owner 2026-12-17), the pairing page's lines, Weak
  * Wi-Fi's rule; then the scenes' network cameras (scene_net.hpp): the variables, the seams answered with no socket (checks,
  * the found list, every pairing outcome), the finder that plays a saved camera with the fake camera; and the controller with
  * them: a network camera in use, its loss toasts, Refused and Busy in the picture area without the standing toast, Weak
@@ -64,6 +65,36 @@ void capture_state()
     CHECK(net_capture_state(CamState::Streaming, f, true, false) == NetCapState::Reconnecting);
     CHECK(net_capture_state(CamState::Streaming, f, true, true) == NetCapState::None);
     CHECK_EQ(std::string(net_cap_state_name(NetCapState::NotReachable)), std::string("not-reachable"));
+}
+
+/* The camera chip's rule (0.1.2: two or more cameras; the owner's ruling of 2026-12-17: a lone network camera too) */
+void chip_rule()
+{
+    CHECK(camera_chip(0, false) == CamChip::Hidden);
+    CHECK(camera_chip(1, false) == CamChip::Hidden); /* a lone USB camera: no chip, as before */
+    CHECK(camera_chip(1, true) == CamChip::PickList); /* a lone network camera: the chip, a tap opens the Camera pick list */
+    CHECK(camera_chip(0, true) == CamChip::PickList); /* in use, not counted usable yet: still the chip */
+    CHECK(camera_chip(2, false) == CamChip::Next);
+    CHECK(camera_chip(2, true) == CamChip::Next);    /* with two or more the tap is the quick switch, network or not */
+    CHECK(camera_chip(3, true) == CamChip::Next);
+    Snapshot s;
+    s.cameras = 1;
+    s.net = true;
+    s.net_key = "net:a1b2c3";
+    s.camera_key = "net:a1b2c3";
+    CHECK(snapshot_net_in_use(s));
+    CHECK(snapshot_camera_chip(s) == CamChip::PickList);
+    s.camera_key = "0bda:5832:01"; /* a USB camera in use while the network one is wanted */
+    CHECK(!snapshot_net_in_use(s));
+    CHECK(snapshot_camera_chip(s) == CamChip::Hidden);
+    s.camera_key = "net:a1b2c3";
+    s.net = false;
+    CHECK(snapshot_camera_chip(s) == CamChip::Hidden);
+    s.net = true;
+    s.net_key.clear();
+    CHECK(snapshot_camera_chip(s) == CamChip::Hidden);
+    s.cameras = 2;
+    CHECK(snapshot_camera_chip(s) == CamChip::Next);
 }
 
 void loss_words()
@@ -593,6 +624,34 @@ void scene_controller()
         ctl.stop();
     }
     {
+        /* the owner's ruling of 2026-12-17: a lone network camera has the camera chip (a tap: the Camera pick list) */
+        ControllerConfig cc = scene_config(dir, "");
+        cc.fake_net = "Garden cam:wifi:-52";
+        Controller ctl(cc);
+        ctl.start();
+        Snapshot s;
+        CHECK(step_until(ctl, 8000, [](const Snapshot &x) { return x.state == CamState::Streaming && x.net_state == NetCapState::None; }, &s));
+        CHECK_EQ(s.cameras, 1);
+        CHECK(snapshot_net_in_use(s));
+        CHECK(snapshot_camera_chip(s) == CamChip::PickList);
+        CHECK_EQ(s.camera_label, std::string("Garden cam")); /* the chip's name */
+        ctl.stop();
+    }
+    {
+        /* a lone USB camera: no chip, as before */
+        ControllerConfig cc = scene_config(dir, "");
+        cc.fake_net.clear();
+        cc.fake_netcam.clear();
+        Controller ctl(cc);
+        ctl.start();
+        Snapshot s;
+        CHECK(step_until(ctl, 8000, [](const Snapshot &x) { return x.state == CamState::Streaming; }, &s));
+        CHECK(s.cameras <= 1); /* the plain fake camera is not listed until a chooser asks (0) */
+        CHECK(!s.net);
+        CHECK(snapshot_camera_chip(s) == CamChip::Hidden);
+        ctl.stop();
+    }
+    {
         /* busy: the picture area's message, no standing toast */
         Controller ctl(scene_config(dir, "busy@0"));
         ctl.start();
@@ -639,6 +698,7 @@ void test_netui()
     const bool capturing = log.begin("netuilog");
     capture_state();
     capture_words();
+    chip_rule();
     loss_words();
     words();
     rate_notes();

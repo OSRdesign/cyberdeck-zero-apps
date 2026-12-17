@@ -667,6 +667,7 @@ read the token from a file or `VHSNETCAM_TOKEN` and never print it.
   | `netcam-page`, `netcam-forget` | the camera's page and Frame rate; Forget's question | `VHS_FAKE_NETCAM` |
   | `netcam-connecting`, `-reconnecting`, `-unreachable`, `-refused`, `-busy` | the capture page's states; Pair again | `VHS_FAKE_START_MS`, `nethold`, `off`, `netrefused`, `busy` |
   | `netcam-weak`, `netcam-chip` | the Weak Wi-Fi toast; the chip with the bars | `netweak`; `VHS_FAKE_CAMERAS` |
+  | `netcam-chip-lone` | a lone network camera keeps the chip (owner 2026-12-17); its tap opens the Camera page, Esc back to the live view | `VHS_FAKE_NETCAM`, no `VHS_FAKE_CAMERAS` |
   | `netcam-rec-hold` | Waiting for, back, away too long | `nethold`, `netback`, `netaway` |
   | `netcam-sound-input`, `netcam-format` | the camera's microphone and its note; the camera's own sizes and their rate notes | `VHS_FAKE_NETCAM`; `VHS_FAKE netcam` (the network camera's list) |
   | `netcam-cjk` | a camera named in Chinese (the built-in font draws boxes; the layout is checked) | `VHS_FAKE_NET` |

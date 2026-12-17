@@ -27,6 +27,14 @@ here are the ones given in the briefs; where a point below is the worker's own, 
 D-45, D-47 and D-55 are the design QA's finding numbers (the launcher's app-design checklist), as in the earlier design-QA rulings of
 this file. D1 to D5 here are plan 066's design questions, not the D1-D38 of plan 062.
 
+### Owner ruling of 2026-12-17
+
+| Point | Owner's ruling | What stands |
+|---|---|---|
+| The camera chip with one camera (0.1.2 showed it with two or more cameras only) | "chip always shown for a lone network camera" | A network camera in use that is the only camera keeps the chip (Wi-Fi bars and name) on the live view, as with several cameras; a tap opens the Camera pick list (the saved camera, "Add network camera" last). With two or more cameras the chip and C still go to the next camera. A lone USB camera has no chip (unchanged). `net_view.hpp` `camera_chip()`; scenes `netcam-chip-lone*` |
+
+The worker's choice with it: the pick list opened from the chip goes back to the live view (Esc, or a row chosen), as "Pair again" on the capture page does; opened from Settings > Camera it goes back to Settings as before. C with a lone network camera does nothing, as with any single camera.
+
 ### The worker's choices (V8; not owner rulings)
 
 - **The pairing page's title is the fixed word "Pairing"**: short, never cut at any size; the page's own text names the camera ("Hold

@@ -33,6 +33,7 @@ How the app behaves in detail. [Back to the README](../README.md).
 | Time-lapse set-up page and its lists | Up / Down move, Enter, Right or Space open a row or pick a value (and go back), Left or Esc back | one tap on a row |
 | "Time-lapse saved" | Enter or Esc = OK, Left / Right / Tab move the ring | OK / Play |
 | Capture: next camera (two or more cameras) | C (0.9.0: USB and network cameras in turn) | the camera chip at the picture's top right |
+| Capture: a lone network camera's Camera list (0.9.0) | S, then Camera | the camera chip at the picture's top right (Esc comes back to the live view) |
 | Settings > Camera (0.9.0) | Up / Down move; Enter or Space use the camera and go back to Settings; Right opens a network camera's page (on Add network camera it opens Add camera); Left or Esc back | one tap on a row uses that camera (before 0.9.0: a tap selected, a second tap chose); the chevron of a network row opens its page |
 | Add camera, a network camera's page and its lists (0.9.0) | Up / Down move, Enter, Right or Space open or pick, Left or Esc back | one tap on a row |
 | Pairing (0.9.0) | Left / Up and Right / Down / Tab move between the buttons, Enter presses; Esc cancels | Cancel, Try again |
@@ -532,6 +533,8 @@ card, a headset).
 ### On the capture page
 
 - The **chip** at the picture's top right shows the Wi-Fi bars before the name; **C** or a tap goes to the next camera, USB or network.
+  A network camera that is the only camera keeps its chip too (a lone USB camera has none): a tap opens the **Camera** list (the
+  camera, "Add network camera" last); Esc, or choosing a row, comes back to the live view.
 - "Connecting to <name>..." while VHS connects; "Reconnecting..." over the dimmed last picture when the stream stops for a moment (up to
   3 s when not recording); "<name> is not reachable." / "Check that it has power and the same Wi-Fi."; "<name> refused VHS." / "Pair it
   again." with **Pair again**; "<name> is in use by another device." / "VHS connects when the other viewer closes.".

@@ -106,6 +106,7 @@ void VhsApp::open_cam_pick()
     if (view_ != View::Settings) return;
     settings_->show(false);
     view_ = View::CamPick;
+    cam_pick_from_chip_ = false; /* Settings > Camera: back to Settings (capture_cam_pick() sets it after) */
     ctl_->net_watch(true); /* the rows' states: a check every 10 s while the page shows */
     const std::vector<PageRow> rows = cam_pick_rows();
     bool network = false;
@@ -127,6 +128,21 @@ void VhsApp::close_cam_pick()
     settings_->set_rows(settings_rows());
     settings_->show(true);
     page_->set_title({"Settings"});
+    if (cam_pick_from_chip_) { /* opened by a lone network camera's chip: back to the Capture page, the camera opens again */
+        cam_pick_from_chip_ = false;
+        close_settings();
+    }
+}
+
+void VhsApp::capture_cam_pick()
+{
+    if (view_ != View::Capture) return;
+    open_settings(); /* the camera is released as for Settings (refused while recording or during a time-lapse) */
+    if (view_ != View::Settings) return;
+    open_cam_pick();
+    if (view_ != View::CamPick) return;
+    cam_pick_from_chip_ = true;
+    std::fprintf(stderr, "[vhs] camera: pick list opened from the chip (a lone network camera)\n");
 }
 
 void VhsApp::cam_pick_act(const std::string &id)

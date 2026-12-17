@@ -249,6 +249,12 @@ std::string net_away_tag(const std::string &clock, const std::string &name)
     return "REC " + clock + kNetSep + "Waiting for " + (name.empty() ? std::string("the camera") : name);
 }
 
+CamChip camera_chip(int cameras, bool net_in_use)
+{
+    if (cameras >= 2) return CamChip::Next;
+    return net_in_use ? CamChip::PickList : CamChip::Hidden;
+}
+
 std::int64_t net_rec_timer_ms(std::int64_t written_ms, std::int64_t latest_pts_ms, std::int64_t latest_at_ms, std::int64_t now_ms,
                               std::int64_t shown_before)
 {
