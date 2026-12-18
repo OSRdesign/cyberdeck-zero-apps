@@ -478,6 +478,9 @@ Only what was measured or seen on a board; the numbers are from the builds named
   owner's steps still open: the clap sync (B136, B137, B139) and the calibration B138, B143 by touch, B148, B149, B151, B152, and B153
   (B147 is not applicable with firmware 0.1.0). The 0.9.0 release (2026-12-17) carries these results; its own packages are not
   board-tested.
+- **0.9.1 (the routerless board test):** B151 and B152 passed on seveninch with builds based on 0.9.0~net3 (2026-12-17); B154 and
+  B155 added; B153 to B155 are the owner's, with a 0.9.1 test build. The 0.9.1 release (2026-12-18) carries these results; its own
+  packages are not board-tested.
 - Everything else: not run yet.
 
 ## Cleanup

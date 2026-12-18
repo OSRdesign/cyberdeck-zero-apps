@@ -152,7 +152,7 @@ H.264 scene still decodes at its own size (the picture is then fitted, never sca
 
 ## Install
 
-Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.9.0_arm64.deb` (amd64: `vhs_0.9.0_amd64.deb`; apt installs
+Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.9.1_arm64.deb` (amd64: `vhs_0.9.1_amd64.deb`; apt installs
 the dependencies), `sudo dpkg -r vhs` to remove it.
 
 ## Files the app keeps
@@ -450,8 +450,8 @@ presses. During the merge, Enter or Esc cancel.
 
 **Status:** tested on the PC against a fake camera (unit tests, headless scenes) and on a board, seveninch (Pi 4B) with a real
 camera: board tests B132 to B152 in [`tests/BOARD-TESTS.md`](../tests/BOARD-TESTS.md) passed, except the steps that need someone by
-the camera (the clap sync and its calibration, touch in Edit and Merge, a LiPo cell, a USB camera beside it, the routerless set-up,
-the chip of a lone network camera), still open. The texts below are the ones the app shows.
+the camera (the clap sync and its calibration, touch in Edit and Merge, a LiPo cell, a USB camera beside it,
+the chip of a lone network camera), still open; the routerless set-up passed B151 and B152 (0.9.1). The texts below are the ones the app shows.
 
 ### What it is
 
@@ -589,7 +589,7 @@ a USB camera) and sleeps only when the next shot is more than 5.5 s away. On the
 
 ### Without a router: the camera's own network and a second Wi-Fi adapter
 
-**Tested only after board test B151 (not run yet).** A deck with a second Wi-Fi adapter (a USB Wi-Fi stick on wlan1) can join the
+**Tested on seveninch:** board tests B151 and B152 passed (2026-12-17). A deck with a second Wi-Fi adapter (a USB Wi-Fi stick on wlan1) can join the
 camera's own network while its built-in Wi-Fi keeps the home network and the internet. The launcher's Wi-Fi settings handle one adapter
 only, so this is a one-time manual step with `nmcli` on the deck. The camera's network name and passphrase come from its console
 (`ap show`); **type the passphrase yourself**: it belongs in no file, chat or note.

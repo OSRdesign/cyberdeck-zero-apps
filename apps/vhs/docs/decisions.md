@@ -43,7 +43,7 @@ The worker's choice with it: the pick list opened from the chip goes back to the
 - The Format page's rate note is "About N fps over Wi-Fi": the size's `fps_max` from `/info`, capped by `fps_cap`, times 0.92, rounded
   down (`net_rate_note`).
 
-## Network camera after the routerless board test (0.9.1, not released yet, 2026-12-17)
+## Network camera after the routerless board test (0.9.1, 2026-12-17; published 2026-12-18)
 
 The routerless board test of 2026-12-17 (the camera on its own network, the deck's second Wi-Fi adapter joined to it) found a wrong
 toast and a display that spoke of Wi-Fi where there is none. The camera network's display was decided by the orchestrator on the
