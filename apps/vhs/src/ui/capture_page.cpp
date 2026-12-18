@@ -751,7 +751,9 @@ void CapturePage::update(const Snapshot &s)
         const bool counting_now = s.countdown > 0 && live;
         const bool cam_on = live && !red && !counting_now && snapshot_camera_chip(s) != CamChip::Hidden && !s.camera_label.empty();
         const bool net_chip = snapshot_net_in_use(s);
-        const int lit = net_chip ? std::max(0, s.net_bars) : -1;
+        /* 0.9.1: a network camera on its own network (the camera network) has no station signal: its chip is its name only */
+        const bool net_bars = net_chip && !s.net_ap;
+        const int lit = net_bars ? std::max(0, s.net_bars) : -1;
         /* V8 design QA: a network camera's chip never runs into the stats chip at the picture's top left (640x480: "Garden cam" with
          * the bars); its room ends a chip inset after that chip. A USB camera's chip is as before (non-network screens unchanged). */
         int room = geo_.cam_chip.w;
@@ -770,7 +772,7 @@ void CapturePage::update(const Snapshot &s)
             /* 0.9.0: the bars glyph and a gap before the name */
             const int bars_h = std::max(8, geo_.cam_chip_px * 80 / 100);
             const int gap = std::max(4, geo_.cam_chip_px * 4 / 10);
-            const int glyph = net_chip ? wifi_bars_w(bars_h) + gap : 0;
+            const int glyph = net_bars ? wifi_bars_w(bars_h) + gap : 0;
             /* a network camera's name too wide for the room takes a font up to 20 % smaller (fit_label's rule), then ends with dots on
              * its one line */
             const int px_floor = net_chip ? std::max(10, geo_.cam_chip_px * 8 / 10) : geo_.cam_chip_px;
@@ -788,7 +790,7 @@ void CapturePage::update(const Snapshot &s)
             lv_obj_set_style_text_font(cam_text_, font, 0);
             lv_obj_set_size(cam_text_, std::max(8, w - 2 * pad - glyph), net_chip ? lv_font_get_line_height(font) : LV_SIZE_CONTENT);
             lv_label_set_text(cam_text_, cam_label_.c_str());
-            if (net_chip) { /* the glyph and the name in a row, centred as the name alone is */
+            if (net_bars) { /* the glyph and the name in a row, centred as the name alone is */
                 lv_obj_set_flex_flow(cam_, LV_FLEX_FLOW_ROW);
                 lv_obj_set_style_pad_column(cam_, gap, 0);
                 set_wifi_bars(cam_bars_, lit, true);
@@ -796,7 +798,7 @@ void CapturePage::update(const Snapshot &s)
                 lv_obj_set_flex_flow(cam_, LV_FLEX_FLOW_COLUMN);
                 lv_obj_set_style_pad_column(cam_, 0, 0);
             }
-            show(cam_bars_, net_chip);
+            show(cam_bars_, net_bars);
         }
         show(cam_, cam_on);
     }

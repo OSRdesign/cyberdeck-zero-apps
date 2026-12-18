@@ -1,0 +1,22 @@
+# VHS 0.9.1 (the routerless board test, 2026-12-17): the camera on its own network (its /info active_mode "ap", rssi 0).
+# Fake data only: the saved camera and its link are answered in memory (core/net/scene_net.hpp), no socket.
+title VHS 0.9.1 network camera at 320x480 (the narrow portrait panel, 6.67 px/mm): the camera chip of a network camera on its own network (two cameras: the chip shows): its name only, no bars; the note names it
+sizes 320x480
+ppmm 667
+env VHS_FAKE 1
+env VHS_SOC bcm2837
+# RGB565 as on the 16-bit panels; the harness's own display is 32-bit
+env VHS_FORMAT rgb565
+env VHS_CLOCK_SYNCED 0
+env VHS_SET format=mjpeg:1280x720
+env VHS_FAKE_NET "Porch cam:ap"
+env VHS_FAKE_NETCAM "Porch cam"
+env VHS_FAKE_CAMERAS usbfhd,c270
+
+wait 3000
+shot 01-chip
+expect esc
+expect text "Porch cam"
+# the note names the camera ("Porch cam, MJPEG. Space takes a photo..."; the Square class: "Porch cam - MJPEG")
+expect textpart "Porch cam"
+expect textpart "MJPEG"

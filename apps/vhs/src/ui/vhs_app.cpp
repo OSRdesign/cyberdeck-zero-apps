@@ -1079,7 +1079,7 @@ void VhsApp::open_format()
                 const std::string n = net_rate_note(info, r.fmt.size.w, r.fmt.size.h);
                 if (!n.empty()) r.detail = r.detail.empty() ? n : r.detail + kNetSep + n;
             }
-            format_->set_head("Format (" + cam + ")", {kNetFormatFooter});
+            format_->set_head("Format (" + cam + ")", {net_format_footer(info)}); /* 0.9.1: the camera network's own note */
         } else {
             format_->set_head("", {});
         }

@@ -197,6 +197,28 @@ void rate_notes()
     CHECK_EQ(net_rate_note(info, 1920, 1080), std::string("About 16 fps over Wi-Fi"));
     CHECK_EQ(net_rate_note(info, 640, 480), std::string("About 18 fps over Wi-Fi"));
     CHECK(net_rate_note(info, 640, 360).empty()); /* a size it does not list */
+    /* 0.9.1: the camera's own network (its /info active_mode "ap") */
+    SceneCam ap = c;
+    ap.state = "ap";
+    const NetInfo ai = scene_cam_info(ap);
+    CHECK_EQ(net_rate_note(ai, 1280, 720), std::string("About 16 fps over the camera network"));
+    CHECK(net_on_camera_network("ap"));
+    CHECK(!net_on_camera_network("wifi"));
+    CHECK(!net_on_camera_network(""));
+    CHECK_EQ(std::string(net_format_footer(ai)), std::string("Rates are measured with this camera and depend on the camera network."));
+    CHECK_EQ(std::string(net_format_footer(info)), std::string("Rates are measured with this camera and depend on the Wi-Fi."));
+}
+
+/* 0.9.1: the journal's words when Weak Wi-Fi's rule is due (the routerless board test said "(25, 0 dBm): weak Wi-Fi") */
+void skip_note()
+{
+    NetFacts f = net_facts();
+    f.stats.skipped = 25;
+    f.stats.rssi = -72;
+    CHECK_EQ(net_skip_note(f), std::string("frames skipped (25, -72 dBm): weak Wi-Fi"));
+    f.camera_network = true;
+    f.stats.rssi = 0;
+    CHECK_EQ(net_skip_note(f), std::string("frames skipped (25): camera network"));
 }
 
 void pair_words()
@@ -608,6 +630,35 @@ void scene_controller()
         ctl.stop();
     }
     {
+        /* 0.9.1 (the routerless board test): a camera on its own network has no station signal (0 dBm): no bars, and the frames it
+         * skips never make the Weak Wi-Fi toast (the journal says "frames skipped (N): camera network", checked at the end) */
+        ControllerConfig cc = scene_config(dir, "netweak@7500,netweak@8500");
+        cc.fake_net = "Porch cam:ap";
+        cc.fake_netcam = "Porch cam";
+        const std::int64_t t0 = now_ms();
+        Controller ctl(cc);
+        ctl.start();
+        Snapshot s;
+        std::vector<std::string> toasts;
+        CHECK(step_until(ctl, 8000, [](const Snapshot &x) { return x.state == CamState::Streaming && x.net_state == NetCapState::None; }, &s,
+                         &toasts));
+        CHECK(s.net);
+        CHECK(s.net_ap);
+        CHECK_EQ(s.net_bars, 0);
+        CHECK_EQ(s.net_name, std::string("Porch cam"));
+        step_until(ctl, 15000, [&](const Snapshot &) { return now_ms() - t0 > 10500; }, &s, &toasts);
+        CHECK(s.net_ap);
+        CHECK(!has(toasts, "Weak Wi-Fi: Porch cam is dropping frames."));
+        /* its microphone's row says the camera network; the Format note too */
+        const std::vector<SoundChoice> rows = ctl.sound_choices();
+        CHECK(!rows.empty() && rows[0].trail == "16 kHz - link");
+        std::string name;
+        NetInfo info;
+        CHECK(ctl.net_format_info(name, info));
+        CHECK_EQ(net_rate_note(info, 1280, 720), std::string("About 16 fps over the camera network"));
+        ctl.stop();
+    }
+    {
         /* a later refusal: its toast, then Refused in the picture area (no standing "no access" toast); "Pair again" pairs it */
         Controller ctl(scene_config(dir, "netrefused@2500,replug@3500"));
         ctl.start();
@@ -702,6 +753,7 @@ void test_netui()
     loss_words();
     words();
     rate_notes();
+    skip_note();
     pair_words();
     weak_watch();
     scene_parse();
@@ -712,4 +764,9 @@ void test_netui()
     const std::string text = capturing ? log.end() : std::string();
     if (capturing) std::fputs(text.c_str(), stderr);
     CHECK(text.find("scene-token") == std::string::npos); /* the scenes' stand-in token is never printed either */
+    if (capturing) { /* 0.9.1: the camera network's skips, without dBm; the Wi-Fi one's with them */
+        CHECK(text.find("): camera network") != std::string::npos);
+        CHECK(text.find(" -1 dBm)") == std::string::npos && text.find(" 0 dBm)") == std::string::npos);
+        CHECK(text.find("-72 dBm): weak Wi-Fi") != std::string::npos);
+    }
 }

@@ -1,9 +1,10 @@
 # VHS (`vhs`)
 
 A camcorder for CyberdeckZero Launcher boards and USB cameras: live view of the whole frame, photos, movies with sound,
-playback and copy to a USB drive. Version **0.9.0** (the network camera: a XIAO ESP32S3 Sense with its own firmware, over Wi-Fi;
-0.8.0 was Edit and Merge, Screen off during a time-lapse, the capture mode remembered; there is no 0.7.0; 0.6.0 was time-lapse and
-more camera controls, 0.5.0 the convert queue, 0.4.0 camera and microphone controls), category Tools, MIT, arm64 and amd64. Any
+playback and copy to a USB drive. Version **0.9.1** (fixes for the network camera on its own network,
+[CHANGELOG](docs/CHANGELOG.md); 0.9.0 was the network camera: a XIAO ESP32S3 Sense with its own firmware, over Wi-Fi; 0.8.0 was
+Edit and Merge, Screen off during a time-lapse, the capture mode remembered; there is no 0.7.0; 0.6.0 was time-lapse and more camera
+controls, 0.5.0 the convert queue, 0.4.0 camera and microphone controls), category Tools, MIT, arm64 and amd64. Any
 screen size (portrait layout from 320x480); needs a UVC camera that sends MJPEG, or the network camera. Made for the UGREEN FineCam; the
 Logitech C270 is tested too. The board test of 0.1.3 was OK on the `ee524a5` build (owner, 2026-11-29); the published
 `a19b03ee` packages have no recorded board test.
@@ -117,12 +118,15 @@ camera's own microSD recording is not used by VHS yet. A camera named in Chinese
 fallback font yet). **Privacy:** a remote camera with a microphone records other people: tell them. The camera's LED is lit while
 it streams. **Security:** LAN-grade. The token is 128 random bits, sent on every request without TLS, so anyone on the same
 Wi-Fi who can read the traffic can read it; a viewer URL with `?t=<token>` lands in browser history and logs.
-Without a router, a deck with a second USB Wi-Fi adapter can join the camera's own network (two `nmcli` steps; untested until
-board test B151). [Full guide](docs/USER-GUIDE.md#network-camera-090).
+Without a router, a deck with a second USB Wi-Fi adapter can join the camera's own network (two `nmcli` steps; board tests
+B151 and B152 passed). If the camera restarts while the deck is on its network, the deck can stay "connected" without traffic for
+minutes: `nmcli con up vhs-cam` (or the Wi-Fi stick out and in again) reconnects in seconds. A camera that streams for a while in a
+warm room reaches 65 C and halves its frame rate by design (the firmware's thermal guard).
+[Full guide](docs/USER-GUIDE.md#network-camera-090).
 
 ## Install
 
-Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.9.0_arm64.deb` (amd64: `vhs_0.9.0_amd64.deb`;
+Settings > Apps > Available > VHS, or by hand: `sudo apt install ./vhs_0.9.1_arm64.deb` (amd64: `vhs_0.9.1_amd64.deb`;
 apt installs the dependencies), `sudo dpkg -r vhs` to remove it. Your user needs the `video` group. Copy and paste need
 launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
 
@@ -198,7 +202,9 @@ launcher 0.10.12 or later. [All requirements](docs/USER-GUIDE.md#requirements).
   the owner's XIAO ESP32S3 Sense (2026-12-16 and 2026-12-17, the 0.9.0~net1 to ~net3 test packages, run without the owner by the
   camera), except the steps that need someone there: the clap sync (B136, B137, B139) and the picture-to-sound calibration (B138), Edit
   and Merge by touch (B143), a LiPo cell (B148), a USB camera beside it (B149), the routerless set-up with a second Wi-Fi adapter
-  (B151, B152; untested until then) and the chip of a lone network camera (B153). The published packages are not board-tested.
+  (B151, B152) and the chip of a lone network camera (B153). The published packages are not board-tested. 0.9.1: the routerless
+  set-up passed B151 and B152 on seveninch (2026-12-17, builds based on 0.9.0~net3); B153 to B155 are the owner's, with a 0.9.1
+  test build.
 - A camera that sends YUYV only gives a live view and nothing else. Raspberry Pi CSI cameras are not listed.
 - On the Pi 3A+ and Zero 2 W, moving the FineCam's switch needs a replug or a restart.
 - Several board tests have not been run ([status](docs/USER-GUIDE.md#requirements)).
